@@ -59,6 +59,19 @@ def number_in(value, quote: str) -> bool:
     return any(abs(n - float(value)) < 1e-6 for n in numbers(quote))
 
 
+def derived_pitch_count(pitches) -> int | None:
+    """A route's pitch count worked out from its listed pitches, or None.
+
+    n only when the listed pitch numbers are exactly 1..n (no gap, no duplicate): a
+    partial list ("pitch 4 crux", or 1, 2, 5) is not a count. Pure; never used for
+    anything in the descent section (descent is never derived). Shared by the extraction
+    scorer and normalise; the extraction agent itself never derives a count."""
+    nums = [p.get("number") if isinstance(p, dict) else None for p in pitches or []]
+    if not nums or not all(type(n) is int for n in nums):
+        return None
+    return len(nums) if sorted(nums) == list(range(1, len(nums) + 1)) else None
+
+
 def count_in(value: int, quote: str) -> bool:
     if number_in(value, quote):
         return True

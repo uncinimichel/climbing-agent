@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from research.stages.extract import derived_pitch_count
+
 FEET = {"ft", "feet", "foot", "'"}
 METRES = {"m", "mt", "mts", "metres", "meters", "metri", "metros", "metres.", "mètres", "meter", "metre"}
 
@@ -45,9 +47,11 @@ def length_m(rec):
 
 
 def pitch_count(rec):
+    """The stated count, else the count worked out in code from a complete 1..n pitch list
+    (the same rule normalise uses); a partial list gives None."""
     n = _val(rec.get("pitch_count"))
-    if n is None and rec.get("pitches"):
-        n = max(p["number"] for p in rec["pitches"])
+    if n is None:
+        n = derived_pitch_count(rec.get("pitches"))
     return n
 
 

@@ -401,7 +401,9 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
           onmouseenter: () => { showCandidate(c); hotRecord(c.record, true); }, onmouseleave: () => hotRecord(c.record, false),
           onclick: e => { if (!e.target.closest('input,a,button,label,details')) pick(f, i); } },
           h('span', { class: 'k' }, String(i + 1)),
-          h('span', { class: 'val' }, fmtField(f.field, c.value), c.approx_uk_tech ? h('div', { class: 'muted', style: { fontFamily: 'var(--f-ui)', fontSize: '11px', fontWeight: 400 } }, `UK ≈ ${c.approx_uk_tech}`) : null),
+          h('span', { class: 'val' }, fmtField(f.field, c.value),
+            c.derived ? h('span', { class: 'chip', title: c.derived_note || 'counted from the listed pitches; the source states no total' }, 'counted, not stated') : null,
+            c.approx_uk_tech ? h('div', { class: 'muted', style: { fontFamily: 'var(--f-ui)', fontSize: '11px', fontWeight: 400 } }, `UK ≈ ${c.approx_uk_tech}`) : null),
           h('span', { class: 'orig' }, c.original_wording ? `“${short(c.original_wording, 220)}”` : h('i', {}, 'no wording recorded'),
             mtAid(c, c.original_wording)),
           h('span', { class: 'who' }, h('span', {}, r?.source || srcOfKey(c.record), ' ', r?.language ? chip(r.language, 'lang') : null),
@@ -425,7 +427,8 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     return [h('div', { class: 'l', dataset: { target: f.target } }, f.pitch != null ? `P${f.pitch} ${humanField(f.field)}` : humanField(f.field), ungMark(f)),
       h('div', { style: { cursor: 'pointer' }, onclick: () => { expanded.add(f.target); active = f.target; drawDec(); },
         onmouseenter: () => f.candidates[0] && showCandidate(f.candidates[0]) },
-        d ? h('b', {}, d.values.map(x => fmtField(f.field, x.value)).join(' · ')) : short(fmtField(f.field, f.suggestion?.value ?? f.candidates[0]?.value), 160)),
+        d ? h('b', {}, d.values.map(x => fmtField(f.field, x.value)).join(' · ')) : short(fmtField(f.field, f.suggestion?.value ?? f.candidates[0]?.value), 160),
+        !d && f.candidates.length && f.candidates.every(c => c.derived) ? h('span', { class: 'chip', title: f.candidates[0].derived_note || '' }, 'counted, not stated') : null),
       h('div', { class: 'c' }, `${f.agree} of ${f.sources}`,
         d ? chip(d.choice === 'type' ? 'yours' : 'decided', 's-captured') : f.suggestion ? h('button', { class: 'btn small', onclick: () => accept(f) }, 'Accept') : chip('open', 's-found'))];
   }

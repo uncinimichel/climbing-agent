@@ -255,3 +255,36 @@ def test_move_never_overwrites_review_work_at_the_target(monkeypatch):
     r = actions.dispatch("normalise.run", AGENT, research_id=RID)
     assert r["move_conflicts"] and r["moved"] == []
     assert store.exists(review.keys(**old)["decisions"]) and store.exists(review.keys(**old)["draft"])
+
+
+def _pitch(n, grade):
+    return {"number": n, "length": None, "grade": F({"value": grade, "system": "uiaa"}, f"L{n} {grade}"),
+            "description": None, "pictures": []}
+
+
+def test_pitch_count_derived_from_a_complete_list_only(monkeypatch):
+    monkeypatch.setattr(normalise, "TRANSLATE", fake_translate())
+    listed = rec("ukc", "Via Lista", lang="en", pitch_list=[_pitch(1, "IV"), _pitch(2, "V"), _pitch(3, "IV+")],
+                 descent=descent("Abseil from the top", 2, 50))
+    stated = rec("c2c", "Via Lista", lang="en", pitches=4, pitch_list=[_pitch(1, "IV")])
+    partial = rec("thecrag", "Via Lista", lang="en", pitch_list=[_pitch(4, "VI")])
+    recs = {"k/listed.json": listed, "k/stated.json": stated, "k/partial.json": partial}
+    d = normalise.build(RID, {"id": "g-abcdef12", "records": list(recs)}, recs, crag_map={})
+    validate("draft", d)
+    pc = d["fields"]["pitch_count"]
+    by = {c["record"]: c for c in pc["candidates"]}
+    assert set(by) == {"k/listed.json", "k/stated.json"}            # a partial list gives no count
+    got = by["k/listed.json"]
+    assert got["value"] == 3 and got["derived"] is True
+    assert got["derived_note"] == "counted from the 3 pitches the source lists; the source states no total"
+    assert [e["quote"] for e in got["original"]["evidence"]] == ["L1 IV", "L2 V", "L3 IV+"]
+    assert by["k/stated.json"]["value"] == 4 and "derived" not in by["k/stated.json"]
+    assert pc["disputed"]                                            # stated 4 vs counted 3: for the human
+    # descent is never derived: no descent field carries a derived mark
+    for fid, f in d["fields"].items():
+        if fid.startswith("descent"):
+            assert not any(c.get("derived") for c in f["candidates"]), fid
+    # the review screen gets the mark
+    from research.stages import review
+    v = review.candidate_view(0, got)
+    assert v["derived"] and v["derived_note"] == got["derived_note"] and len(v["evidence"]) == 3

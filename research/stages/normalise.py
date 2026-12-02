@@ -259,6 +259,27 @@ def _translations(recs: dict, model=None, budget: dict | None = None) -> dict:
     return out
 
 
+def derived_pitch_count_candidate(key: str, rec: dict) -> dict | None:
+    """A `pitch_count` candidate counted in code from the record's listed pitches, when the
+    source states no total and lists exactly pitches 1..n (extract.derived_pitch_count).
+    Marked `derived`; its evidence is the listed pitches' own evidence. Never descent."""
+    if rec.get("pitch_count"):
+        return None
+    n = extract.derived_pitch_count(rec.get("pitches"))
+    if n is None:
+        return None
+    ev = []
+    for p in sorted(rec["pitches"], key=lambda p: p["number"]):
+        for f in ("grade", "length", "description"):
+            if p.get(f) and p[f].get("evidence"):
+                ev.append(p[f]["evidence"][0])
+                break
+    return {"record": key, "value": n, "original": {"value": n, "pitches": list(range(1, n + 1)), "evidence": ev},
+            "english": None, "ladder": None, "approx_uk_tech": None, "english_note": None,
+            "derived": True,
+            "derived_note": f"counted from the {n} pitches the source lists; the source states no total"}
+
+
 def _pick(values) -> str | None:
     vals = [v for v in values if v]
     return Counter(vals).most_common(1)[0][0] if vals else None
@@ -279,6 +300,9 @@ def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None =
                 head = fid.rsplit(".", 1)[0]
                 fid = f"{head}.{1 + sum(1 for f in by_field if f.startswith(head + '.'))}"
             by_field.setdefault(fid, (kind, []))[1].append(cand)
+        counted = derived_pitch_count_candidate(key, rec)
+        if counted:   # no stated total: a count worked out in code, marked derived
+            by_field.setdefault("pitch_count", ("int", []))[1].append(counted)
         for n, pf in _pitch_fields(rec).items():
             pe = {fid[len(f"pitch.{n}."):]: v for fid, v in english_of.items() if fid.startswith(f"pitch.{n}.")}
             for fid, (kind, native) in pf.items():

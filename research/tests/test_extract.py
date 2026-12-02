@@ -453,3 +453,32 @@ def test_scorer_hard_fails_on_category_or_unbacked_tag():
     bad = json.loads(json.dumps(rec))
     bad["descent"]["method"] = {"value": "mixed", "as_written": "x", "evidence": [{"capture": "c", "quote": "x"}]}
     assert sc.score(gold, {"records": [bad]})["hard_fail"]
+
+
+# --- pitch count worked out in code ------------------------------------------------
+
+def _pl(*nums):
+    return [{"number": n} for n in nums]
+
+
+@pytest.mark.parametrize("pitches,want", [
+    (_pl(1, 2, 3, 4), 4),          # contiguous
+    (_pl(3, 1, 2), 3),             # order does not matter
+    (_pl(1), 1),                   # single pitch
+    (_pl(1, 2, 5), None),          # gap
+    (_pl(1, 2, 2, 3), None),       # duplicate
+    (_pl(4), None),                # partial list: only "pitch 4 crux"
+    (_pl(2, 3), None),             # partial: does not start at 1
+    ([], None), (None, None),      # nothing listed
+])
+def test_derived_pitch_count(pitches, want):
+    assert extract.derived_pitch_count(pitches) == want
+
+
+def test_extraction_scorer_counts_pitches_only_from_a_complete_list():
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    rec = {"pitch_count": None, "pitches": _pl(1, 2, 3)}
+    assert sc.pitch_count(rec) == 3
+    assert sc.pitch_count({"pitch_count": None, "pitches": _pl(4)}) is None     # was max() = 4
+    assert sc.pitch_count({"pitch_count": None, "pitches": _pl(1, 2, 5)}) is None
+    assert sc.pitch_count({"pitch_count": {"value": 7}, "pitches": _pl(1, 2)}) == 7   # stated wins

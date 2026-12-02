@@ -149,7 +149,8 @@ def candidate_view(i: int, c: dict) -> dict:
             "original_wording": wording_of(c["original"]), "evidence": ev,
             "captures": sorted({e["capture"] for e in ev}),
             "ladder": c.get("ladder"), "approx_uk_tech": c.get("approx_uk_tech"),
-            "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note")}
+            "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note"),
+            "derived": bool(c.get("derived")), "derived_note": c.get("derived_note")}
 
 
 def is_legacy(field: str, df: dict | None = None) -> bool:
