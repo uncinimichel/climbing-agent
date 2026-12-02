@@ -10,10 +10,13 @@ metres, ladder position, approximate British technical grade, English translatio
 Translation: the module attribute TRANSLATE(language, [{id, text}]) -> {id: english}
 (tests replace it; default runs the `translation` agent on haiku). Every number and
 grade token of the original must appear unchanged in the translation, or that field's
-translation is discarded and the reason noted.
+translation is discarded and the reason noted (grades as written, numbers by value in
+digits or number words: research/numwords.py).
 
 The descent rule: for descent fields no value is ever suggested (best is always null),
-the value is the original text, and a translation is only a reading aid.
+the value is the original text, and a translation is only a reading aid. Any other text
+whose original mentions descending or abseiling (numwords.mentions_descent) is kept the
+same way: the original is the value, the English a labelled reading aid.
 
 Crag names: a crag group (match kind "crag") that a HUMAN CONFIRMED makes its names one
 crag. The draft goes under the group's main name (the name most records use; mixed case
@@ -31,30 +34,56 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from research import grades
+from research import grades, numwords
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action
 from research.core.schemas import validate
 from research.stages import extract, match
 
 READING_AID = "reading aid only: the original (shown first) is the source; check it"
-_TOKEN = re.compile(
-    r"5\.\d{1,2}[a-d]?"                                   # YDS
-    r"|\d[abc]\+?"                                         # French / British technical
-    r"|(?<![A-Za-z])[AC][0-5]\+?(?![A-Za-z])"              # aid
-    r"|(?<![A-Za-z])(?:XII|XI|IX|X|VIII|VII|VI|IV|V|III|II)[+-]?(?![A-Za-z])|(?<![A-Za-z])I[+-]"  # UIAA
-    r"|(?<![A-Za-z])E\d{1,2}(?![0-9])"                     # British E grades
-    r"|\d+(?:[.,]\d+)*")                                   # any number
+# Grade tokens must survive as written. Each is bounded: not inside a word or a number
+# ("1baumschlinge" holds no 1b, "4cm" no 4c); a French grade may run into an aid grade
+# ("5cA0"). Numbers are compared by value, digits or words (research/numwords.py).
+_GRADE = (
+    r"(?<![\w.])5\.\d{1,2}[a-d]?(?![\w])"                                   # YDS
+    r"|(?<![A-Za-z0-9])\d[abc]\+?(?:(?![A-Za-z])|(?=[AC][0-5]))"              # French / British technical
+    r"|(?:(?<![A-Za-z0-9])|(?<=\d[abc])|(?<=\d[abc]\+))[AC][0-5]\+?(?![A-Za-z0-9])"   # aid
+    r"|(?<![A-Za-z0-9])(?:XII|XI|IX|X|VIII|VII|VI|IV|V|III|II)[+-]?(?![A-Za-z])"
+    r"|(?<![A-Za-z0-9])I[+-]"                                                 # UIAA
+    r"|(?<![A-Za-z0-9])E\d{1,2}(?![A-Za-z0-9])")                              # British E grades
+_NUMBER = r"\d+(?:[.,]\d+)*"
+_TOKEN = re.compile(_GRADE + "|" + _NUMBER)
+_GRADE_RX = re.compile(_GRADE)
 
 
 def tokens(text: str) -> Counter:
     return Counter(_TOKEN.findall(text or ""))
 
 
-def check_translation(original: str, english: str) -> list[str]:
-    """Number and grade tokens of the original missing from the translation ([] = ok)."""
-    missing = tokens(original) - tokens(english)
-    return sorted(missing.elements())
+def _split(text: str) -> tuple[Counter, Counter]:
+    """(grade tokens as written, digit tokens) of a text; a digit inside a grade is not a number."""
+    grades_, nums = Counter(), Counter()
+    for t in _TOKEN.findall(text or ""):
+        (grades_ if _GRADE_RX.fullmatch(t) else nums)[t] += 1
+    return grades_, nums
+
+
+def check_translation(original: str, english: str, language: str | None = None) -> list[str]:
+    """Grade tokens and numbers of the original missing from the translation ([] = ok).
+    Grades must appear as written. Numbers compare by value, written in digits or in words
+    of the original's language (all five tables when `language` is None) and of English:
+    "tre doppie" -> "three abseils" or "3 abseils" is kept, "two abseils" is not."""
+    g_src, n_src = _split(original)
+    g_en, n_en = _split(english)
+    missing = list((g_src - g_en).elements())
+    lang = language or None
+    src_vals = Counter(numwords.canon(t) for t in n_src.elements()) + numwords.word_numbers(original, lang)
+    en_vals = (Counter(numwords.canon(t) for t in n_en.elements())
+               + numwords.word_numbers(english, "en", ones=True))
+    shown = {numwords.canon(t): t for t in n_src}
+    shown.update({v: w for v, w in numwords.word_spans(original, lang).items() if v not in shown})
+    missing += [shown.get(v, v) for v in (src_vals - en_vals).elements()]
+    return sorted(missing)
 
 
 def _agent_translate(language, fields, model=None):
@@ -122,6 +151,13 @@ def is_descent(field_id: str) -> bool:
     return field_id.startswith("descent")
 
 
+def protects_original(field_id: str, original_text) -> bool:
+    """A descent field, or any text whose original talks about descending or abseiling
+    (research/numwords.py DESCENT_WORDS): the original stays the value and the English is
+    only a labelled reading aid."""
+    return is_descent(field_id) or (isinstance(original_text, str) and numwords.mentions_descent(original_text))
+
+
 # ---------------------------------------------------------------- one candidate
 
 LEGACY_NOTE = "category assigned by an earlier extraction, not the source's words"
@@ -177,9 +213,9 @@ def _candidate(key, fid, kind, native, lang, english_of) -> dict:
         else:
             eng, note = english_of.get(fid, (None, "not translated"))
             c["english"], c["english_note"] = eng, note
-            if eng is not None and not is_descent(fid):
+            if eng is not None and not protects_original(fid, v):
                 c["value"] = eng
-        if is_descent(fid):
+        if protects_original(fid, v):
             c["value"] = v  # the original, always
             if c["english"] is not None and lang != "en":
                 c["english_note"] = READING_AID
@@ -253,7 +289,7 @@ def _translations(recs: dict, model=None, budget: dict | None = None) -> dict:
             if eng is None:
                 out[(key, fid)] = (None, err)
                 continue
-            missing = check_translation(orig, eng)
+            missing = check_translation(orig, eng, lang)
             out[(key, fid)] = ((None, f"translation discarded: numbers or grades changed (missing {', '.join(missing)})")
                                if missing else (eng, None))
     return out

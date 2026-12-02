@@ -37,6 +37,7 @@ from research.stages.match import DEFAULT_THRESHOLD, HUMAN_GOLD, route
 AGENT_DIR = Path(__file__).resolve().parent
 PRIVATE = Path("~/dev/costa-blanca-climbing/audit").expanduser()
 ITEMS, SPLIT = "_gold/matching/items.jsonl", "_gold/matching/split.json"
+C2C_GOLD = "_gold/matching/c2c.jsonl"
 SEED = "matching-split-v1"
 
 
@@ -139,11 +140,14 @@ def convert(private: Path = PRIVATE) -> dict:
         items.append({"id": h["id"], "input": h["input"],
                       "expected": {"label": e["label"], "refs": refs, "clusters": e.get("clusters"),
                                    "main": main if main and len(main) >= 2 else None}})
+    # camptocamp multilingual items (gold_c2c.py build) are kept across a re-convert
+    c2c = store.read_jsonl(C2C_GOLD) if store.exists(C2C_GOLD) else []
+    items += c2c
     store.write_bytes(ITEMS, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in items).encode())
     split = {"dev": [x["id"] for x in items if in_dev(x["id"])],
              "test": [x["id"] for x in items if not in_dev(x["id"])]}
     store.write_json(SPLIT, split)
-    return {"items": len(items), "human": len(human), "dev": len(split["dev"]), "test": len(split["test"])}
+    return {"items": len(items), "human": len(human), "c2c": len(c2c), "dev": len(split["dev"]), "test": len(split["test"])}
 
 
 # ---------------------------------------------------------------- eval

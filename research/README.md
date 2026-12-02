@@ -154,6 +154,20 @@ Gold: jsonl of `{"id", "input", "expected"}` plus `{"dev": [ids], "test": [ids]}
 fails the run. `load_gold(agent)` gives the dev split only: **only the harness reads test.**
 Private gold stays in the private repo; point `agent.json` at it, never copy it here.
 
+Extraction gold (`research/agents/extraction/`) is built, never committed:
+`agent/.venv/bin/python research/agents/extraction/build_gold.py [--offline]` runs both
+builders and writes the merged `research-data/_gold/extraction/{items.jsonl,split.json}`:
+`gold.py` (the private-repo items; kept as they are when that repo is absent) plus
+`gold_c2c.py` (camptocamp.org route pages, CC BY-SA). The camptocamp items pair each page's
+readable text for one language (title, labelled facts, the site's own rendered prose, run
+through `capture.clean_html`) with expected values taken from the structured fields and
+the rendered pitch table, only when the value is in the text; arguable pages are left out
+(reasons in `c2c-skipped.json`). Items carry a `tags` list (two grades, no pitch list,
+linked pitches...), which the harness ignores. Their split is a hash of the route id, so
+every language version of a route is on the same side. API responses are cached in
+`_gold/extraction/c2c-cache/` (one request per second at most, stops on 403/429). Running
+`gold.py` alone rewrites items.jsonl with the private items only: use `build_gold.py`.
+
 ## Citation audit and self-improvement loops
 
 - `audit.run` (stage `audit`, agent `research/agents/audit/`): samples every descent fact
@@ -189,3 +203,64 @@ Private gold stays in the private repo; point `agent.json` at it, never copy it 
   --actor-kind agent [--route ID ...] [--dry-run]` runs every template on sampled routes and
   ranks them by new useful pages per search (mechanical relevance, no model); report under
   `research-data/_evals/search-yield/`. New useful pages become leads in state `found`.
+
+## Translation agent eval (no reference translations)
+
+- Gold: `agent/.venv/bin/python research/agents/translation/gold.py` fetches camptocamp.org
+  route descriptions (public API, CC BY-SA; the User-Agent and one-request-per-second
+  throttle of `ingest/sources/camptocamp.py`; responses cached in
+  `research-data/_gold/c2c-cache/`) and picks about 30 passages per language (it, de, fr,
+  es) rich in numbers, grades and descent wording, at most half of them pitch tables
+  (c2c `L#` rows are numbered L1, L2... as the site shows them); a passage whose function
+  words are not mostly its locale's language is dropped (c2c locales sometimes hold
+  untranslated French); Tre Cime, Vajolet and Sella routes are excluded. Written to git-ignored `research-data/_gold/translation/` with a stable-hash
+  50/50 dev/test split. Each item: one field (`description`, `approach.text` or
+  `descent.text`, by the section it came from) plus, in `expected`, the proper names it
+  must keep (route and waypoint titles written in it, and the proper part after a generic
+  place word: "Rifugio Brentei" -> "Brentei"). The input schema has no protected list.
+- Scorer (`agents/translation/scorer.py`): invariants between source and English. Metrics
+  `numbers`, `units`, `grades`, `pitches`, `compass`, `names`, `no_new_numbers`,
+  `english`, `pipeline_keeps` (normalise.check_translation would keep it), `clean` (all of
+  them). `scorer.explain(expected, output)` lists each field's problems.
+- The descent rule (`descent_rule`, pass mark 1.0, also a hard fail): on every field the
+  pipeline protects (`normalise.protects_original`: a `descent*` id, or an original that
+  mentions descending or abseiling) the agent's English is run through
+  `normalise._candidate`; the value must come back as the original unchanged with the
+  English labelled `READING_AID`, the aid's numbers (digits and number words, by value;
+  value 1 ignored) and lengths with unit must equal the source's, and the aid may name no
+  compass direction the source does not.
+- Shared tables (`research/numwords.py`): number words (it, de, fr, es, en) and descent
+  wording, used by both the normalise guard and this scorer. The guard
+  (`normalise.check_translation(original, english, language)`) keeps grades as written and
+  compares numbers by value, so "tre doppie" -> "two abseils" is discarded; any text whose
+  original mentions descent keeps its original as the value (English = reading aid).
+- Only `descent_rule` has a pass mark; the others wait for a human.
+
+## Audit gold extension (faults by construction)
+
+`agent/.venv/bin/python research/agents/audit/faults.py --write` adds `audit-syn-*` items to
+`agents/audit/gold/` (hand-written items untouched): six invented records in five
+languages, each with four fields (grade, length, pitch count, one descent value). Per
+field an un-faulted twin (`supported`) and a copy with the value changed by code
+(`not_supported`: grade_changed, length_changed, pitch_dropped, descent_unbacked); a faulted
+value never occurs in the window. A record's items share a split (records alternate by
+stable hash). Tests: `research/tests/test_audit_faults.py`.
+
+### Matching gold: multilingual hard cases from camptocamp
+
+`python -m research.agents.matching.gold_c2c build` adds about 300 items to the matching
+gold with no human labelling. camptocamp keeps one document per route with a title per
+language and the summit's name per language: two or more locales of ONE document whose titles
+really differ (not just accents, case, word order or "Via"/"Voie"/"Weg") are the same route;
+different documents on the same summit or one within 3 km with identical or near-identical
+names, both normal routes, a route and its named variant, or the same first-ascent party, are
+different routes. A negative whose names, grade and length all agree on the same waypoint is a
+likely duplicate document and is dropped (counted in `_gold/matching/c2c-stats.json`). Records
+carry only their own locale's names, the source's own grade and length (never converted), no
+URL (a camptocamp URL holds the document id) and a neutral `site<n>-<lang>` source. Tre Cime di
+Lavaredo, Vajolet and Sella are excluded (the integration check uses them). Items keep a `tags`
+key (source, kind, where, langs, area, docs) that the harness ignores; ids start `c2c-`.
+Output: `_gold/matching/c2c.jsonl`, merged into `items.jsonl`/`split.json` (same stable-hash
+split); `scorer.convert()` appends `c2c.jsonl`, so a re-convert keeps them. Requests go through
+`ingest/sources/camptocamp.py` (its User-Agent, one per second), cached in `_gold/c2c-cache/`;
+`--offline` builds from the cache. Tests: `research/tests/test_matching_gold_c2c.py`.

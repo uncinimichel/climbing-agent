@@ -2,7 +2,9 @@
   "name": "translation",
   "model": "haiku",
   "tools": [],
-  "pass_marks": {},
-  "gold": {"items": null, "split": null},
-  "notes": "Free text to English. Code (research/stages/normalise.py) checks that every number and grade token survives unchanged and discards the field's translation otherwise. Descent text: the original is always kept and shown first; the translation is a reading aid only. No gold set yet."
+  "pass_marks": {"descent_rule": 1.0},
+  "pass_marks_status": "descent_rule only (zero tolerance, also a hard fail). Marks for the other metrics are proposed from dev scores and wait for a human.",
+  "gold": {"items": "data:_gold/translation/items.jsonl",
+           "split": "data:_gold/translation/split.json"},
+  "notes": "Free text to English. Code (research/stages/normalise.py) checks that every number and grade token survives unchanged and discards the field's translation otherwise. Descent text: the original is always kept and shown first; the translation is a reading aid only. Gold: 120 camptocamp.org passages (it/de/fr/es, CC BY-SA) built by gold.py into git-ignored research-data/_gold/translation/; no reference translations: scorer.py checks invariants between source and English (numbers, units, grades, pitch labels, compass, protected names, no new numbers, English) and the descent rule."
 }
