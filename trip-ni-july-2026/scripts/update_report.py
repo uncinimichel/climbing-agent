@@ -12,6 +12,7 @@ trip is frozen: it reuses its last page's data and makes no API calls at all.
 Per trip we also write daily-report.md, history/<date>.md, flights-latest.json
 and rank-history.json into the trip's own directory.
 """
+import datetime
 import json
 import os
 import re
@@ -57,7 +58,10 @@ def main():
 
     all_trips = trips.load_trips(REPO_ROOT)
     live = sorted((t for t in all_trips if t["status"] == "live"), key=lambda t: t["start"])
-    nearest = live[0]["slug"] if live else None  # only the soonest live trip prices flights
+    # only the soonest live trip prices flights, and never one whose dates have passed
+    today = datetime.date.today().isoformat()
+    upcoming = [t for t in live if t["end"] >= today]
+    nearest = upcoming[0]["slug"] if upcoming else None
 
     # display order: soonest first, live before ended
     ordered = sorted(all_trips, key=lambda t: (t["status"] == "ended", t["start"]))
