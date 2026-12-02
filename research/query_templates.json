@@ -1,0 +1,41 @@
+{
+  "_doc": [
+    "Per-route search query variants (research/query_variants.py). One variant = one search.",
+    "A template id is '<shape>/<lang>', e.g. 'route+crag/it'. Put a full id ('route+via/it') or a",
+    "shape ('route+grade') in 'disabled' to switch it off for the capture queue; the yield eval",
+    "(python -m research.search_yield) still measures every template unless told otherwise.",
+    "Placeholders: {route} route name, {altname} an alternate name, {crag} the crag (tower) name",
+    "in the variant's language, {word} one climbing word of that language, {words} all of them,",
+    "{grade} the roster grade, {fa} the first ascensionists. A template whose placeholder has no",
+    "value for a route (no alternate name, no grade, no first ascent) is not produced for it.",
+    "'each_word': one template per climbing word, the id takes the word ('route+relazione/it').",
+    "'once': run in the research's first language only (language-neutral shapes)."
+  ],
+  "languages": {
+    "it": {"words": ["relazione", "via", "arrampicata"],
+           "name_markers": ["cima", "cime", "punta", "monte", "torre", "torri", "campanile", "croda", "sasso", "piz", "becco", "pala", "spigolo", "parete", "palestra", "valle"],
+           "stopwords": ["il", "lo", "la", "gli", "le", "di", "del", "della", "dei", "delle", "e", "per", "con", "su", "sul", "sulla", "una", "un", "alla", "al", "che", "nel", "nella", "salita", "parete", "relazione", "arrampicata", "tiri", "tiro", "sosta", "soste", "discesa", "attacco", "avvicinamento", "difficolta", "chiodi"],
+           "tlds": ["it"]},
+    "de": {"words": ["Topo", "Kletterroute", "Tourenbericht"],
+           "name_markers": ["zinne", "zinnen", "spitze", "kofel", "turm", "wand", "kopf", "horn", "kante", "klettergarten", "grosse", "kleine", "westliche", "ostliche"],
+           "name_markers_suffix": true,
+           "stopwords": ["der", "die", "das", "und", "mit", "auf", "uber", "von", "zur", "zum", "ein", "eine", "im", "ist", "durch", "nach", "bis", "fur", "kletterroute", "klettern", "tourenbericht", "seillangen", "seillange", "abstieg", "zustieg", "einstieg", "schwierigkeit", "nordwand", "kante", "beschreibung"],
+           "tlds": ["de", "at"]},
+    "en": {"words": ["topo", "route description", "trip report"],
+           "name_markers": [],
+           "stopwords": ["the", "and", "of", "with", "to", "on", "is", "for", "from", "route", "climb", "climbing", "climbed", "face", "north", "pitch", "pitches", "descent", "approach", "report", "trip", "description", "guide"],
+           "tlds": ["uk", "com", "org", "us"]}
+  },
+  "generic_route_words": ["via", "voie", "via normale", "normale", "normal", "route", "weg", "smer", "the", "spigolo", "kante", "arete", "arête", "diedro", "camino", "kamin", "fissure", "riss", "face", "parete", "wand", "north", "nord", "e", "di", "del", "della"],
+  "max_altnames": 2,
+  "templates": [
+    {"id": "route+crag", "query": "\"{route}\" {crag}"},
+    {"id": "altname+crag", "query": "\"{altname}\" {crag}"},
+    {"id": "route+word", "query": "\"{route}\" {crag} {word}", "each_word": true},
+    {"id": "route+allwords", "query": "\"{route}\" {crag} {words}",
+     "note": "the capture queue's query until 2026-12-02 (all climbing words at once)"},
+    {"id": "route+grade", "query": "\"{route}\" {crag} {grade}", "once": true},
+    {"id": "route+fa", "query": "\"{route}\" {fa}", "once": true}
+  ],
+  "disabled": []
+}

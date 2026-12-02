@@ -115,21 +115,31 @@ def test_scorer_and_no_gold():
 
 # -- search queue and budget ------------------------------------------------------------
 
+def only_templates(monkeypatch, tmp_path, *keep):
+    """Point research.query_variants at a copy of the config with every other template off."""
+    from research import query_variants
+    cfg = query_variants.load_config()
+    cfg["disabled"] = [t["id"] for t in cfg["templates"] if t["id"] not in keep]
+    path = tmp_path / "query_templates.json"
+    path.write_text(json.dumps(cfg))
+    monkeypatch.setattr(query_variants, "CONFIG_FILE", path)
+
 class FakeSearch:
     class SearchBudgetError(Exception):
         pass
 
     def __init__(self, daily=2, left=100, reserve=5, refuse=False):
         self.daily, self.left, self.reserve, self.spent, self.refuse = daily, left, reserve, 0, refuse
-        self.queries = []
+        self.queries, self.templates = [], []
 
     def quota(self):
         return {"left": self.left, "reserve": self.reserve, "spent_today": self.spent, "daily_limit": self.daily}
 
-    def search(self, query, *, lang="en", num=10, backend="serpapi", research_id, run, actor):
+    def search(self, query, *, lang="en", num=10, backend="agent", research_id, run, actor, template=None):
         if self.refuse:
             raise self.SearchBudgetError("monthly reserve")
         self.queries.append((query, lang))
+        self.templates.append(template)
         self.spent += 1
         self.left -= 1
         n = len(self.queries)
@@ -149,14 +159,27 @@ def setup_research(crags=2, routes=0, langs=("it", "en")):
     store.write_json(f"research/{RID}/roster.json", doc)
 
 
-def test_budget_plan_arithmetic(monkeypatch):
+def test_budget_plan_arithmetic(monkeypatch, tmp_path):
+    only_templates(monkeypatch, tmp_path, "route+allwords")
     setup_research(crags=3, routes=3, langs=("it", "de", "en"))   # routes 0 and 2 are flagged
     monkeypatch.setattr(capture, "SEARCH_API", FakeSearch(daily=4, left=100))
-    p = actions.dispatch("capture.plan", AGENT, research_id=RID)
+    p = actions.dispatch("capture.plan", AGENT, research_id=RID, backend="serpapi")
     assert (p["crag_searches"], p["route_searches"], p["searches"], p["days"]) == (9, 18, 27, 7)
     assert p["message"].startswith("about 27 searches of 100 remaining, 4 per day, so 7 days")
+    assert p["templates"] == ["route+allwords/de", "route+allwords/en", "route+allwords/it"]
     monkeypatch.setattr(capture, "SEARCH_API", FakeSearch(daily=4, left=20, reserve=5))
-    assert "only 15 can run before the reserve" in actions.dispatch("capture.plan", AGENT, research_id=RID)["message"]
+    assert "only 15 can run before the reserve" in actions.dispatch("capture.plan", AGENT, research_id=RID,
+                                                                     backend="serpapi")["message"]
+
+
+def test_route_searches_follow_the_template_config(monkeypatch, tmp_path):
+    setup_research(crags=1, routes=1, langs=("it", "de", "en"))
+    p = actions.dispatch("capture.plan", AGENT, research_id=RID)
+    assert "route+crag/it" in p["templates"] and "route+relazione/it" in p["templates"]
+    assert p["route_searches"] == len(p["templates"])
+    only_templates(monkeypatch, tmp_path, "route+crag", "altname+crag")
+    p = actions.dispatch("capture.plan", AGENT, research_id=RID)
+    assert p["templates"] == ["route+crag/it"]     # "Crag 0" has no German name: one query, not three
 
 
 def test_queue_stops_at_daily_limit_and_resumes(site, monkeypatch):
@@ -197,27 +220,40 @@ def test_auto_fetch_allowed_results(site, monkeypatch):
     assert not any("ask.example" in u for u in site.requests)
 
 
-def test_plan_shows_both_backend_costs(monkeypatch):
+def test_plan_shows_both_backend_costs(monkeypatch, tmp_path):
+    only_templates(monkeypatch, tmp_path, "route+allwords")
     setup_research(crags=3, routes=3, langs=("it", "de", "en"))
-    monkeypatch.setattr(capture, "SEARCH_API", FakeSearch(daily=4, left=100))
+    api = FakeSearch(daily=4, left=100)
+    api.quota_reads = 0
+    real_quota = api.quota
+
+    def quota():
+        api.quota_reads += 1
+        return real_quota()
+    api.quota = quota
+    monkeypatch.setattr(capture, "SEARCH_API", api)
     p = actions.dispatch("capture.plan", AGENT, research_id=RID, max_agent_searches=10)
     assert p["backend"] == "agent"                                   # no brief setting: agent
-    assert p["costs"]["serpapi"]["searches"] == 27 and p["costs"]["serpapi"]["days"] == 7
+    assert api.quota_reads == 0 and p["quota"] is None               # SerpAPI not touched when not chosen
+    assert p["costs"]["serpapi"]["searches"] == 27
     assert p["costs"]["agent"] == {**p["costs"]["agent"], "agent_calls": 27, "search_quota": 0,
                                    "per_run_cap": 10, "runs": 3}
-    assert "27 agent calls and no search quota" in p["message"]
+    assert p["message"].startswith("about 27 searches with the agent backend: 27 agent calls and no search quota")
+    p = actions.dispatch("capture.plan", AGENT, research_id=RID, backend="serpapi")
+    assert p["costs"]["serpapi"]["days"] == 7 and api.quota_reads == 1
     store.write_json(f"research/{RID}/brief.json", {"research_id": RID, "languages": ["it", "de", "en"],
                                                     "search_backend": "serpapi"})
     assert actions.dispatch("capture.plan", AGENT, research_id=RID)["backend"] == "serpapi"
 
 
-def test_agent_backend_searches_routes_without_quota(site, monkeypatch):
+def test_agent_backend_searches_routes_without_quota(site, monkeypatch, tmp_path):
+    only_templates(monkeypatch, tmp_path, "route+allwords")
     setup_research(crags=1, routes=1, langs=("it", "de"))   # route 0 is flagged for search
     api = FakeSearch(daily=0, left=0)                        # no paid quota at all
     calls = []
     real = api.search
 
-    def search(query, *, backend="serpapi", **kw):
+    def search(query, *, backend="agent", **kw):
         calls.append(backend)
         return real(query, backend=backend, **kw)
     api.search = search
@@ -227,11 +263,17 @@ def test_agent_backend_searches_routes_without_quota(site, monkeypatch):
     assert set(calls) == {"agent"}
     r = actions.dispatch("capture.run", AGENT, research_id=RID, search=True)
     assert r["stopped"] == "queue empty"
-    assert ('"Route 0" Crag 0 via arrampicata relazione topo', "it") in api.queries
-    assert ('"Route 0" Crag 0 Kletterroute Topo Tourenbericht', "de") in api.queries
+    assert ('"Route 0" Crag 0 relazione via arrampicata', "it") in api.queries
+    assert ('"Route 0" Crag 0 Topo Kletterroute Tourenbericht', "de") in api.queries
+    assert "route+allwords/it" in api.templates and "route+allwords/de" in api.templates
     leads = store.read_json(f"research/{RID}/leads.json")["leads"]
     assert all(x["state"] == "found" for x in leads)                            # never auto-approved
     assert any(x["route"] == "crag-0-r0" for x in leads)                         # attached to the route
+    by_route = [x for x in leads if x["route"] == "crag-0-r0"]
+    assert by_route[0]["found_via"]["template"] == "route+allwords/it"           # lineage: which query shape
+    assert by_route[0]["found_via"]["backend"] == "agent"
+    crag_leads = [x for x in leads if x["route"] is None]
+    assert crag_leads and crag_leads[0]["found_via"]["template"] == "crag/it"
     assert site.requests == []
 
 

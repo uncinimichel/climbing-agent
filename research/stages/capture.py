@@ -35,6 +35,7 @@ from urllib.parse import urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from research import fetch as fetchmod
+from research import query_variants
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action, require_human
 from research.core.schemas import validate
@@ -741,6 +742,7 @@ def _wanted_jobs(rid: str, *, searches: bool) -> list[dict]:
             jobs.append({"id": f"fetch:{lead['id']}", "kind": "fetch", "lead_id": lead["id"], "state": "pending"})
     if searches and store.exists(f"{_p(rid)}/roster.json"):
         langs = _brief_languages(rid)
+        cfg = query_variants.load_config()
         for crag in store.read_json(f"{_p(rid)}/roster.json")["crags"]:
             for lang in langs:
                 jobs.append({"id": f"search:crag:{crag['id']}:{lang}", "kind": "search", "scope": "crag",
@@ -748,15 +750,16 @@ def _wanted_jobs(rid: str, *, searches: bool) -> list[dict]:
                              "query": f'"{crag["name"]}" {CLIMBING.get(lang, "climbing")}'})
             for route in crag.get("routes", []):
                 if route.get("search"):
-                    for lang in langs:
-                        jobs.append({"id": f"search:route:{route['id']}:{lang}", "kind": "search", "scope": "route",
-                                     "crag": crag["id"], "route": route["id"], "lang": lang, "state": "pending",
-                                     "query": route_query(route["name"], crag["name"], lang)})
+                    for v in query_variants.variants(route, crag, langs, cfg=cfg):
+                        jobs.append({"id": f"search:route:{route['id']}:{v['template']}", "kind": "search",
+                                     "scope": "route", "crag": crag["id"], "route": route["id"], "lang": v["lang"],
+                                     "template": v["template"], "state": "pending", "query": v["query"]})
     return jobs
 
 
 def route_query(route: str, crag: str, lang: str) -> str:
-    """Route name (exact) plus crag name, with the local words for climbing route / topo / report."""
+    """Route name (exact) plus crag name, with the local words for climbing route / topo / report.
+    The per-route queue now uses research.query_variants (template "route+allwords" is this shape)."""
     return f'"{route}" {crag} {ROUTE_WORDS.get(lang, ROUTE_WORDS["en"])}'
 
 
@@ -819,30 +822,34 @@ def plan(actor, research_id, backend=None, max_agent_searches=MAX_AGENT_SEARCHES
     crag_s = [j for j in jobs if j.get("scope") == "crag"]
     route_s = [j for j in jobs if j.get("scope") == "route"]
     n = len(crag_s) + len(route_s)
-    quota = _quota(_search_api())
+    chosen = search_backend(research_id, backend)
+    # SerpAPI is optional: its quota is read only when it is the chosen backend
+    quota = _quota(_search_api()) if chosen == "serpapi" else None
     out = {"research_id": research_id, "fetch_jobs": len(fetches), "crag_searches": len(crag_s),
            "route_searches": len(route_s), "searches": n, "languages": _brief_languages(research_id),
-           "quota": quota}
+           "quota": quota, "templates": sorted({j["template"] for j in route_s if j.get("template")})}
+    runs = math.ceil(n / max_agent_searches) if max_agent_searches else None
+    agent_msg = (f"about {n} searches with the agent backend: {n} agent calls and no search quota, at most "
+                 f"{max_agent_searches} per run" + (f", so {runs} runs" if runs is not None else ""))
     if quota:
         left, per_day = quota["left"], quota["daily_limit"]
         usable = max(left - quota.get("reserve", 0), 0)
         days = math.ceil(n / per_day) if per_day else None
         out["days"] = days
-        out["message"] = (f"about {n} searches of {left} remaining, {per_day} per day, so {days} days"
-                          + ("" if n <= usable else f"; only {usable} can run before the reserve of {quota.get('reserve', 0)}"))
+        serp_msg = (f"about {n} searches of {left} remaining, {per_day} per day, so {days} days"
+                    + ("" if n <= usable else f"; only {usable} can run before the reserve of {quota.get('reserve', 0)}"))
     else:
         out["days"] = None
-        out["message"] = f"about {n} searches; the search quota is not available"
-    chosen = search_backend(research_id, backend)
-    runs = math.ceil(n / max_agent_searches) if max_agent_searches else None
+        serp_msg = (f"about {n} searches; the search quota is not available" if chosen == "serpapi"
+                    else "the paid search service is not used (its quota is read only when it is chosen)")
     out["backend"] = chosen
     out["costs"] = {
-        "serpapi": {"searches": n, "quota": quota, "days": out["days"]},
         "agent": {"agent_calls": n, "search_quota": 0, "per_run_cap": max_agent_searches, "runs": runs,
-                  "note": "one claude -p call with web search per query, on the owner's subscription"}}
-    out["message"] += (f". With the agent backend: {n} agent calls and no search quota, at most "
-                       f"{max_agent_searches} per run" + (f", so {runs} runs" if runs is not None else "")
-                       + f". Chosen backend: {chosen}. {len(fetches)} approved leads to fetch.")
+                  "note": "one claude -p call with web search per query, on the owner's subscription"},
+        "serpapi": {"searches": n, "quota": quota, "days": out["days"]}}
+    first, second = (serp_msg, agent_msg) if chosen == "serpapi" else (agent_msg, serp_msg)
+    out["message"] = (f"{first}. {second[0].upper() + second[1:]}. Chosen backend: {chosen}. "
+                      f"{len(fetches)} approved leads to fetch.")
     return out
 
 
@@ -932,7 +939,7 @@ def _do_fetch(ctx: Ctx, job: dict, stats: dict) -> str | None:
 
 
 def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowed: bool,
-               backend: str = "serpapi") -> str | None:
+               backend: str = DEFAULT_SEARCH_BACKEND) -> str | None:
     if api is None:
         return "search module not available"
     if backend == "serpapi":  # the agent backend spends model calls, not search quota
@@ -941,14 +948,22 @@ def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowe
             return "daily search limit reached" if quota["spent_today"] >= quota["daily_limit"] else "search reserve reached"
     budget_error = getattr(api, "SearchBudgetError", None) or type("NoSuchError", (Exception,), {})
     try:
+        kw = {"template": job["template"]} if job.get("template") else {}
         results = api.search(job["query"], lang=job["lang"], num=10, backend=backend, research_id=ctx.research_id,
-                             run=ctx.run, actor=ctx.actor)
+                             run=ctx.run, actor=ctx.actor, **kw)
     except budget_error as e:
         return f"search refused: {e}"
     except Exception as e:
         job.update(state="failed", note=f"{type(e).__name__}: {e}")
         return None
     stats["searches"] += 1
+    capture_of = getattr(api, "capture_of", None)
+    try:
+        raw_key = capture_of(ctx.research_id, backend, job["query"], job["lang"], 10) if capture_of else None
+    except Exception:
+        raw_key = None
+    via = {"backend": backend, "query": job["query"], "lang": job["lang"], "capture": raw_key,
+           "template": job.get("template") or (f"crag/{job['lang']}" if job.get("scope") == "crag" else None)}
     doc = _leads(ctx.research_id)
     known = {ids.normalise_url(x["url"]) for x in doc["leads"] if x.get("url")}
     new_ids = []
@@ -963,7 +978,7 @@ def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowe
                 "permission": {"status": perm["status"], "basis": perm.get("reason") or "site permission check",
                                "contact": perm.get("contact")},
                 "rights": perm.get("rights") or DEFAULT_RIGHTS, "state": "found", "state_reason": None, "found_by": ctx.actor,
-                "found_in_run": ctx.run, "route": job.get("route"),
+                "found_in_run": ctx.run, "found_via": via, "route": job.get("route"),
                 "notes": f"{job['id']} (crag {job['crag']}, {backend}): {job['query']}"}
         doc["leads"].append(lead)
         new_ids.append(lead["id"])
@@ -989,8 +1004,9 @@ def status(actor, research_id):
     for m in manifests(research_id):
         per.setdefault(m["source"], {}).setdefault(m["status"], 0)
         per[m["source"]][m["status"]] += 1
+    uses_serpapi = search_backend(research_id) == "serpapi"   # SerpAPI quota read only when it is in use
     return {"research_id": research_id, "jobs": jobs, "stopped": q.get("stopped"), "captures": per,
-            "quota": _quota(_search_api())}
+            "quota": _quota(_search_api()) if uses_serpapi else None}
 
 
 # -- recipes -----------------------------------------------------------------------

@@ -1,15 +1,19 @@
 """Web search and web permissions, shared by Survey and Capture.
 
-    search(query, *, lang="en", num=10, backend="serpapi", research_id, run, actor)
+    search(query, *, lang="en", num=10, backend="agent", research_id, run, actor, template=None)
         -> [{"title", "url", "snippet", "site", "date"}]       (date may be None)
     quota() -> {"left", "reserve", "spent_today", "daily_limit"}
     site_permission(url) -> {"status": allowed|ask_first|blocked, "basis", "contact",
                              "rights", "social"}
 
-Backends: "serpapi" (the recorded search service; key in the repo-root .env,
-shared with the flight monitor) and "agent" (one `claude -p` call allowed the
-WebSearch tool). A backend can also be a callable
-fn(query, lang, num) -> (raw_bytes, ext, results) for tests.
+Backends: "agent" (the default: one `claude -p` call allowed the WebSearch tool, on the
+subscription, no search quota) and "serpapi" (the recorded search service; optional, never
+required; key in the repo-root .env, quota shared with the flight monitor). A backend can
+also be a callable fn(query, lang, num) -> (raw_bytes, ext, results) for tests.
+
+`template` is the query-variant template id that produced the query (research.query_variants,
+e.g. "route+crag/de"); it is stored with the parsed results and in the ledger, so lineage
+shows which query shape found which page.
 
 Every raw reply is stored verbatim as a capture under
 research/<id>/capture/search/<capture_id>.<ext> (lineage.write_bytes, stage
@@ -44,6 +48,7 @@ LEDGER = "_search/ledger.jsonl"
 ENV_PATH = store.REPO_ROOT / ".env"
 USER_AGENT = "climbing-research-app/0.1 (route research; low volume)"
 AGENT_SEARCH_MODEL = "sonnet"
+DEFAULT_BACKEND = "agent"   # the app's search; serpapi is one more optional input
 PERMISSIONS_FILE = Path(__file__).resolve().parent / "site_permissions.json"
 
 # google_domain, gl per search language (hl is the language itself).
@@ -229,8 +234,8 @@ def capture_of(research_id: str, backend: str, query: str, lang: str = "en", num
     return store.read_json(k)["raw_key"] if store.exists(k) else None
 
 
-def search(query: str, *, lang: str = "en", num: int = 10, backend="serpapi",
-           research_id: str, run: str, actor: dict) -> list[dict]:
+def search(query: str, *, lang: str = "en", num: int = 10, backend=DEFAULT_BACKEND,
+           research_id: str, run: str, actor: dict, template: str | None = None) -> list[dict]:
     name = backend if isinstance(backend, str) else getattr(backend, "__name__", "custom")
     fn = BACKENDS[backend] if isinstance(backend, str) else backend
     url = capture_url(name, query, lang, num)
@@ -239,6 +244,8 @@ def search(query: str, *, lang: str = "en", num: int = 10, backend="serpapi",
     manifest_key = f"{prefix}/{cid}.capture.json"
     entry = {"at": lineage.now(), "day": _today(), "backend": name, "query": query, "lang": lang,
              "research_id": research_id, "run": run, "actor": dict(actor)}
+    if template:
+        entry["template"] = template
     if store.exists(f"{prefix}/{cid}.results.json"):  # same search today: replay the stored capture
         m = store.read_json(manifest_key)
         results = store.read_json(f"{prefix}/{cid}.results.json")["results"]
@@ -258,8 +265,10 @@ def search(query: str, *, lang: str = "en", num: int = 10, backend="serpapi",
     validate("capture", manifest)
     lineage.write_json(manifest_key, manifest, research_id=research_id, run=run, stage="capture", actor=actor)
     # the parsed results sit in their own derived file, rebuildable from the raw
-    lineage.write_json(f"{prefix}/{cid}.results.json", {"query": query, "lang": lang, "backend": name,
-                                                        "results": results},
+    doc = {"query": query, "lang": lang, "backend": name, "results": results}
+    if template:
+        doc["template"] = template
+    lineage.write_json(f"{prefix}/{cid}.results.json", doc,
                        research_id=research_id, run=run, stage="search", actor=actor,
                        derived_from=[raw_key])
     store.append_jsonl(LEDGER, {**entry, "cached": False, "capture": raw_key, "results": len(results)})

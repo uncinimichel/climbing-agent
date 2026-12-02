@@ -187,9 +187,17 @@ def list_leads(actor, research_id, state=None, kind=None):
                                "language": {"type": "string", "pattern": "^[a-z]{2,3}$"},
                                "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]},
                                "isbn": {"type": "string"}, "notes": {"type": "string"},
-                               "route": {"type": "string"}}})
+                               "route": {"type": "string"},
+                               "found_via": {"type": "object", "additionalProperties": False,
+                                             "required": ["backend"],
+                                             "description": "for a search result: the search that found it (backend, query, lang, capture, template); default: added by hand",
+                                             "properties": {"backend": {"type": "string"},
+                                                            "query": {"type": ["string", "null"]},
+                                                            "lang": {"type": ["string", "null"]},
+                                                            "capture": {"type": ["string", "null"]},
+                                                            "template": {"type": ["string", "null"]}}}}})
 def add_lead(actor, research_id, kind, title, url=None, language=None, rights=None, isbn=None,
-             notes=None, route=None):
+             notes=None, route=None, found_via=None):
     doc = _load(research_id)
     language = language or _brief(research_id)["languages"][0]
     if kind in URL_KINDS and not url:
@@ -198,7 +206,8 @@ def add_lead(actor, research_id, kind, title, url=None, language=None, rights=No
         if not notes:
             raise ValueError("a note needs notes=...")
         kind, url, rights = "upload", None, rights or "own"
-    via = {"backend": "manual", "query": None, "lang": None, "capture": None}
+    via = ({"query": None, "lang": None, "capture": None, **found_via} if found_via
+           else {"backend": "manual", "query": None, "lang": None, "capture": None})
     lead = new_lead(kind=kind, title=title, url=url, language=language, actor=actor, found_via=via,
                     route=route, isbn=isbn, notes=notes or "", rights=rights)
     if kind == "upload":

@@ -351,7 +351,7 @@ def _stage_plan(research_id: str, stage: str) -> dict:
         langs = brief.get("languages") or []
         n = sum(len(survey.LENSES.get(lang, survey.LENSES["en"])) for lang in langs)
         return {"does": "Searches the web for the place in each language, then the survey agent judges the results and merges them into the leads. Nothing is fetched or captured.",
-                "cost": [f"about {n} web searches ({len(langs)} languages: {', '.join(langs)})",
+                "cost": [f"about {n} web searches ({len(langs)} languages: {', '.join(langs)}) with the agent's own web search (the default backend: model calls, no paid search quota)",
                          f"{len(langs)} survey-agent calls, each may search up to 3 more times"],
                 "todo": len(langs)}
     if stage == "roster.build":

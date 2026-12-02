@@ -178,3 +178,14 @@ Private gold stays in the private repo; point `agent.json` at it, never copy it 
 - Search queue backend: `capture.plan` / `capture.run` take `backend=agent|serpapi`
   (default: the brief's `search_backend`, else `agent`) and `max_agent_searches` (default 20
   per run). `capture.plan` shows both costs: paid searches for serpapi, model calls for agent.
+  `agent` is the default everywhere (`search.search`, survey, queue, web dialogs); SerpAPI is
+  optional and its quota is read only when it is the chosen backend.
+- Per-route queries: `research/query_variants.py` turns a roster route (name, alternate
+  names, the crag's name in each language, grade, first ascent) into labelled variants, one
+  per template of `research/query_templates.json` (ids like `route+crag/de`,
+  `route+relazione/it`; switch one off by listing it in `"disabled"`). The template id is
+  stored with each search's results, in the ledger and in the lead's `found_via.template`.
+- Search yield: `python -m research.search_yield <rid> --routes 8 --max-searches 60
+  --actor-kind agent [--route ID ...] [--dry-run]` runs every template on sampled routes and
+  ranks them by new useful pages per search (mechanical relevance, no model); report under
+  `research-data/_evals/search-yield/`. New useful pages become leads in state `found`.

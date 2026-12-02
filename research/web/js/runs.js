@@ -23,7 +23,7 @@ export function backendCosts(pl, chosen, onPick) {
     opt('agent', 'Agent web search', [['Agent calls', `${a.agent_calls ?? pl.searches}`], ['Paid searches', '0'],
       ['Per run', `at most ${a.per_run_cap ?? '?'}${a.runs != null ? `, so ${a.runs} runs` : ''}`], ['Note', a.note || '']]),
     opt('serpapi', 'Search service (paid quota)', [['Searches', `${s.searches ?? pl.searches}`],
-      ['Quota left', q.left != null ? `${q.left}` : 'not available'],
+      ['Quota left', q.left != null ? `${q.left}` : (pl.backend === 'serpapi' ? 'not available' : 'read only when this backend is chosen (plan again)')],
       ['Reserve', q.reserve != null ? `${q.reserve} kept for the other project` : '—'],
       ['Per day', q.daily_limit != null ? `${q.daily_limit} (${q.spent_today ?? 0} spent today)${s.days != null ? `, so ${s.days} days` : ''}` : '—']]));
 }

@@ -38,7 +38,27 @@ def offline(tmp_path, monkeypatch):
 
 
 def run_search(q="tre cime", **kw):
+    kw.setdefault("backend", "serpapi")   # these tests exercise the optional paid service
     return search.search(q, lang=kw.pop("lang", "it"), research_id=RID, run="survey-1", actor=AGENT, **kw)
+
+
+def test_agent_is_the_default_backend(offline, monkeypatch):
+    monkeypatch.setattr(search, "AGENT_CALL", lambda prompt, model, tools: "[]")
+    assert search.search("q", research_id=RID, run="survey-1", actor=AGENT) == []
+    assert offline["search"] == 0 and offline["account"] == 0           # SerpAPI never touched
+    led = store.read_jsonl(search.LEDGER)
+    assert led[-1]["backend"] == "agent"
+
+
+def test_template_is_recorded_with_the_results(offline, monkeypatch):
+    monkeypatch.setattr(search, "AGENT_CALL", lambda prompt, model, tools:
+                        '[{"title": "t", "url": "https://a.example/p", "snippet": "", "date": null}]')
+    search.search('"Via Comici" Grosse Zinne', lang="de", research_id=RID, run="capture-1", actor=AGENT,
+                  template="route+crag/de")
+    raw = search.capture_of(RID, "agent", '"Via Comici" Grosse Zinne', "de", 10)
+    doc = store.read_json(raw.rsplit(".", 1)[0] + ".results.json")
+    assert doc["template"] == "route+crag/de"
+    assert store.read_jsonl(search.LEDGER)[-1]["template"] == "route+crag/de"
 
 
 def test_serpapi_result_shape_and_raw_capture(offline):
