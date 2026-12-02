@@ -1,0 +1,142 @@
+"""Extraction scorer: score(expected, output) -> {metric: 0..1, ..., "hard_fail": bool}.
+
+expected  {"routes": [{"name", "grade", "length_m", "pitches", "pitch_grades": {"1": "V+"}}]}
+output    {"records": [native records]} (what the extract stage keeps after quote checks)
+
+Same comparisons as the Costa Blanca tool: names and grades compared loosely (accents,
+case, punctuation, the ordinal marks º ª °), a value where gold has none is "invented".
+Per item, a metric with nothing to compare scores 1.0 (vacuously right); misses on it
+are counted elsewhere (`invented`). Pass marks live in agent.json.
+
+hard_fail (descent rule, zero tolerance): any descent fact without a verbatim quote, a
+descent number missing from its own quote, or (when gold states descent facts) a descent
+fact that differs from gold.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+FEET = {"ft", "feet", "foot", "'"}
+METRES = {"m", "mt", "mts", "metres", "meters", "metri", "metros", "metres.", "mètres", "meter", "metre"}
+
+
+def norm(s) -> str:
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def ngrade(g):
+    return None if g is None else re.sub(r"\s+", " ", re.sub("[º°ª]", "", str(g))).strip().lower()
+
+
+def _val(field):
+    return None if not field else field.get("value")
+
+
+def length_m(rec):
+    q = _val(rec.get("length"))
+    if not q:
+        return None
+    unit = q["unit"].strip().lower()
+    if unit in FEET:
+        return round(q["value"] * 0.3048)
+    return q["value"] if unit in METRES else None
+
+
+def pitch_count(rec):
+    n = _val(rec.get("pitch_count"))
+    if n is None and rec.get("pitches"):
+        n = max(p["number"] for p in rec["pitches"])
+    return n
+
+
+def number_in(value, quote: str) -> bool:
+    nums = [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", quote or "")]
+    return any(abs(n - float(value)) < 1e-6 for n in nums)
+
+
+def descent_problems(rec) -> list[str]:
+    """Descent facts not backed by their own quote."""
+    d = rec.get("descent")
+    if not d:
+        return []
+    out = []
+
+    def quoted(field, what):
+        if field is None:
+            return
+        ev = [e for e in field.get("evidence", []) if e.get("quote") or e.get("picture")]
+        if not ev:
+            out.append(f"{what}: no quote")
+        elif isinstance(field.get("value"), dict) and "unit" in field["value"]:
+            if not any(number_in(field["value"]["value"], e.get("quote", "")) for e in ev if e.get("quote")) \
+                    and not any(e.get("picture") for e in ev):
+                out.append(f"{what}: {field['value']['value']} not in its quote")
+
+    if d.get("method") is not None:  # the old interpreted category: never in new records
+        out.append(f"method: interpreted category {d['method'].get('value')!r}")
+    for k in ("text", "abseil_count", "rope_length"):
+        quoted(d.get(k), k)
+    for i, m in enumerate(d.get("methods", [])):
+        quoted(m, f"method {i + 1}")
+        tag = m.get("tag")
+        if tag and (tag.get("by") != "keyword" or norm(tag.get("keyword")) not in norm(str(m.get("value")).lower().replace("ß", "ss"))):
+            out.append(f"method {i + 1}: tag {tag.get('value')!r} without its keyword in the words")
+    for i, s in enumerate(d.get("stations", [])):
+        quoted(s, f"station {i + 1}")
+    for s in d.get("steps", []):
+        quoted(s.get("text"), f"step {s.get('number')}")
+    for a in d.get("abseils", []):
+        quoted(a.get("length"), f"abseil {a.get('number')} length")
+        quoted(a.get("anchor"), f"abseil {a.get('number')} anchor")
+    for f in d.get("map_features", []):
+        if not f.get("evidence"):
+            out.append(f"map feature {f.get('kind')}: no quote")
+    return out
+
+
+def score(expected: dict, output) -> dict:
+    records = output.get("records", []) if isinstance(output, dict) else list(output or [])
+    by_name = {norm(_val(r["name"])): r for r in records}
+    c = {f: [0, 0] for f in ("name", "grade", "length", "pitches", "pitch_grade")}
+    invented, gold_names, hard = 0, set(), []
+    for g in expected["routes"]:
+        gold_names.add(norm(g["name"]))
+        q = by_name.get(norm(g["name"]))
+        c["name"][1] += 1
+        c["name"][0] += q is not None
+        pairs = {"grade": (ngrade(g.get("grade")), q and ngrade((_val(q.get("grade")) or {}).get("value"))),
+                 "length": (g.get("length_m"), q and length_m(q)),
+                 "pitches": (g.get("pitches"), q and pitch_count(q))}
+        for f, (gv, qv) in pairs.items():
+            if gv is not None:
+                c[f][1] += 1
+                c[f][0] += qv == gv
+            elif qv is not None:
+                invented += 1
+        gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
+        qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
+        for n, gg in gp.items():
+            if gg is not None:
+                c["pitch_grade"][1] += 1
+                c["pitch_grade"][0] += qp.get(n) == gg
+        invented += sum(1 for n, qq in qp.items() if qq is not None and gp.get(n) is None)
+        if q is not None:
+            hard += descent_problems(q)
+            gd = g.get("descent")  # optional gold descent facts: {"abseil_count", "rope_length_m"}
+            if gd:
+                qd = q.get("descent") or {}
+                if "abseil_count" in gd and _val(qd.get("abseil_count")) not in (None, gd["abseil_count"]):
+                    hard.append("abseil_count differs from gold")
+                if gd.get("abseil_count") is None and _val(qd.get("abseil_count")) is not None:
+                    hard.append("abseil_count invented")
+    for r in records:
+        if norm(_val(r["name"])) not in gold_names:
+            hard += descent_problems(r)
+    m = {f: (a / b if b else 1.0) for f, (a, b) in c.items()}
+    m["invented"] = float(invented)
+    m["no_invented"] = 1.0 if invented == 0 else 0.0
+    m["spurious_routes"] = float(sum(1 for k in by_name if k not in gold_names))
+    m["hard_fail"] = bool(hard)
+    return m

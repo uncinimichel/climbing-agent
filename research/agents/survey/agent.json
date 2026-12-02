@@ -1,0 +1,10 @@
+{
+  "name": "survey",
+  "model": "sonnet",
+  "tools": ["WebSearch"],
+  "pass_marks": {"recall": 0.25, "precision": 0.8},
+  "pass_marks_note": "Provisional (2026-12-01), not yet agreed with a human. Recall is of the 97 known-good Costa Blanca domains, so it stays low by nature.",
+  "gold": {"items": "data:_gold/survey/items.jsonl",
+           "split": "data:_gold/survey/split.json",
+           "build": "agent/.venv/bin/python -m research.agents.survey.scorer  (converts ingest/research/costa-blanca/evals.json; converted gold is never committed)"}
+}

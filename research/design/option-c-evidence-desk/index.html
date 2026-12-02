@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wdth,wght@75..112.5,300..600&family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* ---------- tokens ---------- */
+:root{
+  --f-ui:'Schibsted Grotesk',system-ui,sans-serif;
+  --f-disp:'Archivo',system-ui,sans-serif;
+  --f-mono:'Martian Mono',ui-monospace,monospace;
+
+  /* light: cool limestone, not cream */
+  --bg:#E6EAED; --panel:#F6F8F9; --panel-2:#EDF1F3; --sunk:#DFE4E8;
+  --line:#CDD4DA; --line-2:#B7C0C8;
+  --text:#18202A; --text-2:#3C4855; --muted:#66727E;
+  --src:#7A5A00; --src-bg:#FADB6A; --src-soft:#FBEDB3; --src-line:#C99A00;
+  --cur:#1B59A8; --cur-bg:#D7E6FA; --cur-line:#2C6FC4;
+  --conf:#B3263E; --conf-bg:#F7DCE1;
+  --ok:#1F7550; --ok-bg:#D5EDE1;
+  --warn:#8A4B00;
+  --ink-btn:#18202A; --ink-btn-text:#F6F8F9;
+  /* map */
+  --m-ground:#EEF1EC; --m-contour:#C9D1C6; --m-rock:#C9C3B6; --m-rock-edge:#6E675B;
+  --m-scree:#B3AC9E; --m-path:#7C6B57; --m-road:#9AA2AA; --m-water:#9CC3DC; --m-label:#3A4148;
+  --hatch:#C7CED5;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151A; --panel:#161D23; --panel-2:#1B232A; --sunk:#0D1216;
+    --line:#26313A; --line-2:#34414C;
+    --text:#DDE4EA; --text-2:#B4C0CA; --muted:#7F8E9B;
+    --src:#F1CF5A; --src-bg:rgba(241,207,90,.22); --src-soft:rgba(241,207,90,.10); --src-line:#E2BC3A;
+    --cur:#7DB8F5; --cur-bg:rgba(125,184,245,.16); --cur-line:#6FAEF0;
+    --conf:#F2879A; --conf-bg:rgba(242,135,154,.13);
+    --ok:#74CCA0; --ok-bg:rgba(116,204,160,.13);
+    --warn:#E9A65A;
+    --ink-btn:#DDE4EA; --ink-btn-text:#10151A;
+    --m-ground:#141B20; --m-contour:#24302F; --m-rock:#3A3F44; --m-rock-edge:#A8A091;
+    --m-scree:#4A4E50; --m-path:#B09A7E; --m-road:#56616B; --m-water:#2D5670; --m-label:#AEB9C2;
+    --hatch:#26313A;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151A; --panel:#161D23; --panel-2:#1B232A; --sunk:#0D1216;
+  --line:#26313A; --line-2:#34414C;
+  --text:#DDE4EA; --text-2:#B4C0CA; --muted:#7F8E9B;
+  --src:#F1CF5A; --src-bg:rgba(241,207,90,.22); --src-soft:rgba(241,207,90,.10); --src-line:#E2BC3A;
+  --cur:#7DB8F5; --cur-bg:rgba(125,184,245,.16); --cur-line:#6FAEF0;
+  --conf:#F2879A; --conf-bg:rgba(242,135,154,.13);
+  --ok:#74CCA0; --ok-bg:rgba(116,204,160,.13);
+  --warn:#E9A65A;
+  --ink-btn:#DDE4EA; --ink-btn-text:#10151A;
+  --m-ground:#141B20; --m-contour:#24302F; --m-rock:#3A3F44; --m-rock-edge:#A8A091;
+  --m-scree:#4A4E50; --m-path:#B09A7E; --m-road:#56616B; --m-water:#2D5670; --m-label:#AEB9C2;
+  --hatch:#26313A;
+  color-scheme:dark;
+}
+
+/* ---------- base ---------- */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 var(--f-ui);overflow:hidden;min-width:1280px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cur-line);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-stretch:87.5%;font-size:11px;letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.disp{font-family:var(--f-disp);font-stretch:72%;font-weight:700;letter-spacing:.005em}
+.k{display:inline-block;min-width:18px;text-align:center;font-family:var(--f-mono);font-stretch:87.5%;font-size:10px;line-height:16px;padding:0 4px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:3px;color:var(--text-2);background:var(--panel)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- top bar ---------- */
+.top{height:56px;display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-mark{width:22px;height:22px}
+.brand b{font-family:var(--f-disp);font-stretch:70%;font-weight:800;font-size:19px;letter-spacing:.01em}
+.research{display:flex;flex-direction:column;line-height:1.2;padding-left:18px;border-left:1px solid var(--line)}
+.research .name{font-weight:600;font-size:13px}
+.research .id{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.stages{display:grid;grid-template-columns:repeat(9,1fr);gap:9px;align-self:center;max-width:720px;justify-self:center;width:100%}
+.stg{display:flex;flex-direction:column;gap:4px;text-align:left}
+.stg .bar{height:3px;background:var(--line);position:relative;overflow:hidden}
+.stg .bar i{position:absolute;inset:0 auto 0 0;background:var(--text-2)}
+.stg.human .bar i{background:var(--text)}
+.stg .lbl{font-family:var(--f-disp);font-stretch:68%;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:5px}
+.stg .lbl em{font-style:normal;font-family:var(--f-mono);font-stretch:80%;font-size:9.5px;font-weight:400;letter-spacing:0;text-transform:none}
+.stg.waits .lbl{color:var(--text)}
+.stg.waits .lbl::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--conf);flex:none}
+.stg.cur .lbl{color:var(--text)}
+.stg.cur .bar{outline:1px solid var(--text);outline-offset:1px}
+.top-r{display:flex;align-items:center;gap:14px}
+.theme{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.theme button{padding:4px 9px;font-size:12px;color:var(--muted)}
+.theme button[aria-pressed="true"]{background:var(--sunk);color:var(--text)}
+.people{display:flex;gap:4px}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;border:1px solid var(--line-2)}
+.av.me{background:var(--text);color:var(--bg);border-color:var(--text)}
+
+/* ---------- layout ---------- */
+main{height:calc(100vh - 56px - 34px);display:grid;grid-template-columns:252px 1fr minmax(420px,460px)}
+main.home{grid-template-columns:252px 1fr minmax(340px,420px)}
+main.wide-dec{grid-template-columns:252px minmax(420px,1fr) minmax(560px,1.15fr)}
+.pane{overflow:auto;min-width:0}
+.rail{background:var(--panel-2);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.ev{background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.dec{background:var(--panel)}
+.pane-h{position:sticky;top:0;z-index:3;background:inherit;padding:12px 18px 10px;border-bottom:1px solid var(--line)}
+.eyebrow{font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-disp);font-stretch:70%;font-weight:750;font-size:30px;line-height:1.05;margin:2px 0 4px;letter-spacing:.003em}
+h2{font-family:var(--f-disp);font-stretch:72%;font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase;margin:0}
+h3{font-size:14px;margin:0;font-weight:650}
+.lineage{color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.lineage span::before{content:"· ";}
+.lineage span:first-child::before{content:""}
+
+/* rail / queue */
+.rail-h{padding:12px 14px 8px;display:flex;justify-content:space-between;align-items:center}
+.newbtn{font-size:12px;font-weight:600;padding:4px 8px;border:1px solid var(--line-2);border-radius:4px}
+.newbtn:hover{background:var(--panel)}
+.q{list-style:none;margin:0;padding:0 6px 10px}
+.qi{display:block;width:100%;text-align:left;padding:8px 8px 9px;border-radius:4px;border-left:3px solid transparent;margin-bottom:1px}
+.qi:hover{background:var(--panel)}
+.qi.on{background:var(--panel);border-left-color:var(--text)}
+.qi .t{font-size:13px;font-weight:600;line-height:1.25;display:block}
+.qi .m{display:flex;justify-content:space-between;margin-top:3px;color:var(--muted);font-size:11.5px}
+.qi .stage{font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.qi.done .t{text-decoration:line-through;color:var(--muted)}
+.rail-foot{margin-top:auto;padding:10px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:4px;font-family:var(--f-mono);font-stretch:85%;font-size:10px;line-height:17px;padding:0 6px;border-radius:2px;border:1px solid var(--line-2);color:var(--text-2);white-space:nowrap}
+.chip.allowed{color:var(--ok);border-color:transparent;background:var(--ok-bg)}
+.chip.ask{color:var(--warn);border-style:dashed;border-color:currentColor}
+.chip.blocked{color:var(--conf);border-color:transparent;background:var(--conf-bg)}
+.chip.lang{text-transform:uppercase;min-width:26px;justify-content:center}
+.chip.state-approved{color:var(--text);border-color:var(--text)}
+.chip.state-parked{color:var(--muted);border-style:dotted}
+.chip.state-rejected{color:var(--muted);text-decoration:line-through}
+.chip.state-captured{color:var(--ok);border-color:var(--ok)}
+.chip.state-failed{color:var(--conf);border-color:var(--conf)}
+
+/* provenance: the two inks */
+.src-tag,.cur-tag{display:inline-flex;align-items:center;gap:5px;font-family:var(--f-mono);font-stretch:85%;font-size:10px;line-height:18px;padding:0 6px 0 5px;border-radius:2px;white-space:nowrap}
+.src-tag{background:var(--src-bg);color:var(--text)}
+.src-tag::before{content:"";width:7px;height:7px;transform:rotate(45deg);background:var(--src-line);flex:none}
+.cur-tag{background:var(--cur-bg);color:var(--cur)}
+.cur-tag::before{content:"";width:7px;height:7px;border-radius:50%;border:2px solid var(--cur-line);flex:none}
+mark.q{background:var(--src-bg);color:inherit;padding:1px 2px;border-bottom:2px solid var(--src-line)}
+.quote{font-size:13px;line-height:1.45;color:var(--text-2)}
+.quote q{quotes:"\201C" "\201D"}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:7px 12px;border-radius:4px;border:1px solid var(--line-2);background:var(--panel)}
+.btn:hover{border-color:var(--text-2)}
+.btn.primary{background:var(--ink-btn);color:var(--ink-btn-text);border-color:var(--ink-btn)}
+.btn.primary .k{background:transparent;color:inherit;border-color:currentColor;opacity:.7}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.small{font-size:12px;padding:4px 8px}
+.row{display:flex;align-items:center;gap:8px}
+.spacer{flex:1}
+
+/* ---------- inbox ---------- */
+.inbox{background:var(--panel);border-right:1px solid var(--line)}
+.ib-h{padding:22px 28px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;gap:20px}
+.ib-h .sum{color:var(--text-2);font-size:13px;max-width:440px}
+.ib-sort{white-space:nowrap;margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.ib-sort b{color:var(--text);font-weight:600}
+.ibl{list-style:none;margin:0;padding:0}
+.ibr{display:grid;grid-template-columns:72px 1fr 120px 118px;gap:16px;align-items:center;padding:13px 28px;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.ibr:hover{background:var(--panel-2)}
+.ibr.on{background:var(--panel-2)}
+.ibr.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--text)}
+.ibr .stage{font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ibr .t{font-weight:600;font-size:14.5px}
+.ibr .d{color:var(--muted);font-size:12.5px;margin-top:1px}
+.unb{display:flex;flex-direction:column;gap:4px}
+.unb .n{font-family:var(--f-disp);font-stretch:75%;font-weight:700;font-size:16px}
+.unb .n small{font-family:var(--f-ui);font-size:11.5px;font-weight:400;color:var(--muted);margin-left:4px}
+.unb .bar{height:4px;background:var(--line)}
+.unb .bar i{display:block;height:100%;background:var(--text-2)}
+.ibr .who{font-size:12px;color:var(--muted);text-align:right}
+.ib-group{padding:16px 28px 6px;font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
+.side{background:var(--bg);display:flex;flex-direction:column}
+.side .map-wrap{padding:14px}
+.side .note{padding:0 18px 16px;color:var(--text-2);font-size:12.5px}
+
+/* ---------- map ---------- */
+.map-wrap{position:relative}
+.map{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:3px;background:var(--m-ground)}
+.map text{font-family:var(--f-ui)}
+.map .pk{font-family:var(--f-disp);font-stretch:68%;font-weight:700;letter-spacing:.12em;font-size:12px;fill:var(--m-label)}
+.map .el{font-family:var(--f-mono);font-size:9px;fill:var(--m-label);opacity:.8}
+.map .pl{font-size:10.5px;fill:var(--m-label);font-weight:500}
+.map .ft{font-family:var(--f-mono);font-size:9.5px;font-weight:500}
+.legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--text-2);margin-top:8px}
+.legend .sw{display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- evidence ---------- */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 14px;background:var(--panel-2);position:sticky;top:0;z-index:3}
+.tab{padding:10px 12px 9px;font-size:12.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;gap:6px;align-items:center}
+.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text);font-weight:600}
+.tab .chip{font-size:9px;line-height:14px;padding:0 4px}
+.ev-body{padding:16px 18px 24px}
+.ev-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;color:var(--muted);font-size:12px}
+.ev-meta a{color:var(--cur);text-decoration:none}
+.ev-meta a:hover{text-decoration:underline}
+.capture{background:var(--panel);border:1px solid var(--line);padding:18px 22px;font-size:13.5px;line-height:1.6;color:var(--text-2)}
+.capture h4{margin:0 0 4px;font-size:17px;color:var(--text)}
+.capture .by{font-size:11.5px;color:var(--muted);margin-bottom:12px}
+.capture p{margin:0 0 10px}
+.trans{margin-top:10px;padding:10px 12px;border-left:2px solid var(--line-2);font-size:12.5px;color:var(--muted)}
+.trans b{font-weight:600;color:var(--text-2)}
+.page-photo{position:relative;background:#F3EFE6;color:#2A2723;border:1px solid var(--line);box-shadow:0 1px 0 var(--line);padding:22px 26px 26px;font-family:Georgia,serif;font-size:13px;line-height:1.55;transform:rotate(-.6deg);margin:6px 4px 14px}
+[data-theme="dark"] .page-photo{filter:brightness(.86)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .page-photo{filter:brightness(.86)}}
+.page-photo .pg{position:absolute;right:14px;top:10px;font-size:11px;color:#7A746A}
+.page-photo h5{margin:0 0 6px;font-size:15px;letter-spacing:.02em}
+.page-photo p{margin:0 0 8px}
+.page-photo mark.q{background:rgba(250,219,106,.7);border-bottom-color:#C99A00;color:#2A2723}
+.page-photo .cols{display:grid;grid-template-columns:1fr 150px;gap:16px}
+.dbtable{width:100%;border-collapse:collapse;font-size:13px;background:var(--panel);border:1px solid var(--line)}
+.dbtable td,.dbtable th{padding:7px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dbtable th{font-weight:500;color:var(--muted);width:140px;font-size:12px}
+.dbtable tr.hl td{background:var(--src-soft)}
+.dbtable tr.hl td:last-child{box-shadow:inset -3px 0 0 var(--src-line)}
+
+/* ---------- decision forms ---------- */
+.dec-body{padding:0 0 40px}
+.sec{border-bottom:1px solid var(--line)}
+.sec-h{display:flex;align-items:center;gap:10px;padding:14px 18px 8px}
+.sec-h .n{font-family:var(--f-mono);font-size:10.5px;color:var(--muted)}
+.fld{padding:10px 18px 14px 15px;border-left:3px solid transparent;cursor:pointer}
+.fld.on{border-left-color:var(--text);background:var(--panel-2)}
+.fld-h{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.fld-h h3{font-size:14px}
+.fld-h .agree{font-size:12px;color:var(--muted)}
+.fld-h .disp-badge{font-family:var(--f-disp);font-stretch:70%;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--conf)}
+.opts{display:flex;flex-direction:column;gap:4px}
+.opt{display:grid;grid-template-columns:22px 92px 1fr auto;gap:10px;align-items:start;padding:7px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);text-align:left;width:100%}
+.opt:hover{border-color:var(--line-2)}
+.opt .val{font-family:var(--f-disp);font-stretch:78%;font-weight:700;font-size:17px;line-height:1.1}
+.opt .orig{font-size:12px;color:var(--text-2);line-height:1.35}
+.opt .orig i{color:var(--muted);font-style:normal}
+.opt .who{font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap}
+.opt .who a{color:var(--cur);text-decoration:none;font-family:var(--f-mono);font-size:10px}
+.opt.picked{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.opt.picked .k{background:var(--text);color:var(--bg);border-color:var(--text)}
+.decided{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px}
+.decided .lab{color:var(--muted);margin-right:2px}
+.val-pill{display:inline-flex;align-items:baseline;gap:6px;padding:3px 8px;border:1px solid var(--text);border-radius:3px;font-weight:600}
+.val-pill small{font-weight:400;color:var(--muted);font-size:11px}
+.fld-keys{display:flex;gap:12px;margin-top:8px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.fld-keys span{display:inline-flex;gap:5px;align-items:center}
+.agreed-list{display:grid;grid-template-columns:120px 1fr auto;gap:0;font-size:13px}
+.agreed-list > div{padding:6px 0;border-top:1px solid var(--line)}
+.agreed-list .l{color:var(--muted)}
+.agreed-list .c{color:var(--muted);font-size:11.5px;text-align:right}
+.collapsed-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text-2)}
+
+/* pitches */
+.pstrip{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin:4px 0 10px}
+.pcell{border:1px solid var(--line);border-radius:2px;padding:4px 0 3px;text-align:center;font-size:10.5px;background:var(--panel)}
+.pcell b{display:block;font-family:var(--f-disp);font-stretch:75%;font-size:13px}
+.pcell.ok{border-color:var(--ok);color:var(--ok)}
+.pcell.dis{border-color:var(--conf);color:var(--conf);background:var(--conf-bg)}
+.pcell.on{outline:2px solid var(--text);outline-offset:1px}
+.pcell.none{border-style:dashed;color:var(--muted)}
+.pitch-card{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:start}
+.thumb{border:1px solid var(--line);background:var(--panel-2);height:120px;position:relative;overflow:hidden}
+.thumb .cap{position:absolute;left:0;right:0;bottom:0;font-size:10px;padding:2px 5px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted)}
+
+/* features (map) */
+.feat{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.feat .ico{width:18px;height:18px}
+.steps{margin:6px 0 10px;padding-left:18px;font-size:13px;color:var(--text-2)}
+.steps li{margin:3px 0}
+
+/* descent ledger - the strict section */
+.descent{margin:6px 0 0;border:2px solid var(--text);border-radius:3px;background:var(--panel)}
+.descent-h{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:2px solid var(--text);background:var(--panel-2)}
+.descent-h .rule{font-size:12.5px;font-weight:600}
+.descent-h .ho{white-space:nowrap;margin-left:auto;font-family:var(--f-mono);font-size:10px;color:var(--text);border:1px solid var(--text);padding:0 6px;line-height:18px;border-radius:2px}
+.led{display:grid;grid-template-columns:118px 1fr;border-bottom:1px solid var(--line)}
+.led:last-child{border-bottom:0}
+.led .f{padding:9px 12px;font-size:12px;color:var(--muted);border-right:1px solid var(--line)}
+.led .v{padding:8px 12px 10px;font-size:13px}
+.led .v .fact{font-weight:650;font-size:14px;display:block;margin-bottom:4px}
+.led .v .prov{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.led .v .q2{font-size:12px;color:var(--text-2);border-left:3px solid var(--src-line);padding:2px 0 2px 8px;margin-top:5px;background:var(--src-soft)}
+.led .v .c2{font-size:12px;color:var(--cur);border-left:3px solid var(--cur-line);padding:2px 0 2px 8px;margin-top:5px;background:var(--cur-bg)}
+.led.empty .v{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--hatch) 6px 7px)}
+.led.empty .v .fact{color:var(--muted);font-weight:500}
+.led.empty .v .btn{background:var(--panel)}
+
+/* survey */
+.lead-group{border-bottom:1px solid var(--line)}
+.lg-h{display:flex;align-items:center;gap:10px;padding:12px 18px 6px}
+.lg-h .c{font-family:var(--f-mono);font-size:10.5px;color:var(--muted)}
+.lead{display:grid;grid-template-columns:20px 1fr auto;gap:10px;align-items:center;padding:7px 18px 7px 15px;border-left:3px solid transparent;cursor:pointer}
+.lead:hover{background:var(--panel-2)}
+.lead.on{border-left-color:var(--text);background:var(--panel-2)}
+.lead .nm{font-size:13.5px;font-weight:600;line-height:1.25}
+.lead .dm{font-size:11.5px;color:var(--muted)}
+.lead .chips{display:flex;gap:4px;align-items:center;justify-content:flex-end;flex-wrap:wrap;max-width:300px}
+.tick{width:16px;height:16px;border:1.5px solid var(--line-2);border-radius:3px;display:grid;place-items:center;background:var(--panel)}
+.tick.y{background:var(--text);border-color:var(--text)}
+.tick.y::after{content:"";width:8px;height:4px;border:2px solid var(--bg);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.tick.p{border-style:dotted}
+.tick.x::after{content:"";width:9px;height:1.5px;background:var(--muted)}
+.lead.rejected .nm{text-decoration:line-through;color:var(--muted)}
+.addbar{display:flex;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--panel-2);align-items:center}
+.addbar input{flex:1;padding:7px 10px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-size:13px}
+
+/* roster */
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-weight:500;font-size:11.5px;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--line)}
+.tbl tr.off td{color:var(--muted)}
+.tbl tr.on td{background:var(--panel-2)}
+.tbl tr.on td:first-child{box-shadow:inset 3px 0 0 var(--text)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums}
+.filterbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line)}
+.fchip{font-size:12px;padding:3px 9px;border:1px solid var(--line-2);border-radius:12px}
+.fchip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.budget{padding:18px}
+.big{font-family:var(--f-disp);font-stretch:70%;font-weight:750;font-size:44px;line-height:1}
+.big small{font-size:18px;font-weight:600;color:var(--muted);margin-left:6px}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}
+.day{border:1px solid var(--line);padding:8px;border-radius:3px;background:var(--panel)}
+.day .dn{font-size:11.5px;color:var(--muted)}
+.day .dc{font-family:var(--f-disp);font-stretch:75%;font-weight:700;font-size:20px}
+.day .db{height:4px;background:var(--line);margin-top:6px}
+.day .db i{display:block;height:100%;background:var(--text-2)}
+.day.today{border-color:var(--text)}
+
+/* recipe */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--f-disp);font-stretch:70%}
+.site{background:var(--panel);border:1px solid var(--line);font-size:12px;overflow:hidden}
+.site .bar{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.site .bar i{width:7px;height:7px;border-radius:50%;background:var(--line-2)}
+.site .bar span{margin-left:8px;font-family:var(--f-mono);font-size:9.5px;color:var(--muted)}
+.site .body{padding:10px 12px}
+.site .img{height:62px;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--muted);margin:6px 0}
+.site .img.missing{border-style:dashed;border-color:var(--conf);color:var(--conf)}
+.site .ln{height:7px;background:var(--line);margin:5px 0;border-radius:1px}
+.files{list-style:none;margin:0;padding:0;font-size:12px}
+.files li{display:flex;justify-content:space-between;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line)}
+.files li:last-child{border-bottom:0}
+.files .bad{color:var(--conf)}
+.samples{display:flex;gap:6px;margin-bottom:12px}
+.recipe{font-family:var(--f-mono);font-stretch:85%;font-size:11px;background:var(--sunk);border:1px solid var(--line);padding:12px 14px;line-height:1.7;white-space:pre;overflow:auto;color:var(--text-2)}
+.recipe b{color:var(--text);font-weight:500}
+.check{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;font-size:13px;border-top:1px solid var(--line)}
+.check .s{font-weight:700}
+.check .s.ok{color:var(--ok)}
+.check .s.bad{color:var(--conf)}
+
+/* match */
+.mg{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:12px 18px 12px 15px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
+.mg.on{border-left-color:var(--text);background:var(--panel-2)}
+.score{font-family:var(--f-disp);font-stretch:75%;font-weight:750;font-size:22px;line-height:1}
+.score small{display:block;font-family:var(--f-ui);font-weight:400;font-size:10.5px;color:var(--muted);margin-top:3px}
+.sbar{height:3px;background:var(--line);margin-top:6px;position:relative}
+.sbar i{display:block;height:100%;background:var(--text-2)}
+.sbar::after{content:"";position:absolute;left:75%;top:-3px;bottom:-3px;width:1px;background:var(--conf)}
+.mg .names{font-size:13.5px;font-weight:600}
+.mg .names span{font-weight:400;color:var(--muted)}
+.reasons{margin:5px 0 0;padding:0;list-style:none;font-size:12px;color:var(--text-2)}
+.reasons li::before{content:"+ ";color:var(--ok);font-family:var(--f-mono)}
+.reasons li.neg::before{content:"− ";color:var(--conf)}
+.mg .st{margin-top:7px;display:flex;gap:6px;align-items:center}
+.threshold{display:flex;align-items:center;gap:10px;padding:8px 18px;color:var(--conf);font-size:12px;font-weight:600;border-bottom:1px solid var(--line);background:var(--conf-bg)}
+.threshold::before{content:"";height:1px;width:20px;background:var(--conf)}
+.mapping{display:grid;grid-template-columns:1fr 200px;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.mapping select{padding:5px 6px;border:1px solid var(--line-2);border-radius:3px;background:var(--panel);font-size:12.5px}
+.cmp-table{width:100%;border-collapse:collapse;font-size:13px;background:var(--panel);border:1px solid var(--line)}
+.cmp-table th,.cmp-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.cmp-table thead th{font-size:11.5px;color:var(--muted);font-weight:500;background:var(--panel-2)}
+.cmp-table tbody th{font-weight:500;color:var(--muted);font-size:12px;width:96px}
+.cmp-table td.diff{background:var(--conf-bg)}
+.cmp-table td i{color:var(--muted);font-style:normal;font-size:11.5px;display:block}
+
+/* brief */
+.form{padding:18px}
+.form label{display:block;font-size:12px;color:var(--muted);margin:0 0 5px}
+.field-in{width:100%;padding:10px 12px;font-size:17px;font-weight:600;border:1px solid var(--line-2);border-radius:4px;background:var(--panel)}
+.found{margin:6px 0 18px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.found button{display:flex;justify-content:space-between;width:100%;padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:13px}
+.found button:last-child{border-bottom:0}
+.found button.on{background:var(--panel-2);box-shadow:inset 3px 0 0 var(--text)}
+.range{width:100%;accent-color:var(--text)}
+.rv{font-family:var(--f-disp);font-stretch:75%;font-weight:700;font-size:28px}
+.langs{display:flex;gap:6px;flex-wrap:wrap}
+.lang-b{padding:4px 10px;border:1px solid var(--line-2);border-radius:3px;font-size:12.5px}
+.lang-b[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.dbl{list-style:none;margin:0;padding:0;font-size:13px}
+.dbl li{display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line)}
+.idbox{padding:10px 12px;border:1px dashed var(--line-2);border-radius:4px;background:var(--panel-2)}
+
+/* publish */
+.chain{position:relative;padding-left:26px;margin-top:6px}
+.chain::before{content:"";position:absolute;left:8px;top:10px;bottom:24px;width:2px;background:var(--line-2)}
+.link{position:relative;padding:0 0 18px}
+.link::before{content:"";position:absolute;left:-23px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--panel);border:2px solid var(--text-2)}
+.link.cur::before{border-color:var(--cur-line);background:var(--cur-bg)}
+.link.src::before{border-radius:0;transform:rotate(45deg);border-color:var(--src-line);background:var(--src-bg);width:10px;height:10px;left:-22px}
+.link .stage{font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.link .body{background:var(--panel);border:1px solid var(--line);padding:9px 12px;margin-top:4px;font-size:13px}
+.link .body .p{color:var(--muted);margin-top:3px}
+.pubbox{padding:18px}
+.ver{display:flex;align-items:baseline;gap:14px}
+.ver .big{font-size:56px}
+.kv{display:grid;grid-template-columns:130px 1fr;font-size:13px;margin:14px 0}
+.kv div{padding:6px 0;border-top:1px solid var(--line)}
+.kv .l{color:var(--muted)}
+.done-banner{border:2px solid var(--ok);color:var(--ok);padding:12px 14px;border-radius:3px;background:var(--ok-bg);font-weight:600;margin-bottom:14px}
+
+/* footer */
+.foot{height:34px;display:flex;align-items:center;gap:16px;padding:0 14px;border-top:1px solid var(--line);background:var(--panel);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.foot .keys{display:flex;gap:12px;align-items:center;overflow:hidden}
+.foot .keys span{display:inline-flex;gap:5px;align-items:center}
+.sample{margin-left:auto;font-family:var(--f-mono);font-size:10px;color:var(--warn);border:1px dashed currentColor;padding:0 6px;line-height:18px;border-radius:2px}
+.proto{display:flex;gap:2px;align-items:center}
+.proto button{padding:2px 6px;border-radius:3px;font-size:11px;color:var(--muted)}
+.proto button.on{color:var(--text);background:var(--sunk)}
+.toast{position:fixed;left:50%;bottom:48px;transform:translateX(-50%) translateY(10px);background:var(--ink-btn);color:var(--ink-btn-text);padding:8px 14px;border-radius:4px;font-size:13px;opacity:0;transition:opacity .15s,transform .15s;pointer-events:none;z-index:20}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="3" width="9" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="8" width="5" height="3" fill="var(--src-line)"/><path d="M13 7h8M13 11h8M13 15h5" stroke="currentColor" stroke-width="1.6"/></svg>
+    <b>Evidence desk</b>
+  </div>
+  <div class="research">
+    <span class="name">Tre Cime di Lavaredo</span>
+    <span class="id mono">italy/dolomites/tre-cime-di-lavaredo-a1b2</span>
+  </div>
+  <nav class="stages" id="stages" aria-label="Research progress"></nav>
+  <div class="top-r">
+    <div class="theme" role="group" aria-label="Theme">
+      <button data-th="system">Auto</button><button data-th="light">Light</button><button data-th="dark">Dark</button>
+    </div>
+    <div class="people"><span class="av me" title="Michel (you)">MU</span><span class="av" title="Dan">DK</span></div>
+  </div>
+</header>
+<main id="app"></main>
+<footer class="foot">
+  <div class="keys" id="keys"></div>
+  <span class="sample">SAMPLE DATA · PROTOTYPE</span>
+  <div class="proto" id="proto"></div>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ======================================================================
+   Evidence desk - clickable prototype. All content is invented sample data.
+   ====================================================================== */
+const RID = 'italy/dolomites/tre-cime-di-lavaredo-a1b2';
+
+const STAGES = [
+  {n:'Brief',p:100},{n:'Survey',p:86,w:1},{n:'Roster',p:100},{n:'Capture',p:41,w:1},{n:'Extract',p:38},
+  {n:'Match',p:22,w:1},{n:'Normalise',p:20},{n:'Review',p:11,w:1,c:'3/28'},{n:'Publish',p:4,w:1,c:'1/28'}
+];
+
+const INBOX = [
+  {id:'survey', stage:'Survey', screen:'survey', t:'Approve 14 leads', d:'2 added by Dan · 1 book to buy', u:180, unit:'pages', who:'Survey agent · run survey-1'},
+  {id:'recipe', stage:'Capture', screen:'recipe', t:'Check recipe: local blog A', d:'3 sample pages captured · 1 issue', u:61, unit:'pages', who:'Recipe agent · run recipe-2'},
+  {id:'roster', stage:'Capture', screen:'roster', t:'Confirm search queue', d:'about 84 searches of 300 remaining', u:28, unit:'routes', who:'Roster · run roster-1'},
+  {id:'match', stage:'Match', screen:'match', t:'Confirm 5 groups, map 1 by hand', d:'1 group below threshold', u:7, unit:'drafts', who:'Matching agent · run match-1'},
+  {id:'review', stage:'Review', screen:'review', t:'Review Spigolo Giallo', d:'3 disagreements · descent incomplete', u:1, unit:'route', who:'Draft · run normalise-2'},
+  {id:'publish', stage:'Publish', screen:'publish', t:'Publish Spigolo Giallo v3', d:'review finished by Michel', u:1, unit:'route', who:'Michel · review-1'},
+];
+
+const SCREENS = [
+  ['inbox','Inbox'],['brief','Brief'],['survey','Survey'],['roster','Roster'],['recipe','Recipe'],['match','Match'],['review','Review'],['publish','Publish']
+];
+
+const S = {
+  screen:'inbox', theme:'system', focus:{inbox:0,survey:1,roster:0,match:0,review:0},
+  radius:2, place:'Tre Cime di Lavaredo', langs:{it:true,de:true,en:true,fr:false},
+  leadState:{}, groupState:{}, field:{}, evTab:null, sample:0, published:false, recipeOk:false, queueOn:false,
+  pubField:0, done:{}
+};
+
+/* ---------------- map ---------------- */
+const PEAKS = {
+  ovest:'290,215 305,195 330,188 352,196 372,212 370,238 355,258 330,266 305,258 292,240',
+  grande:'405,205 420,180 448,170 478,176 498,196 500,225 488,250 460,262 430,258 410,240',
+  piccola:'528,230 538,212 556,205 575,212 585,230 580,252 562,262 542,258 530,246',
+  frida:'590,240 600,234 610,242 607,256 595,258',
+  picc2:'578,270 586,264 594,270 590,280 580,281'
+};
+function northEdge(pts){const a=pts.split(' ');return a.slice(0,Math.ceil(a.length/2)+1).join(' ')}
+function mapSVG(o={}){
+  const id='m'+Math.random().toString(36).slice(2,7);
+  let vb=o.vb||'110 70 740 440';
+  if(o.radius){const W=Math.max(900,o.radius*200*2*1.2),H=W*580/900;vb=`${455-W/2} ${260-H/2} ${W} ${H}`;}
+  let s=`<svg class="map" viewBox="${vb}" role="img" aria-label="Sketch map of the Tre Cime di Lavaredo area">
+  <defs>
+    <pattern id="${id}s" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="var(--m-scree)"/><circle cx="6.5" cy="6" r=".8" fill="var(--m-scree)"/></pattern>
+    <pattern id="${id}r" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--m-rock-edge)" stroke-width=".6" opacity=".45"/></pattern>
+  </defs>
+  <rect x="-3000" y="-3000" width="7000" height="7000" fill="var(--m-ground)"/>
+  <g fill="none" stroke="var(--m-contour)" stroke-width="1.2">
+    <path d="M80,260 C60,30 340,0 470,8 C660,15 840,80 845,255 C850,430 640,480 450,478 C260,476 95,450 80,260Z"/>
+    <path d="M140,250 C130,80 350,50 465,55 C620,58 770,110 775,250 C780,380 610,420 450,418 C290,416 150,400 140,250Z"/>
+    <path d="M200,245 C195,120 360,95 460,98 C590,100 710,140 712,245 C714,340 590,370 455,368 C320,366 205,350 200,245Z" stroke-width="1.6"/>
+    <path d="M250,240 C250,150 380,130 460,135 C560,138 660,160 660,240 C660,310 560,330 450,328 C340,326 250,320 250,240Z"/>
+    <path d="M30,560 C200,520 360,540 470,530 C640,515 780,540 890,500"/>
+  </g>
+  <path d="M275,268 C350,298 520,300 625,282 L648,336 C520,356 360,352 262,322Z" fill="url(#${id}s)"/>
+  <path d="M290,170 C360,140 520,140 600,190 L580,205 C520,170 380,165 300,190Z" fill="url(#${id}s)" opacity=".7"/>
+  <g fill="var(--m-water)"><ellipse cx="770" cy="150" rx="14" ry="8"/><ellipse cx="795" cy="160" rx="9" ry="6"/></g>
+  <path d="M20,580 C90,540 140,500 200,468" fill="none" stroke="var(--m-road)" stroke-width="5"/>
+  <g fill="none" stroke="var(--m-path)" stroke-width="1.6" stroke-dasharray="5 4">
+    <path d="M250,440 C320,430 400,420 470,412 C530,406 570,404 600,400"/>
+    <path d="M600,400 C630,370 660,330 680,300"/>
+    <path d="M250,440 C220,380 215,300 235,262 C260,190 330,135 420,122 C520,110 640,105 720,110"/>
+    <path d="M680,300 C700,230 712,170 720,110"/>
+  </g>
+  <g font-family="var(--f-mono)" font-size="9" fill="var(--m-path)"><text x="398" y="432">101</text><text x="645" y="352">101</text><text x="300" y="158">105</text><text x="712" y="200">102</text></g>`;
+  for(const k in PEAKS){
+    s+=`<polygon points="${PEAKS[k]}" fill="var(--m-rock)"/><polygon points="${PEAKS[k]}" fill="url(#${id}r)"/>
+    <polyline points="${northEdge(PEAKS[k])}" fill="none" stroke="var(--m-rock-edge)" stroke-width="3" stroke-linejoin="round"/>`;
+  }
+  s+=`<text class="pk" x="331" y="176" text-anchor="middle">CIMA OVEST</text><text class="el" x="331" y="230" text-anchor="middle">2973</text>
+  <text class="pk" x="452" y="158" text-anchor="middle">CIMA GRANDE</text><text class="el" x="452" y="220" text-anchor="middle">2999</text>
+  <text class="pk" x="557" y="196" text-anchor="middle">CIMA PICCOLA</text><text class="el" x="556" y="238" text-anchor="middle">2857</text>
+  <text class="pl" x="616" y="240" font-size="9" opacity=".8">P. di Frida</text>
+  <g fill="var(--panel)" stroke="var(--m-label)" stroke-width="1.4">
+    <rect x="244" y="434" width="12" height="12"/><rect x="594" y="394" width="12" height="12"/><rect x="714" y="104" width="12" height="12"/>
+  </g>
+  <rect x="166" y="456" width="38" height="22" rx="2" fill="var(--panel)" stroke="var(--m-label)" stroke-width="1.4"/>
+  <text x="185" y="471" text-anchor="middle" font-weight="700" font-size="12" fill="var(--m-label)">P</text>
+  <text class="pl" x="262" y="452">Rif. Auronzo <tspan class="el">2320</tspan></text>
+  <text class="pl" x="612" y="414">Rif. Lavaredo <tspan class="el">2344</tspan></text>
+  <text class="pl" x="732" y="114">Rif. Locatelli <tspan class="el">2405</tspan></text>
+  <text class="pl" x="128" y="496">car park</text>
+  <path d="M672,296 q8,4 16,0 M672,304 q8,-4 16,0" fill="none" stroke="var(--m-label)" stroke-width="1.4"/>
+  <text class="pl" x="694" y="304">Forcella Lavaredo <tspan class="el">2454</tspan></text>
+  <path d="M228,258 q7,4 14,0 M228,266 q7,-4 14,0" fill="none" stroke="var(--m-label)" stroke-width="1.4"/>
+  <text class="pl" x="128" y="250">Forc. Col di Mezzo</text>
+  <g transform="translate(852,40)" fill="var(--m-label)"><path d="M0,-18 L6,4 L0,0 L-6,4Z"/><text y="18" text-anchor="middle" font-size="10" font-weight="700">N</text></g>
+  <g transform="translate(40,40)" stroke="var(--m-label)" fill="var(--m-label)"><line x1="0" y1="0" x2="100" y2="0" stroke-width="2"/><line x1="0" y1="-4" x2="0" y2="4"/><line x1="100" y1="-4" x2="100" y2="4"/><text x="50" y="16" text-anchor="middle" font-size="9.5" stroke="none" font-family="var(--f-mono)">500 m</text></g>`;
+  if(o.radius){
+    const r=o.radius*200;
+    s+=`<circle cx="455" cy="260" r="${r}" fill="var(--cur-bg)" fill-opacity=".5" stroke="var(--cur-line)" stroke-width="2" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>
+    <line x1="455" y1="260" x2="${455+r}" y2="260" stroke="var(--cur-line)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    <text x="${455+r/2}" y="${260+r*0.1}" text-anchor="middle" font-family="var(--f-mono)" font-weight="600" font-size="${r*0.07}" fill="var(--cur)">${o.radius} km</text>
+    <circle cx="455" cy="260" r="${r*0.02+4}" fill="var(--text)" stroke="var(--panel)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  }
+  (o.lines||[]).forEach(l=>{
+    const src=l.p==='src';
+    s+=`<path d="${l.d}" fill="none" stroke="${src?'var(--src-line)':'var(--cur-line)'}" stroke-width="${l.on?4:3}" ${src?'':'stroke-dasharray="7 4"'} stroke-linecap="round"/>`;
+    if(l.label) s+=`<text class="ft" x="${l.lx}" y="${l.ly}" fill="${src?'var(--src)':'var(--cur)'}">${l.label}</text>`;
+  });
+  (o.pins||[]).forEach(p=>{
+    const src=p.p==='src', c=src?'var(--src-line)':'var(--cur-line)';
+    const mk = p.p==='none'
+      ? `<circle r="7" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2 2"/>`
+      : src ? `<rect x="-6" y="-6" width="12" height="12" transform="rotate(45)" fill="${c}" stroke="var(--m-ground)" stroke-width="2"/>`
+            : `<circle r="7" fill="var(--m-ground)" stroke="${c}" stroke-width="3"/>`;
+    s+=`<g transform="translate(${p.x},${p.y})">${p.on?`<circle r="15" fill="none" stroke="var(--text)" stroke-width="1.5"/>`:''}${mk}${p.n?`<text y="3.5" text-anchor="middle" font-size="9" font-weight="700" fill="${src?'#1a1a1a':'var(--cur)'}">${p.n}</text>`:''}
+      ${p.label&&p.tx!==undefined?`<line x1="0" y1="0" x2="${p.tx-p.x}" y2="${p.ty-p.y}" stroke="var(--muted)" stroke-width=".8"/>`:''}
+      ${p.label?`<text class="ft" x="${p.tx!==undefined?p.tx-p.x+(p.anchor==='end'?-4:4):(p.lx??12)}" y="${p.tx!==undefined?p.ty-p.y+3:(p.ly??4)}" fill="${p.p==='none'?'var(--muted)':src?'var(--src)':'var(--cur)'}" text-anchor="${p.anchor||'start'}">${p.label}</text>`:''}</g>`;
+  });
+  return s+'</svg>';
+}
+const LEGEND = `<div class="legend"><span class="sw"><span class="src-tag">from source</span> solid, diamond</span><span class="sw"><span class="cur-tag">placed by curator</span> dashed, ring</span></div>`;
+
+/* ---------------- helpers ---------------- */
+const $=s=>document.querySelector(s);
+const K=k=>`<span class="k">${k}</span>`;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
+function go(sc){S.screen=sc;S.evTab=null;render();}
+
+function rail(activeId){
+  return `<aside class="pane rail">
+    <div class="rail-h"><span class="eyebrow">Needs a human · ${INBOX.filter(i=>!S.done[i.id]).length}</span><button class="newbtn" data-go="brief">New research</button></div>
+    <ul class="q">${INBOX.map(i=>`<li><button class="qi ${i.id===activeId?'on':''} ${S.done[i.id]?'done':''}" data-go="${i.screen}">
+      <span class="stage">${i.stage}</span><span class="t">${i.t}</span>
+      <span class="m"><span>unblocks ${i.u} ${i.unit}</span></span></button></li>`).join('')}</ul>
+    <div class="rail-foot">${K('[')} ${K(']')} previous / next item · ${K('i')} inbox</div>
+  </aside>`;
+}
+
+/* ---------------- screens ---------------- */
+function vInbox(){
+  const f=S.focus.inbox;
+  const max=Math.max(...INBOX.map(i=>i.u));
+  return `<aside class="pane rail">
+    <div class="rail-h"><span class="eyebrow">Researches</span><button class="newbtn" data-go="brief">New research</button></div>
+    <ul class="q">
+      <li><button class="qi on"><span class="stage">Dolomites</span><span class="t">Tre Cime di Lavaredo</span><span class="m"><span>6 decisions waiting</span><span class="mono">a1b2</span></span></button></li>
+      <li><button class="qi"><span class="stage">N. Ireland</span><span class="t">Mourne Mountains</span><span class="m"><span>2 waiting</span><span class="mono">c7e0</span></span></button></li>
+      <li><button class="qi"><span class="stage">Spain</span><span class="t">Puig Campana</span><span class="m"><span>queue paused</span><span class="mono">f3d9</span></span></button></li>
+    </ul>
+    <div class="rail-foot">Run numbers: survey-1, roster-1, capture-2, extract-3, match-1, normalise-2</div>
+  </aside>
+  <section class="pane inbox">
+    <div class="ib-h">
+      <div><div class="eyebrow">Tre Cime di Lavaredo</div><h1>6 decisions waiting</h1>
+      <div class="sum">The agents have stopped where a person has to decide. The top item frees the most work behind it.</div></div>
+      <div class="ib-sort">Sorted by <b>work unblocked</b></div>
+    </div>
+    <ul class="ibl">${INBOX.map((i,n)=>`<li class="ibr ${n===f?'on':''}" data-go="${i.screen}" data-i="${n}">
+      <span class="stage">${i.stage}</span>
+      <div><div class="t">${i.t}</div><div class="d">${i.d}</div></div>
+      <div class="unb"><span class="n">${i.u}<small>${i.unit}</small></span><span class="bar"><i style="width:${Math.max(4,i.u/max*100)}%"></i></span></div>
+      <div class="who">${i.who.split(' · ')[0]}<br><span class="mono">${i.who.split(' · ')[1]||''}</span></div>
+    </li>`).join('')}</ul>
+    <div class="ib-group">Running, nothing to decide</div>
+    <ul class="ibl">
+      <li class="ibr" style="cursor:default"><span class="stage">Extract</span><div><div class="t" style="font-weight:500">Extracting 23 of 61 pages</div><div class="d">extract-3 · picture agent labelling 140 images</div></div><div class="unb"><span class="bar"><i style="width:38%"></i></span></div><div class="who">agent</div></li>
+      <li class="ibr" style="cursor:default"><span class="stage">Capture</span><div><div class="t" style="font-weight:500">Search queue paused for today</div><div class="d">resumes Wed 2 Dec, 40 searches a day</div></div><div class="unb"><span class="bar"><i style="width:12%"></i></span></div><div class="who">queue</div></li>
+    </ul>
+  </section>
+  <aside class="pane side">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Where the decisions are</div></div>
+    <div class="map-wrap">${mapSVG({radius:0,pins:[
+      {x:566,y:286,p:'cur',label:'Spigolo Giallo · review',tx:610,ty:350,on:f===4||f===5},
+      {x:452,y:172,p:'cur',label:'Comici-Dimai · match',tx:560,ty:120,on:f===3},
+      {x:330,y:192,p:'cur',label:'Cassin-Ratti · match',tx:200,ty:140,on:f===3}
+    ]})}</div>
+    <div class="note">Pins show routes with a decision waiting. Survey and recipe items cover the whole area.</div>
+  </aside>`;
+}
+
+function vBrief(){
+  return `${rail('')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Point and radius</div></div>
+    <div class="ev-body">${mapSVG({radius:S.radius})}
+      <div class="legend"><span>Centre 46.6187 N, 12.3036 E</span><span>Box for scrapers: ${(S.radius*2).toFixed(0)} × ${(S.radius*2).toFixed(0)} km, results trimmed to the circle</span></div>
+    </div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Brief · new research</div><h1>Where are we looking?</h1></div>
+    <div class="form">
+      <label for="place">Place</label>
+      <input id="place" class="field-in" value="${S.place}" autocomplete="off">
+      <div class="found" id="found">
+        <button class="on"><span>Tre Cime di Lavaredo <span class="muted">· Belluno / South Tyrol, Italy</span></span><span class="mono muted">peak group</span></button>
+        <button><span>Rifugio Auronzo <span class="muted">· Belluno, Italy</span></span><span class="mono muted">hut</span></button>
+      </div>
+      <label for="rad">Radius</label>
+      <div class="row"><span class="rv" id="rv">${S.radius} km</span><span class="spacer"></span><span class="muted" style="font-size:12px">Drive time comes later</span></div>
+      <input id="rad" class="range" type="range" min="1" max="6" step="0.5" value="${S.radius}">
+      <label style="margin-top:16px">Languages to search</label>
+      <div class="langs">${Object.entries({it:'Italian',de:'German',en:'English',fr:'French'}).map(([k,v])=>`<button class="lang-b" data-lang="${k}" aria-pressed="${S.langs[k]}">${v}</button>`).join('')}</div>
+      <label style="margin-top:18px">Default databases, always included</label>
+      <ul class="dbl"><li><span>database 1</span><span class="chip allowed">allowed</span></li><li><span>database 2</span><span class="chip allowed">allowed</span></li><li><span>database 3</span><span class="chip ask">ask first</span></li><li><span>OpenStreetMap extract</span><span class="chip allowed">allowed</span></li><li class="muted"><span>+ 4 more</span><span></span></li></ul>
+      <label style="margin-top:18px">Research id</label>
+      <div class="idbox mono">${RID}</div>
+      <div class="row" style="margin-top:18px"><button class="btn primary" data-act="start">Start research ${K('↵')}</button><span class="muted" style="font-size:12px">Runs the survey agent next</span></div>
+    </div>
+  </aside>`;
+}
+
+const LEADS = [
+  {g:'Databases',items:[
+    {n:'database 1',d:'routes + coordinates',l:'en',pm:'allowed',r:'copyrighted',st:'approved'},
+    {n:'database 2',d:'community route wiki',l:'de',pm:'allowed',r:'open licence',st:'approved'},
+    {n:'database 3',d:'Italian crag index',l:'it',pm:'ask',r:'copyrighted',st:'parked',note:'contact recorded: info@ (sample)'},
+    {n:'OpenStreetMap extract',d:'footpaths, huts, parking',l:'—',pm:'allowed',r:'open licence',st:'approved'}]},
+  {g:'Websites',items:[
+    {n:'local blog A',d:'trip reports, 61 posts tagged “vie lunghe”',l:'it',pm:'allowed',r:'copyrighted',st:'found'},
+    {n:'hut website',d:'Rifugio Lavaredo, access notes',l:'it',pm:'allowed',r:'copyrighted',st:'found'},
+    {n:'guide office site',d:'route descriptions, 12 pages',l:'de',pm:'ask',r:'copyrighted',st:'found'},
+    {n:'climbing forum',d:'condition threads',l:'it',pm:'blocked',r:'copyrighted',st:'found',note:'robots.txt disallows /threads'}]},
+  {g:'Social',items:[
+    {n:'video channel',d:'3 ascent videos of Spigolo Giallo',l:'it',pm:'allowed',r:'copyrighted',st:'found'},
+    {n:'photo account',d:'abseil anchors, 2024',l:'en',pm:'allowed',r:'copyrighted',st:'found'}]},
+  {g:'Search results',items:[
+    {n:'search: “Gelbe Kante Abstieg”',d:'9 results, 4 new domains',l:'de',pm:'allowed',r:'copyrighted',st:'found'},
+    {n:'search: “Spigolo Giallo discesa”',d:'11 results, 3 new domains',l:'it',pm:'allowed',r:'copyrighted',st:'found'}]},
+  {g:'Books owned',items:[
+    {n:'guidebook A',d:'photos of pages 108–131, Michel',l:'de',pm:'allowed',r:'own',st:'captured'}]},
+  {g:'Books to buy',items:[
+    {n:'guidebook C',d:'Dolomites east, 2022 edition, about €32',l:'it',pm:'allowed',r:'copyrighted',st:'found'}]},
+  {g:'Uploads',items:[
+    {n:'descent sketch',d:'Dan, from a 2019 ascent',l:'en',pm:'allowed',r:'own',st:'captured'},
+    {n:'car park photo',d:'Dan, ticket machine sign',l:'en',pm:'allowed',r:'own',st:'approved'}]}
+];
+const FLAT_LEADS = LEADS.flatMap(g=>g.items.map(i=>({...i,g:g.g})));
+function leadSt(i){return S.leadState[i]||FLAT_LEADS[i].st}
+const permLabel={allowed:'allowed',ask:'ask first',blocked:'blocked'};
+
+function vSurvey(){
+  const f=S.focus.survey, L=FLAT_LEADS[f];
+  let idx=0;
+  const list=LEADS.map(g=>`<div class="lead-group"><div class="lg-h"><h2>${g.g}</h2><span class="c">${g.items.length}</span></div>
+    ${g.items.map(it=>{const i=idx++, st=leadSt(i);
+      const tk= st==='approved'||st==='captured'?'y': st==='parked'?'p': st==='rejected'?'x':'';
+      return `<div class="lead ${i===f?'on':''} ${st}" data-lead="${i}">
+        <span class="tick ${tk}"></span>
+        <div><div class="nm">${it.n}</div><div class="dm">${it.d}</div></div>
+        <div class="chips"><span class="chip lang">${it.l}</span><span class="chip ${it.pm}">${permLabel[it.pm]}</span><span class="chip">${it.r}</span><span class="chip state-${st}">${st}</span></div>
+      </div>`}).join('')}</div>`).join('');
+  const permEv = L.pm==='blocked'
+    ? `<div class="led"><div class="f">robots.txt</div><div class="v"><span class="mono">Disallow: /threads/</span><div class="prov" style="margin-top:4px"><span class="src-tag">fetched 23 Nov · survey-1</span></div></div></div>`
+    : L.pm==='ask'
+    ? `<div class="led"><div class="f">Terms</div><div class="v">Section 6 asks for written consent before automated copying.<div class="prov" style="margin-top:4px"><span class="src-tag">terms page · survey-1</span></div></div></div><div class="led"><div class="f">Contact</div><div class="v">Not yet asked. Park it and record the contact.</div></div>`
+    : `<div class="led"><div class="f">robots.txt</div><div class="v"><span class="mono">User-agent: * · Allow: /</span><div class="prov" style="margin-top:4px"><span class="src-tag">fetched 23 Nov · survey-1</span></div></div></div><div class="led"><div class="f">Terms</div><div class="v">No clause on automated access found.</div></div>`;
+  return `${rail('survey')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Lead · ${L.g}</div><h1 style="font-size:26px">${L.n}</h1>
+      <div class="lineage mono"><span>${RID}</span><span>survey-1</span><span>lead ${String(f+1).padStart(3,'0')}</span></div></div>
+    <div class="ev-body">
+      <div class="site" style="margin-bottom:14px"><div class="bar"><i></i><i></i><i></i><span>${L.n.replace(/ /g,'-')}.example/tre-cime</span></div>
+        <div class="body"><div style="font-weight:600;font-size:13px">${L.d}</div><div class="ln" style="width:92%"></div><div class="ln" style="width:80%"></div><div class="img">picture · topo</div><div class="ln" style="width:88%"></div><div class="ln" style="width:60%"></div></div></div>
+      <h2 style="margin:4px 0 8px">Why “${permLabel[L.pm]}”</h2>
+      <div class="descent" style="border-width:1px;border-color:var(--line)">${permEv}
+        <div class="led"><div class="f">Rights</div><div class="v">${L.r}${L.r==='copyrighted'?'. Stored privately as evidence; pictures stay out of the curated record.':'. Pictures may appear in the curated record.'}</div></div></div>
+      <h2 style="margin:18px 0 8px">Crags this lead mentions</h2>
+      ${mapSVG({pins:[{x:556,y:236,p:'src'},{x:452,y:216,p:'src'},{x:331,y:228,p:'src'}]})}
+    </div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Survey · nothing is fetched until you approve</div>
+      <div class="row" style="margin-top:4px"><h1 style="margin:0">${FLAT_LEADS.length} leads</h1><span class="spacer"></span>
+      <button class="btn small" data-act="lead-a">Approve ${K('a')}</button><button class="btn small" data-act="lead-p">Park ${K('p')}</button><button class="btn small" data-act="lead-x">Reject ${K('x')}</button></div></div>
+    <div class="addbar"><input placeholder="Paste a link, or drop a photo or a book’s pages"><button class="btn small">Add link</button><button class="btn small">Photo</button><button class="btn small">Book</button></div>
+    ${list}
+  </aside>`;
+}
+
+const ROUTES = [
+  ['Spigolo Giallo','Cima Piccola','VI',14,4,1],['Via Normale','Cima Piccola','III',8,3,1],['Innerkofler','Cima Piccola','IV',9,2,1],
+  ['Comici-Dimai','Cima Grande','VII-',17,5,1],['Via Normale','Cima Grande','III',10,4,1],['Dülfer','Cima Grande','V+',10,3,1],
+  ['Spigolo Dibona','Cima Grande','V',16,3,1],['Direttissima','Cima Grande','VIII',19,2,1],['Cassin-Ratti','Cima Ovest','VIII-',22,4,1],
+  ['Via Normale','Cima Ovest','III',9,3,1],['Demuth','Cima Ovest','VI',12,2,1],['Spigolo di Frida','Punta di Frida','IV+',6,2,1],
+  ['Boulder lane','Sasso di Sesto','6b',1,1,0],['Sport wall left','Sasso di Sesto','6a',1,1,0],['Ghiaione crack','Torre di Toblin','V',3,1,0],['Slab warm-up','Sasso di Sesto','5c',1,1,0]
+];
+function vRoster(){
+  const f=S.focus.roster;
+  return `${rail('roster')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Roster · run roster-1 · 3 databases + OSM</div><h1 style="font-size:26px">212 routes on 19 crags</h1></div>
+    <div class="filterbar"><span class="muted" style="font-size:12px">Per-route search runs for</span>
+      <button class="fchip" aria-pressed="true">Multi-pitch</button><button class="fchip" aria-pressed="false">Grade ≥ V</button><button class="fchip" aria-pressed="false">Has 2+ sources</button>
+      <span class="spacer"></span><span style="font-size:12px"><b>24</b> pass · <b>4</b> ticked by hand</span></div>
+    <table class="tbl"><thead><tr><th style="width:34px">Search</th><th>Route</th><th>Crag</th><th>Grade</th><th class="num">Pitches</th><th class="num">Sources</th></tr></thead>
+    <tbody>${ROUTES.map((r,i)=>`<tr class="${r[5]?'':'off'} ${i===f?'on':''}" data-route="${i}"><td><span class="tick ${r[5]?'y':''}"></span></td><td><b style="font-weight:${r[5]?600:400}">${r[0]}</b></td><td>${r[1]}</td><td class="mono">${r[2]}</td><td class="num">${r[3]}</td><td class="num">${r[4]}</td></tr>`).join('')}
+    <tr class="off"><td></td><td colspan="5">+ 196 more · crag-level search already ran for all 19 crags</td></tr></tbody></table>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Capture · search by name</div><h1>Confirm search queue</h1></div>
+    <div class="budget">
+      <div class="big">about 84<small>searches</small></div>
+      <div style="margin-top:6px;color:var(--text-2)">of <b>300</b> remaining this month on the search service</div>
+      <div class="kv" style="margin-top:14px"><div class="l">Routes</div><div>28 (24 by filter, 4 by hand)</div><div class="l">Languages</div><div>Italian, German, English</div><div class="l">Per route</div><div>3 searches, one per language</div><div class="l">Daily limit</div><div>40</div></div>
+      <h2>Queue</h2>
+      <div class="days">
+        <div class="day today"><div class="dn">Tue 1 Dec</div><div class="dc">40</div><div class="db"><i style="width:${S.queueOn?35:0}%"></i></div></div>
+        <div class="day"><div class="dn">Wed 2 Dec</div><div class="dc">40</div><div class="db"><i style="width:0"></i></div></div>
+        <div class="day"><div class="dn">Thu 3 Dec</div><div class="dc">4</div><div class="db"><i style="width:0"></i></div></div>
+        <div class="day" style="border-style:dashed"><div class="dn">left after</div><div class="dc" style="color:var(--muted)">216</div></div>
+      </div>
+      <p style="font-size:13px;color:var(--text-2);margin:0 0 14px">Pages found become leads on the route they were searched for. You approve them in Survey before anything is captured.</p>
+      <div class="row"><button class="btn primary" data-act="queue">${S.queueOn?'Queue running':'Start queue'} ${K('a')}</button><button class="btn" data-go="recipe">Next: recipe ${K(']')}</button></div>
+      ${S.queueOn?`<p class="mono muted" style="margin-top:12px">capture-3 · 14 of 40 today · pauses at the daily limit, resumes Wed</p>`:''}
+    </div>
+  </aside>`;
+}
+
+const SAMPLES=[
+  {t:'Spigolo Giallo, agosto 2023',url:'local-blog-a.example/2023/08/spigolo-giallo',imgs:3,got:3,kb:84},
+  {t:'Comici-Dimai: la nord',url:'local-blog-a.example/2022/07/comici-nord',imgs:5,got:5,kb:112},
+  {t:'Galleria: Tre Cime 2021',url:'local-blog-a.example/2021/09/galleria',imgs:9,got:2,kb:41}
+];
+function vRecipe(){
+  const sm=SAMPLES[S.sample];
+  const imgsO=Array.from({length:Math.min(sm.imgs,4)},(_,i)=>`<div class="img">picture ${i+1}</div>`).join('')+(sm.imgs>4?`<div class="muted" style="font-size:11px">+ ${sm.imgs-4} more pictures</div>`:'');
+  return `${rail('recipe')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Original beside capture</div>
+      <div class="samples" style="margin:8px 0 0">${SAMPLES.map((s,i)=>`<button class="btn small ${i===S.sample?'primary':''}" data-sample="${i}">Sample ${i+1} ${K(i+1)}</button>`).join('')}</div></div>
+    <div class="ev-body">
+      <div class="cmp">
+        <div><h4>Original page</h4><div class="site"><div class="bar"><i></i><i></i><i></i><span>${sm.url}</span></div>
+          <div class="body"><div style="font-weight:700;font-size:13px;margin-bottom:6px">${sm.t}</div><div class="ln" style="width:95%"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:90%"></div>${imgsO}<div class="ln" style="width:70%"></div><div class="ln" style="width:82%"></div></div></div></div>
+        <div><h4>Captured · capture-2</h4><div class="site"><div class="bar"><span style="margin:0">capture/local-blog-a/p-04${12+S.sample}/</span></div>
+          <ul class="files">
+            <li><span>page.html</span><span class="mono muted">${sm.kb} KB raw</span></li>
+            <li><span>text.txt</span><span class="mono muted">derived</span></li>
+            ${Array.from({length:Math.min(sm.got,4)},(_,i)=>`<li><span>image-${i+1}.jpg</span><span class="mono muted">kept</span></li>`).join('')}
+            ${sm.got<sm.imgs?`<li class="bad"><span>${sm.imgs-sm.got} gallery pictures</span><span class="mono">not captured</span></li>`:''}
+            ${sm.got>4?`<li><span>+ ${sm.got-4} more images</span><span></span></li>`:''}
+          </ul></div>
+          <div class="capture" style="margin-top:10px;font-size:12.5px;padding:12px 14px"><span class="muted mono" style="font-size:10px">text.txt, first lines</span><br>${S.sample===0?'Salita del 2023 allo Spigolo Giallo. La via ha uno sviluppo di circa 350 m…':S.sample===1?'La parete nord della Cima Grande, via Comici-Dimai, 17 tiri…':'Qualche foto dal giro delle Tre Cime, settembre 2021…'}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Capture · recipe for one site · recipe-2</div><h1>local blog A</h1>
+      <div class="lineage mono"><span>${RID}</span><span>recipe-2</span><span>61 pages waiting</span></div></div>
+    <div class="form">
+      <div class="recipe"><b>start</b>     /tag/tre-cime/
+<b>follow</b>    links matching /20\\d\\d/\\d\\d/*
+<b>pages</b>     posts tagged “vie lunghe”
+<b>images</b>    every picture in the post body
+<b>files</b>     linked .pdf and .gpx
+<b>limit</b>     1 page every 4 s</div>
+      <p class="muted" style="font-size:12px;margin:8px 0 14px">A recipe chooses which pages to fetch. It never drops content from a page.</p>
+      <h2 style="margin-bottom:6px">Checks on 3 samples</h2>
+      <div class="check"><span class="s ok">✓</span><span>Sample 1: page and 3 of 3 pictures</span></div>
+      <div class="check"><span class="s ok">✓</span><span>Sample 2: page and 5 of 5 pictures</span></div>
+      <div class="check"><span class="s bad">!</span><span><b>Sample 3: 2 of 9 pictures.</b> The gallery loads its pictures by script. Send back with a note, or approve and accept the gap.</span></div>
+      <div class="row" style="margin-top:16px;flex-wrap:wrap">
+        <button class="btn primary" data-act="recipe-ok">${S.recipeOk?'Approved':'Approve recipe'} ${K('a')}</button>
+        <button class="btn" data-act="recipe-back">Send back with note ${K('x')}</button>
+      </div>
+    </div>
+  </aside>`;
+}
+
+const GROUPS=[
+  {s:.94,name:'Spigolo Giallo',recs:[['database 1','Spigolo Giallo','en'],['guidebook A','Gelbe Kante','de'],['local blog A','Spigolo Giallo (Comici)','it']],
+    why:['Same peak in all three: Cima Piccola','“Gelbe Kante” translates to “yellow edge”','First ascent 1933 in 2 of 3'],neg:['Lengths differ: 300, 330, 350 m']},
+  {s:.91,name:'Comici-Dimai',recs:[['database 1','Comici-Dimai','en'],['database 2','Comici-Führe Nordwand','de'],['local blog A','Comici-Dimai','it']],why:['North face of Cima Grande in all three','Same first ascent party named'],neg:['Pitches 17 vs 15']},
+  {s:.88,name:'Cassin-Ratti',recs:[['database 1','Cassin-Ratti','en'],['guidebook A','Cassin-Führe','de']],why:['North face of Cima Ovest','Grade and length agree'],neg:[]},
+  {s:.86,name:'Via Normale, Cima Grande',recs:[['database 1','Normal Route','en'],['database 2','Normalweg','de'],['hut website','Via normale','it']],why:['South side, same start gully'],neg:['Hut page also lists the Cima Piccola normal route']},
+  {s:.81,name:'Dülfer',recs:[['database 1','Dülfer','en'],['guidebook A','Dülferriss','de']],why:['Same peak, same aspect','Names match after removing “-riss”'],neg:[]},
+  {s:.58,name:'Spigolo Dibona ?',recs:[['database 1','Spigolo Dibona','en'],['guidebook A','Dibonakante','de'],['local blog A','Dibona + Giallo in giornata','it']],why:['Names translate'],neg:['Blog post describes two routes in one day','Lengths 550 m vs 1100 m'],manual:true}
+];
+function vMatch(){
+  const f=S.focus.match, G=GROUPS[f];
+  const rows=[
+    ['Name',['Spigolo Giallo','Gelbe Kante<i>yellow edge</i>','Spigolo Giallo (Comici)'],0],
+    ['Peak',['Cima Piccola','Kleine Zinne<i>Cima Piccola</i>','Cima Piccola'],0],
+    ['Length',['330 m','ca. 300 m','circa 350 m'],1],
+    ['Pitches',['13','12 SL','14 tiri'],1],
+    ['Grade',['VI+','VI','VI/VI+'],1],
+    ['First ascent',['1933','Comici, Varale, Zanutti 1933','—'],0],
+    ['Start point',['46.6136, 12.3010','topo picture','not stated'],1]
+  ];
+  const manual=G.manual;
+  return `${rail('match')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Records in this group · extract-3</div><h1 style="font-size:26px">${G.name}</h1></div>
+    <div class="ev-body">
+    ${manual?`<table class="cmp-table"><thead><tr><th></th>${G.recs.map(r=>`<th>${r[0]} <span class="chip lang">${r[2]}</span></th>`).join('')}</tr></thead><tbody>
+      <tr><th>Name</th><td>Spigolo Dibona</td><td>Dibonakante<i>Dibona edge</i></td><td class="diff">Dibona + Giallo in giornata<i>Dibona and Giallo in one day</i></td></tr>
+      <tr><th>Peak</th><td>Cima Grande</td><td>Große Zinne</td><td class="diff">Cima Grande, Cima Piccola</td></tr>
+      <tr><th>Length</th><td>550 m</td><td>ca. 550 m</td><td class="diff">1100 m in totale</td></tr>
+      <tr><th>Pitches</th><td>16</td><td>16 SL</td><td class="diff">30 tiri</td></tr></tbody></table>
+      <p class="quote" style="margin-top:12px"><span class="src-tag">local blog A · p-0431</span> <q><mark class="q">Abbiamo concatenato lo Spigolo Dibona e lo Spigolo Giallo</mark> in una lunga giornata.</q><br><span class="muted">We linked Spigolo Dibona and Spigolo Giallo in one long day.</span></p>`
+    :`<table class="cmp-table"><thead><tr><th></th>${GROUPS[0].recs.map(r=>`<th>${r[0]} <span class="chip lang">${r[2]}</span></th>`).join('')}</tr></thead><tbody>
+      ${rows.map(r=>`<tr><th>${r[0]}</th>${r[1].map(v=>`<td class="${r[2]?'diff':''}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
+      <h2 style="margin:18px 0 8px">Start points stated by each record</h2>
+      ${mapSVG({pins:manual?[{x:470,y:262,p:'src',label:'database 1',tx:380,ty:320,anchor:'end'},{x:478,y:270,p:'src',label:'guidebook A',tx:380,ty:342,anchor:'end'}]:[{x:566,y:286,p:'src',label:'database 1',tx:470,ty:320,anchor:'end'},{x:574,y:294,p:'src',label:'guidebook A (topo)',tx:470,ty:342,anchor:'end'},{x:600,y:330,p:'none',label:'local blog A: none stated',tx:470,ty:364,anchor:'end'}]})}
+      ${LEGEND}
+    </div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Match · match-1 · threshold 0.75</div><h1>6 proposed groups</h1>
+      <div class="row" style="margin-top:4px"><button class="btn small" data-act="grp-a">Confirm ${K('a')}</button><button class="btn small" data-act="grp-x">Reject ${K('x')}</button><span class="muted" style="font-size:12px">${K('j')} ${K('k')} move</span></div></div>
+    ${GROUPS.map((g,i)=>{const st=S.groupState[i];
+      const head = g.manual?`<div class="threshold">Below 0.75 · map these records by hand</div>`:'';
+      return `${head}<div class="mg ${i===f?'on':''}" data-grp="${i}">
+        <div><div class="score">${g.s.toFixed(2)}<small>score</small></div><div class="sbar"><i style="width:${g.s*100}%"></i></div></div>
+        <div><div class="names">${g.recs.map(r=>r[1]).join(' <span>·</span> ')}</div>
+          <ul class="reasons">${g.why.map(w=>`<li>${w}</li>`).join('')}${g.neg.map(w=>`<li class="neg">${w}</li>`).join('')}</ul>
+          ${g.manual?`<div style="margin-top:8px">${g.recs.map((r,j)=>`<div class="mapping"><span>${r[1]} <span class="muted">· ${r[0]}</span></span><select><option ${j<2?'selected':''}>Spigolo Dibona</option><option>Spigolo Giallo</option><option>New route</option><option ${j===2?'selected':''}>Link-up page, not one route</option></select></div>`).join('')}</div>`:''}
+          <div class="st">${st==='ok'?'<span class="chip state-approved">confirmed by Michel</span>':st==='no'?'<span class="chip state-rejected">rejected</span>':'<span class="chip">waiting</span>'}</div>
+        </div></div>`}).join('')}
+  </aside>`;
+}
+
+/* ------------- review ------------- */
+const SRC = {
+  A:{n:'guidebook A',l:'de',kind:'photo of page 112',rights:'own copy',cap:'capture/guidebook-a/p112.jpg',run:'extract-3'},
+  B:{n:'local blog A',l:'it',kind:'web page',rights:'copyrighted',cap:'capture/local-blog-a/p-0412.html',run:'extract-3'},
+  C:{n:'database 1',l:'en',kind:'database record',rights:'copyrighted',cap:'capture/database-1/r-88213.json',run:'extract-2'}
+};
+const FIELDS=[
+  {k:'length',name:'Length',opts:[['A','300 m','Wandhöhe ca. 300 m','wall height approx. 300 m'],['B','350 m','sviluppo di circa 350 m','about 350 m of climbing'],['C','330 m','330m','']],def:'both'},
+  {k:'grade',name:'Grade',opts:[['A','VI','VI','UIAA'],['B','VI / VI+','VI/VI+ (un passo)','VI/VI+ (one move)'],['C','VI+','VI+','UIAA']],def:null,note:'British technical ≈ 5b, approximate'},
+  {k:'pitches',name:'Pitch count',opts:[['A','12','12 SL','12 pitches'],['B','14','14 tiri','14 pitches'],['C','13','13 pitches','']],def:null},
+  {k:'agreed'},{k:'pitch'},{k:'approach'},{k:'descent'}
+];
+function evFor(k){ // which source tab + which tags to highlight
+  if(k==='approach'||k==='descent') return 'map';
+  if(k==='pitch') return 'A';
+  if(k==='length') return 'B';
+  if(k==='grade') return 'B';
+  return 'A';
+}
+function hl(tag,k,txt){return tag.split(',').includes(k)?`<mark class="q">${txt}</mark>`:txt}
+function evidence(tab,k){
+  if(tab==='map'){
+    const desc=k==='descent';
+    return `<div class="ev-meta"><span>Map features for this route</span><span class="mono">OpenStreetMap paths shown as guide</span></div>
+    ${mapSVG({pins:[
+      {x:185,y:467,p:'src',label:'parking · database 1',tx:300,ty:488,on:!desc},
+      {x:566,y:286,p:'src',label:'start · guidebook A',tx:640,ty:338,on:!desc},
+      {x:557,y:214,p:'cur',label:'top-out · Michel',tx:640,ty:150,on:desc},
+      {x:531,y:232,p:'src',label:'abseil 1 · guidebook A',tx:400,ty:300,anchor:'end',on:desc},
+      {x:518,y:262,p:'none',label:'abseils 2–6: not placed',tx:400,ty:322,anchor:'end'}
+    ],lines:[
+      {d:'M200,468 C220,452 235,445 250,440 C320,430 400,420 470,412 C530,406 570,404 600,400',p:'src',on:!desc},
+      {d:'M600,400 C592,360 580,320 566,290',p:'cur',on:!desc,label:'scree to start · Michel',lx:604,ly:372},
+      {d:'M531,232 C522,250 515,270 512,300 C508,340 500,380 490,410',p:'cur',on:desc,label:'descent line · Michel',lx:396,ly:372}
+    ]})}${LEGEND}
+    <div class="trans" style="margin-top:14px"><b>Highlighted:</b> ${desc?'descent features. The descent line and top-out were drawn by Michel; abseil 1 comes from the guidebook A picture.':'parking and approach. Path 101 follows the OpenStreetMap footpath; the scree line to the start was drawn by Michel.'}</div>`;
+  }
+  if(tab==='A'){
+    const s=SRC.A;
+    return `<div class="ev-meta"><span class="chip lang">de</span><span>${s.kind}</span><span>${s.rights}</span><a href="#" class="mono">${s.cap}</a></div>
+    <div class="page-photo"><span class="pg">112</span>
+      <div class="cols"><div>
+      <h5>Gelbe Kante (Spigolo Giallo)</h5>
+      <p style="font-size:12px;font-style:italic">Comici, Varale, Zanutti 1933</p>
+      <p>${hl('length',k,'Wandhöhe ca. 300 m')}, ${hl('pitches',k,'12 SL')}, ${hl('grade',k,'VI')}. Kühne Kletterei an der gelben Kante, im mittleren Teil überhängend.</p>
+      <p>Zustieg: von der Lavaredohütte über Geröll zum Einstieg rechts der Kante, 30 Min.</p>
+      <p>${hl('pitch',k,'6. SL: Quergang nach links an die Kante, dann steil gerade hinauf (VI), 35 m.')}</p>
+      <p>Abstieg: ${hl('descent',k,'über den Normalweg abseilen; erste Abseilstelle am Gipfelgrat, Ringhaken links.')}</p>
+      </div>
+      <svg viewBox="0 0 150 260" style="width:150px;height:260px">
+        <path d="M70,255 L60,215 L72,180 L62,150 L78,120 L70,95 L84,70 L76,45 L88,20" fill="none" stroke="#2A2723" stroke-width="1.8"/>
+        <path d="M100,250 C95,180 105,90 92,10" fill="none" stroke="#8C8578" stroke-width="1" stroke-dasharray="3 3"/>
+        ${[[60,215],[72,180],[62,150],[78,120],[70,95],[84,70],[76,45]].map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#F3EFE6" stroke="#2A2723"/><text x="${p[0]-14}" y="${p[1]+3}" font-size="8" fill="#2A2723">${i+1}</text>`).join('')}
+        ${k==='pitch'?`<rect x="66" y="88" width="24" height="36" fill="rgba(250,219,106,.55)" stroke="#C99A00"/>`:''}
+        <text x="96" y="252" font-size="8" fill="#7A746A">Einstieg</text>
+      </svg></div>
+    </div>
+    ${k!=='agreed'?`<div class="trans"><b>Translation (normalise-2):</b> ${k==='pitch'?'Pitch 6: traverse left to the edge, then straight up steeply (VI), 35 m.':k==='descent'?'Descent: abseil down the normal route; first abseil point on the summit ridge, ring peg on the left.':'Wall height approx. 300 m, 12 pitches, VI. Bold climbing on the yellow edge, overhanging in the middle section.'}</div>`:''}`;
+  }
+  if(tab==='B'){
+    const s=SRC.B;
+    return `<div class="ev-meta"><span class="chip lang">it</span><span>${s.kind} · captured 24 Nov</span><span>${s.rights}</span><a href="#" class="mono">${s.cap}</a></div>
+    <div class="capture"><h4>Spigolo Giallo, agosto 2023</h4><div class="by">local blog A · post p-0412</div>
+      <p>Salita del 2023 allo Spigolo Giallo. La via ha uno ${hl('length',k,'sviluppo di circa 350 m')}, con ${hl('pitches',k,'14 tiri')}. Il passo chiave è sul sesto tiro, ${hl('grade,pitch',k,'VI/VI+ su roccia gialla e strapiombante')}.</p>
+      <p>Parcheggio al Rifugio Auronzo (strada a pedaggio). Dal rifugio si segue il sentiero 101 fino al Rifugio Lavaredo e poi si sale il ghiaione.</p>
+      <p>Discesa: dalla cima si scende per la via normale con ${hl('descent',k,'sei calate da 25 m')}, poi a piedi lungo il canalone fino al sentiero 101.</p>
+    </div>
+    <div class="trans"><b>Translation (normalise-2):</b> ${k==='descent'?'Descent: from the summit go down the normal route with six abseils of 25 m, then on foot down the gully to path 101.':'The route is about 350 m long, with 14 pitches. The crux is on the sixth pitch, VI/VI+ on yellow, overhanging rock.'}</div>`;
+  }
+  const s=SRC.C;
+  const r=(f,v,t)=>`<tr class="${t.split(',').includes(k)?'hl':''}"><th>${f}</th><td>${v}</td></tr>`;
+  return `<div class="ev-meta"><span class="chip lang">en</span><span>${s.kind}</span><span>${s.rights}</span><a href="#" class="mono">${s.cap}</a></div>
+  <table class="dbtable">${r('name','Spigolo Giallo','')}${r('crag','Cima Piccola','')}${r('grade','VI+','grade')}${r('length','330m','length')}${r('pitches','13','pitches')}${r('parking','Auronzo hut car park (toll road)','approach')}${r('lat, lon','46.6136, 12.3010','approach')}${r('descent','—','descent')}</table>
+  <p class="muted" style="font-size:12px">database 1 states no descent.</p>`;
+}
+function fieldDecided(i){return S.field[i]!==undefined?S.field[i]:FIELDS[i].def}
+function vReview(){
+  const f=S.focus.review, k=FIELDS[f].k;
+  const tab=S.evTab||evFor(k);
+  const tabs=[['A',SRC.A],['B',SRC.B],['C',SRC.C]].map(([id,s])=>`<button class="tab" aria-selected="${tab===id}" data-tab="${id}">${s.n} <span class="chip lang">${s.l}</span></button>`).join('')+`<button class="tab" aria-selected="${tab==='map'}" data-tab="map">Map</button>`;
+  const dispute=(i)=>{const F=FIELDS[i], d=fieldDecided(i);
+    const picked=j=> d==='both'? (j===0||j===1) : d===j;
+    return `<div class="fld ${f===i?'on':''}" data-fld="${i}">
+      <div class="fld-h"><h3>${F.name}</h3><span class="disp-badge">sources differ</span><span class="spacer"></span><span class="agree">0 of 3 agree</span></div>
+      <div class="opts">${F.opts.map((o,j)=>{const s=SRC[o[0]];return `<button class="opt ${picked(j)?'picked':''}" data-pick="${i}:${j}">
+        ${K(j+1)}<span class="val">${o[1]}</span><span class="orig">“${o[2]}”${o[3]?` <i>· ${o[3]}</i>`:''}</span>
+        <span class="who">${s.n} <span class="chip lang" style="font-size:9px;line-height:14px">${s.l}</span><br><a href="#">${s.cap.split('/').pop()}</a></span></button>`}).join('')}</div>
+      ${d!==null&&d!==undefined?`<div class="decided"><span class="lab">Record holds</span>${d==='both'?`<span class="val-pill">${F.opts[0][1]} <small>per ${SRC[F.opts[0][0]].n}</small></span><span class="val-pill">${F.opts[1][1]} <small>per ${SRC[F.opts[1][0]].n}</small></span><span class="muted" style="font-size:11.5px">two attributed values</span>`:`<span class="val-pill">${F.opts[d][1]} <small>per ${SRC[F.opts[d][0]].n}</small></span>`}</div>`:''}
+      ${F.note?`<div class="muted" style="font-size:12px;margin-top:6px">${F.note}</div>`:''}
+      ${f===i?`<div class="fld-keys"><span>${K('1')}${K('2')}${K('3')} pick</span><span>${K('b')} keep two</span><span>${K('e')} type your own</span><span>${K('a')} accept and next</span></div>`:''}
+    </div>`};
+  const open=FIELDS.slice(0,3).filter((_,i)=>fieldDecided(i)===null).length;
+  return `${rail('review')}
+  <section class="pane ev">
+    <div class="tabs">${tabs}</div>
+    <div class="ev-body">${evidence(tab,k)}</div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Review · Cima Piccola</div><h1>Spigolo Giallo</h1>
+      <div class="lineage mono"><span>draft/cima-piccola/spigolo-giallo.json</span><span>normalise-2</span><span>3 sources</span></div></div>
+    <div class="dec-body">
+      <div class="sec"><div class="sec-h"><h2>Disagreements</h2><span class="n">${open} open of 3</span></div>${dispute(0)}${dispute(1)}${dispute(2)}</div>
+      <div class="sec"><div class="fld ${f===3?'on':''}" data-fld="3">
+        <div class="collapsed-row"><span><b>Agreed · 8 fields</b> <span class="muted">name, peak, first ascent, aspect, rock, gear, season, access</span></span><span class="muted">${f===3?'▾':'▸'}</span></div>
+        ${f===3?`<div class="agreed-list" style="margin-top:8px">
+          <div class="l">Name</div><div>Spigolo Giallo</div><div class="c">3 of 3</div>
+          <div class="l">Peak</div><div>Cima Piccola</div><div class="c">3 of 3</div>
+          <div class="l">First ascent</div><div>1933 · Comici, Varale, Zanutti</div><div class="c">2 of 2</div>
+          <div class="l">Aspect</div><div>South</div><div class="c">2 of 2</div>
+          <div class="l">Rock</div><div>Dolomite, yellow in the middle third</div><div class="c">2 of 2</div></div>`:''}
+      </div></div>
+      <div class="sec"><div class="sec-h"><h2>Pitches</h2><span class="n">12 · 13 · 14 by source</span></div>
+        <div class="fld ${f===4?'on':''}" data-fld="4">
+          <div class="pstrip">${Array.from({length:14},(_,i)=>{const c=i<5?'ok':i===5?'dis on':i>11?'none':'';return `<div class="pcell ${c}"><b>${i+1}</b>${i===5?'VI':i>11?'?':''}</div>`}).join('')}</div>
+          <div class="pitch-card">
+            <div class="thumb"><svg viewBox="0 0 120 100" style="width:100%;height:100px"><rect width="120" height="100" fill="var(--sunk)"/><path d="M55,100 L48,70 L62,45 L56,20 L66,0" stroke="var(--text-2)" stroke-width="2" fill="none"/><rect x="44" y="38" width="26" height="30" fill="var(--src-bg)" stroke="var(--src-line)"/></svg><span class="cap">guidebook A topo · own</span></div>
+            <div><h3>Pitch 6 · the crux</h3>
+              <div class="decided" style="margin-top:4px"><span class="val-pill">VI <small>per guidebook A</small></span><span class="val-pill" style="border-style:dashed">VI/VI+ <small>per local blog A</small></span><span class="val-pill">35 m <small>per guidebook A</small></span></div>
+              <p class="quote" style="margin:6px 0 0">Traverse left to the edge, then straight up steeply. <span class="muted">Written fresh from guidebook A and local blog A.</span></p>
+              <p class="muted" style="font-size:12px;margin:6px 0 0">Pitches 12–14 appear only in local blog A. The blog may split the last pitch in three.</p></div>
+          </div>
+        </div></div>
+      <div class="sec"><div class="sec-h"><h2>Approach and parking</h2><span class="n">4 map features</span></div>
+        <div class="fld ${f===5?'on':''}" data-fld="5">
+          <ol class="steps"><li>Park at the Rifugio Auronzo car park (toll road). <span class="src-tag">database 1</span></li><li>Follow path 101 east to Rifugio Lavaredo, 25 min. <span class="src-tag">local blog A</span></li><li>Go up the scree to the start, right of the edge, 30 min. <span class="src-tag">guidebook A</span></li></ol>
+          <div class="feat"><svg class="ico" viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" transform="rotate(45 9 9)" fill="var(--src-line)"/></svg><span>Parking, 46.6136 N 12.3010 E</span><span class="src-tag">from source · database 1</span></div>
+          <div class="feat"><svg class="ico" viewBox="0 0 18 18"><line x1="1" y1="9" x2="17" y2="9" stroke="var(--src-line)" stroke-width="3"/></svg><span>Path 101 to Rifugio Lavaredo</span><span class="src-tag">from source · OSM</span></div>
+          <div class="feat"><svg class="ico" viewBox="0 0 18 18"><line x1="1" y1="9" x2="17" y2="9" stroke="var(--cur-line)" stroke-width="3" stroke-dasharray="4 2"/></svg><span>Scree line to the start</span><span class="cur-tag">placed by curator · Michel</span></div>
+          <div class="feat"><svg class="ico" viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" transform="rotate(45 9 9)" fill="var(--src-line)"/></svg><span>Start of route</span><span class="src-tag">from source · guidebook A topo</span></div>
+        </div></div>
+      <div class="sec"><div class="sec-h"><h2>Descent and abseils</h2><span class="n">human only</span></div>
+        <div class="fld ${f===6?'on':''}" data-fld="6" style="padding-top:2px">
+          <div class="descent">
+            <div class="descent-h"><span class="rule">Nothing here is inferred. Every fact quotes a source or names the curator who entered it.</span><span class="ho">HUMAN ONLY</span></div>
+            <div class="led"><div class="f">Method</div><div class="v"><span class="fact">Abseil down the normal route, then walk down the gully</span>
+              <div class="prov"><span class="src-tag">guidebook A · p.112</span><span class="src-tag">local blog A · p-0412</span></div>
+              <div class="q2">“über den Normalweg abseilen” · “poi a piedi lungo il canalone fino al sentiero 101”</div></div></div>
+            <div class="led"><div class="f">Abseils</div><div class="v"><span class="fact">6 abseils of 25 m</span>
+              <div class="prov"><span class="src-tag">local blog A · p-0412</span></div><div class="q2">“sei calate da 25 m”</div></div></div>
+            <div class="led"><div class="f">First anchor</div><div class="v"><span class="fact">On the summit ridge, ring peg on the left</span>
+              <div class="prov"><span class="src-tag">guidebook A · p.112</span></div><div class="q2">“erste Abseilstelle am Gipfelgrat, Ringhaken links”</div></div></div>
+            <div class="led"><div class="f">Rope needed</div><div class="v"><span class="fact">2 × 50 m</span>
+              <div class="prov"><span class="cur-tag">entered by Dan · 28 Nov</span></div><div class="c2">Dan: from a 2019 ascent and the upload “descent sketch”.</div></div></div>
+            <div class="led"><div class="f">Descent line</div><div class="v"><span class="fact">Drawn on the map from the summit to path 101</span>
+              <div class="prov"><span class="cur-tag">placed by curator · Michel · 1 Dec</span></div></div></div>
+            <div class="led empty"><div class="f">Anchors 2–6</div><div class="v"><span class="fact">No source gives these positions.</span>
+              <div class="row" style="margin-top:6px"><button class="btn small">Place on map</button><button class="btn small">Add from a source</button><span class="muted" style="font-size:12px">or leave empty</span></div></div></div>
+          </div>
+        </div></div>
+      <div class="row" style="padding:16px 18px"><button class="btn primary" data-act="to-publish">Finish review ${K('⇧↵')}</button><span class="muted" style="font-size:12px">${open} disagreement${open===1?'':'s'} still open</span></div>
+    </div>
+  </aside>`;
+}
+
+/* ------------- publish ------------- */
+const TRAILS=[
+  {f:'Abseils: 6 × 25 m',chain:[
+    ['Curated record','cur','<b>6 abseils of 25 m</b>','record/italy/dolomites/cima-piccola/spigolo-giallo.json · v3'],
+    ['Review decision','cur','Accepted by Michel, 1 Dec 10:14','review-1 · descent section, human only'],
+    ['Draft','','“six abseils of 25 m” (translated, original kept)','draft/cima-piccola/spigolo-giallo.json · normalise-2'],
+    ['Native record','src','“sei calate da 25 m”','extract/local-blog-a/p-0412.json · extract-3'],
+    ['Capture','src','Raw page as fetched, 84 KB, 3 pictures','capture/local-blog-a/p-0412.html · capture-2 · recipe local-blog-a v1'],
+    ['Lead','','local blog A, approved by Dan, 23 Nov','leads.json #005 · survey-1']]},
+  {f:'Length: 300 m and 350 m',chain:[
+    ['Curated record','cur','<b>300 m</b> per guidebook A · <b>350 m</b> per local blog A','record/…/spigolo-giallo.json · v3'],
+    ['Review decision','cur','Kept two values, Michel, 1 Dec 10:02','review-1'],
+    ['Native records','src','“Wandhöhe ca. 300 m” · “sviluppo di circa 350 m”','extract/guidebook-a/p112.json · extract/local-blog-a/p-0412.json'],
+    ['Captures','src','Photo of page 112 · raw web page','capture/guidebook-a/p112.jpg · capture/local-blog-a/p-0412.html'],
+    ['Leads','','guidebook A (own copy) · local blog A','leads.json #015, #005 · survey-1']]},
+  {f:'Rope needed: 2 × 50 m',chain:[
+    ['Curated record','cur','<b>2 × 50 m</b>','record/…/spigolo-giallo.json · v3'],
+    ['Curator entry','cur','Entered by Dan, 28 Nov, from a 2019 ascent','review-1 · no source page'],
+    ['Upload','','descent sketch, Dan, own','capture/uploads/dan-descent-sketch.jpg']]}
+];
+function vPublish(){
+  const T=TRAILS[S.pubField];
+  return `${rail('publish')}
+  <section class="pane ev">
+    <div class="pane-h" style="background:var(--bg)"><div class="eyebrow">Lineage · from the curated field back to the source</div>
+      <div class="samples" style="margin:8px 0 0;flex-wrap:wrap">${TRAILS.map((t,i)=>`<button class="btn small ${i===S.pubField?'primary':''}" data-trail="${i}">${t.f}</button>`).join('')}</div></div>
+    <div class="ev-body"><div class="chain">${T.chain.map(c=>`<div class="link ${c[1]}"><div class="stage">${c[0]}</div><div class="body">${c[2]}<div class="p mono">${c[3]}</div></div></div>`).join('')}</div>
+    </div>
+  </section>
+  <aside class="pane dec">
+    <div class="pane-h"><div class="eyebrow">Publish · Cima Piccola</div><h1>Spigolo Giallo</h1></div>
+    <div class="pubbox">
+      ${S.published?`<div class="done-banner">Published v3 by Michel · 1 Dec 2026, 14:32</div>`:''}
+      <div class="ver"><span class="big">v3</span><span class="muted">replaces v2, published by Dan on 12 Nov</span></div>
+      <div class="kv">
+        <div class="l">Publishing as</div><div>Michel</div>
+        <div class="l">Decisions</div><div>14 fields: 9 accepted, 3 picked, 2 kept as two values</div>
+        <div class="l">Descent</div><div>5 facts: 3 quoted from sources, 2 entered by curators, anchors 2–6 left empty</div>
+        <div class="l">Built from</div><div>3 uncurated records, unchanged and kept<br><span class="mono muted">guidebook-a/p112 · local-blog-a/p-0412 · database-1/r-88213</span></div>
+        <div class="l">Pictures</div><div>1 in the record (own) · 4 stay private evidence</div>
+        <div class="l">Since you opened</div><div>No one else saved this route</div>
+        <div class="l">Writes to</div><div class="mono">record/italy/dolomites/cima-piccola/spigolo-giallo.json</div>
+      </div>
+      <div class="row"><button class="btn primary" data-act="publish">${S.published?'Published':'Publish v3'} ${K('⇧↵')}</button><button class="btn" data-go="review">Back to review</button></div>
+    </div>
+  </aside>`;
+}
+
+/* ---------------- render + keys ---------------- */
+const KEYS={
+  inbox:[['j k','move'],['↵','open'],['n','new research'],['t','theme']],
+  brief:[['↵','start research'],['i','inbox'],['t','theme']],
+  survey:[['j k','move'],['a','approve'],['p','park'],['x','reject'],['[ ]','prev / next item']],
+  roster:[['j k','move'],['space','tick route'],['a','start queue'],['[ ]','prev / next item']],
+  recipe:[['1 2 3','sample'],['a','approve'],['x','send back'],['[ ]','prev / next item']],
+  match:[['j k','move'],['a','confirm'],['x','reject'],['[ ]','prev / next item']],
+  review:[['j k','field'],['1 2 3','pick source'],['b','keep two'],['e','own value'],['a','accept'],['m','map'],['[ ]','prev / next item']],
+  publish:[['1 2 3','trail'],['⇧↵','publish'],['i','inbox']]
+};
+const STAGE_OF={inbox:-1,brief:0,survey:1,roster:3,recipe:3,match:5,review:7,publish:8};
+function render(){
+  const app=$('#app'), sc=S.screen;
+  app.className = sc==='inbox'?'home':(sc==='survey'||sc==='review')?'wide-dec':'';
+  app.innerHTML = ({inbox:vInbox,brief:vBrief,survey:vSurvey,roster:vRoster,recipe:vRecipe,match:vMatch,review:vReview,publish:vPublish})[sc]();
+  $('#stages').innerHTML = STAGES.map((s,i)=>`<button class="stg ${s.w?'waits':''} ${STAGE_OF[sc]===i?'cur':''}" title="${s.n}: ${s.p}%" data-stage="${i}"><span class="bar"><i style="width:${s.p}%"></i></span><span class="lbl">${s.n}${s.c?`<em>${s.c}</em>`:''}</span></button>`).join('');
+  $('#keys').innerHTML = KEYS[sc].map(([k,l])=>`<span>${k.split(' ').map(K).join('')} ${l}</span>`).join('');
+  $('#proto').innerHTML = '<span style="margin-right:4px">Screens</span>'+SCREENS.map(([id,n])=>`<button class="${id===sc?'on':''}" data-go="${id}">${n}</button>`).join('');
+  document.querySelectorAll('.theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===S.theme));
+  const on=app.querySelector('.fld.on,.lead.on,.mg.on,tr.on');
+  if(on&&on.scrollIntoViewIfNeeded) on.scrollIntoViewIfNeeded(false);
+}
+function setTheme(t){S.theme=t;if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);render()}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-go],[data-th],[data-lead],[data-grp],[data-fld],[data-pick],[data-tab],[data-sample],[data-trail],[data-act],[data-lang],[data-route],[data-stage]');
+  if(!t) return;
+  if(t.tagName==='A') e.preventDefault();
+  const d=t.dataset;
+  if(d.th) return setTheme(d.th);
+  if(d.go) return go(d.go);
+  if(d.stage){const m={0:'brief',1:'survey',2:'roster',3:'roster',4:'recipe',5:'match',6:'match',7:'review',8:'publish'};return go(m[d.stage])}
+  if(d.pick){const [i,j]=d.pick.split(':').map(Number);S.focus.review=i;S.field[i]=j;toast(`${FIELDS[i].name}: ${FIELDS[i].opts[j][1]} per ${SRC[FIELDS[i].opts[j][0]].n}`);return render()}
+  if(d.lead) {S.focus.survey=+d.lead;return render()}
+  if(d.grp) {S.focus.match=+d.grp;return render()}
+  if(d.route){S.focus.roster=+d.route;return render()}
+  if(d.fld){if(S.focus.review!==+d.fld){S.focus.review=+d.fld;S.evTab=null;render()}return}
+  if(d.tab){S.evTab=d.tab;return render()}
+  if(d.sample){S.sample=+d.sample;return render()}
+  if(d.trail){S.pubField=+d.trail;return render()}
+  if(d.lang){S.langs[d.lang]=!S.langs[d.lang];return render()}
+  if(d.act) act(d.act);
+});
+function act(a){
+  const f=S.focus;
+  switch(a){
+    case 'start': toast('Research opened · '+RID); go('survey'); break;
+    case 'lead-a': S.leadState[f.survey]='approved'; toast(FLAT_LEADS[f.survey].n+': approved'); f.survey=Math.min(f.survey+1,FLAT_LEADS.length-1); render(); break;
+    case 'lead-p': S.leadState[f.survey]='parked'; toast(FLAT_LEADS[f.survey].n+': parked'); f.survey=Math.min(f.survey+1,FLAT_LEADS.length-1); render(); break;
+    case 'lead-x': S.leadState[f.survey]='rejected'; toast(FLAT_LEADS[f.survey].n+': rejected'); f.survey=Math.min(f.survey+1,FLAT_LEADS.length-1); render(); break;
+    case 'queue': S.queueOn=true; S.done.roster=1; toast('Queue started · capture-3'); render(); break;
+    case 'recipe-ok': S.recipeOk=true; S.done.recipe=1; toast('Recipe approved · 61 pages queued'); render(); break;
+    case 'recipe-back': toast('Sent back to the recipe agent with a note'); break;
+    case 'grp-a': S.groupState[f.match]='ok'; toast('Group confirmed'); f.match=Math.min(f.match+1,GROUPS.length-1); render(); break;
+    case 'grp-x': S.groupState[f.match]='no'; toast('Group rejected'); f.match=Math.min(f.match+1,GROUPS.length-1); render(); break;
+    case 'to-publish': S.done.review=1; go('publish'); break;
+    case 'publish': S.published=true; S.done.publish=1; toast('Published v3'); render(); break;
+  }
+}
+const ORDER=INBOX.map(i=>i.screen);
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey) return;
+  const sc=S.screen, f=S.focus, k=e.key;
+  const mv=(key,n)=>{f[key]=Math.max(0,Math.min(n-1,f[key]+(k==='j'?1:-1)));S.evTab=null;render()};
+  if(k==='t') return setTheme(S.theme==='system'?'light':S.theme==='light'?'dark':'system');
+  if(k==='i') return go('inbox');
+  if(k===']'||k==='['){const cur=ORDER.indexOf(sc);const n=cur<0?0:Math.max(0,Math.min(ORDER.length-1,cur+(k===']'?1:-1)));return go(ORDER[n])}
+  if(sc==='inbox'){ if(k==='j'||k==='k') return mv('inbox',INBOX.length); if(k==='Enter') return go(INBOX[f.inbox].screen); if(k==='n') return go('brief'); }
+  if(sc==='brief'&&k==='Enter') return act('start');
+  if(sc==='survey'){ if(k==='j'||k==='k') return mv('survey',FLAT_LEADS.length); if(k==='a')act('lead-a'); if(k==='p')act('lead-p'); if(k==='x')act('lead-x'); }
+  if(sc==='roster'){ if(k==='j'||k==='k') return mv('roster',ROUTES.length); if(k==='a')act('queue'); if(k===' '){e.preventDefault();ROUTES[f.roster][5]=ROUTES[f.roster][5]?0:1;render()} }
+  if(sc==='recipe'){ if('123'.includes(k)){S.sample=+k-1;render()} if(k==='a')act('recipe-ok'); if(k==='x')act('recipe-back'); }
+  if(sc==='match'){ if(k==='j'||k==='k') return mv('match',GROUPS.length); if(k==='a')act('grp-a'); if(k==='x')act('grp-x'); }
+  if(sc==='review'){
+    if(k==='j'||k==='k') return mv('review',FIELDS.length);
+    const i=f.review;
+    if('123'.includes(k)&&FIELDS[i].opts){S.field[i]=+k-1;toast(`${FIELDS[i].name}: ${FIELDS[i].opts[+k-1][1]}`);render()}
+    if(k==='b'&&FIELDS[i].opts){S.field[i]='both';toast(`${FIELDS[i].name}: two attributed values kept`);render()}
+    if(k==='a'){if(FIELDS[i].opts&&fieldDecided(i)===null)S.field[i]=0;f.review=Math.min(i+1,FIELDS.length-1);S.evTab=null;toast('Accepted');render()}
+    if(k==='m'){S.evTab='map';render()}
+    if(k==='Enter'&&e.shiftKey) act('to-publish');
+  }
+  if(sc==='publish'){ if('123'.includes(k)){S.pubField=+k-1;render()} if(k==='Enter'&&e.shiftKey)act('publish'); }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='rad'){S.radius=+e.target.value;const ev=document.querySelector('.ev .ev-body');$('#rv').textContent=S.radius+' km';ev.firstElementChild.outerHTML=mapSVG({radius:S.radius});}
+  if(e.target.id==='place'){S.place=e.target.value;const q=e.target.value.toLowerCase();
+    $('#found').innerHTML = q.length<2?'<button><span class="muted">Type at least two letters</span></button>':
+      `<button class="on"><span>${e.target.value.replace(/</g,'&lt;')} <span class="muted">· best match: Tre Cime di Lavaredo, Italy</span></span><span class="mono muted">peak group</span></button>`;}
+});
+/* deep link for screenshots: #screen,theme */
+(function(){const h=location.hash.slice(1).split(',');if(h[0]&&SCREENS.some(s=>s[0]===h[0]))S.screen=h[0];if(h[1])S.theme=h[1];if(S.theme!=='system')document.documentElement.setAttribute('data-theme',S.theme);render()})();
+</script>
+</body>
+</html>

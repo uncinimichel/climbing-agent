@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "leftovers check input: page text and the records taken from it",
+  "type": "object", "additionalProperties": false,
+  "required": ["url", "text", "records"],
+  "properties": {
+    "url": {"type": "string"},
+    "text": {"type": "string"},
+    "records": {"type": "array", "items": {"type": "object"}}
+  }
+}

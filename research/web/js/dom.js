@@ -1,0 +1,158 @@
+// Small DOM helpers. Every piece of data goes in as a text node, never as HTML:
+// captured pages and source wording are shown escaped, by construction.
+
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) el.style.setProperty(sk, sv); else el.style[sk] = sv; }
+      else if (k === 'dataset') Object.assign(el.dataset, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = !!v;
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    }
+  }
+  append(el, kids);
+  return el;
+}
+
+export function append(el, kids) {
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false || k === true) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return el;
+}
+
+// native append() turns null into the text "null"; conditional children are common here
+const nativeAppend = Element.prototype.append;
+Element.prototype.append = function (...kids) { return nativeAppend.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false && k !== true)); };
+const fragAppend = DocumentFragment.prototype.append;
+DocumentFragment.prototype.append = function (...kids) { return fragAppend.apply(this, kids.filter(k => k != null && k !== false)); };
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+
+function quoteRegex(q) {
+  const parts = q.trim().split(/\s+/).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return parts.length ? new RegExp(parts.join('\\s+'), 'gi') : null;
+}
+
+// text with every quote marked; returns a fragment of text nodes and <mark> elements
+export function highlight(text, quotes) {
+  const ranges = [];
+  for (const q of quotes || []) {
+    if (!q || q.trim().length < 2) continue;
+    const re = quoteRegex(q);
+    if (!re) continue;
+    let m, n = 0;
+    while ((m = re.exec(text)) && n++ < 50) {
+      ranges.push([m.index, m.index + m[0].length, q]);
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const frag = document.createDocumentFragment();
+  let at = 0;
+  for (const [s, e, q] of ranges) {
+    if (s < at) continue;
+    frag.append(document.createTextNode(text.slice(at, s)));
+    frag.append(h('mark', { class: 'q', dataset: { q } }, text.slice(s, e)));
+    at = e;
+  }
+  frag.append(document.createTextNode(text.slice(at)));
+  return frag;
+}
+
+export function fmtVal(v) {
+  if (v == null || v === '') return '—';
+  if (typeof v === 'number') return String(v);
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v.map(fmtVal).join(', ');
+  if (typeof v === 'object') {
+    if ('value' in v && 'system' in v) return v.system ? `${v.value} (${v.system})` : String(v.value);
+    if ('value' in v && 'unit' in v) return `${v.value} ${v.unit}`;
+    if ('as_written' in v && typeof v.as_written === 'string') return v.as_written;
+    if ('text' in v) return fmtVal(v.text);
+    if ('value' in v) return fmtVal(v.value);
+    const s = Object.entries(v).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length))
+      .map(([k, x]) => `${k.replace(/_/g, ' ')}: ${fmtVal(x)}`).join(' · ');
+    return s || '—';
+  }
+  return String(v);
+}
+
+export function short(s, n = 140) { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+// a field's value for display: lengths are stored in metres
+export function fmtField(field, v) {
+  if (typeof v === 'number' && /(^|\.)length$|length_m$/.test(field || '')) return `${v} m`;
+  return fmtVal(v);
+}
+
+export function humanField(f) {
+  const map = { pitch_count: 'Pitch count', first_ascent: 'First ascent', access_text: 'Access', restriction_text: 'Restrictions', length: 'Length' };
+  if (map[f]) return map[f];
+  const s = f.replace(/\.map_features$/, ' map').replace(/[._]/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+export function ago(ts) {
+  if (!ts) return '';
+  const d = new Date(ts.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+  if (isNaN(d)) return ts;
+  const s = (Date.now() - d) / 1000;
+  if (s < 90) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+// an absolute date and time, for attributions that must name when ("2 Dec 2026, 14:05")
+export function fmtDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+  if (isNaN(d)) return ts;
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export function domain(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url || ''; } }
+export function actorName(a) { return a ? `${a.kind === 'agent' ? 'agent ' : ''}${a.name}` : ''; }
+
+export function toast(msg, err = false) {
+  const t = h('div', { class: 'toast' + (err ? ' err' : ''), role: err ? 'alert' : 'status' }, msg);
+  document.getElementById('toasts').append(t);
+  setTimeout(() => t.remove(), err ? 9000 : 3500);
+}
+
+// modal confirm; body is nodes or text. Resolves true on OK. `ready()` (optional) keeps
+// OK disabled until it returns true; it is re-checked on every input in the dialog.
+export function confirmDlg(title, body, okLabel = 'OK', { ready = null, wide = false } = {}) {
+  const dlg = document.getElementById('dlg');
+  const ok = document.getElementById('dlg-ok');
+  const b = document.getElementById('dlg-b');
+  document.getElementById('dlg-t').textContent = title;
+  append(clear(b), [body]);
+  ok.textContent = okLabel;
+  dlg.classList.toggle('wide', wide);
+  const check = () => { ok.disabled = ready ? !ready() : false; };
+  check();
+  b.oninput = check; b.onchange = check;
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise(res => dlg.addEventListener('close', () => { b.oninput = b.onchange = null; ok.disabled = false; res(dlg.returnValue === 'ok'); }, { once: true }));
+}
+
+export function kbd(k) { return h('span', { class: 'k' }, k); }
+export function chip(text, cls = '') { return h('span', { class: 'chip ' + cls }, text); }
+export function srcTag(text) { return h('span', { class: 'src-tag', title: 'from a source' }, text); }
+export function curTag(text) { return h('span', { class: 'cur-tag', title: 'placed or entered by a curator' }, text); }
+export function ext(href, text) {
+  // links to the source site open outside the app; we never render the page itself
+  return h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text ?? href);
+}

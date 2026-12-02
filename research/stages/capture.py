@@ -1,0 +1,1108 @@
+"""Stage 4, Capture: raw pages, pictures and files, verbatim, plus the search queue.
+
+Actions: capture.plan, capture.run, capture.status, recipe.propose, recipe.approve, recipe.reject.
+
+Storage, per research (raw is private, never published):
+
+    capture/<source>/<capture_id>.<ext>             raw bytes exactly as fetched (+ .lineage.json)
+    capture/<source>/<capture_id>.clean.txt         cleaned text DERIVED from the raw (regenerate_text)
+    capture/<source>/<capture_id>.capture.json     manifest entry, schema "capture"
+    capture-queue.json                              persistent queue of search and fetch jobs
+    recipes/<domain>.preview.json                   recipe.propose preview for a human
+
+<source> is the page's host as a slug ("it-wikipedia-org"); a picture sits in its page's
+source folder with `parent` = the page's capture id. Uploads use source "upload".
+Captures are shared by page address: if any research holds an ok capture of the same URL
+younger than FRESH_DAYS, this research gets a manifest pointing at that raw instead of a
+new fetch. A re-fetch never overwrites different raw bytes: they go to <capture_id>-<n>.<ext>.
+
+Hooks for tests and for other stages (module attributes):
+    CLIENT       httpx.Client for the fetcher (None: a real one)
+    PERMISSION   fn(url) -> {"status", "reason"} (None: survey's site_permission, else ask_first)
+    SEARCH_API   module/object with search(), quota(), SearchBudgetError (None: research.search)
+    AGENT_CALL   call(prompt, model, tools) for the recipe agent (None: the claude command)
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import math
+import mimetypes
+import re
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urljoin, urlsplit
+
+from bs4 import BeautifulSoup
+
+from research import fetch as fetchmod
+from research.core import agents, gate, ids, lineage, store
+from research.core.actions import action, require_human
+from research.core.schemas import validate
+from research.recipes import engine
+
+STAGE = "capture"
+FRESH_DAYS = 30
+MAX_IMAGES = 8
+MIN_IMAGE_PX = 64
+DEFAULT_RIGHTS = "copyrighted"
+CLIENT = None
+PERMISSION = None
+SEARCH_API = None
+AGENT_CALL = None
+
+EXT = {"text/html": "html", "application/xhtml+xml": "html", "image/jpeg": "jpg", "image/png": "png",
+       "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "application/pdf": "pdf",
+       "application/json": "json", "text/plain": "txt", "application/xml": "xml", "text/xml": "xml"}
+SEARCH_BACKENDS = ("agent", "serpapi")   # agent: claude -p with WebSearch (subscription); serpapi: paid quota
+DEFAULT_SEARCH_BACKEND = "agent"
+MAX_AGENT_SEARCHES = 20                   # agent searches per capture run (each is one model call)
+# Local words for "climbing route / topo / report", added to every per-route query.
+ROUTE_WORDS = {"it": "via arrampicata relazione topo", "de": "Kletterroute Topo Tourenbericht",
+               "en": "climbing route topo report", "fr": "voie escalade topo compte rendu",
+               "es": "vía escalada croquis reseña", "ca": "via escalada croquis ressenya",
+               "sl": "smer plezanje skica opis", "pt": "via escalada croqui relato",
+               "cs": "cesta lezení topo popis", "pl": "droga wspinaczka topo opis"}
+CLIMBING = {"it": "arrampicata", "de": "Klettern", "en": "climbing", "fr": "escalade", "es": "escalada",
+            "ca": "escalada", "sl": "plezanje", "pt": "escalada"}
+ICON_WORDS = re.compile(r"icon|logo|sprite|avatar|emoji|smil(?:e|ey|ies)|emoticon|badge|spacer|pixel|blank\.gif", re.I)
+DROP_TAGS = ["script", "style", "noscript", "template", "iframe", "svg", "form", "button", "nav",
+             "footer", "aside", "input", "select"]
+BLOCKS = ["p", "div", "section", "article", "ul", "ol", "table", "tr", "dl", "dt", "dd", "pre",
+          "blockquote", "figure", "figcaption", "caption", "header", "main"]
+
+
+# -- small helpers ---------------------------------------------------------------
+
+def _p(rid: str) -> str:
+    return ids.research_prefix(rid)
+
+
+def source_for(url: str) -> str:
+    return ids.slug(engine.domain_of(url))
+
+
+def _ext(content_type: str | None, url: str) -> str:
+    if content_type in EXT:
+        return EXT[content_type]
+    tail = urlsplit(url).path.rsplit(".", 1)
+    return tail[1].lower() if len(tail) == 2 and tail[1].isalnum() and len(tail[1]) <= 5 else "bin"
+
+
+def _age_days(stamp: str) -> float:
+    try:
+        t = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        return math.inf
+    return (datetime.now(timezone.utc) - t) / timedelta(days=1)
+
+
+def manifest_key(rid: str, source: str, cid: str) -> str:
+    return f"{_p(rid)}/capture/{source}/{cid}.capture.json"
+
+
+def manifests(rid: str) -> list[dict]:
+    return [store.read_json(k) for k in store.list_keys(f"{_p(rid)}/capture") if k.endswith(".capture.json")]
+
+
+def find_fresh(cid: str, days: float = FRESH_DAYS) -> tuple[str, dict] | None:
+    """Newest ok capture of this capture id in any research, if younger than `days`."""
+    best = None
+    for k in store.list_keys("research"):
+        if k.endswith(f"/{cid}.capture.json"):
+            m = store.read_json(k)
+            if m.get("status") == "ok" and _age_days(m["fetched_at"]) < days:
+                if best is None or m["fetched_at"] > best[1]["fetched_at"]:
+                    best = (k, m)
+    return best
+
+
+# -- cleaned text (derived, regenerable) --------------------------------------------
+
+def main_element(soup: BeautifulSoup, selector: str | None = None):
+    if selector:
+        el = soup.select_one(selector)
+        if el is not None:
+            return el
+    for el in (soup.select_one("#mw-content-text"), soup.find("main"), soup.find(attrs={"role": "main"}),
+               soup.find("article"), soup.select_one("#content, #main, .content")):
+        if el is not None:
+            return el
+    return soup.body or soup
+
+
+# Page furniture that is never climbing content, found by its class or id. Class and id
+# values are split into lower-case tokens ("_bannerContainer_83xps" -> banner, container;
+# "wpd-comment-info-bar" -> wpd, comment, info, bar). A token in JUNK_TOKENS, or a phrase
+# matching JUNK_PHRASES on the raw value, marks the element as junk.
+JUNK_TOKENS = {
+    "cookie", "cookies", "cookiebanner", "cookielaw", "consent", "gdpr", "iubenda", "cmplz",   # cookie banners
+    "share", "shares", "sharing", "sharer", "sharedaddy", "addtoany", "shariff", "social", "socials",  # share buttons
+    "newsletter", "subscribe", "popup", "modal", "lightbox",
+    "breadcrumb", "breadcrumbs", "pagination", "pager", "paging", "menu", "navbar", "nav", "navigation",
+    "topbar", "sidebar", "related", "teaser", "teasers", "recommendations", "recommended",
+    "ad", "ads", "adslot", "adsbygoogle", "advert", "adverts", "advertisement", "banner", "sponsor", "sponsored",
+    "promo", "login", "signup", "scrolltotop", "backtotop", "rating", "ratings", "privacy", "scrubber",
+    "ambox", "navbox", "catlinks", "sisterproject", "noviewer"}
+JUNK_PHRASES = re.compile(r"comment-?respond|comment-?form|comment-?info-?bar|comments?-?title|reply-?link|"
+                          r"reply-?form|post-?rating|thread-?head|skip-?link|screen-?reader|sr-only|"
+                          r"visually-?hidden|to-?top\b|wp-?block-?latest-?posts|read-?more", re.I)
+JUNK_ROLES = {"navigation", "banner", "contentinfo", "complementary", "search", "dialog", "alertdialog"}
+NEVER_JUNK = {"html", "body", "main", "article", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th"}
+# A link whose whole text is one of these is a "read more" teaser link.
+READ_MORE = re.compile(r"^(read more|more|mehr|weiterlesen|mehr lesen|mehr erfahren|mehr infos?|zum artikel|"
+                       r"leggi|leggi di più|leggi tutto|leggi ancora|continua a leggere|maggiori info|"
+                       r"maggiori informazioni|scopri|scopri di più|en savoir plus|lire la suite|lire plus|"
+                       r"leer más|ver más|seguir leyendo|continue reading|learn more|view more|zum shop)"
+                       r"\s*[»›→>….]*$", re.I)
+# Forum BBCode left in the text ([/url:6rwf6jvd], [youtube:3gb9j1pm], [img]...).
+BBCODE = re.compile(r"\[/?(?:url|img|youtube|video|quote|b|i|u|s|size|color|center|list|\*|code|spoiler)"
+                    r"(?::[a-z0-9]+)?(?:=[^\]\n]{0,200})?\]", re.I)
+LAZY_SRC = ("data-src", "data-lazy-src", "data-original", "data-lazy", "data-srcset", "srcset")
+JUNK_LINES = re.compile(r"^(?:[-–•·*]|&nbsp;|werbung|anzeige|advertisement|pubblicità|publicité|publicidad|"
+                        r"\[permission to view this media is denied\])$", re.I)
+MODIFIER = re.compile(r"^(?:[Hh]as|[Ww]ith|[Ww]ithout|[Nn]o|[Ii]s|[Ss]how|[Hh]ide|[Cc]an)(?:[-_]|(?=[A-Z]))")
+LINK_DENSE = 0.8     # share of a block's text inside links above which a link list is navigation
+LINK_LIST_SHARE = 0.3  # a link list holding more of the page's text than this is content
+MAX_TEASER = 600      # a teaser card is shorter than this (characters of text)
+DEDUPE_MIN = 60       # a repeated paragraph at least this long is dropped after its first time
+
+
+def _tokens(value) -> set[str]:
+    if isinstance(value, (list, tuple)):
+        value = " ".join(value)
+    out = set()
+    for part in re.split(r"[\s]+", value or ""):
+        if MODIFIER.match(part):  # "hasSidebar", "with-ads", "no-share": says what is beside it, not what it is
+            continue
+        for t in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", part):
+            out.add(t.lower())
+        out.update(p.lower() for p in re.split(r"[^A-Za-z0-9]+", part))
+    return out - {""}
+
+
+GALLERY_TOKENS = {"lightbox", "modal", "popup"}  # junk as text (duplicate links), but they hold gallery photos
+
+
+def _is_junk_box(el, *, pictures: bool = False) -> bool:
+    if el.name in NEVER_JUNK or el.attrs is None:
+        return False
+    if el.get("role") in JUNK_ROLES and not (pictures and el.get("role") == "dialog"):
+        return True
+    names = " ".join(el.get("class") or []) + " " + (el.get("id") or "")
+    junk = JUNK_TOKENS - GALLERY_TOKENS if pictures else JUNK_TOKENS
+    return bool(_tokens(names) & junk) or bool(JUNK_PHRASES.search(names))
+
+
+def _text_len(el) -> int:
+    return len(_squash(el.get_text(" ")))
+
+
+def _guarded(el, root_len: int, share: float = 0.5) -> bool:
+    """True when el must stay whatever its class or link density says: it holds the page
+    title (h1) or more than `share` of the page's text (a list of route links that IS the
+    page)."""
+    return el.find("h1") is not None or _text_len(el) > share * max(root_len, 1)
+
+
+def img_src(img) -> str | None:
+    """The real address of an <img>: src, or a lazy-loading attribute when src is a
+    data: placeholder. None when there is no real address."""
+    for attr in ("src",) + LAZY_SRC:
+        v = (img.get(attr) or "").strip()
+        if attr.endswith("srcset") and v:
+            v = v.split(",")[0].strip().split(" ")[0]
+        if v and not v.startswith("data:"):
+            return v
+    return None
+
+
+def _gone(el) -> bool:
+    """Decomposed already (itself or with an ancestor)."""
+    return el.attrs is None or el.parent is None
+
+
+def _drop_junk(root) -> None:
+    """Remove page furniture inside the main element, never climbing content:
+    cookie banners, share buttons, comment forms, ratings, ads, menus and breadcrumbs
+    (by class, id or role); link-dense lists (navigation and footer link lists, "more on
+    this" lists); repeated "read more" teaser cards."""
+    root_len = _text_len(root)
+    for el in list(root.find_all(True)):
+        if not _gone(el) and _is_junk_box(el) and not _guarded(el, root_len):
+            el.decompose()
+    # link lists: a block whose text is nearly all link text (menus, footers, tag clouds,
+    # "related articles"). Tables are never touched (pitch tables).
+    for el in list(root.find_all(["ul", "ol", "div", "section", "header", "menu", "p", "dl"])):
+        if _gone(el) or el.find_parent("table") is not None or el.find("table") is not None:
+            continue
+        links = [a for a in el.find_all("a") if a.get("href") and not a["href"].startswith("#")]
+        if len(links) < 3 or _guarded(el, root_len, LINK_LIST_SHARE):
+            continue
+        total = _text_len(el)
+        in_links = sum(len(_squash(a.get_text(" "))) for a in links)
+        if total and in_links / total >= LINK_DENSE:
+            el.decompose()
+    # read-more teasers: only when the page repeats them (a teaser grid), never a lone link
+    more = [a for a in root.find_all("a") if READ_MORE.match(_squash(a.get_text(" ")))]
+    if len(more) >= 2:
+        for a in more:
+            if _gone(a):
+                continue
+            card = a
+            while (card.parent is not None and card.parent is not root and card.parent.name not in NEVER_JUNK
+                   and _text_len(card.parent) <= MAX_TEASER
+                   and sum(1 for x in card.parent.find_all("a") if x in more) == 1):
+                card = card.parent
+            card.decompose()
+
+
+def _dedupe(paragraphs: list[str]) -> list[str]:
+    seen, out = set(), []
+    for p in paragraphs:
+        key = re.sub(r"\s+", " ", p).strip()
+        if len(key) >= DEDUPE_MIN and key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
+def clean_html(raw: bytes, base_url: str, selector: str | None = None) -> str:
+    """Main content as plain text: boilerplate removed, links kept as [text](url),
+    images as [image: alt](url), headings as #.
+
+    Removed: scripts, forms (comment forms), navigation, footers, cookie banners, share
+    buttons, ratings, ads, link-dense lists, repeated read-more teasers, inline data:
+    images (emoji and lazy-load placeholders), forum BBCode remnants, empty bullets and
+    repeated paragraphs. Kept: every paragraph, list, table, caption and heading of the
+    content itself."""
+    soup = BeautifulSoup(raw, "html.parser")
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    root = main_element(soup, selector)
+    for t in root.find_all(DROP_TAGS):
+        t.decompose()
+    for t in root.select('[role="navigation"], [aria-hidden="true"], .mw-editsection'):
+        t.decompose()
+    _drop_junk(root)
+    for a in root.find_all("a"):
+        text, href = BBCODE.sub("", a.get_text(" ", strip=True)).strip(), a.get("href")
+        if href and not href.startswith(("#", "javascript:", "data:")):
+            a.replace_with(f"[{text}]({urljoin(base_url, href)})" if text else "")
+        else:
+            a.replace_with(text)
+    for img in root.find_all("img"):
+        src = img_src(img)
+        img.replace_with(f" [image: {img.get('alt', '').strip()}]({urljoin(base_url, src)}) " if src else "")
+    for h in root.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+        h.insert(0, "\n\n" + "#" * int(h.name[1]) + " ")
+        h.append("\n")
+    for li in root.find_all("li"):
+        li.insert(0, "\n- ")
+    for c in root.find_all(["td", "th"]):
+        c.append(" | ")
+    for br in root.find_all("br"):
+        br.replace_with("\n")
+    for b in root.find_all(BLOCKS):
+        b.append("\n")
+    lines = [re.sub(r"[ \t ]+", " ", BBCODE.sub("", ln)).strip() for ln in root.get_text().splitlines()]
+    lines = ["" if JUNK_LINES.match(ln) else ln for ln in lines]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    text = "\n\n".join(_dedupe(text.split("\n\n")))
+    return f"Title: {title}\nURL: {base_url}\n\n{text}\n"
+
+
+def pdf_text(raw: bytes) -> str | None:
+    try:
+        from pypdf import PdfReader
+        text = "\n\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(raw)).pages).strip()
+    except Exception:
+        return None
+    return text or None
+
+
+def derive_text(raw: bytes, content_type: str | None, url: str, selector: str | None = None):
+    """(text or None, text_status)."""
+    ct = content_type or ""
+    if ct in ("text/html", "application/xhtml+xml"):
+        return clean_html(raw, url, selector), "extracted"
+    if ct == "application/pdf":
+        t = pdf_text(raw)
+        return (t, "extracted") if t else (None, "not_extracted")
+    if ct.startswith("text/"):
+        return raw.decode("utf-8", "replace"), "extracted"
+    return None, "none"
+
+
+def regenerate_text(manifest_k: str, selector: str | None = None) -> str | None:
+    """Rebuild the cleaned text of one capture from its raw bytes. Returns the text key."""
+    m = store.read_json(manifest_k)
+    if m.get("status") != "ok":
+        return None
+    text, status = derive_text(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], selector)
+    if text is None:
+        return None
+    key = m.get("text_key") or (m["raw_key"].rsplit(".", 1)[0] + ".clean.txt")
+    env = lineage.read(m["raw_key"])  # the raw's own lineage: same research, run and actor
+    lineage.write_bytes(key, text.encode(), research_id=env["research_id"], run=env["run"], stage=STAGE,
+                        actor=env["actor"], derived_from=[m["raw_key"]])
+    return key
+
+
+def evidence_quotes(research_id: str) -> dict[str, list[dict]]:
+    """Every quote later stages verified against a cleaned text, by raw capture key:
+    {raw key: [{"quote", "where", "key"}]}. From the current native records (every
+    evidence entry at any depth), the names-only list and the leftovers list."""
+    from research.stages import extract
+    out: dict[str, list[dict]] = {}
+
+    def walk(o, path, key):
+        if isinstance(o, dict):
+            for ev in o.get("evidence") or []:
+                if isinstance(ev, dict) and ev.get("quote") and ev.get("capture"):
+                    out.setdefault(ev["capture"], []).append({"quote": ev["quote"], "where": path or "record",
+                                                              "key": key})
+            for k, v in o.items():
+                if k not in ("evidence", "lineage"):
+                    walk(v, f"{path}.{k}" if path else k, key)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, f"{path}[{i}]", key)
+    for k, rec in extract.current_records(research_id, valid_only=False).items():
+        walk(rec, "", k)
+    p = _p(research_id)
+    for name in ("_names_only", "_leftovers"):
+        for row in store.read_jsonl(f"{p}/extract/{name}.jsonl") if store.exists(f"{p}/extract/{name}.jsonl") else []:
+            if row.get("quote") and row.get("capture"):
+                out.setdefault(row["capture"], []).append({"quote": row["quote"], "where": name.strip("_"),
+                                                           "key": f"{p}/extract/{name}.jsonl"})
+    return out
+
+
+def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=()) -> dict:
+    """Regenerate the cleaned text of every page of a research IN MEMORY and report, per
+    page, which existing evidence quotes no longer occur in the new text (whitespace and
+    punctuation normalised, as extraction checks them). Raw captures are never touched.
+
+    write=True rewrites a page's cleaned text only when it loses no quote; a page that
+    would lose quotes keeps its old text and is reported. `keep`: capture ids never
+    rewritten. `junk_ok`: capture ids whose lost quotes were checked one by one and shown to
+    be junk (the report keeps them listed); those pages are rewritten too.
+    Returns {"pages": [...], "lost_total", "written", "kept_old"}."""
+    from research.stages import extract
+    quotes = evidence_quotes(research_id)
+    pages, written, kept = [], [], []
+    for mk in sorted(k for k in store.list_keys(f"{_p(research_id)}/capture") if k.endswith(".capture.json")):
+        m = store.read_json(mk)
+        if m.get("status") != "ok" or not m.get("raw_key") or (m.get("content_type") or "").startswith("image/"):
+            continue
+        old_k = m.get("text_key")
+        if not old_k or not store.exists(old_k):
+            continue
+        new, _ = derive_text(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"])
+        if new is None:
+            continue
+        old = store.read_bytes(old_k).decode("utf-8", "replace")
+        new_ws, old_ws = extract.ws(new), extract.ws(old)
+        qs = quotes.get(m["raw_key"], [])
+        lost = [q for q in qs if extract.ws(q["quote"]) in old_ws and extract.ws(q["quote"]) not in new_ws]
+        row = {"capture_id": m["capture_id"], "source": m["source"], "url": m["url"], "text_key": old_k,
+               "old_chars": len(old), "new_chars": len(new), "changed": new != old,
+               "quotes": len(qs), "lost": lost,
+               "already_missing": sum(1 for q in qs if extract.ws(q["quote"]) not in old_ws)}
+        if write and row["changed"]:
+            if (lost and m["capture_id"] not in junk_ok) or m["capture_id"] in keep:
+                kept.append(m["capture_id"])
+                row["action"] = "kept old text"
+            else:
+                regenerate_text(mk)
+                written.append(m["capture_id"])
+                row["action"] = "rewritten" + (" (lost quotes accepted as junk)" if lost else "")
+        pages.append(row)
+    return {"research_id": research_id, "pages": pages, "lost_total": sum(len(p["lost"]) for p in pages),
+            "written": written, "kept_old": kept}
+
+
+# Not content: boxes beside the article (infoboxes, navigation boxes, notices, location maps,
+# coordinates) on Wikipedia-style pages, and obvious icons, flags and locator maps by file name.
+NON_CONTENT = (".infobox, .sinottico, .navbox, .vertical-navbox, .metadata, .ambox, .mbox-image, .noprint, "
+               ".noviewer, .notpageimage, .bksicon, .locmap, .geo, .mw-kartographer, .sisterproject, "
+               ".hatnote, .navigation-not-searchable, .mw-indicators, .catlinks, .reflist, .references")
+NON_CONTENT_NAMES = re.compile(r"location[_ ]?map|locator|relief[_ ]location|flag[_ ]of|coat[_ ]of[_ ]arms|"
+                               r"stemma|wappen|commons-logo|wiki(media|data|quote|voyage|tionary)[-_ ]?logo|"
+                               r"disambig|question_book|edit-clear|ambox|padlock|"
+                               r"sitepress|wpml|/flags?/|/decorations?/|/social[-_/]|\.svg(\?|$)", re.I)
+MIN_CONTENT_PX = 100   # a declared width or height under this is an icon, not a topo
+NEARBY_CHARS = 240
+
+
+def _skip_img(img, src: str) -> bool:
+    if not src or src.startswith("data:") or ICON_WORDS.search(src) or NON_CONTENT_NAMES.search(src):
+        return True
+    dims = [img.get("width"), img.get("height")]
+    if any(str(d).isdigit() and int(d) < MIN_CONTENT_PX for d in dims if d):
+        return True
+    # pictures in infoboxes and navigation, and in page furniture (share bars, cookie
+    # banners, ads, teaser cards, menus: the same boxes the cleaned text drops)
+    return any(_non_content(a) or _is_junk_box(a, pictures=True) for a in img.parents if a.name)
+
+
+def _non_content(el) -> bool:
+    return bool(set(el.get("class") or []) & _NON_CONTENT_CLASSES) or el.get("role") == "navigation"
+
+
+_NON_CONTENT_CLASSES = {c.strip().lstrip(".") for c in NON_CONTENT.split(",")}
+_TEXT_SKIP = ("script", "style", "noscript", "template")
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+def picture_context(img) -> dict:
+    """alt, caption and nearby text of one <img>: what lets extraction tie a picture to a
+    route, pitch or descent. Caption: figcaption, MediaWiki thumb or gallery caption."""
+    alt = _squash(img.get("alt")) or None
+    caption = None
+    fig = img.find_parent(["figure"]) or img.find_parent(class_=["thumb", "thumbinner", "gallerybox", "wp-caption"])
+    if fig is not None:
+        cap = fig.find("figcaption") or fig.find(class_=["thumbcaption", "gallerytext", "wp-caption-text"])
+        caption = _squash(cap.get_text(" ")) if cap is not None else None
+        caption = caption or None
+
+    def collect(strings):
+        out, n = [], 0
+        for t in strings:
+            if t.parent is not None and t.parent.name in _TEXT_SKIP:
+                continue
+            if fig is not None and fig in t.parents:
+                continue  # the caption is already its own field
+            t = _squash(str(t))
+            if not t:
+                continue
+            out.append(t)
+            n += len(t) + 1
+            if n >= NEARBY_CHARS:
+                break
+        return out
+    before = " ".join(reversed(collect((fig or img).find_all_previous(string=True, limit=80))))[-NEARBY_CHARS:]
+    after = " ".join(collect((fig or img).find_all_next(string=True, limit=80)))[:NEARBY_CHARS]
+    nearby = _squash(f"{before} [picture] {after}") if (before or after) else None
+    return {"alt": alt, "caption": caption, "nearby": nearby}
+
+
+def images(raw: bytes, base_url: str, *, selector=None, main_selector=None, cap=MAX_IMAGES) -> list[dict]:
+    """Pictures in the page's main content (or matching selector), with their context:
+    [{"url", "alt", "caption", "nearby"}]. Icons, flags, location maps and pictures in
+    infoboxes, navigation and notice boxes are skipped (Wikipedia-style pages)."""
+    soup = BeautifulSoup(raw, "html.parser")
+    imgs = soup.select(selector) if selector else main_element(soup, main_selector).find_all("img")
+    out, seen = [], set()
+    if cap is not None and cap <= 0:
+        return out
+    for img in imgs:
+        if cap is not None and len(out) >= cap:
+            break
+        src = img_src(img)
+        if not selector and _skip_img(img, src or ""):
+            continue
+        if selector and (not src or src.startswith("data:")):
+            continue
+        u = urljoin(base_url, src)
+        if u in seen:
+            continue
+        seen.add(u)
+        out.append({"url": u, **picture_context(img)})
+    return out
+
+
+def image_urls(raw: bytes, base_url: str, *, selector=None, main_selector=None, cap=MAX_IMAGES) -> list[str]:
+    return [i["url"] for i in images(raw, base_url, selector=selector, main_selector=main_selector, cap=cap)]
+
+
+def backfill_picture_context(research_id: str, page_manifest_key: str | None = None) -> int:
+    """Add alt, caption and nearby text to existing picture manifests from their page's raw
+    (regenerable, like the cleaned text). Every page of the research when no key is given.
+    Manifests keep their lineage. Returns the number of picture manifests updated."""
+    pages = [page_manifest_key] if page_manifest_key else [
+        k for k in store.list_keys(f"{_p(research_id)}/capture") if k.endswith(".capture.json")]
+    n = 0
+    for pk in pages:
+        pm = store.read_json(pk)
+        if pm.get("status") != "ok" or pm.get("content_type") not in ("text/html", "application/xhtml+xml"):
+            continue
+        raw = store.read_bytes(pm["raw_key"])
+        soup = BeautifulSoup(raw, "html.parser")
+        ctx = {}
+        for img in soup.find_all("img"):
+            src = img_src(img)
+            if src:
+                ctx.setdefault(urljoin(pm["url"], src), picture_context(img))
+        folder = pk.rsplit("/", 1)[0]
+        for k in store.list_keys(folder):
+            if not k.endswith(".capture.json") or k == pk:
+                continue
+            m = store.read_json(k)
+            if m.get("parent") != pm["capture_id"] or m["url"] not in ctx:
+                continue
+            new = {**m, **ctx[m["url"]]}
+            if new != m:
+                validate("capture", new)
+                store.write_json(k, new)
+                n += 1
+    return n
+
+
+# -- capturing one address ---------------------------------------------------------
+
+class Ctx:
+    """What every capture in one run shares."""
+
+    def __init__(self, research_id, run, actor, fetcher, fresh_days=FRESH_DAYS):
+        self.research_id, self.run, self.actor, self.fetcher = research_id, run, actor, fetcher
+        self.fresh_days = fresh_days
+
+    def write_manifest(self, m: dict, derived_from=()) -> dict:
+        validate("capture", m)
+        k = manifest_key(self.research_id, m["source"], m["capture_id"])
+        lineage.write_json(k, m, research_id=self.research_id, run=self.run, stage=STAGE,
+                           actor=self.actor, derived_from=derived_from)
+        return store.read_json(k)
+
+
+def make_fetcher(max_requests: int = 50) -> fetchmod.Fetcher:
+    return fetchmod.Fetcher(client=CLIENT, permission=PERMISSION or fetchmod.default_permission,
+                            max_requests=max_requests)
+
+
+def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, recipe: dict | None = None,
+                content: bool = True, parent: str | None = None, source: str | None = None,
+                context: dict | None = None) -> dict:
+    """Capture one address (reusing a fresh shared capture if there is one) and, for a
+    content page, the pictures in its main content. Returns {"manifest", "raw", "images"}.
+    Raises fetch.FetchCapReached when the run cap is spent."""
+    rid = ctx.research_id
+    cid, source = ids.capture_id(url), source or source_for(url)
+    own_k = manifest_key(rid, source, cid)
+    base = {"capture_id": cid, "source": source, "url": url, "lead_id": (lead or {}).get("id"),
+            "recipe": None if not recipe or recipe.get("single") else recipe["domain"],
+            "rights": (lead or {}).get("rights") or DEFAULT_RIGHTS, "parent": parent}
+    if context:  # a picture: alt, caption and nearby text from its page
+        base.update({k: context.get(k) for k in ("alt", "caption", "nearby")})
+    selector = (recipe or {}).get("main_selector")
+
+    m = None
+    if store.exists(own_k):
+        mine = store.read_json(own_k)
+        if mine.get("status") == "ok" and _age_days(mine["fetched_at"]) < ctx.fresh_days:
+            m = mine
+    if m is None:
+        shared = find_fresh(cid, ctx.fresh_days)
+        if shared:  # same page held by another research: reference it, do not fetch again
+            sk, sm = shared
+            m = ctx.write_manifest({**base, **{k: sm.get(k) for k in (
+                "fetched_at", "http_status", "content_type", "bytes", "sha256", "raw_key", "text_key", "text_status")},
+                "status": "ok"}, derived_from=[sk])
+    if m is None:
+        m = _fetch_and_store(ctx, url, base, own_k, selector)
+    elif context and m.get("status") == "ok" and any(m.get(k) != context.get(k) for k in ("alt", "caption", "nearby")):
+        m = {**m, **{k: context.get(k) for k in ("alt", "caption", "nearby")}}  # reused picture: add its context
+        validate("capture", m)
+        store.write_json(own_k, m)
+
+    raw = store.read_bytes(m["raw_key"]) if m.get("status") == "ok" else None
+    pics = []
+    if content and raw is not None and m.get("content_type") in ("text/html", "application/xhtml+xml"):
+        cap = (recipe or {}).get("max_images", MAX_IMAGES)
+        for im in images(raw, m["url"], selector=(recipe or {}).get("image_selector"),
+                         main_selector=selector, cap=cap):
+            pics.append(capture_url(ctx, im["url"], lead=lead, recipe=recipe, content=False,
+                                    parent=cid, source=source, context=im)["manifest"])
+    return {"manifest": m, "raw": raw, "images": pics}
+
+
+def _fetch_and_store(ctx: Ctx, url: str, base: dict, own_k: str, selector) -> dict:
+    res = ctx.fetcher.fetch(url)
+    fetched_at = lineage.now()
+    if not res["ok"]:
+        m = {**base, "status": "failed", "reason": res["reason"], "fetched_at": fetched_at,
+             "http_status": res["http_status"], "content_type": res["content_type"], "raw_key": None}
+        if store.exists(own_k) and store.read_json(own_k).get("status") == "ok":
+            validate("capture", m)
+            return m  # keep the older good capture; report the failure only
+        return ctx.write_manifest(m)
+    data, ct = res["content"], res["content_type"]
+    sha = hashlib.sha256(data).hexdigest()
+    folder = f"{_p(ctx.research_id)}/capture/{base['source']}"
+    ext = _ext(ct, res["final_url"])
+    raw_k, n = f"{folder}/{base['capture_id']}.{ext}", 1
+    while store.exists(raw_k) and hashlib.sha256(store.read_bytes(raw_k)).hexdigest() != sha:
+        n += 1
+        raw_k = f"{folder}/{base['capture_id']}-{n}.{ext}"
+    kw = dict(research_id=ctx.research_id, run=ctx.run, stage=STAGE, actor=ctx.actor)
+    lineage.write_bytes(raw_k, data, **kw)
+    text, text_status = derive_text(data, ct, res["final_url"], selector)
+    text_k = None
+    if text is not None:
+        text_k = lineage.write_bytes(raw_k.rsplit(".", 1)[0] + ".clean.txt", text.encode(), derived_from=[raw_k], **kw)
+    return ctx.write_manifest({**base, "status": "ok", "reason": None, "fetched_at": fetched_at,
+                               "http_status": res["http_status"], "content_type": ct, "bytes": len(data),
+                               "sha256": sha, "raw_key": raw_k, "text_key": text_k, "text_status": text_status})
+
+
+def upload_input_type(name: str, content_type: str | None = None) -> str:
+    """pdf | photo, from the file's type (a sketch must be named by the caller)."""
+    ct = content_type or mimetypes.guess_type(name)[0] or ""
+    if ct == "application/pdf" or name.lower().endswith(".pdf"):
+        return "pdf"
+    if ct.startswith("image/"):
+        return "photo"
+    raise ValueError(f"cannot tell the upload type of {name!r} ({ct or 'unknown type'}): give input_type pdf, photo or sketch")
+
+
+def capture_upload(research_id: str, actor: dict, name: str, data: bytes, input_type: str | None = None, *,
+                   lead: dict | None = None, rights: str | None = None, content_type: str | None = None) -> dict:
+    """THE upload path (input.add uses it too): an uploaded PDF, photo or sketch, stored
+    verbatim under capture/upload/<capture_id>.<ext> with a manifest entry (rights label,
+    lead id). A PDF's text is extracted when pypdf can read it, so extraction sees it.
+    The capture id is the first 16 hex of the file's sha256: the same file is one capture."""
+    input_type = input_type or upload_input_type(name, content_type)
+    recipe = engine.load(f"upload-{input_type}")
+    if not recipe or recipe.get("kind") != "upload":
+        raise ValueError(f"no upload recipe for input type {input_type!r}")
+    run = lineage.start_run(research_id, STAGE, actor, {"upload": name, "input_type": input_type})
+    ct = content_type or mimetypes.guess_type(name)[0] or {"pdf": "application/pdf"}.get(input_type) or (
+        "image/png" if name.lower().endswith(".png") else "image/jpeg")
+    sha = hashlib.sha256(data).hexdigest()
+    cid = sha[:16]
+    folder = f"{_p(research_id)}/capture/upload"
+    kw = dict(research_id=research_id, run=run, stage=STAGE, actor=actor)
+    raw_k = lineage.write_bytes(f"{folder}/{cid}.{_ext(ct, name)}", data, **kw)
+    if input_type == "pdf":
+        text = pdf_text(data)
+        status = "extracted" if text else "not_extracted"
+    else:
+        text, status = None, "none"
+    text_k = lineage.write_bytes(f"{folder}/{cid}.clean.txt", text.encode(), derived_from=[raw_k], **kw) if text else None
+    m = {"capture_id": cid, "source": "upload", "url": f"upload:{name}", "lead_id": (lead or {}).get("id"),
+         "recipe": recipe["domain"], "status": "ok", "reason": None, "fetched_at": lineage.now(),
+         "http_status": None, "content_type": ct, "bytes": len(data), "sha256": sha,
+         "raw_key": raw_k, "text_key": text_k, "text_status": status,
+         "rights": rights or (lead or {}).get("rights") or "own", "parent": None}
+    return Ctx(research_id, run, actor, None).write_manifest(m)
+
+
+# -- leads, roster, queue -------------------------------------------------------------
+
+def _leads(rid: str) -> dict:
+    k = f"{_p(rid)}/leads.json"
+    return store.read_json(k) if store.exists(k) else {"research_id": rid, "leads": []}
+
+
+def _save_leads(rid: str, doc: dict, run: str, actor: dict) -> None:
+    if "lineage" not in doc:
+        doc["lineage"] = lineage.envelope(research_id=rid, run=run, stage=STAGE, actor=actor)
+    validate("leads", doc)
+    store.write_json(f"{_p(rid)}/leads.json", doc)
+
+
+def _set_lead_state(rid: str, lead_id: str, state: str, reason: str | None, run: str, actor: dict) -> None:
+    doc = _leads(rid)
+    for lead in doc["leads"]:
+        if lead["id"] == lead_id:
+            lead["state"] = state
+            lead["state_reason"] = reason
+    _save_leads(rid, doc, run, actor)
+
+
+def _queue_key(rid: str) -> str:
+    return f"{_p(rid)}/capture-queue.json"
+
+
+def _load_queue(rid: str) -> dict:
+    k = _queue_key(rid)
+    return store.read_json(k) if store.exists(k) else {"research_id": rid, "jobs": [], "stopped": None}
+
+
+def _save_queue(rid: str, q: dict, run: str, actor: dict) -> None:
+    q = {k: v for k, v in q.items() if k != "lineage"}
+    lineage.write_json(_queue_key(rid), q, research_id=rid, run=run, stage=STAGE, actor=actor)
+
+
+def _brief_languages(rid: str) -> list[str]:
+    k = f"{_p(rid)}/brief.json"
+    return store.read_json(k).get("languages", ["en"]) if store.exists(k) else ["en"]
+
+
+def _wanted_jobs(rid: str, *, searches: bool) -> list[dict]:
+    """Fetch jobs for approved leads; search jobs per crag (and per flagged route) per language."""
+    jobs = []
+    for lead in _leads(rid)["leads"]:
+        if lead.get("state") == "approved" and lead.get("url"):
+            jobs.append({"id": f"fetch:{lead['id']}", "kind": "fetch", "lead_id": lead["id"], "state": "pending"})
+    if searches and store.exists(f"{_p(rid)}/roster.json"):
+        langs = _brief_languages(rid)
+        for crag in store.read_json(f"{_p(rid)}/roster.json")["crags"]:
+            for lang in langs:
+                jobs.append({"id": f"search:crag:{crag['id']}:{lang}", "kind": "search", "scope": "crag",
+                             "crag": crag["id"], "route": None, "lang": lang, "state": "pending",
+                             "query": f'"{crag["name"]}" {CLIMBING.get(lang, "climbing")}'})
+            for route in crag.get("routes", []):
+                if route.get("search"):
+                    for lang in langs:
+                        jobs.append({"id": f"search:route:{route['id']}:{lang}", "kind": "search", "scope": "route",
+                                     "crag": crag["id"], "route": route["id"], "lang": lang, "state": "pending",
+                                     "query": route_query(route["name"], crag["name"], lang)})
+    return jobs
+
+
+def route_query(route: str, crag: str, lang: str) -> str:
+    """Route name (exact) plus crag name, with the local words for climbing route / topo / report."""
+    return f'"{route}" {crag} {ROUTE_WORDS.get(lang, ROUTE_WORDS["en"])}'
+
+
+def search_backend(rid: str, backend: str | None = None) -> str:
+    """The backend for the search queue: the one asked for, else the brief's
+    `search_backend` if it names one, else "agent" (no search-quota cost)."""
+    if backend is None:
+        k = f"{_p(rid)}/brief.json"
+        backend = (store.read_json(k).get("search_backend") if store.exists(k) else None) or DEFAULT_SEARCH_BACKEND
+    if backend not in SEARCH_BACKENDS:
+        raise ValueError(f"unknown search backend {backend!r} (have: {', '.join(SEARCH_BACKENDS)})")
+    return backend
+
+
+def _merge(q: dict, jobs: list[dict]) -> int:
+    have = {j["id"] for j in q["jobs"]}
+    new = [j for j in jobs if j["id"] not in have]
+    q["jobs"].extend(new)
+    return len(new)
+
+
+def _search_api():
+    if SEARCH_API is not None:
+        return SEARCH_API
+    try:
+        from research import search
+        return search
+    except Exception:
+        return None
+
+
+def _quota(api) -> dict | None:
+    if api is None:
+        return None
+    try:
+        return api.quota()
+    except Exception:
+        return None
+
+
+# -- actions -----------------------------------------------------------------------
+
+RID = {"research_id": {"type": "string"}}
+
+
+BACKEND_PARAMS = {"backend": {"enum": list(SEARCH_BACKENDS),
+                              "description": "search backend for the queue: agent (claude -p with web search, on the subscription, no search quota) or serpapi (paid quota); default from the brief, else agent"},
+                  "max_agent_searches": {"type": "integer", "minimum": 0, "maximum": 500,
+                                         "description": f"agent searches per run (default {MAX_AGENT_SEARCHES}); each is one model call"}}
+
+
+@action("capture.plan", stage="capture", summary="What a capture run would do and what its searches would cost on each backend (paid quota for serpapi, model calls for agent)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, **BACKEND_PARAMS}})
+def plan(actor, research_id, backend=None, max_agent_searches=MAX_AGENT_SEARCHES):
+    q = _load_queue(research_id)
+    done = {j["id"] for j in q["jobs"] if j["state"] != "pending"}
+    jobs = [j for j in _wanted_jobs(research_id, searches=True) if j["id"] not in done]
+    fetches = [j for j in jobs if j["kind"] == "fetch"]
+    crag_s = [j for j in jobs if j.get("scope") == "crag"]
+    route_s = [j for j in jobs if j.get("scope") == "route"]
+    n = len(crag_s) + len(route_s)
+    quota = _quota(_search_api())
+    out = {"research_id": research_id, "fetch_jobs": len(fetches), "crag_searches": len(crag_s),
+           "route_searches": len(route_s), "searches": n, "languages": _brief_languages(research_id),
+           "quota": quota}
+    if quota:
+        left, per_day = quota["left"], quota["daily_limit"]
+        usable = max(left - quota.get("reserve", 0), 0)
+        days = math.ceil(n / per_day) if per_day else None
+        out["days"] = days
+        out["message"] = (f"about {n} searches of {left} remaining, {per_day} per day, so {days} days"
+                          + ("" if n <= usable else f"; only {usable} can run before the reserve of {quota.get('reserve', 0)}"))
+    else:
+        out["days"] = None
+        out["message"] = f"about {n} searches; the search quota is not available"
+    chosen = search_backend(research_id, backend)
+    runs = math.ceil(n / max_agent_searches) if max_agent_searches else None
+    out["backend"] = chosen
+    out["costs"] = {
+        "serpapi": {"searches": n, "quota": quota, "days": out["days"]},
+        "agent": {"agent_calls": n, "search_quota": 0, "per_run_cap": max_agent_searches, "runs": runs,
+                  "note": "one claude -p call with web search per query, on the owner's subscription"}}
+    out["message"] += (f". With the agent backend: {n} agent calls and no search quota, at most "
+                       f"{max_agent_searches} per run" + (f", so {runs} runs" if runs is not None else "")
+                       + f". Chosen backend: {chosen}. {len(fetches)} approved leads to fetch.")
+    return out
+
+
+@action("capture.run", stage="capture", summary="Work through the capture queue: fetch approved leads, run confirmed searches",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID,
+                               "search": {"type": "boolean", "description": "run the search jobs (confirm capture.plan first)"},
+                               "max_fetches": {"type": "integer", "minimum": 0, "maximum": 2000},
+                               "max_searches": {"type": "integer", "minimum": 0},
+                               "auto_fetch_allowed": {"type": "boolean"}, **BACKEND_PARAMS}})
+def run(actor, research_id, search=False, max_fetches=50, max_searches=None, auto_fetch_allowed=False,
+        backend=None, max_agent_searches=MAX_AGENT_SEARCHES):
+    rid = research_id
+    backend = search_backend(rid, backend) if search else None
+    run_id = lineage.start_run(rid, STAGE, actor, {"search": search, "max_fetches": max_fetches,
+                                                   "auto_fetch_allowed": auto_fetch_allowed, "backend": backend,
+                                                   "max_agent_searches": max_agent_searches})
+    ctx = Ctx(rid, run_id, actor, make_fetcher(max_fetches))
+    q = _load_queue(rid)
+    added = _merge(q, _wanted_jobs(rid, searches=search))
+    api = _search_api() if search else None
+    stats = {"fetched_leads": 0, "failed_leads": 0, "searches": 0, "new_leads": 0, "pages": 0}
+    stop = None
+    i = 0
+    while i < len(q["jobs"]) and stop is None:
+        job = q["jobs"][i]
+        i += 1
+        if job["state"] != "pending":
+            continue
+        if job["kind"] == "fetch":
+            stop = _do_fetch(ctx, job, stats)
+        elif search:
+            if max_searches is not None and stats["searches"] >= max_searches:
+                stop = f"max_searches {max_searches} reached"
+                break
+            if backend == "agent" and stats["searches"] >= max_agent_searches:
+                stop = f"max_agent_searches {max_agent_searches} reached"
+                break
+            stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
+        _save_queue(rid, q, run_id, actor)
+    pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
+    q["stopped"] = {"at": lineage.now(), "run": run_id,
+                    "reason": stop or ("queue empty" if not pending else "nothing runnable")}
+    _save_queue(rid, q, run_id, actor)
+    return {"research_id": rid, "run": run_id, "jobs_added": added, "stopped": q["stopped"]["reason"],
+            "requests": ctx.fetcher.requests, "pending": sum(1 for j in q["jobs"] if j["state"] == "pending"),
+            "backend": backend, **stats}
+
+
+def _do_fetch(ctx: Ctx, job: dict, stats: dict) -> str | None:
+    rid, actor = ctx.research_id, ctx.actor
+    lead = next((x for x in _leads(rid)["leads"] if x["id"] == job["lead_id"]), None)
+    ok_states = ("approved", "found") if job.get("auto") else ("approved",)
+    if lead is None or lead.get("state") not in ok_states:
+        job.update(state="skipped", note="lead missing or no longer approved")
+        return None
+    if lead["kind"] == "database":
+        job.update(state="skipped", note="database leads are captured by the hand-written scrapers")
+        return None
+    if lead["permission"]["status"] != "allowed":
+        job.update(state="skipped", note=f"lead permission is {lead['permission']['status']}")
+        return None
+    recipe = engine.approved(engine.domain_of(lead["url"]))
+    rec = recipe or engine.single_page(lead["url"])
+
+    def cap(url, is_content):
+        return capture_url(ctx, url, lead=lead, recipe=rec, content=is_content)
+    res = engine.run(rec, cap, start_urls=[lead["url"]])
+    stats["pages"] += sum(1 for m in res["pages"] if m["status"] == "ok")
+    if not res["complete"]:
+        return res["stopped"]  # job stays pending; the next run resumes it (fresh captures are reused)
+    ok = [m for m in res["pages"] if m["status"] == "ok"]
+    if recipe:
+        broken = engine.record_run(recipe["domain"], lead["url"], len(ok), research_id=rid, run_id=ctx.run)
+        if broken:
+            job["note"] = f"recipe marked broken: {broken}"
+    if ok:
+        _set_lead_state(rid, lead["id"], "captured", None, ctx.run, actor)
+        job.update(state="done", captures=[m["capture_id"] for m in res["pages"]])
+        stats["fetched_leads"] += 1
+    else:
+        reason = "; ".join(m.get("reason") or "" for m in res["failed"])[:500] or "nothing captured"
+        _set_lead_state(rid, lead["id"], "failed", reason, ctx.run, actor)
+        job.update(state="failed", note=reason)
+        stats["failed_leads"] += 1
+    return None
+
+
+def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowed: bool,
+               backend: str = "serpapi") -> str | None:
+    if api is None:
+        return "search module not available"
+    if backend == "serpapi":  # the agent backend spends model calls, not search quota
+        quota = _quota(api)
+        if quota and (quota["left"] <= quota.get("reserve", 0) or quota["spent_today"] >= quota["daily_limit"]):
+            return "daily search limit reached" if quota["spent_today"] >= quota["daily_limit"] else "search reserve reached"
+    budget_error = getattr(api, "SearchBudgetError", None) or type("NoSuchError", (Exception,), {})
+    try:
+        results = api.search(job["query"], lang=job["lang"], num=10, backend=backend, research_id=ctx.research_id,
+                             run=ctx.run, actor=ctx.actor)
+    except budget_error as e:
+        return f"search refused: {e}"
+    except Exception as e:
+        job.update(state="failed", note=f"{type(e).__name__}: {e}")
+        return None
+    stats["searches"] += 1
+    doc = _leads(ctx.research_id)
+    known = {ids.normalise_url(x["url"]) for x in doc["leads"] if x.get("url")}
+    new_ids = []
+    for r in results:
+        url = r.get("url")
+        if not url or ids.normalise_url(url) in known:
+            continue
+        known.add(ids.normalise_url(url))
+        perm = ctx.fetcher.permission(url)
+        lead = {"id": f"search-{ids.capture_id(url)}", "kind": "search_result", "title": (r.get("title") or url)[:300],
+                "url": url, "language": job["lang"],
+                "permission": {"status": perm["status"], "basis": perm.get("reason") or "site permission check",
+                               "contact": perm.get("contact")},
+                "rights": perm.get("rights") or DEFAULT_RIGHTS, "state": "found", "state_reason": None, "found_by": ctx.actor,
+                "found_in_run": ctx.run, "route": job.get("route"),
+                "notes": f"{job['id']} (crag {job['crag']}, {backend}): {job['query']}"}
+        doc["leads"].append(lead)
+        new_ids.append(lead["id"])
+        single = urlsplit(url).path not in ("", "/")
+        if auto_fetch_allowed and perm["status"] == "allowed" and (engine.approved(engine.domain_of(url)) or single):
+            q["jobs"].append({"id": f"fetch:{lead['id']}", "kind": "fetch", "lead_id": lead["id"],
+                              "state": "pending", "auto": True})
+    _save_leads(ctx.research_id, doc, ctx.run, ctx.actor)
+    stats["new_leads"] += len(new_ids)
+    job.update(state="done", results=len(results), leads=new_ids, backend=backend)
+    return None
+
+
+@action("capture.status", stage="capture", summary="Capture queue progress, captures per source, search quota",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": RID})
+def status(actor, research_id):
+    q = _load_queue(research_id)
+    jobs: dict[str, dict[str, int]] = {}
+    for j in q["jobs"]:
+        jobs.setdefault(j["kind"], {}).setdefault(j["state"], 0)
+        jobs[j["kind"]][j["state"]] += 1
+    per: dict[str, dict[str, int]] = {}
+    for m in manifests(research_id):
+        per.setdefault(m["source"], {}).setdefault(m["status"], 0)
+        per[m["source"]][m["status"]] += 1
+    return {"research_id": research_id, "jobs": jobs, "stopped": q.get("stopped"), "captures": per,
+            "quota": _quota(_search_api())}
+
+
+# -- recipes -----------------------------------------------------------------------
+
+def outline(raw: bytes, url: str, domain: str) -> dict:
+    """Title, headings, same-site links and candidate containers: never the page text."""
+    soup = BeautifulSoup(raw, "html.parser")
+    heads = [f"{h.name}: {h.get_text(' ', strip=True)[:120]}" for h in soup.find_all(["h1", "h2", "h3"])][:40]
+    links = []
+    for a in soup.find_all("a", href=True):
+        u = urljoin(url, a["href"]).split("#")[0]
+        if engine.same_site(u, domain) and all(x["url"] != u for x in links):
+            links.append({"text": a.get_text(" ", strip=True)[:80], "url": u})
+    boxes = []
+    for el in soup.find_all(["main", "article", "section", "div"]):
+        if el.get("id") or el.name in ("main", "article"):
+            boxes.append(el.name + (f"#{el['id']}" if el.get("id") else "")
+                         + "".join(f".{c}" for c in (el.get("class") or [])[:2]))
+    return {"url": url, "title": soup.title.get_text(" ", strip=True)[:200] if soup.title else "",
+            "headings": heads, "links": links[:150], "containers": list(dict.fromkeys(boxes))[:30],
+            "images": len(soup.find_all("img"))}
+
+
+def _pick_samples(links: list[dict], landing: str, n: int = 3) -> list[str]:
+    cands = [x["url"] for x in links if ids.normalise_url(x["url"]) != ids.normalise_url(landing)
+             and urlsplit(x["url"]).path.strip("/")]
+    cands.sort(key=lambda u: -urlsplit(u).path.count("/"))
+    step = max(len(cands) // n, 1)
+    return cands[::step][:n]
+
+
+@action("recipe.propose", stage="capture",
+        summary="Recipe agent proposes a recipe for a site; three sample pages are fetched as a preview for a human",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "url"],
+                "properties": {**RID, "url": {"type": "string", "minLength": 8},
+                               "samples": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+                               "max_fetches": {"type": "integer", "minimum": 1, "maximum": 100},
+                               "ungated": {"type": "boolean", "description": "run although the recipe agent has not passed its test-split eval; the preview is stamped gate=ungated"}}})
+def propose(actor, research_id, url, samples=None, max_fetches=40, ungated=False):
+    g = gate.check("recipe", ungated)
+    domain = engine.domain_of(url)
+    run_id = lineage.start_run(research_id, STAGE, actor, {"recipe.propose": url, "gate": g})
+    ctx = Ctx(research_id, run_id, actor, make_fetcher(max_fetches))
+    landing = capture_url(ctx, url, content=False)
+    if landing["manifest"]["status"] != "ok":
+        raise RuntimeError(f"landing page not captured: {landing['manifest']['reason']}")
+    lo = outline(landing["raw"], url, domain)
+    outlines = []
+    for s in samples or _pick_samples(lo["links"], url):
+        got = capture_url(ctx, s, content=False)
+        if got["manifest"]["status"] == "ok":
+            outlines.append(outline(got["raw"], s, domain))
+    out = agents.run_agent("recipe", {"domain": domain, "landing": lo, "samples": outlines}, call=AGENT_CALL)
+    recipe = {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
+              "start_urls": out["start_urls"] or [url], "follow": out["follow"], "content": out["content"],
+              "max_depth": out["max_depth"], "max_pages": out["max_pages"],
+              "max_images": out.get("max_images", MAX_IMAGES), "main_selector": out.get("main_selector"),
+              "image_selector": out.get("image_selector"), "notes": out.get("notes", ""),
+              "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
+              "broken_reason": None}
+    engine.save(recipe)
+
+    def cap(u, is_content):
+        return capture_url(ctx, u, recipe=recipe, content=is_content)
+    shown = []
+    for got in engine.preview(recipe, cap):
+        m = got["manifest"]
+        text = store.read_bytes(m["text_key"]).decode() if m.get("text_key") else None
+        shown.append({"url": m["url"], "capture_id": m["capture_id"], "status": m["status"],
+                      "reason": m.get("reason"), "text": text,
+                      "images": [{"url": i["url"], "capture_id": i["capture_id"], "status": i["status"]}
+                                 for i in got["images"]]})
+    pkey = f"{_p(research_id)}/recipes/{domain}.preview.json"
+    lineage.write_json(pkey, {"domain": domain, "recipe": recipe, "pages": shown}, research_id=research_id,
+                       run=run_id, stage=STAGE, actor=actor, gate=g,
+                       derived_from=[manifest_key(research_id, source_for(p["url"]), p["capture_id"]) for p in shown])
+    return {"research_id": research_id, "run": run_id, "gate": g, "recipe": recipe, "preview_key": pkey,
+            "preview": [{"url": p["url"], "status": p["status"], "text_chars": len(p["text"] or ""),
+                         "images": len(p["images"])} for p in shown],
+            "next": "a human reads the preview, then calls recipe.approve"}
+
+
+@action("recipe.approve", stage="capture", summary="Approve a proposed recipe so capture.run may use it (human only)",
+        params={"type": "object", "additionalProperties": False, "required": ["domain"],
+                "properties": {**RID, "domain": {"type": "string", "minLength": 1}}})
+def approve(actor, domain, research_id=None):
+    require_human(actor, "approving a recipe")
+    r = engine.load(domain)
+    if not r or r.get("kind") != "site":
+        raise LookupError(f"no site recipe for {domain!r}")
+    r.update(status="approved", approved_by=actor, approved_at=lineage.now(), broken_reason=None)
+    engine.save(r)
+    out = {"domain": domain, "recipe": r}
+    if research_id:
+        out["research_id"] = research_id
+    return out
+
+
+@action("recipe.reject", stage="capture",
+        summary="Reject a proposed recipe after reading its preview, with a reason; capture.run never uses it (human only)",
+        params={"type": "object", "additionalProperties": False, "required": ["domain"],
+                "properties": {**RID, "domain": {"type": "string", "minLength": 1},
+                               "reason": {"type": "string", "maxLength": 1000}}})
+def reject(actor, domain, research_id=None, reason=None):
+    require_human(actor, "rejecting a recipe")
+    r = engine.load(domain)
+    if not r or r.get("kind") != "site":
+        raise LookupError(f"no site recipe for {domain!r}")
+    r.update(status="rejected", rejected_by=actor, rejected_at=lineage.now(), reject_reason=reason,
+             approved_by=None, approved_at=None)
+    engine.save(r)
+    out = {"domain": domain, "recipe": r}
+    if research_id:
+        out["research_id"] = research_id
+    return out

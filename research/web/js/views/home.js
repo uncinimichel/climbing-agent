@@ -1,0 +1,133 @@
+// Home: the researches, and for the open one the inbox of decisions waiting for a person,
+// sorted by how much work each one unblocks. Right: the area on the map and what ran last.
+import { call } from '../api.js';
+import { h, ago, actorName, chip, kbd } from '../dom.js';
+import { state, href, go, setKeys, INBOX_LINK, loadResearch, renderTop, runsLine } from '../app.js';
+import { makeMap, cragIcon } from '../map.js';
+import { stagePanel } from '../runs.js';
+import { helpBody } from '../help.js';
+
+export async function render({ rid, main, isCurrent }) {
+  const list = (await call('research.list')).research;
+  if (!rid && list.length) { go(href(list[0].research_id)); return; }
+  if (!rid) { await loadResearch(null); renderTop('home'); }
+  const inboxes = {};
+  await Promise.all(list.map(async r => {
+    try { inboxes[r.research_id] = r.research_id === rid ? state.inbox : await call('inbox.list', { research_id: r.research_id }); }
+    catch { inboxes[r.research_id] = null; }
+  }));
+  if (!isCurrent()) return;
+
+  // rail: every research
+  const railEl = h('aside', { class: 'pane rail' },
+    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, 'Researches'), h('a', { class: 'btn-s', href: '#/new', style: { textDecoration: 'none' } }, 'New research')),
+    h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi' + (r.research_id === rid ? ' on' : ''), href: href(r.research_id) },
+      h('span', { class: 'stage' }, r.research_id.split('/').slice(0, 2).join(' · ')),
+      h('span', { class: 't' }, r.place),
+      h('span', { class: 'm' }, h('span', {}, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.length} decisions waiting` : 'status unknown'),
+        h('span', { class: 'mono' }, r.research_id.split('-').pop())))))),
+    h('div', { class: 'rail-foot' }, runsLine() || 'Start with a place name: the app finds the point, you set the radius.'));
+
+  if (!rid) {
+    main.append(railEl, h('section', { class: 'pane center', style: { gridColumn: '2 / -1' } }, h('div', { class: 'firstrun' },
+      h('div', { class: 'eyebrow' }, 'First run'), h('h1', {}, 'From a place name to a curated route'),
+      h('p', { class: 'lead' }, 'A research follows one place through nine stages. Agents do the searching and reading; you approve what is fetched, confirm matches, decide every field and publish. Nothing about a descent is ever filled in for you.'),
+      h('p', {}, h('a', { class: 'btn primary', href: '#/new' }, 'Start a new research')),
+      helpBody())));
+    setKeys([]);
+    return;
+  }
+
+  const ib = state.inbox;
+  const items = [...ib.waiting_for_human].sort((a, b) => b.count - a.count);
+  const max = Math.max(1, ...items.map(i => i.count));
+  let sel = 0;
+  const rows = items.map((i, n) => h('a', { class: 'ibr', href: href(rid, INBOX_LINK[i.kind] || ''), dataset: { n } },
+    h('span', { class: 'stage' }, i.stage),
+    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, `Unblocks ${i.unblocks}`)),
+    h('div', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } }))),
+    h('div', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, '')))));
+  const mark = () => rows.forEach((r, n) => r.classList.toggle('on', n === sel));
+  mark();
+
+  const act = ib.activity || {};
+  const running = [];
+  const cq = act.capture_queue || {};
+  const pending = Object.entries(cq.jobs || {}).map(([k, v]) => [k, v.pending || 0]).filter(([, n]) => n);
+  running.push(h('div', { class: 'ibr', style: { cursor: 'default' } }, h('span', { class: 'stage' }, 'capture'),
+    h('div', {}, h('div', { class: 't' }, pending.length ? `Capture queue: ${pending.map(([k, n]) => `${n} ${k}`).join(', ')} pending` : 'Capture queue is empty'),
+      h('div', { class: 'd' }, cq.stopped ? `Stopped ${ago(cq.stopped.at)} (${cq.stopped.reason}) · ${cq.stopped.run}` : 'Not started')),
+    h('div', {}), h('div', { class: 'who' }, 'queue')));
+  const pw = act.pages_waiting_for_extraction || {};
+  running.push(h('div', { class: 'ibr', style: { cursor: 'default' } }, h('span', { class: 'stage' }, 'extract'),
+    h('div', {}, h('div', { class: 't' }, pw.count ? `${pw.count} captured pages wait for extraction` : 'Every captured page has been extracted'),
+      h('div', { class: 'd' }, pw.count ? `Run ${pw.action} (${pw.who})` : 'Nothing queued')),
+    h('div', {}), h('div', { class: 'who' }, 'agent')));
+
+  const center = h('section', { class: 'pane center' },
+    h('div', { class: 'ib-h' }, h('div', {},
+      h('div', { class: 'eyebrow' }, state.brief.place.name),
+      h('h1', {}, items.length ? `${items.length} decisions waiting` : 'Nothing waiting for you'),
+      h('p', { class: 'sum' }, items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.total} items in all).` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
+      h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'))),
+    h('div', { class: 'ibl' }, rows),
+    h('div', { class: 'ib-group eyebrow' }, 'Running or queued, nothing to decide'),
+    h('div', { class: 'ibl' }, running));
+
+  // right: the area and the last runs
+  const mapEl = h('div', { class: 'lmap', style: { height: '300px' } });
+  const panelSlot = h('div', {});
+  stagePanel(rid, () => go(href(rid))).then(p => panelSlot.append(p));
+  const runs = Object.entries(act.last_runs || {}).sort((a, b) => (b[1].started_at || '').localeCompare(a[1].started_at || ''));
+  const side = h('aside', { class: 'pane side' },
+    h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, `Area · ${state.brief.radius_km} km around the point`)),
+    h('div', { style: { padding: '12px 14px 0' } }, mapEl,
+      h('div', { class: 'map-legend' }, h('span', { class: 'sw' }, h('span', { class: 'mk-crag', style: { display: 'inline-block' } }), 'crag in the roster'),
+        h('span', { class: 'sw' }, 'circle: research radius'))),
+    h('div', { style: { padding: '6px 18px 20px' } },
+      h('h2', { style: { margin: '10px 0 2px' } }, 'Start a stage'),
+      h('p', { class: 'muted', style: { fontSize: '12px', margin: '0 0 4px' } }, 'Each start shows what it will do and cost, and asks you to confirm.'),
+      panelSlot,
+      h('h2', { style: { margin: '18px 0 6px' } }, 'Last runs'),
+      h('table', { class: 'tbl' }, h('tbody', {}, runs.map(([stage, r]) => h('tr', {},
+        h('td', {}, h('span', { class: 'mono' }, r.run)), h('td', {}, actorName(r.actor)),
+        h('td', {}, r.gate === 'ungated' ? chip('ungated', 'gate') : ''), h('td', { class: 'muted num' }, ago(r.started_at)))))),
+      h('p', { class: 'note' }, 'An ', h('b', {}, 'ungated'), ' run was made by an agent that has not passed its eval. Anything built on it says so in review, and publishing it needs your explicit acceptance.')));
+
+  main.append(railEl, center, side);
+
+  const b = state.brief;
+  const map = makeMap(mapEl, { center: [b.place.lat, b.place.lon], zoom: 12 });
+  if (map) {
+    const L = window.L;
+    const circle = L.circle([b.place.lat, b.place.lon], { radius: b.radius_km * 1000, color: getComputedStyle(document.documentElement).getPropertyValue('--text-2').trim(), weight: 1.5, fillOpacity: 0.04, dashArray: '4 4' }).addTo(map);
+    map.fitBounds(circle.getBounds(), { padding: [6, 6] });
+    try {
+      const roster = (await call('roster.get', { research_id: rid })).roster;
+      for (const c of roster.crags) {
+        if (c.lat == null) continue;
+        L.marker([c.lat, c.lon], { icon: cragIcon() }).addTo(map).bindTooltip(`${c.name} · ${c.routes.length} routes`);
+      }
+    } catch { /* no roster yet */ }
+  }
+
+  setKeys([
+    [['j', 'k'], 'move', e => { sel = Math.max(0, Math.min(rows.length - 1, sel + (e.key === 'j' ? 1 : -1))); mark(); rows[sel]?.scrollIntoView({ block: 'nearest' }); }],
+    ['Enter', 'open', () => rows[sel] && rows[sel].click()],
+  ]);
+}
+
+function decisionTitle(i) {
+  const t = {
+    leads_to_approve: `Approve ${i.count} leads`, permission_to_record: `Record permission for ${i.count} ask-first sites`,
+    books_to_buy: `${i.count} guidebooks to buy`, recipes_to_approve: `Check ${i.count} site recipe${i.count === 1 ? '' : 's'}`,
+    search_budget: `Confirm the search budget`, matches_to_confirm: `Confirm ${i.count} proposed matches`,
+    records_to_map: `Map ${i.count} groups by hand`, matches_to_recheck: `Recheck ${i.count} confirmed match${i.count === 1 ? '' : 'es'} whose page changed`,
+    audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,
+    routes_to_publish: `Publish ${i.count} routes`,
+  }[i.kind];
+  return t || i.title;
+}
+function unit(i) {
+  return { audit_findings: 'findings', matches_to_recheck: 'groups', recipes_to_approve: 'recipes', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+}

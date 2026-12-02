@@ -1,0 +1,149 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from research.core import agents, evalkit, store
+from research.core.schemas import SchemaError
+
+
+@pytest.fixture
+def agent_dir(tmp_path):
+    root = tmp_path / "agents"
+    d = root / "echo"
+    d.mkdir(parents=True)
+    (d / "prompt.md").write_text("Double the number.\n\n{{input}}\n\nSchema: {{output_schema}}\n")
+    (d / "input.schema.json").write_text(json.dumps(
+        {"type": "object", "required": ["n"], "properties": {"n": {"type": "integer"}}}))
+    (d / "output.schema.json").write_text(json.dumps(
+        {"type": "object", "required": ["double"], "properties": {"double": {"type": "integer"}}}))
+    gold = tmp_path / "private-gold"
+    gold.mkdir()
+    (gold / "echo.jsonl").write_text("\n".join(json.dumps(x) for x in [
+        {"id": "a", "input": {"n": 1}, "expected": {"double": 2}},
+        {"id": "b", "input": {"n": 2}, "expected": {"double": 4}},
+        {"id": "c", "input": {"n": 3}, "expected": {"double": 6}}]))
+    (gold / "split.json").write_text(json.dumps({"dev": ["a"], "test": ["b", "c"]}))
+    (d / "agent.json").write_text(json.dumps({
+        "name": "echo", "model": "fake-model", "tools": [],
+        "pass_marks": {"exact": 0.9},
+        "gold": {"items": str(gold / "echo.jsonl"), "split": str(gold / "split.json")}}))
+    return root
+
+
+def fake(replies):
+    calls = []
+
+    def call(prompt, model, tools):
+        calls.append((prompt, model, tools))
+        return replies[min(len(calls) - 1, len(replies) - 1)]
+    call.calls = calls
+    return call
+
+
+def test_run_agent_ok(agent_dir):
+    call = fake(['```json\n{"double": 4}\n```'])
+    assert agents.run_agent("echo", {"n": 2}, call=call, agents_dir=agent_dir) == {"double": 4}
+    prompt, model, _ = call.calls[0]
+    assert '"n": 2' in prompt and '"double"' in prompt and model == "fake-model"
+
+
+def test_run_agent_retries_once(agent_dir):
+    call = fake(['{"double": "four"}', '{"double": 4}'])
+    assert agents.run_agent("echo", {"n": 2}, call=call, agents_dir=agent_dir) == {"double": 4}
+    assert len(call.calls) == 2 and "previous reply was rejected" in call.calls[1][0]
+
+
+def test_run_agent_fails_after_retry(agent_dir):
+    call = fake(["not json", "still not"])
+    with pytest.raises(agents.AgentError, match="after retry"):
+        agents.run_agent("echo", {"n": 2}, call=call, agents_dir=agent_dir)
+    assert len(call.calls) == 2
+
+
+def test_run_agent_rejects_bad_input(agent_dir):
+    with pytest.raises(SchemaError):
+        agents.run_agent("echo", {"n": "x"}, call=fake(["{}"]), agents_dir=agent_dir)
+
+
+def test_real_agent_folders_load():
+    for name in ("survey", "recipe", "extraction", "picture", "matching"):
+        a = agents.load(name)
+        assert a["config"]["model"] and "pass_marks" in a["config"]
+
+
+def exact(expected, output):
+    return {"exact": 1.0 if expected == output else 0.0}
+
+
+def test_eval_pass_and_report(agent_dir):
+    r = evalkit.run_eval("echo", exact, fn=lambda i: {"double": i["n"] * 2}, agents_dir=agent_dir)
+    assert r["status"] == "pass" and r["passed"] and r["n"] == 2
+    assert r["report"].startswith("_evals/echo/") and r["report"].endswith("-fake-model-test.md")
+    assert "**pass**" in store.read_bytes(r["report"]).decode()
+    r2 = evalkit.run_eval("echo", exact, fn=lambda i: {"double": i["n"] * 2}, agents_dir=agent_dir)
+    assert r2["report"].endswith("-test-2.md")
+
+
+def test_eval_saves_per_item_results(agent_dir):
+    def fn(i):
+        if i["n"] == 3:
+            raise RuntimeError("down")
+        return {"double": i["n"] * 2}
+    r = evalkit.run_eval("echo", exact, fn=fn, agents_dir=agent_dir)
+    assert r["items_file"] == r["report"][:-3] + ".items.jsonl"
+    rows = store.read_jsonl(r["items_file"])
+    assert [x["id"] for x in rows] == ["b", "c"]
+    assert rows[0] == {"id": "b", "expected": {"double": 4}, "output": {"double": 4},
+                       "metrics": {"exact": 1.0}, "hard_fail": False, "error": None}
+    assert rows[1]["output"] is None and "down" in rows[1]["error"] and rows[1]["metrics"] == {"exact": 0.0}
+
+
+def test_eval_fail_on_score_and_on_hard_fail(agent_dir):
+    r = evalkit.run_eval("echo", exact, fn=lambda i: {"double": 4}, agents_dir=agent_dir)
+    assert r["status"] == "fail" and r["metrics"]["exact"] == 0.5
+
+    def strict(expected, output):
+        return {"exact": 1.0, "hard_fail": True}  # e.g. an invented abseil
+    r = evalkit.run_eval("echo", strict, fn=lambda i: {}, agents_dir=agent_dir)
+    assert r["status"] == "fail" and r["hard_fails"] == ["b", "c"]
+
+
+def test_eval_through_agent_with_fake_call(agent_dir):
+    r = evalkit.run_eval("echo", exact, agents_dir=agent_dir, call=fake(['{"double": 4}']))
+    assert r["metrics"]["exact"] == 0.5
+
+
+def test_crash_scores_zero(agent_dir):
+    def boom(i):
+        raise RuntimeError("down")
+    r = evalkit.run_eval("echo", exact, fn=boom, agents_dir=agent_dir)
+    assert r["status"] == "fail" and len(r["errors"]) == 2
+
+
+def test_no_gold_yet(agent_dir):
+    """An agent whose gold files do not exist (yet): the harness says so and does not pass."""
+    cfg = json.loads((agent_dir / "echo" / "agent.json").read_text())
+    cfg["gold"] = {"items": "data:_gold/echo/items.jsonl", "split": "data:_gold/echo/split.json"}
+    (agent_dir / "echo" / "agent.json").write_text(json.dumps(cfg))
+    r = evalkit.run_eval("echo", exact, fn=lambda i: i, agents_dir=agent_dir)
+    assert r["status"] == evalkit.NO_GOLD and not r["passed"] and r["n"] == 0
+    cfg["gold"] = {"items": None, "split": None}
+    (agent_dir / "echo" / "agent.json").write_text(json.dumps(cfg))
+    assert evalkit.run_eval("echo", exact, fn=lambda i: i, agents_dir=agent_dir)["status"] == evalkit.NO_GOLD
+
+
+def test_gold_paths_follow_the_data_root(data_dir):
+    """agent.json gold paths resolve under RESEARCH_DATA_DIR wherever it is set, both the
+    "data:" form and the older ../../../research-data/ form."""
+    for name in ("extraction", "picture", "survey", "matching"):
+        gold = agents.load(name)["config"]["gold"]
+        for k in ("items", "split"):
+            assert Path(gold[k]).is_relative_to(data_dir), (name, k, gold[k])
+            assert Path(gold[k]).is_relative_to(Path(data_dir) / "_gold" / name)
+
+
+def test_only_harness_reads_test_split(agent_dir):
+    assert [i["id"] for i in evalkit.load_gold("echo", agents_dir=agent_dir)] == ["a"]
+    with pytest.raises(PermissionError):
+        evalkit.load_gold("echo", "test", agents_dir=agent_dir)

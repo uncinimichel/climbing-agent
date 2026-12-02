@@ -1,0 +1,54 @@
+"""Build the picture gold set at run time from the private repo.
+
+Reads $PRIVATE_EVALS (default ~/dev/costa-blanca-climbing/evals)/images/{items,gold-dev,
+gold-test}.jsonl and split.json and writes, into the git-ignored store:
+
+    _gold/picture/items.jsonl   {"id", "input": {"image_path"}, "expected": {"kind", "legibility"}}
+    _gold/picture/split.json    {"dev": [...], "test": [...]}
+
+Images stay where they are in the private repo; only their paths are written.
+    agent/.venv/bin/python research/agents/picture/gold.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from research.core import store  # noqa: E402
+
+PRIVATE = Path(os.environ.get("PRIVATE_EVALS", "~/dev/costa-blanca-climbing/evals")).expanduser()
+OUT = "_gold/picture"
+KINDS = {"approach": "approach_photo"}  # old label -> this agent's label
+
+
+def _lines(p: Path) -> list[dict]:
+    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+
+
+def convert(private: Path = PRIVATE) -> dict:
+    d = private / "images"
+    items = {x["key"]: x for x in _lines(d / "items.jsonl")}
+    split = json.loads((d / "split.json").read_text())
+    rows, ids = [], {}
+    for name in ("gold-dev.jsonl", "gold-test.jsonl"):
+        for g in _lines(d / name):
+            it = items[g["key"]]
+            ids[g["key"]] = it["id"]
+            rows.append({"id": it["id"],
+                         "input": {"image_path": str((private.parent / it["view"]).resolve())},
+                         "expected": {"kind": KINDS.get(g["kind"], g["kind"]), "legibility": g["legible"]}})
+    rows.sort(key=lambda r: r["id"])
+    # the old split lists image keys or ids; map both to ids
+    pick = lambda xs: [ids.get(x, x) for x in xs]  # noqa: E731
+    store.write_bytes(f"{OUT}/items.jsonl", ("\n".join(json.dumps(r) for r in rows) + "\n").encode())
+    store.write_json(f"{OUT}/split.json", {"dev": pick(split["dev"]), "test": pick(split["test"])})
+    return {"items": len(rows), "dev": len(split["dev"]), "test": len(split["test"])}
+
+
+if __name__ == "__main__":
+    print(convert())

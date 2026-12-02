@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/lead.json",
+  "title": "lead: one entry in leads.json",
+  "type": "object", "additionalProperties": false,
+  "required": ["id", "kind", "title", "language", "permission", "rights", "state", "found_by"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["database", "website", "social", "search_result", "book_owned", "book_to_buy", "upload"]},
+    "title": {"type": "string", "minLength": 1},
+    "url": {"type": ["string", "null"]},
+    "language": {"$ref": "common.json#/$defs/language"},
+    "permission": {"$ref": "common.json#/$defs/permission"},
+    "rights": {"$ref": "common.json#/$defs/rights"},
+    "state": {"enum": ["found", "approved", "parked", "rejected", "captured", "failed"]},
+    "state_reason": {"type": ["string", "null"], "description": "why parked, rejected or failed"},
+    "found_by": {"$ref": "common.json#/$defs/actor"},
+    "found_in_run": {"type": ["string", "null"]},
+    "found_via": {"type": ["object", "null"], "additionalProperties": false,
+                  "description": "how it was found: search query, backend, language, and the capture holding the raw reply",
+                  "properties": {"query": {"type": ["string", "null"]}, "backend": {"type": "string"},
+                                 "lang": {"type": ["string", "null"]}, "capture": {"type": ["string", "null"]}}},
+    "default_database": {"type": "boolean", "description": "pre-ticked default database"},
+    "route": {"type": ["string", "null"], "description": "roster route id this lead was searched for"},
+    "isbn": {"type": ["string", "null"]},
+    "notes": {"type": "string"}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"enum": ["database", "website", "social", "search_result"]}}},
+     "then": {"required": ["url"], "properties": {"url": {"type": "string", "minLength": 1}}}},
+    {"if": {"properties": {"permission": {"properties": {"status": {"const": "blocked"}}}}},
+     "then": {"properties": {"state": {"not": {"enum": ["approved", "captured"]}}}}}
+  ]
+}

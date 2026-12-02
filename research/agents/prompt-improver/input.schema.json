@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["agent", "current_prompt", "output_schema", "failure_groups", "metrics", "pass_marks", "rules"],
+  "properties": {
+    "agent": {"type": "string"},
+    "current_prompt": {"type": "string", "minLength": 1},
+    "output_schema": {"type": "object"},
+    "failure_groups": {"type": "array", "items": {"type": "object"}},
+    "metrics": {"type": "object"},
+    "pass_marks": {"type": "object"},
+    "rules": {"type": "array", "items": {"type": "string"}}
+  }
+}

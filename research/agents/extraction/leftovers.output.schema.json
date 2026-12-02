@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "leftovers check output",
+  "type": "object", "additionalProperties": false, "required": ["leftovers"],
+  "properties": {
+    "leftovers": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["fact", "quote", "route"],
+        "properties": {
+          "fact": {"type": "string", "minLength": 1},
+          "quote": {"type": "string", "minLength": 1},
+          "route": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/common.json",
+  "title": "shared definitions",
+  "$defs": {
+    "key": {"type": "string", "minLength": 1, "pattern": "^[^/].*"},
+    "actor": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "name"],
+      "properties": {
+        "kind": {"enum": ["human", "agent"]},
+        "name": {"type": "string", "minLength": 1}
+      }
+    },
+    "lineage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["research_id", "run", "stage", "created_at", "actor", "derived_from"],
+      "properties": {
+        "research_id": {"type": "string", "minLength": 1},
+        "run": {"type": "string", "pattern": "^[a-z]+-[0-9]+$"},
+        "stage": {"type": "string", "minLength": 1},
+        "created_at": {"type": "string", "minLength": 1},
+        "actor": {"$ref": "#/$defs/actor"},
+        "derived_from": {"type": "array", "items": {"$ref": "#/$defs/key"}},
+        "gate": {"enum": ["ungated"], "description": "made by an agent with no passing test-split eval (run with ungated=true)"}
+      }
+    },
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}$"},
+    "evidence": {
+      "description": "Where a value was read: a verbatim quote or a picture key, plus the capture key it is in.",
+      "type": "object", "additionalProperties": false, "required": ["capture"],
+      "properties": {
+        "capture": {"$ref": "#/$defs/key"},
+        "quote": {"type": "string", "minLength": 1},
+        "picture": {"$ref": "#/$defs/key"},
+        "path": {"type": "string", "pattern": "^\\$", "description": "structured sources: where the value is in the captured JSON, each object pinned by its own id, e.g. $.payload.routes[document_id=54558].rock_free_rating; quote is the value as written"},
+        "key": {"type": "string", "minLength": 1, "description": "the source's own key name for the value"},
+        "note": {"type": "string"}
+      },
+      "anyOf": [{"required": ["quote"]}, {"required": ["picture"]}]
+    },
+    "field": {
+      "description": "A value as stated by one source. A field the source does not state is null, never guessed.",
+      "type": "object", "additionalProperties": false, "required": ["value", "as_written", "evidence"],
+      "properties": {
+        "value": {},
+        "as_written": {"type": "string"},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "text_field": {
+      "anyOf": [{"type": "null"},
+                {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"type": "string"}}}]}]
+    },
+    "int_field": {
+      "anyOf": [{"type": "null"},
+                {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"type": "integer", "minimum": 0}}}]}]
+    },
+    "grade": {
+      "type": "object", "additionalProperties": false, "required": ["value", "system"],
+      "properties": {
+        "value": {"type": "string", "minLength": 1},
+        "system": {"type": ["string", "null"], "description": "null when the source does not say"}
+      }
+    },
+    "grade_field": {
+      "anyOf": [{"type": "null"},
+                {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"$ref": "#/$defs/grade"}}}]}]
+    },
+    "quantity": {
+      "type": "object", "additionalProperties": false, "required": ["value", "unit"],
+      "properties": {"value": {"type": "number", "minimum": 0}, "unit": {"type": "string", "minLength": 1}}
+    },
+    "length_field": {
+      "anyOf": [{"type": "null"},
+                {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"$ref": "#/$defs/quantity"}}}]}]
+    },
+    "picture_ref": {
+      "type": "object", "additionalProperties": false, "required": ["picture", "capture"],
+      "properties": {
+        "picture": {"$ref": "#/$defs/key"},
+        "capture": {"$ref": "#/$defs/key"},
+        "caption": {"type": ["string", "null"]}
+      }
+    },
+    "geometry": {
+      "type": "object", "additionalProperties": false, "required": ["type", "coordinates"],
+      "properties": {
+        "type": {"enum": ["Point", "LineString"]},
+        "coordinates": {"type": "array"}
+      }
+    },
+    "map_feature_kind": {
+      "enum": ["parking", "route_start", "belay_anchor", "abseil_anchor", "top_out",
+               "approach_path", "descent_path", "other"]
+    },
+    "map_feature": {
+      "description": "A map feature stated by the source (coordinates, track, or a picture showing it).",
+      "type": "object", "additionalProperties": false, "required": ["kind", "evidence"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/map_feature_kind"},
+        "label": {"type": ["string", "null"]},
+        "geometry": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/geometry"}]},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "step": {
+      "type": "object", "additionalProperties": false, "required": ["number", "text"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "text": {"$ref": "#/$defs/field"},
+        "pictures": {"type": "array", "items": {"$ref": "#/$defs/picture_ref"}}
+      }
+    },
+    "section": {
+      "description": "Approach or parking: full text, steps, pictures, map features. Null when not stated.",
+      "anyOf": [{"type": "null"}, {
+        "type": "object", "additionalProperties": false,
+        "required": ["text", "steps", "pictures", "map_features"],
+        "properties": {
+          "text": {"$ref": "#/$defs/text_field"},
+          "time": {"$ref": "#/$defs/text_field"},
+          "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+          "pictures": {"type": "array", "items": {"$ref": "#/$defs/picture_ref"}},
+          "map_features": {"type": "array", "items": {"$ref": "#/$defs/map_feature"}}
+        }
+      }]
+    },
+    "abseil": {
+      "type": "object", "additionalProperties": false, "required": ["number", "length", "anchor"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "length": {"$ref": "#/$defs/length_field"},
+        "anchor": {"$ref": "#/$defs/text_field"}
+      }
+    },
+    "descent": {
+      "description": "Descent: only what the source states (the descent rule). Null when not stated.",
+      "anyOf": [{"type": "null"}, {
+        "type": "object", "additionalProperties": false,
+        "required": ["method", "text", "steps", "abseil_count", "abseils", "rope_length",
+                     "pictures", "map_features"],
+        "properties": {
+          "method": {"description": "Deprecated (an interpreted category). Kept so old records validate; new records write null and use `methods`.",
+                     "anyOf": [{"type": "null"}, {"allOf": [{"$ref": "#/$defs/field"},
+                     {"properties": {"value": {"enum": ["walk_off", "scramble", "abseil", "mixed"]}}}]}]},
+          "methods": {"description": "Each way down the source states, in its own words. Two stated ways are two facts; never combined.",
+                      "type": "array", "items": {"$ref": "#/$defs/descent_method"}},
+          "stations": {"description": "Statements about abseil stations, anchors or fixed gear on the descent, as written. A station is not a statement that the descent is by abseil.",
+                       "type": "array", "items": {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"type": "string", "minLength": 1}}}]}},
+          "text": {"$ref": "#/$defs/text_field"},
+          "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+          "abseil_count": {"$ref": "#/$defs/int_field"},
+          "abseils": {"type": "array", "items": {"$ref": "#/$defs/abseil"}},
+          "rope_length": {"$ref": "#/$defs/length_field"},
+          "pictures": {"type": "array", "items": {"$ref": "#/$defs/picture_ref"}},
+          "map_features": {"type": "array", "items": {"$ref": "#/$defs/map_feature"}}
+        }
+      }]
+    },
+    "descent_method": {
+      "description": "A stated way down: value = the source's own words, with its quote. `tag` is attached by code only when those words contain an explicit method keyword (by: keyword, keyword: the matched word); otherwise null.",
+      "type": "object", "additionalProperties": false, "required": ["value", "as_written", "evidence", "tag"],
+      "properties": {
+        "value": {"type": "string", "minLength": 1},
+        "as_written": {"type": "string"},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "tag": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["value", "by", "keyword"],
+          "properties": {"value": {"enum": ["abseil", "walk_off", "scramble_down", "lower_off", "via_ferrata"]},
+                         "by": {"const": "keyword"},
+                         "keyword": {"type": "string", "minLength": 1}}}]}
+      }
+    },
+    "pitch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["number", "length", "grade", "description", "pictures"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "length": {"$ref": "#/$defs/length_field"},
+        "grade": {"$ref": "#/$defs/grade_field"},
+        "description": {"$ref": "#/$defs/text_field"},
+        "pictures": {"type": "array", "items": {"$ref": "#/$defs/picture_ref"}}
+      }
+    },
+    "permission": {
+      "type": "object", "additionalProperties": false, "required": ["status", "basis"],
+      "properties": {
+        "status": {"enum": ["allowed", "ask_first", "blocked"]},
+        "basis": {"type": "string", "description": "robots.txt, terms, recorded permission"},
+        "contact": {"type": ["string", "null"]}
+      }
+    },
+    "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]}
+  }
+}

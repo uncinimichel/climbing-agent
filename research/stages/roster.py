@@ -1,0 +1,843 @@
+"""Stage 3, Roster: every known crag and route name for the research's place.
+
+Actions: roster.build, roster.get, roster.tick.
+
+roster.build runs the deterministic database scrapers of `ingest/` over the
+brief's box (default camptocamp, osm, openbeta; ukc and thecrag only when asked,
+always capped), then for every raw payload the scrapers stored writes
+
+    capture/<source>/<capture_id>.json           the stored payload, verbatim bytes
+    capture/<source>/<capture_id>.capture.json   its capture manifest entry
+    extract/<source>/<capture_id>-<route>.json   one native record per route
+
+and merges every crag and route name into roster.json. Curated routes in the
+local corpus/record/ tree that fall inside the radius enter as source "legacy".
+
+Evidence for structured databases: the native record is not re-written from the
+ingest mapping. Each value is looked up in the stored payload and only kept if
+it is there; the evidence quote is the verbatim value and the note names its
+path in the payload ("json-path: $.payload.routes[3].locales[0].title").
+A value not found in the payload is left null. Nothing about descent is
+filled from a database; legacy descent text is copied verbatim when present.
+
+Merging: crags and routes are merged only on exact normalised name (ids.slug)
+within the same crag. Real cross-source matching is the Match stage's job.
+INGEST(bbox, sources, caps) -> ingest run id is a module attribute tests replace.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+from research.core import ids, lineage, store
+from research.core.actions import action
+from research.core.schemas import validate
+
+DEFAULT_SOURCES = ["camptocamp", "osm", "openbeta"]
+BROWSER_SOURCES = {"ukc", "thecrag"}
+BROWSER_CAPS = {"max_crags": 5, "max_pages": 40}
+DEFAULT_FILTER = {"min_pitches": 2, "min_length_m": 60}
+RIGHTS = {"camptocamp": "open_licence", "osm": "open_licence", "openbeta": "open_licence",
+          "ukc": "permission_held", "thecrag": "permission_held", "legacy": "own"}
+MULTI_FACT = "multi-pitch"   # source states multi-pitch structure without a pitch count
+LEGACY_DIR = Path(__file__).resolve().parents[2] / "corpus" / "record"
+
+_NUM = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:m)?\s*$")   # "550", "30 m"; not "about 40"
+
+
+# ---------------------------------------------------------------- ingest --
+
+def run_ingest(bbox, sources, caps) -> str:
+    """Run the ingest scrapers in-process (their log goes to stderr)."""
+    from ingest.runner import work_run
+    from ingest.runstore import Run
+    run = Run.create(tuple(bbox), list(sources), caps, {})
+    with contextlib.redirect_stdout(sys.stderr):
+        work_run(run)
+    return run.run_id
+
+
+INGEST = run_ingest
+
+
+def _capture_url(source: str, item: dict, key: str) -> str:
+    if source == "camptocamp":
+        return f"https://api.camptocamp.org/waypoints/{item['id']}"
+    if source == "openbeta":
+        return f"https://openbeta.io/areas/{item['id']}"
+    if source == "osm":
+        return f"https://overpass-api.de/api/interpreter?bbox={item.get('id')}"
+    return item.get("url") or f"ingest://{source}/{key}"
+
+
+# -------------------------------------------------------------- evidence --
+#
+# Structured evidence = {capture, path, key, quote}. `path` points into the captured
+# JSON and pins every object on the way by its own id, e.g.
+#   $.payload.routes[document_id=54558].height_diff_difficulties
+#   $.payload.elements[type=way,id=101]["climbing:length"]
+# `[k=v,...]` on a list picks the element whose keys equal those values; on an object it
+# asserts them. `quote` is the value as written (strings verbatim, else JSON).
+
+_SEG = re.compile(r'\.([A-Za-z_][A-Za-z0-9_]*)|\["((?:[^"\\]|\\.)*)"\]|\[(\d+)\]|\[([^\]]+)\]')
+
+
+def key_seg(k: str) -> str:
+    return f".{k}" if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) else "[" + json.dumps(k) + "]"
+
+
+def sel(**kv) -> str:
+    return "[" + ",".join(f"{k}={v}" for k, v in kv.items()) + "]"
+
+
+def _segments(path: str):
+    if not path.startswith("$"):
+        raise ValueError(f"path must start with $: {path!r}")
+    i, out = 1, []
+    while i < len(path):
+        m = _SEG.match(path, i)
+        if not m:
+            raise ValueError(f"bad path {path!r} at {i}")
+        name, quoted, index, selector = m.groups()
+        if name is not None:
+            out.append(("key", name))
+        elif quoted is not None:
+            out.append(("key", json.loads('"' + quoted + '"')))
+        elif index is not None:
+            out.append(("index", int(index)))
+        else:
+            out.append(("sel", dict(x.split("=", 1) for x in selector.split(","))))
+        i = m.end()
+    return out
+
+
+def _step(node, seg):
+    kind, arg = seg
+    if kind == "key":
+        if not isinstance(node, dict) or arg not in node:
+            raise KeyError(arg)
+        return node[arg]
+    if kind == "index":
+        if not isinstance(node, list) or arg >= len(node):
+            raise KeyError(arg)
+        return node[arg]
+    ok = lambda o: isinstance(o, dict) and all(str(o.get(k)) == v for k, v in arg.items())
+    if isinstance(node, dict):
+        if not ok(node):
+            raise KeyError(arg)
+        return node
+    hits = [o for o in node or [] if ok(o)] if isinstance(node, list) else []
+    if len(hits) != 1:
+        raise KeyError(f"{arg}: {len(hits)} matches")
+    return hits[0]
+
+
+def resolve(doc, path: str):
+    """The value at path in doc. Raises KeyError when it does not resolve to exactly one value."""
+    node = doc
+    for seg in _segments(path):
+        node = _step(node, seg)
+    return node
+
+
+def route_object(doc, path: str):
+    """The object pinned by the path's first id selector (the route's own JSON object)."""
+    node = doc
+    for seg in _segments(path):
+        node = _step(node, seg)
+        if seg[0] == "sel":
+            return node
+    return doc
+
+
+def written(v) -> str:
+    return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+
+
+def _ev(capture, path, key, raw):
+    return {"capture": capture, "path": path, "key": key, "quote": written(raw)}
+
+
+def _fld(capture, base, key, raw, value=None):
+    return {"value": raw if value is None else value, "as_written": written(raw),
+            "evidence": [_ev(capture, base + key_seg(key), key, raw)]}
+
+
+def _other(capture, base, key, raw, label=None):
+    o = {"key": key, "value": raw, "as_written": written(raw),
+         "evidence": [_ev(capture, base + key_seg(key), key, raw)]}
+    if label:
+        o["label"] = label
+    return o
+
+
+def _ev_ok(ev, docs) -> bool:
+    if "path" not in ev:
+        return True
+    doc = docs(ev["capture"])
+    try:
+        return doc is not None and written(resolve(doc, ev["path"])) == ev.get("quote")
+    except (KeyError, ValueError):
+        return False
+
+
+def check_record(rec: dict, docs=None) -> tuple[dict | None, int]:
+    """Resolve every evidence path in its capture; drop the fields that do not resolve to
+    their quote. Returns (record or None when the name itself fails, fields dropped)."""
+    cache = {}
+
+    def load(key):
+        if key not in cache:
+            try:
+                cache[key] = json.loads(store.read_bytes(key))
+            except (KeyError, ValueError):
+                cache[key] = None
+        return cache[key]
+    docs = docs or load
+    dropped = 0
+
+    def bad(o):
+        evs = o.get("evidence")
+        evs = evs if isinstance(evs, list) else [evs] if isinstance(evs, dict) else []
+        return any(not _ev_ok(e, docs) for e in evs)
+
+    def walk(o):
+        nonlocal dropped
+        if isinstance(o, dict):
+            for k, v in list(o.items()):
+                if k in ("lineage", "evidence"):
+                    continue
+                if isinstance(v, dict) and "evidence" in v and bad(v):
+                    o[k] = None
+                    dropped += 1
+                else:
+                    walk(v)
+        elif isinstance(o, list):
+            for v in list(o):
+                if isinstance(v, dict) and "evidence" in v and bad(v):
+                    o.remove(v)
+                    dropped += 1
+                else:
+                    walk(v)
+    walk(rec)
+    if rec.get("name") is None:
+        return None, dropped
+    if rec.get("descent") and rec["descent"].get("text") is None and rec["descent"].get("method") is None:
+        rec["descent"] = None
+    return rec, dropped
+
+
+def _empty_record(source, url, sid, capture, language, name_field):
+    return {"source": source, "source_url": url, "source_route_id": sid, "capture": capture,
+            "language": language, "name": name_field, "crag": None, "sector": None, "grade": None,
+            "length": None, "pitch_count": None, "pitches": [], "gear": None, "approach": None,
+            "parking": None, "descent": None, "access_text": None, "restriction_text": None,
+            "first_ascent": None, "description": None, "pictures": []}
+
+
+def _alt(capture, base, key, raw, lang, of):
+    return {"of": of, "value": raw, "language": lang, "as_written": raw,
+            "evidence": [_ev(capture, base + key_seg(key), key, raw)]}
+
+
+def _c2c_alts(capture, base, obj, chosen, of):
+    """Titles of the same document in other languages: alternate names."""
+    return [_alt(capture, f"{base}.locales{sel(lang=l['lang'])}", "title", l["title"], l["lang"], of)
+            for l in obj.get("locales") or []
+            if l.get("title") and l.get("lang") and l["title"] != chosen]
+
+
+DURATION_LABEL = "duration code as given by the source (meaning not verified)"
+
+
+def _title(capture, base, obj, want):
+    """(field, lang) for the locale whose title is `want`."""
+    for loc in obj.get("locales") or []:
+        if loc.get("title") == want and loc.get("lang"):
+            lb = f"{base}.locales{sel(lang=loc['lang'])}"
+            return _fld(capture, lb, "title", want), loc["lang"]
+    return None, None
+
+
+# Camptocamp route keys. Mapped: title -> name, rock_free_rating -> grade (french; else
+# global_rating -> grade (alpine)), summary -> description. No Camptocamp key means the
+# climbing length: height_diff_difficulties is the VERTICAL height of the climbing section
+# (a traversing route is longer), so it is kept under other_stated with a label, like
+# everything else that is stated; route length stays empty.
+SECTION_KEY, SECTION_LABEL = "height_diff_difficulties", "height of the climbing section (vertical)"
+C2C_OTHER = ("global_rating", "rock_required_rating", "aid_rating", "engagement_rating", "risk_rating",
+             "equipment_rating", "exposition_rock_rating", "height_diff_up", "height_diff_down",
+             "height_diff_access", "difficulties_height", "elevation_min", "elevation_max", "route_length",
+             "durations", "calculated_duration", "orientations", "climbing_outdoor_type", "configuration",
+             "rock_types", "glacier_gear", "lift_access")
+
+
+def _c2c(raw, capture, crag, route):
+    pay = raw.get("payload") or {}
+    sid = str(route["source_id"])
+    obj = next((d for d in pay.get("routes") or [] if str(d.get("document_id")) == sid), None)
+    if obj is None:
+        return None
+    base = f"$.payload.routes{sel(document_id=sid)}"
+    name, lang = _title(capture, base, obj, route["name"])
+    if not name:
+        return None
+    rec = _empty_record("camptocamp", route.get("url") or "", sid, capture, lang, name)
+    other = []
+    if obj.get("rock_free_rating"):
+        rec["grade"] = _fld(capture, base, "rock_free_rating", obj["rock_free_rating"],
+                            {"value": obj["rock_free_rating"], "system": "french"})
+    elif obj.get("global_rating"):
+        rec["grade"] = _fld(capture, base, "global_rating", obj["global_rating"],
+                            {"value": obj["global_rating"], "system": "alpine"})
+    if obj.get("height_diff_difficulties") not in (None, ""):
+        other.append(_other(capture, base, "height_diff_difficulties", obj["height_diff_difficulties"],
+                            SECTION_LABEL))
+    for loc in obj.get("locales") or []:
+        if loc.get("summary") and loc.get("lang"):
+            lb = f"{base}.locales{sel(lang=loc['lang'])}"
+            if loc["lang"] == lang:
+                rec["description"] = _fld(capture, lb, "summary", loc["summary"])
+            else:   # another language than the record's: kept, not mixed into description
+                other.append(_other(capture, lb, "summary", loc["summary"]))
+    for k in C2C_OTHER:
+        v = obj.get(k)
+        if v in (None, "", []) or (rec["grade"] and rec["grade"]["evidence"][0]["key"] == k):
+            continue
+        other.append(_other(capture, base, k, v, DURATION_LABEL if k == "durations" else None))
+    alts = _c2c_alts(capture, base, obj, route["name"], "route")
+    if obj.get("climbing_outdoor_type") == "multi":
+        rec["leftovers"] = [{"fact": MULTI_FACT,
+                             "evidence": _ev(capture, base + ".climbing_outdoor_type", "climbing_outdoor_type", "multi")}]
+    wp = pay.get("waypoint") or {}
+    if str(wp.get("document_id")) == str(crag["source_id"]):
+        wb = f"$.payload.waypoint{sel(document_id=wp['document_id'])}"
+        rec["crag"], _ = _title(capture, wb, wp, crag["name"])
+        alts += _c2c_alts(capture, wb, wp, crag["name"], "crag")
+        linked = any(str(d.get("document_id")) == sid
+                     for d in ((wp.get("associations") or {}).get("all_routes") or {}).get("documents") or [])
+        if rec["crag"] and linked:   # why this route belongs to this summit: the summit lists it
+            link = _ev(capture, f"{wb}.associations.all_routes.documents{sel(document_id=sid)}.document_id",
+                       "document_id", int(sid) if sid.isdigit() else sid)
+            link["note"] = "route-to-summit link: the summit's associated routes list this route"
+            rec["crag"]["evidence"].append(link)
+    rec["other_stated"] = other
+    rec["alternate_names"] = alts
+    return rec
+
+
+# OSM route tags. Mapped: name, climbing:grade:<system> (the one ingest chose) -> grade,
+# climbing:length (a plain number, optionally "m") -> length, climbing:pitches (an
+# integer) -> pitch_count, description. `author` is not a defined climbing tag for the
+# first ascent, so it goes to other_stated like every other tag.
+OSM_SKIP = {"name", "sport", "climbing", "description"}
+# Element bookkeeping, not climbing facts: never stored as other_stated.
+OSM_META = {"type", "site", "website", "url", "created_by", "wikidata", "wikipedia", "image", "fixme",
+            "FIXME", "note", "contact:website"}
+OSM_META_PREFIX = ("wikimedia_commons", "source", "check_date", "image:")
+# Alternate names: name:<lang> (language from the key), int_name, alt_name, old_name, loc_name.
+OSM_ALT = {"int_name": None, "alt_name": None, "old_name": None, "loc_name": None}
+
+
+def _osm_meta(k: str) -> bool:
+    return k in OSM_META or k.startswith(OSM_META_PREFIX)
+
+
+def _osm_alts(capture, base, tags, of):
+    out = []
+    for k, v in tags.items():
+        lang = k[5:] if k.startswith("name:") and re.fullmatch(r"[a-z]{2,3}", k[5:]) else None
+        if (lang or k in OSM_ALT) and isinstance(v, str) and v.strip() and v != tags.get("name"):
+            out.append(_alt(capture, base, k, v, lang, of))
+    return out
+
+
+def _osm(raw, capture, crag, route):
+    els = (raw.get("payload") or {}).get("elements") or []
+    typ, _, oid = str(route["source_id"]).partition("/")
+    el = next((e for e in els if e.get("type") == typ and str(e.get("id")) == oid), None)
+    if el is None or not (el.get("tags") or {}).get("name"):
+        return None
+    t = el["tags"]
+    base = f"$.payload.elements{sel(type=typ, id=oid)}.tags"
+    rec = _empty_record("osm", route.get("url") or "", str(route["source_id"]), capture, "und",
+                        _fld(capture, base, "name", t["name"]))
+    used = set(OSM_SKIP)
+    g = route.get("grade") or {}
+    gk = next((k for k, v in t.items() if k.startswith("climbing:grade:") and ":" not in k[15:]
+               and isinstance(v, str) and v.strip() == g.get("value")), None)
+    if gk:
+        rec["grade"] = _fld(capture, base, gk, t[gk], {"value": t[gk].strip(), "system": g.get("system")})
+        used.add(gk)
+    m = _NUM.match(t.get("climbing:length") or "")
+    if m:
+        x = float(m.group(1))
+        rec["length"] = _fld(capture, base, "climbing:length", t["climbing:length"],
+                             {"value": int(x) if x.is_integer() else x, "unit": "m"})
+        used.add("climbing:length")
+    if re.fullmatch(r"\s*\d+\s*", t.get("climbing:pitches") or ""):
+        rec["pitch_count"] = _fld(capture, base, "climbing:pitches", t["climbing:pitches"], int(t["climbing:pitches"]))
+        used.add("climbing:pitches")
+    if t.get("description"):
+        rec["description"] = _fld(capture, base, "description", t["description"])
+    if (t.get("climbing:multipitch") or "").strip().lower() == "yes" and not rec["pitch_count"]:
+        rec["leftovers"] = [{"fact": MULTI_FACT, "evidence": _ev(capture, base + key_seg("climbing:multipitch"),
+                                                                 "climbing:multipitch", t["climbing:multipitch"])}]
+    alts = _osm_alts(capture, base, t, "route")
+    taken = used | {a["evidence"][0]["key"] for a in alts}
+    rec["other_stated"] = [_other(capture, base, k, v) for k, v in t.items() if k not in taken and not _osm_meta(k)]
+    ctyp, _, cid = str(crag["source_id"]).partition("/")
+    cel = next((e for e in els if e.get("type") == ctyp and str(e.get("id")) == cid), None)
+    if cel and (cel.get("tags") or {}).get("name") == crag["name"]:
+        cb = f"$.payload.elements{sel(type=ctyp, id=cid)}.tags"
+        rec["crag"] = _fld(capture, cb, "name", crag["name"])
+        alts += _osm_alts(capture, cb, cel["tags"], "crag")
+    rec["alternate_names"] = alts
+    return rec
+
+
+# OpenBeta climb keys: name, grades.<system key ingest chose> -> grade, length (> 0;
+# -1 means unknown) -> length, pitches (the list of pitch objects) -> pitch_count,
+# fa -> first_ascent, content.description -> description.
+def _openbeta(raw, capture, crag, route):
+    pay = raw.get("payload") or {}
+    sid = str(route["source_id"])
+    c = next((x for x in pay.get("climbs") or [] if str(x.get("uuid")) == sid), None)
+    if c is None or c.get("name") != route["name"]:
+        return None
+    base = f"$.payload{sel(uuid=pay.get('uuid'))}.climbs{sel(uuid=sid)}"
+    rec = _empty_record("openbeta", route.get("url") or "", sid, capture, "und", _fld(capture, base, "name", c["name"]))
+    g = route.get("grade") or {}
+    gk = next((k for k, v in (c.get("grades") or {}).items() if v and v == g.get("value")), None)
+    if gk:
+        rec["grade"] = _fld(capture, base + ".grades", gk, c["grades"][gk], {"value": c["grades"][gk], "system": g.get("system")})
+    if isinstance(c.get("length"), (int, float)) and c["length"] > 0:
+        rec["length"] = _fld(capture, base, "length", c["length"], {"value": c["length"], "unit": "m"})
+    if c.get("pitches"):
+        rec["pitch_count"] = _fld(capture, base, "pitches", c["pitches"], len(c["pitches"]))
+    if c.get("fa"):
+        rec["first_ascent"] = _fld(capture, base, "fa", c["fa"])
+    if (c.get("content") or {}).get("description"):
+        rec["description"] = _fld(capture, base + ".content", "description", c["content"]["description"])
+    if pay.get("areaName") == crag["name"]:
+        rec["crag"] = _fld(capture, f"$.payload{sel(uuid=pay.get('uuid'))}", "areaName", crag["name"])
+    return rec
+
+
+def _text_only(source, raw, capture, crag, route):
+    """Sources without a converter (HTML pages): the name only, as a verbatim quote."""
+    page = raw.get("payload")
+    if not isinstance(page, str) or route["name"] not in page:
+        return None
+    return _empty_record(source, route.get("url") or "", str(route["source_id"]), capture, "und",
+                         {"value": route["name"], "as_written": route["name"],
+                          "evidence": [{"capture": capture, "quote": route["name"]}]})
+
+
+CONVERTERS = {"camptocamp": _c2c, "osm": _osm, "openbeta": _openbeta}
+
+
+def native_from_payload(source, raw, capture, crag, route) -> dict | None:
+    """A native record for one ingest route, mapped from the stored payload by key."""
+    return CONVERTERS.get(source, lambda *a: _text_only(source, *a))(raw, capture, crag, route)
+
+
+# ---------------------------------------------------------------- legacy --
+
+def _haversine_km(a_lat, a_lon, b_lat, b_lon) -> float:
+    p1, p2 = math.radians(a_lat), math.radians(b_lat)
+    dp, dl = p2 - p1, math.radians(b_lon - a_lon)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(h))
+
+
+def legacy_routes(brief) -> list[dict]:
+    """Curated routes within the radius: [{rel, raw_bytes, doc, area, area_index}]. [] if no tree."""
+    root = Path(LEGACY_DIR)
+    if not root.is_dir():
+        return []
+    try:
+        areas = json.loads((root / "areas.json").read_text())["areas"]
+    except (OSError, ValueError, KeyError):
+        areas = []
+    by_id = {a.get("id"): (i, a) for i, a in enumerate(areas)}
+    lat0, lon0, rad = brief["place"]["lat"], brief["place"]["lon"], brief["radius_km"]
+    out = []
+    for p in sorted(root.glob("*/*/*/*.json")):
+        try:
+            data = p.read_bytes()
+            doc = json.loads(data)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict) or not doc.get("name"):
+            continue
+        ai, area = by_id.get(doc.get("area_id"), (None, None))
+        lat, lon = ((area or {}).get("lat"), (area or {}).get("lon"))
+        if lat is None or lon is None:
+            lat, lon = doc.get("lat"), doc.get("lon")
+        if lat is None or lon is None or _haversine_km(lat0, lon0, lat, lon) > rad:
+            continue
+        out.append({"rel": p.relative_to(root).as_posix(), "raw": data, "doc": doc, "area": area,
+                    "area_index": ai, "lat": lat, "lon": lon})
+    return out
+
+
+# Legacy record keys: name, original_grade (+ grade_system_code) -> grade, length_m -> length,
+# pitches_count -> pitch_count, intro_html -> description, descent_notes -> descent text
+# (verbatim; nothing else about descent is filled); the area's name -> crag.
+def native_from_legacy(item, capture, areas_capture) -> dict:
+    d = item["doc"]
+    base = f"${sel(id=d.get('id'))}"
+    rec = _empty_record("legacy", f"corpus/record/{item['rel']}", str(d.get("id")), capture, "en",
+                        _fld(capture, base, "name", d["name"]))
+    if d.get("original_grade"):
+        rec["grade"] = _fld(capture, base, "original_grade", d["original_grade"],
+                            {"value": str(d["original_grade"]), "system": d.get("grade_system_code")})
+    if isinstance(d.get("length_m"), (int, float)) and d["length_m"] > 0:
+        rec["length"] = _fld(capture, base, "length_m", d["length_m"], {"value": d["length_m"], "unit": "m"})
+    if isinstance(d.get("pitches_count"), int) and d["pitches_count"] > 0:
+        rec["pitch_count"] = _fld(capture, base, "pitches_count", d["pitches_count"])
+    if d.get("intro_html"):
+        rec["description"] = _fld(capture, base, "intro_html", d["intro_html"])
+    if d.get("descent_notes"):
+        rec["descent"] = {"method": None, "text": _fld(capture, base, "descent_notes", d["descent_notes"]),
+                          "steps": [], "abseil_count": None, "abseils": [], "rope_length": None,
+                          "pictures": [], "map_features": []}
+    if item["area"] and item["area"].get("name") and areas_capture:
+        rec["crag"] = _fld(areas_capture, f"$.areas{sel(id=item['area']['id'])}", "name", item["area"]["name"])
+    return rec
+
+
+# ---------------------------------------------------------------- roster --
+
+def _p(rid: str) -> str:
+    return ids.research_prefix(rid)
+
+
+def _record_facts(route: dict) -> tuple[bool, float | None]:
+    """(source states multi-pitch, tallest stated climbing-section height) from the route's records."""
+    multi, section = False, None
+    for src in route["sources"]:
+        k = src.get("record")
+        if not (k and store.exists(k)):
+            continue
+        rec = store.read_json(k)
+        multi = multi or any(x.get("fact") == MULTI_FACT for x in rec.get("leftovers", []))
+        for o in rec.get("other_stated", []):
+            v = o.get("value")
+            if o.get("key") == SECTION_KEY and isinstance(v, (int, float)) and not isinstance(v, bool):
+                section = max(section or 0, v)
+    return multi, section
+
+
+def search_reason(route: dict, flt: dict) -> str | None:
+    """Why a route gets a per-route search, or None. The climbing-section height (vertical)
+    is used only here, as a lower bound on length; it is never copied into a length field."""
+    mp, ml = flt.get("min_pitches", DEFAULT_FILTER["min_pitches"]), flt.get("min_length_m", DEFAULT_FILTER["min_length_m"])
+    if route.get("ticked"):
+        return "ticked by hand"
+    if route.get("pitches") is not None and route["pitches"] >= mp:
+        return f"{route['pitches']} pitches >= {mp}"
+    if route.get("length_m") is not None and route["length_m"] >= ml:
+        return f"length {route['length_m']:g} m >= {ml:g} m"
+    multi, section = _record_facts(route)
+    if multi and mp <= 2:
+        return "source states multi-pitch"
+    if section is not None and section >= ml:
+        return f"flagged from climbing-section height ({section:g} m vertical >= {ml:g} m)"
+    return None
+
+
+def _flag(route: dict, flt: dict) -> None:
+    why = search_reason(route, flt)
+    route["search"] = why is not None
+    if why:
+        route["search_reason"] = why
+    else:
+        route.pop("search_reason", None)
+
+
+def _write_capture(rid, run, actor, source, url, data: bytes, fetched_at) -> str:
+    cid = ids.capture_id(url)
+    key = f"{_p(rid)}/capture/{source}/{cid}.json"
+    common = dict(research_id=rid, run=run, stage="capture", actor=actor)
+    lineage.write_bytes(key, data, **common)
+    entry = {"capture_id": cid, "source": source, "url": url, "lead_id": None, "recipe": None,
+             "status": "ok", "reason": None, "fetched_at": fetched_at, "http_status": None,
+             "content_type": "application/json", "bytes": len(data),
+             "sha256": hashlib.sha256(data).hexdigest(), "raw_key": key, "text_key": None,
+             "rights": RIGHTS.get(source, "copyrighted"), "parent": None}
+    validate("capture", {**entry, "lineage": lineage.envelope(**common)})
+    lineage.write_json(f"{_p(rid)}/capture/{source}/{cid}.capture.json", entry, **common)
+    return key
+
+
+def _write_native(rid, run, actor, source, capture, rec, counts=None) -> str | None:
+    rec, dropped = check_record(rec)
+    if counts is not None:
+        counts["dropped_fields"] = counts.get("dropped_fields", 0) + dropped
+    if rec is None:
+        return None
+    key = f"{_p(rid)}/extract/{source}/{ids.slug(rec['source_route_id'] or rec['name']['value'])}.json"
+    validate("native-record", {**rec, "lineage": lineage.envelope(research_id=rid, run=run, stage="extract",
+                                                                    actor=actor, derived_from=[capture])})
+    lineage.write_json(key, rec, research_id=rid, run=run, stage="extract", actor=actor, derived_from=[capture])
+    return key
+
+
+class _Roster:
+    def __init__(self, brief):
+        self.brief = brief
+        self.crags = {}
+
+    def crag(self, name, lat, lon, ref):
+        cid = ids.slug(name)
+        c = self.crags.get(cid)
+        if c is None:
+            c = self.crags[cid] = {"id": cid, "name": name, "other_names": [], "lat": lat, "lon": lon,
+                                   "distance_km": None, "sources": [], "routes": []}
+        if c.get("lat") is None and lat is not None:
+            c["lat"], c["lon"] = lat, lon
+        if c.get("lat") is not None:
+            c["distance_km"] = round(_haversine_km(self.brief["place"]["lat"], self.brief["place"]["lon"],
+                                                   c["lat"], c["lon"]), 2)
+        if name != c["name"] and name not in c["other_names"]:
+            c["other_names"].append(name)
+        if ref not in c["sources"]:
+            c["sources"].append(ref)
+        return c
+
+    def route(self, crag, name, ref, grade, pitches, length_m, also=()):
+        """One entry per (source, source_id). Same-named records merge only across sources."""
+        key = (ref["source"], ref.get("source_id"))
+        r = next((x for x in crag["routes"]
+                  if any((s["source"], s.get("source_id")) == key for s in x["sources"])), None)
+        if r is None:
+            base = f"{crag['id']}/{ids.slug(name)}"
+            r = next((x for x in crag["routes"] if x["id"] == base
+                      and all(s["source"] != ref["source"] for s in x["sources"])), None)
+            if r is None:
+                rid = base
+                if any(x["id"] == base for x in crag["routes"]):
+                    rid = f"{base}-{ids.slug(str(ref.get('source_id')))}"
+                r = {"id": rid, "name": name, "other_names": [], "grade": None, "pitches": None,
+                     "length_m": None, "sources": [], "ticked": False, "search": False}
+                crag["routes"].append(r)
+        for a in also:
+            if a != crag["id"] and a not in r.setdefault("also_listed_under", []):
+                r["also_listed_under"].append(a)
+        if name != r["name"] and name not in r["other_names"]:
+            r["other_names"].append(name)
+        if ref not in r["sources"]:
+            r["sources"].append(ref)
+        r["grade"] = r.get("grade") or grade
+        r["pitches"] = r.get("pitches") if r.get("pitches") is not None else pitches
+        r["length_m"] = r.get("length_m") if r.get("length_m") is not None else length_m
+        return r
+
+    def doc(self, rid):
+        flt = self.brief.get("route_filter") or {}
+        crags = sorted(self.crags.values(), key=lambda c: (c.get("distance_km") is None, c.get("distance_km") or 0, c["name"]))
+        for c in crags:
+            c["routes"].sort(key=lambda r: r["name"].lower())
+            for r in c["routes"]:
+                _flag(r, flt)
+        return {"research_id": rid, "crags": crags}
+
+
+def _carry_over(roster, old, rebuilt):
+    """Keep ticks (matched by route id or by any (source, source_id)) and routes
+    from sources this build did not re-run. Stale rebuilt routes go unless ticked."""
+    by_ref, by_id = {}, {}
+    for c in roster.crags.values():
+        for r in c["routes"]:
+            by_id[r["id"]] = r
+            for s in r["sources"]:
+                by_ref[(s["source"], s.get("source_id"))] = r
+    for oc in old.get("crags", []):
+        for orr in oc["routes"]:
+            hit = by_id.get(orr["id"]) or next(
+                (by_ref[(s["source"], s.get("source_id"))] for s in orr["sources"]
+                 if (s["source"], s.get("source_id")) in by_ref), None)
+            if hit is not None:
+                hit["ticked"] = hit["ticked"] or orr.get("ticked", False)
+                continue
+            keep = [s for s in orr["sources"] if s["source"] not in rebuilt]
+            if not keep and not orr.get("ticked"):
+                continue
+            c = roster.crag(oc["name"], oc.get("lat"), oc.get("lon"), oc["sources"][0]) if oc["sources"] else \
+                roster.crags.setdefault(oc["id"], {**oc, "routes": []})
+            for s in keep or orr["sources"]:
+                r = roster.route(c, orr["name"], s, orr.get("grade"), orr.get("pitches"), orr.get("length_m"),
+                                 orr.get("also_listed_under", []))
+                r["ticked"] = r["ticked"] or orr.get("ticked", False)
+                by_id[orr["id"]] = r
+
+
+@action("roster.build", stage="roster",
+        summary="Run the database scrapers over the brief's box, write captures and native records, merge roster.json",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"},
+                               "sources": {"type": "array", "items": {"type": "string"}},
+                               "max_crags": {"type": "integer", "minimum": 1},
+                               "max_pages": {"type": "integer", "minimum": 1},
+                               "ingest_run": {"type": "string", "description": "reuse a finished ingest run"},
+                               "legacy": {"type": "boolean"}}})
+def build(actor, research_id, sources=None, max_crags=None, max_pages=None, ingest_run=None, legacy=True):
+    from ingest.runstore import Run
+    from ingest.sources import REGISTRY
+    p = _p(research_id)
+    brief = store.read_json(f"{p}/brief.json")
+    srcs = list(dict.fromkeys(DEFAULT_SOURCES + list(sources or [])))
+    unknown = [s for s in srcs if s not in REGISTRY]
+    if unknown:
+        raise ValueError(f"unknown source(s) {unknown}; have {sorted(REGISTRY)}")
+    caps = {"max_crags": max_crags, "max_pages": max_pages}
+    if BROWSER_SOURCES & set(srcs):
+        caps = {k: caps[k] or v for k, v in BROWSER_CAPS.items()}
+    bbox = tuple(brief["bbox"])
+    if ingest_run is None:
+        ingest_run = INGEST(bbox, srcs, caps)
+    irun = Run.load(ingest_run)
+    status = irun.manifest.get("status", {})
+    run = lineage.start_run(research_id, "roster", actor,
+                            {"sources": srcs, "caps": caps, "ingest_run": ingest_run})
+
+    old = store.read_json(f"{p}/roster.json") if store.exists(f"{p}/roster.json") else {"crags": []}
+    roster = _Roster(brief)
+    lat0, lon0, rad = brief["place"]["lat"], brief["place"]["lon"], brief["radius_km"]
+    natives, counts = [], {}
+    for source in irun.manifest["sources"]:
+        n = counts.setdefault(source, {"status": status.get(source), "captures": 0, "crags": 0,
+                                       "routes": 0, "records": 0, "trimmed_crags": 0, "unparsed": 0,
+                                       "also_listed": 0})
+        listings = {}   # route source_id -> [(crag route count, order, raw, capture, crag, route)]
+        raw_dir = irun.dir / "raw" / source
+        for f in sorted(raw_dir.glob("*.json")) if raw_dir.is_dir() else []:
+            data = f.read_bytes()
+            raw = json.loads(data)
+            item = raw.get("item") or {}
+            capture = _write_capture(research_id, run, actor, source, _capture_url(source, item, f.stem),
+                                     data, raw.get("fetched_at") or lineage.now())
+            n["captures"] += 1
+            try:
+                parsed = REGISTRY[source].parse(item, raw.get("payload"), bbox)["crags"]
+            except Exception:
+                n["unparsed"] += 1
+                continue
+            for crag in parsed:
+                lat, lon = crag.get("lat"), crag.get("lon")
+                if lat is not None and lon is not None and _haversine_km(lat0, lon0, lat, lon) > rad:
+                    n["trimmed_crags"] += 1
+                    continue
+                roster.crag(crag["name"], lat, lon, {"source": source, "source_id": str(crag["source_id"]),
+                                                     "url": crag.get("url"), "capture": capture})
+                n["crags"] += 1
+                for route in crag["routes"]:
+                    listings.setdefault(str(route["source_id"]), []).append(
+                        (len(crag["routes"]), len(listings), raw, capture, crag, route))
+        # one source id -> one record, under the most specific crag (the one listing fewest routes)
+        for sid, found in listings.items():
+            found.sort(key=lambda x: (x[0], x[1]))
+            _, _, raw, capture, crag, route = found[0]
+            also = list(dict.fromkeys(ids.slug(x[4]["name"]) for x in found[1:]))
+            n["routes"] += 1
+            n["also_listed"] += 1 if also else 0
+            rec = native_from_payload(source, raw, capture, crag, route)
+            key = _write_native(research_id, run, actor, source, capture, rec, n) if rec else None
+            if key:
+                natives.append(key)
+                n["records"] += 1
+            rc = roster.crags[ids.slug(crag["name"])]
+            entry = roster.route(rc, route["name"],
+                         {"source": source, "source_id": sid, "url": route.get("url"),
+                          "capture": capture, "record": key},
+                         (rec or {}).get("grade") and rec["grade"]["value"],
+                         (rec or {}).get("pitch_count") and rec["pitch_count"]["value"],
+                         (rec or {}).get("length") and rec["length"]["value"]["value"], also)
+            for alt in (rec or {}).get("alternate_names", []):
+                target = entry if alt["of"] == "route" else rc
+                if alt["value"] != target["name"] and alt["value"] not in target["other_names"]:
+                    target["other_names"].append(alt["value"])
+
+    items = legacy_routes(brief) if legacy else []
+    if items:
+        n = counts.setdefault("legacy", {"status": "done", "captures": 0, "crags": 0, "routes": 0, "records": 0})
+        areas_capture = None
+        areas_path = Path(LEGACY_DIR) / "areas.json"
+        if areas_path.is_file():
+            areas_capture = _write_capture(research_id, run, actor, "legacy", "corpus/record/areas.json",
+                                           areas_path.read_bytes(), lineage.now())
+            n["captures"] += 1
+        for it in items:
+            capture = _write_capture(research_id, run, actor, "legacy", f"corpus/record/{it['rel']}",
+                                     it["raw"], lineage.now())
+            n["captures"] += 1
+            rec = native_from_legacy(it, capture, areas_capture)
+            key = _write_native(research_id, run, actor, "legacy", capture, rec, n)
+            if key:
+                natives.append(key)
+                n["records"] += 1
+            n["routes"] += 1
+            crag_name = (it["area"] or {}).get("name") or it["rel"].split("/")[2]
+            rc = roster.crag(crag_name, it["lat"], it["lon"],
+                             {"source": "legacy", "source_id": str((it["area"] or {}).get("id")), "url": None,
+                              "capture": areas_capture})
+            roster.route(rc, it["doc"]["name"],
+                         {"source": "legacy", "source_id": str(it["doc"].get("id")), "url": None,
+                          "capture": capture, "record": key},
+                         rec["grade"] and rec["grade"]["value"],
+                         rec["pitch_count"] and rec["pitch_count"]["value"],
+                         rec["length"] and rec["length"]["value"]["value"])
+
+    _carry_over(roster, old, set(irun.manifest["sources"]) | ({"legacy"} if legacy else set()))
+    doc = roster.doc(research_id)
+    doc["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="roster", actor=actor,
+                                      derived_from=sorted(set(natives)))
+    validate("roster", doc)
+    store.write_json(f"{p}/roster.json", doc)
+    routes = [r for c in doc["crags"] for r in c["routes"]]
+    return {"research_id": research_id, "run": run, "ingest_run": ingest_run, "sources": counts,
+            "crags": len(doc["crags"]), "routes": len(routes),
+            "search": sum(1 for r in routes if r["search"]), "ticked": sum(1 for r in routes if r["ticked"])}
+
+
+@action("roster.get", stage="roster", summary="Read a research's roster",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}}})
+def get(actor, research_id):
+    return {"research_id": research_id, "roster": store.read_json(f"{_p(research_id)}/roster.json")}
+
+
+@action("roster.tick", stage="roster", summary="Tick (or untick) roster routes by hand for per-route search",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "route_ids"],
+                "properties": {"research_id": {"type": "string"},
+                               "route_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                               "ticked": {"type": "boolean"}}})
+def tick(actor, research_id, route_ids, ticked=True):
+    p = _p(research_id)
+    doc = store.read_json(f"{p}/roster.json")
+    brief = store.read_json(f"{p}/brief.json")
+    want, done = set(route_ids), []
+    flt = brief.get("route_filter") or {}
+    for c in doc["crags"]:
+        for r in c["routes"]:
+            if r["id"] in want:
+                r["ticked"] = bool(ticked)
+                _flag(r, flt)
+                done.append(r["id"])
+    missing = sorted(want - set(done))
+    if missing:
+        raise LookupError(f"no such roster route(s): {missing}")
+    run = lineage.start_run(research_id, "roster", actor, {"tick": sorted(want), "ticked": bool(ticked)})
+    env = doc.get("lineage") or {}
+    doc["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="roster", actor=actor,
+                                      derived_from=env.get("derived_from", []))
+    validate("roster", doc)
+    store.write_json(f"{p}/roster.json", doc)
+    return {"research_id": research_id, "run": run, "ticked": bool(ticked), "routes": done}

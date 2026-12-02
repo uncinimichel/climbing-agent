@@ -1,0 +1,10 @@
+{
+  "name": "extraction",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {"name": 0.9, "grade": 0.95, "length": 0.95, "pitches": 0.9, "pitch_grade": 0.9,
+                 "no_invented": 1.0},
+  "gold": {"items": "data:_gold/extraction/items.jsonl",
+           "split": "data:_gold/extraction/split.json"},
+  "notes": "Gold is built at run time from the private repo by gold.py (python research/agents/extraction/gold.py) into the git-ignored research-data/_gold/. Never commit it. The scorer is scorer.py; hard_fail = any descent fact without a supporting quote. leftovers.md is the second call (leftovers check) with its own schemas."
+}

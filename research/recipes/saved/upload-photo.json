@@ -1,0 +1,8 @@
+{
+  "domain": "upload-photo",
+  "kind": "upload",
+  "input_type": "photo",
+  "status": "builtin",
+  "text": "none",
+  "notes": "Uploads are stored verbatim as one capture. No text is extracted here; the picture agent reads the image."
+}

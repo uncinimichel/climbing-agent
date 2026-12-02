@@ -1,0 +1,117 @@
+// Publish: the preconditions from publish.route check=true, the publish button, and the
+// lineage trail of any published field back to the page, picture or person it came from.
+import { call } from '../api.js';
+import { h, clear, toast, confirmDlg, fmtVal, humanField, ago, short, srcTag, curTag, ext } from '../dom.js';
+import { rail, setKeys, refresh, href, go } from '../app.js';
+
+const CHECKS = [
+  { id: 'fields', title: 'Every disagreement decided by a person', test: p => /needs a human decision|no decision|no suggestion|not decided|cannot build/.test(p.problem) && !/descent/.test(p.problem) },
+  { id: 'descent', title: 'Descent decided by a person: quoted, entered, or marked not stated', test: p => /descent/.test(p.problem) && !/map feature/.test(p.problem) },
+  { id: 'features', title: 'Descent map features kept, moved or deleted by a person', test: p => /map feature/.test(p.problem) },
+  { id: 'copy', title: 'No copyrighted prose copied word for word', test: p => /verbatim/.test(p.problem) },
+  { id: 'gate', title: 'Built only on agents that passed their eval, or accepted by you', test: p => p.target === 'gate' },
+];
+
+export async function render({ rid, main, rest }) {
+  if (!rest || rest.length < 2) { go(href(rid, 'review?show=ready')); return; }
+  const [crag, route] = rest;
+  const args = { research_id: rid, crag, route };
+  main.className = 'l-wide';
+  const center = h('section', { class: 'pane center' });
+  const side = h('aside', { class: 'pane side' });
+  main.append(rail('routes_to_publish'), center, side);
+  let acceptUngated = false;
+
+  async function draw() {
+    const [chk, pub, drafts] = await Promise.all([
+      call('publish.route', { ...args, check: true, accept_ungated: acceptUngated }),
+      call('web.published', args),
+      call('web.drafts', { research_id: rid }),
+    ]);
+    const d = drafts.drafts.find(x => x.crag === crag && x.route === route) || {};
+    clear(center);
+    const probs = chk.problems;
+    const other = probs.filter(p => !CHECKS.some(c => c.test(p)));
+    const gateOnly = probs.length > 0 && probs.every(p => p.target === 'gate');
+    const canPublish = chk.ready || (gateOnly && acceptUngated);
+    center.append(
+      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Publish · ${d.crag_name || crag}`), h('h1', {}, d.name || route),
+        h('div', { class: 'row', style: { fontSize: '13px' } },
+          chk.ready ? h('span', { style: { color: 'var(--ok)', fontWeight: 600 } }, 'Ready to publish') : h('span', { style: { color: 'var(--conf)', fontWeight: 600 } }, `${probs.length} thing${probs.length === 1 ? ' blocks' : 's block'} publishing`),
+          pub.published ? h('span', { class: 'muted' }, `· published v${pub.version} by ${pub.published_by?.name} ${ago(pub.published_at)}`) : h('span', { class: 'muted' }, '· never published'),
+          h('span', { class: 'spacer' }), h('a', { class: 'btn small', href: href(rid, `review/${crag}/${route}`) }, 'Back to review'))),
+      h('div', { class: 'pane-b' },
+        CHECKS.map(c => {
+          const hits = probs.filter(c.test);
+          const cls = !hits.length ? 'pass' : c.id === 'gate' ? 'gate' : 'fail';
+          return h('div', { class: `check ${cls}` }, h('span', { class: 'ic' }, hits.length ? (c.id === 'gate' ? '!' : '×') : '✓'),
+            h('div', {}, h('b', {}, c.title),
+              hits.length ? h('ul', {}, hits.slice(0, 12).map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))) : null,
+              hits.length > 12 ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `and ${hits.length - 12} more`) : null));
+        }),
+        other.length ? h('div', { class: 'check fail' }, h('span', { class: 'ic' }, '×'), h('div', {}, h('b', {}, 'Other'), h('ul', {}, other.map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))))) : null,
+        chk.ungated?.length ? h('div', { class: 'warnbox', style: { marginTop: '16px' } },
+          h('b', {}, `This route depends on ${chk.ungated.length} ungated artefact(s). `),
+          'An agent that has not passed its eval made them. Publish only if you checked the values against the pages yourself.',
+          h('label', { class: 'row', style: { marginTop: '8px' } }, h('input', { type: 'checkbox', class: 'cb', checked: acceptUngated, onchange: e => { acceptUngated = e.target.checked; draw(); } }),
+            'I checked the values myself and accept the ungated output for this version')) : null,
+        h('div', { class: 'row', style: { marginTop: '18px' } },
+          h('button', { class: 'btn primary', disabled: !canPublish, onclick: publish }, pub.published ? `Publish version ${(pub.version || 0) + 1}` : 'Publish', h('span', { class: 'k' }, 'P')),
+          h('span', { class: 'muted', style: { fontSize: '12.5px' } }, canPublish ? 'Writes a new numbered version of the curated record; earlier versions are kept.' : 'Fix what is listed above in review, then come back.'))));
+    drawSide(pub);
+    return canPublish;
+  }
+
+  async function publish() {
+    const ok = await confirmDlg('Publish this route?', h('div', {}, h('p', {}, 'This writes a new version of the curated record that the trip planner reads, signed with your name. The decisions are frozen with it.'),
+      acceptUngated ? h('p', {}, h('b', {}, 'You accept the ungated agent output for this version.')) : null), 'Publish');
+    if (!ok) return;
+    try {
+      const r = await call('publish.route', { ...args, accept_ungated: acceptUngated });
+      toast(`Published version ${r.version} (${r.pictures_attached} pictures attached, ${r.pictures_private} kept private)`);
+      await refresh(); await draw();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function drawSide(pub) {
+    clear(side);
+    side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'Lineage'), h('h2', {}, 'Where each fact came from')));
+    const body = h('div', { class: 'pane-b' });
+    side.append(body);
+    if (!pub.published) {
+      body.append(h('div', { class: 'empty', style: { padding: '10px 0' } }, h('b', {}, 'Not published yet.'), 'After you publish, pick a field here to follow it back through your decision, the draft and the native record to the captured page and its quote.'));
+      return;
+    }
+    const sel = h('select', { class: 'inp', style: { width: '100%' } }, pub.fields.map((f, i) => h('option', { value: String(i) }, `${f.pitch != null ? `Pitch ${f.pitch} · ` : ''}${humanField(f.field)}: ${short(f.values.map(fmtVal).join(' · '), 60)}`)));
+    const trail = h('div', {});
+    const show = async () => {
+      const f = pub.fields[Number(sel.value)];
+      clear(trail).append(h('div', { class: 'loading' }, 'Tracing…'));
+      try {
+        const t = await call('lineage.trace', { key: pub.key, field: f.field, ...(f.pitch != null ? { pitch: f.pitch } : {}) });
+        clear(trail).append(h('ol', { class: 'trail', style: { marginTop: '14px' } }, t.trace.map(step)));
+      } catch (e) { clear(trail).append(h('div', { class: 'empty' }, e.message)); }
+    };
+    sel.addEventListener('change', show);
+    body.append(h('label', { class: 'field' }, `Field of ${pub.key} (v${pub.version})`, sel), trail,
+      h('p', { class: 'muted', style: { fontSize: '12px' } }, `${pub.versions.length} version file(s) kept.`));
+    show();
+  }
+
+  function step(s) {
+    const L = { curated: 'Curated record', decision: 'Your decision', draft: 'Draft', native: 'Native record', capture: 'Captured page', curator: 'Entered by a curator' }[s.level] || s.level;
+    const kids = [];
+    if (s.level === 'curated') kids.push(h('div', {}, h('b', {}, s.values.map(fmtVal).join(' · ')), ` · ${s.decision}`), h('div', { class: 'muted' }, `published by ${s.published_by?.name} ${ago(s.published_at)}; decided by ${s.decided_by?.name || '?'}`));
+    if (s.level === 'decision') kids.push(h('div', {}, s.suggestion_accepted_at_publish ? 'The best-supported value was accepted at publish.' : `${s.decision?.choice} by ${s.decision?.actor?.name} ${ago(s.decision?.at)}`));
+    if (s.level === 'draft') kids.push(h('div', {}, s.note || `${s.candidates.length} candidate(s), ${s.disputed ? 'disputed' : 'agreed'}`), s.candidates ? h('div', { style: { margin: '2px 0', fontSize: '12px' } }, s.candidates.map(c => h('div', {}, `${c.index + 1}. `, fmtVal(c.value), h('span', { class: 'muted' }, ` · ${(c.record.match(/\/extract\/([^/]+)/) || [])[1]}`)))) : null);
+    if (s.level === 'native') kids.push(h('div', {}, s.source, s.original ? ` · “${short(s.original, 120)}”` : ''), s.source_url ? ext(s.source_url, short(s.source_url, 60)) : null);
+    if (s.level === 'capture') kids.push(h('div', { class: 'row wrap' }, srcTag(s.rights ? s.rights.replace(/_/g, ' ') : 'capture'), s.fetched_at ? h('span', { class: 'muted' }, `captured ${ago(s.fetched_at)}`) : null),
+      s.quote ? h('div', { style: { fontSize: '12.5px', borderLeft: '3px solid var(--src-line)', background: 'var(--src-soft)', padding: '3px 8px', marginTop: '4px' } }, `“${s.quote}”`) : null,
+      s.url ? ext(s.url, short(s.url, 60)) : null);
+    if (s.level === 'curator') kids.push(h('div', {}, curTag(`entered by ${s.actor?.name || '?'}`), ' ', fmtVal(s.value)));
+    return h('li', { class: `l-${s.level}` }, h('div', { class: 'lv' }, L), kids, s.key ? h('div', { class: 'kk' }, s.key) : null);
+  }
+
+  await draw();
+  setKeys([['P', 'publish', () => center.querySelector('.btn.primary:not(:disabled)')?.click()]]);
+}

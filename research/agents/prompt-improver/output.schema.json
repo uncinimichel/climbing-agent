@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["prompt", "change_note"],
+  "properties": {
+    "prompt": {"type": "string", "minLength": 50, "description": "the full revised prompt, with the markers [[INPUT]] and [[OUTPUT_SCHEMA]] kept exactly once each"},
+    "change_note": {"type": "string", "minLength": 1, "maxLength": 3000, "description": "what changed and which failure group each change targets"},
+    "notes_for_human": {"type": "array", "items": {"type": "string", "maxLength": 1000},
+                        "description": "where the gold, scorer, pass marks or schema look wrong: a loop may not change those, a human decides"}
+  }
+}

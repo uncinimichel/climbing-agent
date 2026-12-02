@@ -1,0 +1,223 @@
+import json
+
+import pytest
+
+from research import search
+from research.agents.survey import scorer
+from research.core import actions, agents, store
+from research.core.actions import PermissionDenied
+from research.core.schemas import validate
+from research.stages import brief, survey
+from research.tests.conftest import AGENT, HUMAN
+
+RESULTS = {
+    "it": [{"title": "Tre Cime vie", "url": "https://www.climb-it.example/tre-cime", "snippet": "", "date": None},
+           {"title": "Tre Cime parete nord", "url": "https://www.climb-it.example/nord", "snippet": "", "date": None},
+           {"title": "Hotel", "url": "https://hotel.example/", "snippet": "", "date": None},
+           {"title": "Gruppo FB", "url": "https://www.facebook.com/groups/tc", "snippet": "", "date": None},
+           {"title": "27crags", "url": "https://27crags.com/crags/tre-cime", "snippet": "", "date": None},
+           {"title": "lezec", "url": "https://www.lezec.cz/tre-cime", "snippet": "", "date": None},
+           {"title": "theCrag area", "url": "https://www.thecrag.com/en/climbing/tre-cime", "snippet": "", "date": None}],
+}
+
+
+def judge(prompt, model, tools):
+    """Fake survey agent: keeps everything but the hotel, adds one guidebook."""
+    inp = json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])
+    leads = []
+    for r in inp["results"]:
+        keep = "hotel" not in r["url"]
+        kind = "website"
+        leads.append({"url": r["url"], "title": r["title"], "keep": keep, "kind": kind,
+                      "language": r["lang"], "topic": "crags_routes", "reason": "test", "from_results": True})
+    leads.append({"url": None, "title": "Dolomiti di Sesto guida", "keep": True, "kind": "book_to_buy",
+                  "language": inp["languages"][0], "topic": "guidebook", "isbn": "9788800000000",
+                  "reason": "test", "from_results": False})
+    return json.dumps({"leads": leads})
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    monkeypatch.setattr(brief, "GEOCODER", lambda q: {
+        "name": "Tre Cime di Lavaredo - Drei Zinnen", "display_name": "x", "lat": 46.6, "lon": 12.3,
+        "country": "Italy", "country_code": "it", "region": "Veneto", "address_parts": ["Veneto"],
+        "osm": {"type": "way", "id": 1}})
+    monkeypatch.setattr(search, "ROBOTS_FETCH", lambda url: (404, ""))
+    calls = []
+
+    def fake_backend(query, lang, num):
+        calls.append((query, lang))
+        return b"raw", "txt", [dict(r) for r in RESULTS.get(lang, [])]
+    monkeypatch.setitem(search.BACKENDS, "fake", fake_backend)
+    monkeypatch.setattr(survey, "AGENT_CALL", judge)
+    return calls
+
+
+def new_research():
+    return actions.dispatch("brief.open", HUMAN, place="Tre Cime di Lavaredo", radius_km=6)["research_id"]
+
+
+def leads(rid):
+    doc = store.read_json(f"research/{rid}/leads.json")
+    validate("leads", doc)
+    return {l["url"] or l["title"]: l for l in doc["leads"]}
+
+
+def by_title(rid, frag):
+    return next(l for l in leads(rid).values() if frag in (l["url"] or l["title"]))
+
+
+def test_survey_run(offline):
+    rid = new_research()
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    assert offline == [('"Tre Cime di Lavaredo" OR "Drei Zinnen" arrampicata vie relazione', "it")]
+    L = leads(rid)
+    defaults = [l for l in L.values() if l["default_database"]]
+    assert {l["title"] for l in defaults} >= {"theCrag", "Camptocamp topoguide", "falesia.it"}
+    assert all(l["state"] == "approved" for l in defaults)
+    assert not any("climbing.ie" in (l["url"] or "") for l in L.values())  # irishwiki is not for Italy
+    site = L["https://www.climb-it.example/tre-cime"]
+    assert site["state"] == "found" and site["permission"]["status"] == "allowed"
+    assert "also: https://www.climb-it.example/nord" in site["notes"]  # deduped by domain
+    assert site["found_via"]["backend"] == "fake" and site["found_via"]["capture"].endswith(".txt")
+    assert site["found_in_run"] == r["run"] == "survey-1"
+    assert "https://hotel.example/" not in L and r["junk"] == 1
+    fb = L["https://www.facebook.com/groups/tc"]
+    assert fb["kind"] == "social" and fb["permission"]["status"] == "blocked"
+    assert L["https://27crags.com/crags/tre-cime"]["permission"]["status"] == "blocked"
+    lz = L["https://www.lezec.cz/tre-cime"]
+    assert lz["permission"]["status"] == "ask_first" and lz["state"] == "parked"
+    assert "https://www.thecrag.com/en/climbing/tre-cime" not in L  # merged into the default database
+    book = L["Dolomiti di Sesto guida"]
+    assert book["kind"] == "book_to_buy" and book["isbn"] == "9788800000000"
+    assert store.exists(r["report"])
+
+
+def test_rerun_keeps_state_and_dedupes(offline):
+    rid = new_research()
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    site = by_title(rid, "climb-it.example/tre-cime")
+    actions.dispatch("leads.reject", HUMAN, research_id=rid, lead_id=site["id"], reason="thin")
+    n = len(leads(rid))
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    assert r["new"] == 0 and len(leads(rid)) == n
+    after = by_title(rid, "climb-it.example/tre-cime")
+    assert after["state"] == "rejected" and after["notes"].count("also: ") == 1
+
+
+def test_state_transitions_and_permission_rules(offline):
+    rid = new_research()
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    site, fb, lz = (by_title(rid, s)["id"] for s in ("climb-it.example/tre-cime", "facebook", "lezec"))
+
+    def go(name, actor, lid, **kw):
+        return actions.dispatch(name, actor, research_id=rid, lead_id=lid, **kw)
+
+    assert go("leads.approve", AGENT, site)["lead"]["state"] == "approved"
+    assert go("leads.approve", AGENT, site)["changed"] is False
+    assert go("leads.park", AGENT, site, reason="later")["lead"]["state"] == "parked"
+    assert go("leads.reject", HUMAN, site)["lead"]["state"] == "rejected"
+    assert go("leads.approve", HUMAN, site)["lead"]["state"] == "approved"
+
+    with pytest.raises(PermissionDenied, match="blocked"):
+        go("leads.approve", HUMAN, fb)
+    with pytest.raises(PermissionDenied, match="blocked"):
+        go("leads.approve", HUMAN, fb, permission="they said yes")
+    assert go("leads.reject", AGENT, fb)["lead"]["state"] == "rejected"
+
+    with pytest.raises(PermissionDenied, match="ask first"):
+        go("leads.approve", AGENT, lz)
+    with pytest.raises(PermissionDenied, match="human only"):
+        go("leads.approve", AGENT, lz, permission="email from the owner")
+    assert by_title(rid, "lezec")["permission"]["status"] == "ask_first"
+    assert go("leads.reject", AGENT, lz)["lead"]["state"] == "rejected"
+    assert go("leads.park", AGENT, lz)["lead"]["state"] == "parked"
+    out = go("leads.approve", HUMAN, lz, permission="email from the owner, 2026-12-01", contact="site form",
+             rights="permission_held")["lead"]
+    assert out["state"] == "approved" and out["permission"]["status"] == "allowed"
+    assert "tester" in out["permission"]["basis"] and out["rights"] == "permission_held"
+
+    # captured leads belong to Capture now
+    doc = store.read_json(f"research/{rid}/leads.json")
+    next(l for l in doc["leads"] if l["id"] == site)["state"] = "captured"
+    store.write_json(f"research/{rid}/leads.json", doc)
+    with pytest.raises(ValueError, match="Capture"):
+        go("leads.park", HUMAN, site)
+
+    log = store.read_jsonl(f"research/{rid}/log.jsonl")
+    changes = [e for e in log if e["action"].startswith("leads.") and e["params"].get("lead_id") == lz]
+    assert [e["outcome"] for e in changes] == ["denied", "denied", "ok", "ok", "ok"]
+    assert changes[-1]["actor"] == HUMAN
+
+    with pytest.raises(LookupError):
+        go("leads.park", HUMAN, "L-nope")
+
+
+def test_leads_add_and_list(offline):
+    rid = new_research()
+    a = actions.dispatch("leads.add", HUMAN, research_id=rid, kind="website", title="A blog",
+                         url="https://blog.example.org/tre-cime/")
+    assert a["outcome"] == "new" and a["lead"]["state"] == "found" and a["lead"]["language"] == "it"
+    assert actions.dispatch("leads.add", AGENT, research_id=rid, kind="website", title="Same",
+                            url="https://blog.example.org/tre-cime")["outcome"] == "same"
+    actions.dispatch("leads.add", HUMAN, research_id=rid, kind="book_owned", title="Dolomiti Est", isbn="123")
+    actions.dispatch("leads.add", HUMAN, research_id=rid, kind="book_to_buy", title="Sextener Dolomiten", language="de")
+    n = actions.dispatch("leads.add", HUMAN, research_id=rid, kind="note", title="Hut warden tip",
+                         notes="North face wet until July")
+    assert n["lead"]["kind"] == "upload" and n["lead"]["rights"] == "own"
+    with pytest.raises(ValueError):
+        actions.dispatch("leads.add", HUMAN, research_id=rid, kind="website", title="no url")
+    with pytest.raises(actions.ActionError):
+        actions.dispatch("leads.add", HUMAN, research_id=rid, kind="tweet", title="x")
+    books = actions.dispatch("leads.list", AGENT, research_id=rid, kind="book_to_buy")
+    assert [l["title"] for l in books["leads"]] == ["Sextener Dolomiten"]
+    assert actions.dispatch("leads.list", AGENT, research_id=rid)["counts"]["by_kind"]["book_owned"] == 1
+
+
+def test_input_add(offline, tmp_path):
+    rid = new_research()
+    f = tmp_path / "page12.jpg"
+    f.write_bytes(b"\xff\xd8fake-jpeg")
+    r = actions.dispatch("input.add", HUMAN, research_id=rid, path=str(f), title="Guide p.12 Spigolo Giallo",
+                         rights="copyrighted", route="spigolo-giallo")
+    assert store.read_bytes(r["capture"]) == b"\xff\xd8fake-jpeg"
+    validate("capture", {k: v for k, v in store.read_json(r["capture"].rsplit(".", 1)[0] + ".capture.json").items()
+                         if k != "lineage"})
+    lead = r["lead"]
+    assert lead["kind"] == "upload" and lead["state"] == "captured" and lead["rights"] == "copyrighted"
+    assert lead["route"] == "spigolo-giallo" and lead["found_via"]["capture"] == r["capture"]
+    again = actions.dispatch("input.add", AGENT, research_id=rid, path=str(f), title="dup", rights="own")
+    assert again["outcome"] == "same"
+    with pytest.raises(FileNotFoundError):
+        actions.dispatch("input.add", HUMAN, research_id=rid, path=str(tmp_path / "missing.pdf"),
+                         title="x", rights="own")
+
+
+def test_unknown_backend_and_budget_refusal_is_reported(offline, monkeypatch):
+    rid = new_research()
+    with pytest.raises(ValueError):
+        actions.dispatch("survey.run", AGENT, research_id=rid, backend="bing")
+
+    def broke(query, lang, num):
+        raise search.SearchBudgetError("daily search limit reached")
+    monkeypatch.setitem(search.BACKENDS, "fake", broke)
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["en"])
+    assert len(r["refusals"]) == 5 and r["searches"] == 0
+
+
+def test_survey_agent_folder_and_scorer():
+    a = agents.load("survey")
+    assert a["config"]["model"] == "sonnet" and a["config"]["tools"] == ["WebSearch"]
+    inp = {"place": {"name": "Puig Campana"}, "languages": ["es"], "results": []}
+    out = agents.run_agent("survey", inp, call=lambda p, m, t: json.dumps({"leads": [
+        {"url": "https://multilargo.com/x", "title": "m", "keep": True, "kind": "website", "language": "es",
+         "topic": "crags_routes", "reason": "r"}]}))
+    exp = {"good": ["multilargo.com", "camptocamp.org"], "junk": ["hotel.example"]}
+    assert scorer.score(exp, out) == {"recall": 0.5, "precision": 1.0}
+    out["leads"].append({**out["leads"][0], "url": "https://www.hotel.example/"})
+    assert scorer.score(exp, out)["precision"] == 0.5
+    g = scorer.build_gold()
+    assert g["items"] == 3 and g["good"] > 80 and g["junk"] > 20 and len(g["split"]["dev"]) == 2
+    first = json.loads(store.read_bytes("_gold/survey/items.jsonl").decode().splitlines()[0])
+    agents_input_errors = __import__("research.core.schemas", fromlist=["errors"]).errors(a["input_schema"], first["input"])
+    assert agents_input_errors == []

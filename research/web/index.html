@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wdth,wght@75..112.5,300..600&family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // theme before first paint: auto follows the system; light/dark are explicit
+  try { const t = localStorage.getItem('rd-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/" aria-label="Research desk, home">
+    <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1.5" y="3" width="8" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 7h4M3.5 10h4M3.5 13h2.5" stroke="currentColor" stroke-width="1.4"/><path d="M13 19 L16.5 6 L20.5 19 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <b>Research desk</b>
+  </a>
+  <div class="research-id" id="rid-box"><span class="name">No research open</span><span class="id mono">pick one or start a new one</span></div>
+  <nav class="stages" id="stages" aria-label="Stages"></nav>
+  <div class="top-r">
+    <div class="seg" id="theme" role="group" aria-label="Theme">
+      <button data-t="auto">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button>
+    </div>
+    <button class="help-btn" id="help" title="How it works (?)" aria-label="How it works">?</button>
+    <button class="av" id="me" title="Your name">··</button>
+  </div>
+</header>
+<main id="main"></main>
+<footer class="foot">
+  <div class="ks" id="keys"></div>
+  <div class="live" id="live"></div>
+</footer>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog"><div class="dh"><h2 id="dlg-t"></h2></div><div class="db" id="dlg-b"></div><div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="dlg-ok">OK</button></div></form></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

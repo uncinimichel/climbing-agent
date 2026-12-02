@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* ---------- tokens ---------- */
+:root{
+  --terrain:#E6EAE3; --terrain-hi:#DCE1D8; --contour:#BFAE93; --contour-idx:#A08B6B;
+  --rock:#C3C6C4; --rock-line:#868C8F; --scree:#9DA19C; --water:#86BCD6; --water-line:#5E9DBE;
+  --trail:#B23A36; --road:#FFFFFF; --road-edge:#9A9F9C; --maplabel:#2A3640; --maplabel-halo:#E6EAE3;
+  --glass:rgba(250,251,249,.93); --glass-2:rgba(241,244,240,.96); --solid:#FAFBF9;
+  --text:#16212A; --muted:#5B6873; --faint:#8995A0; --line:#D5DBD6; --line-2:#E4E8E4;
+  --source:#0B78A8; --source-bg:rgba(11,120,168,.09);
+  --curator:#A86A00; --curator-bg:rgba(200,135,0,.11); --curator-pin:#D99A12;
+  --dispute:#C22F6C; --dispute-bg:rgba(194,47,108,.08);
+  --ok:#23804F; --shadow:0 1px 2px rgba(20,30,40,.08),0 8px 28px rgba(20,30,40,.12);
+  --inv:#16212A; --inv-text:#F4F7F5;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --terrain:#10171C; --terrain-hi:#141D23; --contour:#22303A; --contour-idx:#2E404C;
+  --rock:#2C353C; --rock-line:#4D5962; --scree:#3B464E; --water:#1A4A62; --water-line:#2D6C8C;
+  --trail:#C9706A; --road:#56636D; --road-edge:#1C252C; --maplabel:#B8C6D0; --maplabel-halo:#10171C;
+  --glass:rgba(17,24,30,.92); --glass-2:rgba(22,31,38,.96); --solid:#121A20;
+  --text:#E3EAEF; --muted:#93A2AE; --faint:#66757F; --line:#26333C; --line-2:#1D2830;
+  --source:#4CC2EA; --source-bg:rgba(76,194,234,.10);
+  --curator:#F2BE55; --curator-bg:rgba(242,190,85,.11); --curator-pin:#F2BE55;
+  --dispute:#EE77A8; --dispute-bg:rgba(238,119,168,.10);
+  --ok:#5CC68E; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.45);
+  --inv:#E3EAEF; --inv-text:#0F161B;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --terrain:#10171C; --terrain-hi:#141D23; --contour:#22303A; --contour-idx:#2E404C;
+    --rock:#2C353C; --rock-line:#4D5962; --scree:#3B464E; --water:#1A4A62; --water-line:#2D6C8C;
+    --trail:#C9706A; --road:#56636D; --road-edge:#1C252C; --maplabel:#B8C6D0; --maplabel-halo:#10171C;
+    --glass:rgba(17,24,30,.92); --glass-2:rgba(22,31,38,.96); --solid:#121A20;
+    --text:#E3EAEF; --muted:#93A2AE; --faint:#66757F; --line:#26333C; --line-2:#1D2830;
+    --source:#4CC2EA; --source-bg:rgba(76,194,234,.10);
+    --curator:#F2BE55; --curator-bg:rgba(242,190,85,.11); --curator-pin:#F2BE55;
+    --dispute:#EE77A8; --dispute-bg:rgba(238,119,168,.10);
+    --ok:#5CC68E; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.45);
+    --inv:#E3EAEF; --inv-text:#0F161B;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--terrain);color:var(--text);font:13px/1.45 "IBM Plex Sans",system-ui,sans-serif;min-width:1280px;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--source);outline-offset:2px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:11.5px;letter-spacing:-.01em}
+.cap{font-family:"Barlow Condensed",sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.07em}
+.muted{color:var(--muted)} .faint{color:var(--faint)}
+
+/* ---------- map ---------- */
+#map{position:fixed;inset:0;display:block;width:100%;height:100%}
+#map .contour{fill:none;stroke:var(--contour);stroke-width:.8;vector-effect:non-scaling-stroke}
+#map .contour-idx{fill:none;stroke:var(--contour-idx);stroke-width:1.3;vector-effect:non-scaling-stroke}
+#map .rock{fill:url(#rockpat);stroke:var(--rock-line);stroke-width:1.2;vector-effect:non-scaling-stroke}
+#map .scree{fill:url(#screepat);stroke:none}
+#map .water{fill:var(--water);stroke:var(--water-line);stroke-width:1;vector-effect:non-scaling-stroke}
+#map .stream{fill:none;stroke:var(--water-line);stroke-width:1.4;vector-effect:non-scaling-stroke}
+#map .road-edge{fill:none;stroke:var(--road-edge);stroke-width:5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#map .road{fill:none;stroke:var(--road);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#map .trail{fill:none;stroke:var(--trail);stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;opacity:.85}
+#map .hut{fill:var(--maplabel);stroke:var(--maplabel-halo);stroke-width:1.5;vector-effect:non-scaling-stroke}
+#map text{font-family:"Barlow Condensed",sans-serif;fill:var(--maplabel);paint-order:stroke;stroke:var(--maplabel-halo);stroke-width:4px;stroke-linejoin:round}
+#map .lbl-peak{font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+#map .lbl-ele{font-weight:500;fill:var(--muted)}
+#map .lbl-place{font-weight:600;letter-spacing:.04em}
+#map .lbl-area{font-weight:500;letter-spacing:.35em;text-transform:uppercase;fill:var(--faint);font-style:normal}
+#map .lbl-water{fill:var(--water-line);font-style:italic;font-weight:500}
+#ov .ln-src{fill:none;stroke:var(--source);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#ov .ln-cur{fill:none;stroke:var(--curator-pin);stroke-width:3;stroke-dasharray:7 5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+#ov .ln-route{fill:none;stroke:var(--text);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linecap:round}
+#ov .ln-ghost{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:2 4;vector-effect:non-scaling-stroke}
+#ov .radius{fill:var(--source-bg);stroke:var(--source);stroke-width:1.5;vector-effect:non-scaling-stroke}
+#ov .box{fill:none;stroke:var(--source);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.7}
+#ov .pin-src{fill:var(--source);stroke:var(--terrain);stroke-width:2;vector-effect:non-scaling-stroke}
+#ov .pin-cur{fill:var(--curator-pin);stroke:var(--terrain);stroke-width:2;vector-effect:non-scaling-stroke}
+#ov .pin-ink{fill:var(--text);stroke:var(--terrain);stroke-width:2;vector-effect:non-scaling-stroke}
+#ov .pin-hollow{fill:var(--terrain);stroke:var(--muted);stroke-width:1.6;vector-effect:non-scaling-stroke}
+#ov .pin-disp{fill:var(--dispute);stroke:var(--terrain);stroke-width:2;vector-effect:non-scaling-stroke}
+#ov .halo{fill:none;stroke:var(--text);stroke-width:2;vector-effect:non-scaling-stroke;opacity:0;transition:opacity .15s}
+#ov text{stroke-width:3.5px;font-weight:600;font-family:"Barlow Condensed",sans-serif}
+#ov text.t-src{fill:var(--source)} #ov text.t-cur{fill:var(--curator)}
+#ov [data-f]{cursor:pointer}
+#ov .lit .halo{opacity:1;animation:pulse 1.1s ease-in-out infinite}
+#ov .lit .ln-src,#ov .lit .ln-cur{stroke-width:5.5}
+#ov g.dim{opacity:.35}
+@keyframes pulse{0%,100%{stroke-opacity:1}50%{stroke-opacity:.25}}
+body.drawing #map{cursor:crosshair}
+
+/* ---------- stage strip ---------- */
+#strip{position:fixed;top:14px;left:16px;right:16px;height:58px;display:flex;align-items:stretch;background:var(--glass);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);z-index:20}
+.rid{width:clamp(180px,14vw,210px);flex:none;padding:9px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;min-width:0}
+.rid .cap{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.rid .mono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.sample{font-family:"Barlow Condensed";font-weight:700;font-size:10.5px;letter-spacing:.1em;padding:0 5px;border:1px solid var(--dispute);color:var(--dispute);border-radius:3px;line-height:15px}
+.stages{flex:1;display:flex;min-width:0}
+.stg{flex:1;min-width:0;border:0;background:none;padding:8px 10px 0;text-align:left;position:relative;border-right:1px solid var(--line-2);display:flex;flex-direction:column;gap:1px}
+.stg:last-child{border-right:0}
+.stg .nm{font-family:"Barlow Condensed";font-weight:600;font-size:14px;letter-spacing:.08em;text-transform:uppercase;display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+.stg .nm i{font-style:normal;color:var(--faint);font-weight:500;font-size:12px}
+.stg .ct{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+.stg .st{width:8px;height:8px;border-radius:50%;flex:none}
+.stg[data-s="done"] .st{background:var(--muted)}
+.stg[data-s="you"] .st{background:var(--dispute)}
+.stg[data-s="you"] .ct{color:var(--text)}
+.stg[data-s="run"] .st{border:2px solid var(--source);border-right-color:transparent;animation:spin 1.2s linear infinite}
+.stg[data-s="wait"] .st{border:1.5px solid var(--faint)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stg::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:transparent}
+.stg.on::after{background:var(--text)}
+.stg:hover{background:var(--line-2)}
+.stg.on .nm{color:var(--text)}
+.tools{flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-left:1px solid var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{border:0;background:none;padding:3px 8px;font-size:11.5px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--inv);color:var(--inv-text)}
+.who{display:flex}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-family:"Barlow Condensed";font-weight:700;font-size:13px;border:2px solid var(--solid)}
+.av.m{background:var(--text);color:var(--solid)} .av.d{background:var(--muted);color:var(--solid);margin-left:-6px}
+
+/* ---------- panels ---------- */
+.panel{position:fixed;top:84px;bottom:16px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);z-index:10;display:flex;flex-direction:column;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#left{left:16px;width:400px}
+#right{right:16px;width:520px}
+.panel.off{opacity:0;pointer-events:none}
+#left.off{transform:translateX(-24px)} #right.off{transform:translateX(24px)}
+.ph{padding:14px 16px 12px;border-bottom:1px solid var(--line);flex:none}
+.ph h2{margin:0;font-family:"Barlow Condensed";font-weight:600;font-size:22px;letter-spacing:.02em;line-height:1.1}
+.ph .sub{color:var(--muted);margin-top:3px;font-size:12.5px}
+.ph .lin{margin-top:6px;color:var(--faint)}
+.pb{flex:1;overflow:auto;padding:0 0 12px}
+.pf{flex:none;border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:center;background:var(--glass-2)}
+.pf .grow{flex:1;color:var(--muted);font-size:12px}
+.btn{border:1px solid var(--line);background:var(--solid);border-radius:5px;padding:6px 12px;font-weight:500;font-size:12.5px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--inv);color:var(--inv-text);border-color:var(--inv)}
+.btn.sm{padding:3px 8px;font-size:11.5px}
+.btn.cur{border-color:var(--curator);color:var(--curator)}
+.grp{padding:12px 16px 2px;display:flex;align-items:baseline;gap:8px;position:sticky;top:0;background:var(--glass-2);z-index:2;border-bottom:1px solid var(--line-2)}
+.grp .cap{font-size:13px}
+.grp .n{color:var(--faint);font-size:12px}
+.field{padding:12px 16px}
+.field label.l{display:block;font-family:"Barlow Condensed";font-weight:600;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.inp{width:100%;border:1px solid var(--line);background:var(--solid);border-radius:5px;padding:8px 10px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:12px;background:none}
+.chip[aria-pressed="true"]{background:var(--inv);color:var(--inv-text);border-color:var(--inv)}
+.tag{display:inline-block;font-family:"IBM Plex Mono";font-size:10.5px;padding:0 4px;border:1px solid var(--line);border-radius:3px;color:var(--muted);line-height:16px}
+.perm{font-size:11.5px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.perm::before{content:"";width:7px;height:7px;border-radius:50%}
+.perm.ok{color:var(--ok)} .perm.ok::before{background:var(--ok)}
+.perm.ask{color:var(--muted)} .perm.ask::before{border:1.5px solid var(--muted);width:4px;height:4px}
+.perm.no{color:var(--dispute)} .perm.no::before{background:var(--dispute);border-radius:1px}
+.row{display:flex;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line-2);align-items:flex-start}
+.row:hover,.row.lit{background:var(--line-2)}
+.row .main{flex:1;min-width:0}
+.row .t{font-weight:500;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row .m{color:var(--muted);font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:1px}
+.state{font-family:"Barlow Condensed";font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.state.captured{color:var(--source)} .state.failed{color:var(--dispute)}
+.dec{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;flex:none;margin-top:1px}
+.dec button{border:0;background:none;font-size:11.5px;padding:2px 7px;color:var(--muted);border-right:1px solid var(--line)}
+.dec button:last-child{border-right:0}
+.dec button[aria-pressed="true"]{background:var(--inv);color:var(--inv-text)}
+.dec button[data-v="rejected"][aria-pressed="true"]{background:var(--dispute);color:#fff}
+.lead[data-state="rejected"] .t{text-decoration:line-through;color:var(--faint)}
+.box{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:12px 16px;background:var(--solid)}
+.k{font-family:"Barlow Condensed";font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* map legend + scale */
+#legend{position:fixed;bottom:16px;left:432px;z-index:9;display:grid;gap:3px;background:var(--glass);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:11.5px;color:var(--muted);box-shadow:var(--shadow);transition:left .3s}
+#legend .sw{display:inline-flex;align-items:center;gap:6px}
+#legend svg{display:block}
+body.s-review #legend,body.s-publish #legend{left:16px}
+#samplemark{position:fixed;bottom:132px;left:432px;z-index:8;font-family:"Barlow Condensed";font-weight:600;letter-spacing:.3em;font-size:11px;color:var(--faint);text-transform:uppercase;transition:left .3s}
+body.s-review #samplemark,body.s-publish #samplemark{left:18px}
+#drawbar{position:fixed;top:92px;left:24px;z-index:12;display:none;gap:10px;align-items:center;background:var(--curator-pin);color:#1b1405;border-radius:6px;padding:7px 12px;font-weight:500;box-shadow:var(--shadow)}
+body.drawing #drawbar{display:flex}
+#drawbar .btn{background:#1b1405;color:#fbe7b5;border-color:#1b1405}
+
+/* ---------- review sheet ---------- */
+#sheet{position:fixed;right:16px;top:84px;bottom:16px;width:min(900px,63vw);z-index:15;background:var(--solid);border:1px solid var(--line);border-radius:8px 8px 8px 8px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;transform:translateY(calc(100% + 40px));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+#sheet.up{transform:none}
+.sh-head{padding:14px 20px 12px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:flex-start;flex:none}
+.sh-head .crumb{white-space:nowrap;overflow:hidden;font-family:"Barlow Condensed";font-weight:600;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;align-items:center}
+.sh-head h1{margin:2px 0 4px;font-family:"Barlow Condensed";font-weight:700;font-size:34px;line-height:1;letter-spacing:.01em}
+.sh-head .facts{display:flex;gap:14px;color:var(--muted);font-size:12.5px;flex-wrap:wrap}
+.sh-head .facts b{color:var(--text);font-weight:600}
+.sh-head .facts .d{color:var(--dispute)}
+.sh-body{flex:1;display:flex;min-height:0}
+.sh-nav{width:168px;flex:none;border-right:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:1px}
+.sh-nav a{display:flex;justify-content:space-between;align-items:baseline;padding:6px 16px;color:var(--muted);text-decoration:none;font-size:12.5px;border-left:3px solid transparent}
+.sh-nav a:hover{color:var(--text)}
+.sh-nav a.on{color:var(--text);border-left-color:var(--text);font-weight:500}
+.sh-nav a .n{font-size:11.5px;color:var(--faint)}
+.sh-nav a .n.d{color:var(--dispute);font-weight:600}
+.sh-nav .sep{height:1px;background:var(--line);margin:8px 16px}
+.sh-nav .note{padding:4px 16px;font-size:11.5px;color:var(--faint)}
+.sh-main{flex:1;overflow:auto;padding:0 22px 40px;scroll-behavior:smooth}
+.sec{padding-top:18px}
+.sec>h3{margin:0 0 10px;display:flex;align-items:baseline;gap:10px;font-family:"Barlow Condensed";font-weight:700;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.sec>h3 .x{font-family:"IBM Plex Sans";font-weight:400;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--muted)}
+.fld{border:1px solid var(--line);border-left:3px solid var(--dispute);border-radius:6px;margin-bottom:12px;background:var(--solid)}
+.fld-h{display:flex;align-items:baseline;gap:10px;padding:9px 12px 7px}
+.fld-h .nm{font-family:"Barlow Condensed";font-weight:700;font-size:15px;letter-spacing:.07em;text-transform:uppercase}
+.fld-h .why{color:var(--dispute);font-size:12px}
+.fld-h .sp{flex:1}
+.opt{display:grid;grid-template-columns:22px 92px 128px 1fr auto;gap:10px;align-items:start;padding:7px 12px;border-top:1px solid var(--line-2);cursor:pointer}
+.opt:hover,.opt.lit{background:var(--source-bg)}
+.opt input{margin:3px 0 0;accent-color:var(--text)}
+.opt .v{font-weight:600;font-size:14px}
+.opt .src{font-size:12px;color:var(--muted)}
+.opt .src b{display:block;color:var(--text);font-weight:500;font-size:12.5px}
+.q{font-size:12.5px}
+.q .orig{font-style:italic}
+.q .orig::before{content:"\201C"} .q .orig::after{content:"\201D"}
+.q .tr{color:var(--muted);font-size:12px;display:block}
+.cl{font-family:"IBM Plex Mono";font-size:11px;color:var(--source);text-decoration:none;white-space:nowrap;border-bottom:1px dotted var(--source)}
+.res{padding:8px 12px;border-top:1px solid var(--line);background:var(--line-2);font-size:12.5px;display:flex;gap:10px;align-items:center;border-radius:0 0 6px 0}
+.res .k{flex:none}
+.res .who{margin-left:auto;color:var(--faint);font-size:11.5px}
+.multi{display:inline-flex;gap:6px;flex-wrap:wrap}
+.multi span{border:1px solid var(--text);border-radius:3px;padding:0 6px;font-weight:500}
+.multi span em{font-style:normal;color:var(--muted);font-weight:400}
+.agreed{border:1px solid var(--line);border-radius:6px}
+.ag{display:grid;grid-template-columns:150px 1fr auto 16px;gap:12px;padding:7px 12px;border-top:1px solid var(--line-2);align-items:baseline;cursor:pointer}
+.ag:first-child{border-top:0}
+.ag:hover{background:var(--line-2)}
+.ag .nm{color:var(--muted);font-size:12px}
+.ag .cnt{font-size:11.5px;color:var(--ok);white-space:nowrap}
+.ag .chev{color:var(--faint);font-size:11px;transition:transform .15s}
+.ag.open .chev{transform:rotate(90deg)}
+.ag-x{display:none;grid-column:1/-1;padding:4px 0 2px;font-size:12px;color:var(--muted)}
+.ag.open .ag-x{display:block}
+.pitch{display:grid;grid-template-columns:44px 64px 1fr 230px;gap:12px;padding:10px 0;border-top:1px solid var(--line-2)}
+.pitch .pn{font-family:"Barlow Condensed";font-weight:700;font-size:22px;line-height:1}
+.pitch .pg{font-weight:600}
+.pitch .pd{font-size:12.5px}
+.pitch .pd .m{color:var(--muted);font-size:11.5px;margin-top:3px}
+.pics{display:flex;gap:6px}
+.pic{width:72px;flex:none}
+.pic svg{display:block;width:72px;height:54px;border-radius:3px;border:1px solid var(--line)}
+.pic span{display:block;font-size:10.5px;color:var(--faint);line-height:1.25;margin-top:2px}
+.pic span.use{color:var(--ok)}
+.feat{display:grid;grid-template-columns:20px 150px 1fr auto;gap:10px;padding:7px 10px;border-top:1px solid var(--line-2);align-items:center;cursor:pointer}
+.feat:hover,.feat.lit{background:var(--line-2)}
+.prov{font-family:"Barlow Condensed";font-weight:700;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.prov.s{color:var(--source);background:var(--source-bg)}
+.prov.c{color:var(--curator);background:var(--curator-bg)}
+.prov.e{color:var(--dispute);border:1px dashed var(--dispute)}
+.mk{width:12px;height:12px;display:inline-block}
+.mk.s{border-radius:50%;background:var(--source)}
+.mk.c{background:var(--curator-pin);transform:rotate(45deg) scale(.8)}
+.mk.ls{height:3px;background:var(--source);border-radius:2px;width:16px}
+.mk.lc{height:0;border-top:3px dashed var(--curator-pin);width:16px}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line-2)}
+.steps li::before{counter-increment:s;content:counter(s);font-family:"Barlow Condensed";font-weight:700;font-size:16px;color:var(--muted)}
+.sub2{font-family:"Barlow Condensed";font-weight:600;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 4px}
+/* descent: the no-inference zone */
+.descent{border:2px solid var(--text);border-radius:6px;overflow:hidden}
+.descent-h{display:flex;gap:12px;align-items:center;padding:10px 14px;background:repeating-linear-gradient(-45deg,var(--line-2) 0 8px,transparent 8px 16px);border-bottom:2px solid var(--text)}
+.descent-h .t{font-weight:600}
+.descent-h .r{font-size:12px;color:var(--muted)}
+.lock{font-family:"Barlow Condensed";font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;border:1.5px solid var(--text);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.df{display:grid;grid-template-columns:150px 120px 1fr;gap:12px;padding:10px 14px;border-top:1px solid var(--line);align-items:start}
+.df:first-of-type{border-top:0}
+.df .nm{font-size:12px;color:var(--muted);padding-top:1px}
+.df .val{font-weight:600;font-size:14px}
+.df .ev{border-left:3px solid var(--source);padding:1px 0 1px 10px}
+.df .ev.c{border-left-color:var(--curator-pin)}
+.df .ev.e{border-left:3px dashed var(--dispute)}
+.df .ev .src{font-size:11.5px;color:var(--muted);margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.df .ev .src .prov{margin-right:2px}
+.df.lit{background:var(--line-2)}
+.empty-in{display:flex;gap:8px;margin-top:6px}
+.empty-in input{width:120px;border:1px dashed var(--dispute);background:none;border-radius:4px;padding:3px 8px}
+.toast{position:fixed;left:50%;top:86px;transform:translateX(-50%) translateY(-10px);background:var(--inv);color:var(--inv-text);padding:7px 14px;border-radius:5px;opacity:0;transition:.25s;z-index:40;pointer-events:none;font-size:12.5px}
+.toast.on{opacity:1;transform:translateX(-50%)}
+
+/* recipe pages */
+.rp{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line-2)}
+.page{border:1px solid var(--line);border-radius:3px;background:var(--terrain-hi);padding:7px;height:118px;overflow:hidden;position:relative}
+.page .bar{height:6px;background:var(--faint);opacity:.6;border-radius:1px;margin-bottom:6px;width:60%}
+.page .img{height:38px;background:linear-gradient(160deg,var(--rock) 0 45%,var(--scree) 45% 100%);border-radius:2px;margin:5px 0;position:relative}
+.page .img.hit{outline:2px solid var(--source);outline-offset:1px}
+.page .tl{height:3px;background:var(--muted);opacity:.45;margin:4px 0;border-radius:2px}
+.page .side{position:absolute;right:6px;top:20px;width:28px;bottom:8px;background:var(--line);opacity:.8}
+.cap-out{font-family:"IBM Plex Mono";font-size:11px;line-height:1.5;color:var(--muted)}
+.cap-out b{color:var(--text);font-weight:500}
+.cap-out .okk{color:var(--ok)}
+/* queue days */
+.days{display:flex;gap:4px;margin-top:8px}
+.day{flex:1;border:1px solid var(--line);border-radius:4px;padding:5px 7px;font-size:11.5px}
+.day .bar2{height:4px;background:var(--line);border-radius:2px;margin-top:5px;overflow:hidden}
+.day .bar2 i{display:block;height:100%;background:var(--source)}
+.day.now{border-color:var(--source)}
+.day .k{font-size:11px}
+/* match */
+.score{display:flex;align-items:center;gap:8px;font-family:"IBM Plex Mono";font-size:11.5px}
+.score .bar3{width:70px;height:5px;background:var(--line);border-radius:3px;position:relative}
+.score .bar3 i{position:absolute;inset:0 auto 0 0;background:var(--text);border-radius:3px}
+.score .bar3::after{content:"";position:absolute;left:75%;top:-3px;bottom:-3px;width:1.5px;background:var(--dispute)}
+.mg{border-bottom:1px solid var(--line);padding:12px 16px}
+.mg.low{background:var(--dispute-bg)}
+.mg .hd{display:flex;align-items:center;gap:8px}
+.mg .hd .nm{font-weight:600;flex:1}
+.mrec{display:grid;grid-template-columns:12px 1fr auto;gap:8px;font-size:12px;padding:3px 0;align-items:center}
+.mrec .q{font-size:12px}
+.reasons{margin:6px 0 8px;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+.reasons li{padding-left:14px;position:relative}
+.reasons li::before{content:"";position:absolute;left:2px;top:8px;width:5px;height:1.5px;background:var(--muted)}
+.reasons li.neg::before{background:var(--dispute);height:5px;width:5px;top:6px;border-radius:50%}
+.mapto{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.mapto button{border:1px solid var(--line);background:var(--solid);border-radius:4px;padding:6px 8px;text-align:left;font-size:12px}
+.mapto button[aria-pressed="true"]{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.mapto button small{display:block;color:var(--muted);font-size:11px}
+/* lineage */
+.trail{list-style:none;margin:0;padding:4px 0 0 0}
+.trail li{position:relative;padding:0 0 14px 26px}
+.trail li::before{content:"";position:absolute;left:7px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--solid);border:2px solid var(--text)}
+.trail li::after{content:"";position:absolute;left:12px;top:18px;bottom:0;width:1.5px;background:var(--line)}
+.trail li:last-child::after{display:none}
+.trail li.c::before{background:var(--text)}
+.trail .k{display:block}
+.trail .v{font-size:12.5px}
+.trail .mono{color:var(--muted);display:block}
+.check{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line-2);font-size:12.5px}
+.check .ck{width:14px;height:14px;border-radius:3px;background:var(--ok);margin-top:2px;position:relative}
+.check .ck::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.vers{font-size:12px}
+.vers div{display:grid;grid-template-columns:40px 1fr auto;gap:8px;padding:5px 0;border-top:1px solid var(--line-2)}
+.big{font-family:"Barlow Condensed";font-weight:700;font-size:28px;line-height:1}
+.range{width:100%;accent-color:var(--source)}
+.stat{display:grid;grid-template-columns:1fr auto;padding:6px 0;border-top:1px solid var(--line-2);font-size:12.5px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="s-review">
+
+<svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" aria-label="Map of the Tre Cime di Lavaredo area (stylised, sample)">
+  <defs>
+    <pattern id="rockpat" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-62)">
+      <rect width="14" height="14" fill="var(--rock)"/>
+      <line x1="0" y1="3" x2="14" y2="3" stroke="var(--rock-line)" stroke-width="1.6" opacity=".55"/>
+      <line x1="3" y1="9" x2="10" y2="9" stroke="var(--rock-line)" stroke-width="1.2" opacity=".45"/>
+    </pattern>
+    <pattern id="screepat" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="5" r="1.4" fill="var(--scree)"/><circle cx="13" cy="9" r="1" fill="var(--scree)"/><circle cx="8" cy="15" r="1.2" fill="var(--scree)"/>
+    </pattern>
+    <radialGradient id="shade" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="var(--terrain-hi)" stop-opacity="1"/><stop offset="1" stop-color="var(--terrain-hi)" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="-2000" y="-2000" width="9000" height="7000" fill="var(--terrain)"/>
+  <g id="base"></g>
+  <g id="ov"></g>
+</svg>
+
+<header id="strip">
+  <div class="rid">
+    <div class="cap" style="white-space:nowrap">Tre Cime di Lavaredo</div>
+    <div class="mono" title="research id">italy/dolomites/tre-cime-di-lavaredo-a1b2</div>
+  </div>
+  <nav class="stages" id="stages" aria-label="Stages"></nav>
+  <div class="tools">
+    <span class="sample" title="Everything in this prototype is invented sample data">Sample data</span>
+    <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+      <button data-t="auto">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button>
+    </div>
+    <div class="who" title="Michel (you) and Dan"><span class="av m">M</span><span class="av d">D</span></div>
+  </div>
+</header>
+
+<aside id="left" class="panel"></aside>
+<aside id="right" class="panel off"></aside>
+<section id="sheet" aria-label="Route review"></section>
+
+<div id="legend">
+  <span class="sw"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--source)" stroke-width="3"/></svg><span class="mk s" style="width:9px;height:9px"></span> From source</span>
+  <span class="sw"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--curator-pin)" stroke-width="3" stroke-dasharray="6 4"/></svg><span class="mk c" style="width:9px;height:9px"></span> Placed by curator</span>
+  <span class="sw"><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--trail)" stroke-width="1.5" stroke-dasharray="5 4"/></svg> Footpath</span>
+  <span class="sw" id="scale"><svg width="60" height="10"><path d="M1 2v6h58V2" fill="none" stroke="var(--muted)" stroke-width="1.2"/></svg><span id="scaleTxt">500 m</span></span>
+</div>
+<div id="samplemark">Sample data · stylised map</div>
+<div id="drawbar">Drawing descent line: click the map to add points <button class="btn sm" id="drawDone">Finish</button><button class="btn sm" id="drawUndo">Undo point</button></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   Sample data only. Places are real; routes, numbers, sources
+   and quotes are invented for this prototype.
+   ========================================================= */
+const RID='italy/dolomites/tre-cime-di-lavaredo-a1b2';
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const el=(tag,attrs={},parent)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e};
+const toast=t=>{const x=$('#toast');x.textContent=t;x.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>x.classList.remove('on'),1800)};
+
+/* ---------- theme ---------- */
+function applyTheme(t){
+  const r=document.documentElement;
+  if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
+  document.querySelectorAll('#themeSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+  try{localStorage.setItem('mapfirst-theme',t)}catch(e){}
+}
+let th='auto';try{th=localStorage.getItem('mapfirst-theme')||'auto'}catch(e){}
+const qp=new URLSearchParams(location.search);if(qp.get('theme'))th=qp.get('theme');
+applyTheme(th);
+$('#themeSeg').addEventListener('click',e=>{if(e.target.dataset.t)applyTheme(e.target.dataset.t)});
+
+/* ---------- terrain: heightfield + marching squares ---------- */
+// World units: 400 units = 1 km. Massif centre ~ (1600, 950).
+const PEAKS={
+  ovest:[1380,900], grande:[1580,880], piccola:[1760,910], frida:[1828,958], paterno:[2110,690]
+};
+function g(x,y,cx,cy,sx,sy){const dx=(x-cx)/sx,dy=(y-cy)/sy;return Math.exp(-(dx*dx+dy*dy)/2)}
+function H(x,y){
+  let h=1720+620*g(x,y,1650,960,950,700)
+   +480*g(x,y,1590,895,330,80)
+   +1050*g(x,y,1380,900,100,82)+1150*g(x,y,1580,880,112,88)+960*g(x,y,1760,910,78,72)+640*g(x,y,1828,958,52,48)
+   +880*g(x,y,2110,690,135,105)+520*g(x,y,2380,600,320,210)
+   +960*g(x,y,820,1560,270,180)+720*g(x,y,580,1780,200,150)+500*g(x,y,1050,1700,180,140)
+   +640*g(x,y,860,440,290,220)
+   -520*g(x,y,1500,-120,1500,260)-460*g(x,y,250,2150,700,300)-300*g(x,y,3300,1500,500,600);
+  h+=46*Math.sin(x/97+1.3)*Math.cos(y/131)+28*Math.sin((x+y)/61)+14*Math.sin(x/23-y/37)+20*Math.cos(y/71-x/150);
+  return h;
+}
+function buildTerrain(){
+  const base=$('#base');
+  const X0=-900,Y0=-500,X1=4200,Y1=2700,S=14;
+  const nx=Math.ceil((X1-X0)/S)+1, ny=Math.ceil((Y1-Y0)/S)+1;
+  const F=new Float32Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)F[j*nx+i]=H(X0+i*S,Y0+j*S);
+  const STEP=40,L0=1600;let minor=[],major=[];
+  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    const a=F[j*nx+i],b=F[j*nx+i+1],c=F[(j+1)*nx+i+1],d=F[(j+1)*nx+i];
+    const lo=Math.min(a,b,c,d),hi=Math.max(a,b,c,d);
+    const x=X0+i*S,y=Y0+j*S;
+    for(let lv=Math.ceil((lo-L0)/STEP)*STEP+L0;lv<hi;lv+=STEP){
+      const pts=[];
+      const ed=(v1,v2,x1,y1,x2,y2)=>{if((v1<lv)!==(v2<lv)){const t=(lv-v1)/(v2-v1);pts.push((x1+t*(x2-x1)).toFixed(1),(y1+t*(y2-y1)).toFixed(1))}};
+      ed(a,b,x,y,x+S,y);ed(b,c,x+S,y,x+S,y+S);ed(c,d,x+S,y+S,x,y+S);ed(d,a,x,y+S,x,y);
+      const arr=((lv-L0)/STEP)%5===0?major:minor;
+      for(let k=0;k+3<pts.length;k+=4)arr.push(`M${pts[k]} ${pts[k+1]}L${pts[k+2]} ${pts[k+3]}`);
+    }
+  }
+  // soft shading blobs under the massif
+  [[1600,940,520,300],[850,1560,380,260],[2150,680,330,240]].forEach(([cx,cy,rx,ry])=>el('ellipse',{cx,cy,rx,ry,fill:'url(#shade)'},base));
+  // water
+  el('path',{class:'stream',d:'M-900 40 C-300 90 200 -40 700 30 S1500 130 2100 60 S3000 -40 4200 30'},base);
+  el('path',{class:'stream',d:'M2010 480 C2050 400 2010 300 2060 180 S2120 80 2100 60'},base);
+  el('ellipse',{class:'water',cx:1990,cy:470,rx:42,ry:24,transform:'rotate(-15 1990 470)'},base);
+  el('ellipse',{class:'water',cx:2050,cy:505,rx:26,ry:15},base);
+  el('ellipse',{class:'water',cx:560,cy:1500,rx:70,ry:36,transform:'rotate(20 560 1500)'},base);
+  el('path',{class:'water',d:'M-120 2220 C-40 2150 120 2140 180 2210 S120 2330 20 2320 S-170 2290 -120 2220Z'},base);
+  // contours
+  el('path',{class:'contour',d:minor.join('')},base);
+  el('path',{class:'contour-idx',d:major.join('')},base);
+  // scree aprons
+  [[1390,1000,120,70],[1590,990,130,72],[1790,1000,95,60],[1500,800,230,50],[1760,830,110,40],[2120,800,120,60]].forEach(([cx,cy,rx,ry])=>el('ellipse',{class:'scree',cx,cy,rx,ry},base));
+  // rock bodies (plan view)
+  const rockShape=(cx,cy,R,ry,seed)=>{let d='';for(let k=0;k<=36;k++){const t=k/36*Math.PI*2;const r=1+.16*Math.sin(3*t+seed)+.09*Math.sin(7*t+seed*2)+.05*Math.sin(13*t+seed);const px=cx+Math.cos(t)*R*r,py=cy+Math.sin(t)*ry*r;d+=(k?'L':'M')+px.toFixed(1)+' '+py.toFixed(1)}return d+'Z'};
+  [[1380,900,82,62,1],[1580,878,94,66,2.3],[1760,908,66,54,4.1],[1828,958,40,34,5.5],[1808,872,18,15,2],[2110,690,105,78,3.3],[820,1560,190,120,1.7],[590,1780,130,95,.4],[1060,1700,90,60,2.8],[2390,600,170,110,4.4]].forEach(([cx,cy,r,ry,s])=>el('path',{class:'rock',d:rockShape(cx,cy,r,ry,s)},base));
+  // roads and paths
+  const road='M-200 2500 C100 2300 300 2150 420 2000 S560 1720 760 1640 S980 1560 1020 1470 S1100 1380 1180 1362';
+  el('path',{class:'road-edge',d:road},base);el('path',{class:'road',d:road},base);
+  el('path',{class:'road-edge',d:'M-900 1980 C-500 2010 -250 2080 20 2240'},base);el('path',{class:'road',d:'M-900 1980 C-500 2010 -250 2080 20 2240'},base);
+  const trails=[
+    'M1300 1330 C1420 1310 1520 1290 1640 1240 S1840 1160 1930 1130', // 101 Auronzo -> Lavaredo
+    'M1930 1130 C1960 1040 1950 950 1960 870',                          // up to Forcella Lavaredo
+    'M1960 870 C1950 760 1900 640 1850 520',                            // to Locatelli
+    'M1300 1330 C1200 1220 1150 1000 1150 800 S1300 600 1500 560 S1750 520 1850 520', // 105 west round
+    'M1850 520 C1950 480 2000 440 2060 380',
+    'M1930 1130 C2050 1180 2200 1250 2400 1400',
+  ];
+  trails.forEach(d=>el('path',{class:'trail',d},base));
+  // huts
+  [[1300,1330],[1930,1130],[1850,520]].forEach(([x,y])=>el('rect',{class:'hut',x:x-9,y:y-9,width:18,height:18},base));
+  el('rect',{x:1166,y:1348,width:28,height:28,rx:4,fill:'var(--road-edge)'},base);
+  const P=el('text',{x:1180,y:1369,'text-anchor':'middle','font-size':20,'font-weight':700,style:'stroke:none;fill:var(--terrain)'},base);P.textContent='P';
+  // labels
+  const T=(x,y,txt,cls,size,anchor='middle',extra={},z='')=>{const t=el('text',Object.assign({x,y,class:cls+(z?' '+z:''),'font-size':size,'data-fs':size,'text-anchor':anchor},extra),base);t.textContent=txt;return t};
+  T(1380,800,'Cima Ovest','lbl-peak',24,'middle',{},'zn');T(1380,822,'2973','lbl-ele',19,'middle',{},'zn');
+  T(1560,770,'Cima Grande','lbl-peak',25,'middle',{},'zn');T(1560,792,'2999','lbl-ele',19,'middle',{},'zn');
+  T(1745,836,'Cima Piccola','lbl-peak',22,'end',{},'zn');T(1745,856,'2857','lbl-ele',18,'end',{},'zn');
+  T(1866,994,'Punta di Frida','lbl-place',18,'start',{},'zn');
+  T(1590,770,'Tre Cime','lbl-peak',22,'middle',{},'zf');
+  T(2110,600,'Monte Paterno','lbl-peak',27);T(2110,626,'2744','lbl-ele',20,'middle',{},'zn');
+  T(1318,1312,'Rif. Auronzo 2320','lbl-place',22,'start');
+  T(1948,1158,'Rif. Lavaredo 2344','lbl-place',22,'start');
+  T(1978,880,'Forcella Lavaredo 2454','lbl-place',20,'start');
+  T(1830,548,'Rif. Locatelli 2405','lbl-place',22,'end');
+  T(1135,790,'Forc. Col di Mezzo','lbl-place',18,'end',{},'zn');
+  T(2010,440,'Laghi dei Piani','lbl-water',18,'start',{},'zn');
+  T(560,1460,"Lago d'Antorno",'lbl-water',20);
+  T(820,1430,'Cadini di Misurina','lbl-area',30);
+  T(860,330,'Monte Piana','lbl-area',30);
+  T(2400,470,'Croda Passaporto','lbl-area',24);
+  T(1500,120,'Valle della Rienza','lbl-area',26);
+  T(-120,2390,'Misurina','lbl-place',24);
+  T(1050,1500,'toll road','lbl-place',16,'middle',{style:'fill:var(--muted)'},'zn');
+}
+buildTerrain();
+
+/* ---------- view (animated viewBox) ---------- */
+let VB=[0,0,3200,2000],anim;
+function setView(cx,cy,bw,bh,rect,animate=true){
+  const aw=innerWidth,ah=innerHeight;
+  const vis={l:rect.l,r:aw-rect.r,t:rect.t,b:ah-rect.b};
+  const vw=vis.r-vis.l,vh=vis.b-vis.t;
+  const upp=Math.max(bw/(vw*.88),bh/(vh*.86));
+  const w=upp*aw,h=upp*ah;
+  const fx=(vis.l+vw/2)/aw,fy=(vis.t+vh/2)/ah;
+  const tgt=[cx-fx*w,cy-fy*h,w,h];
+  view.upp=upp;
+  const far=upp>2;document.querySelectorAll('#base text').forEach(t=>{t.setAttribute('font-size',(+t.dataset.fs*Math.max(upp,.9)/1.7).toFixed(1));t.style.display=(t.classList.contains('zn')&&far)||(t.classList.contains('zf')&&!far)?'none':''});
+  const km=400/upp;const m=[200,250,500,1000,2000].find(v=>v/1000*km>=50)||2000;
+  $('#scale svg').setAttribute('width',Math.round(m/1000*km)+2);$('#scale path').setAttribute('d',`M1 2v6h${Math.round(m/1000*km)}V2`);
+  $('#scaleTxt').textContent=m>=1000?(m/1000)+' km':m+' m';
+  cancelAnimationFrame(anim);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!animate||reduce){VB=tgt;$('#map').setAttribute('viewBox',VB.join(' '));return}
+  const from=VB.slice(),t0=performance.now(),D=650;
+  const step=now=>{let t=Math.min(1,(now-t0)/D);t=1-Math.pow(1-t,3);VB=from.map((v,i)=>v+(tgt[i]-v)*t);$('#map').setAttribute('viewBox',VB.join(' '));if(t<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step);
+}
+const view={upp:2};
+
+/* ---------- overlay helpers ---------- */
+const ov=$('#ov');
+function clearOv(){ov.innerHTML=''}
+function pin(x,y,kind,label,f,opts={}){
+  const s=view.upp,g0=el('g',f?{'data-f':f}:{},ov);
+  const r=(opts.r||7)*s;
+  el('circle',{class:'halo',cx:x,cy:y,r:r+7*s},g0);
+  if(kind==='cur'){el('rect',{class:'pin-cur',x:x-r*.85,y:y-r*.85,width:r*1.7,height:r*1.7,transform:`rotate(45 ${x} ${y})`},g0)}
+  else el('circle',{class:'pin-'+kind,cx:x,cy:y,r},g0);
+  if(opts.glyph){const t=el('text',{x,y:y+4*s,'text-anchor':'middle','font-size':10*s,style:'stroke:none;fill:var(--terrain);font-weight:700'},g0);t.textContent=opts.glyph}
+  if(label){const t=el('text',{x:x+(opts.left?-1:1)*(r+5*s),y:y+4.5*s,'font-size':(opts.fs||13)*s,'text-anchor':opts.left?'end':'start',class:kind==='src'?'t-src':kind==='cur'?'t-cur':''},g0);t.textContent=label}
+  return g0;
+}
+function line(d,cls,f,label,lx,ly){
+  const g0=el('g',f?{'data-f':f}:{},ov);
+  el('path',{d,fill:'none',stroke:'transparent','stroke-width':14,'vector-effect':'non-scaling-stroke'},g0);
+  el('path',{d,class:cls},g0);
+  if(label){const t=el('text',{x:lx,y:ly,'font-size':12.5*view.upp,class:cls==='ln-src'?'t-src':cls==='ln-cur'?'t-cur':''},g0);t.textContent=label}
+  return g0;
+}
+
+/* ---------- linking: hover a value, its pin lights ---------- */
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest('[data-f]');
+  document.querySelectorAll('.lit').forEach(n=>n.classList.remove('lit'));
+  if(!t)return;
+  t.dataset.f.split(' ').forEach(f=>document.querySelectorAll(`[data-f~="${f}"]`).forEach(n=>n.classList.add('lit')));
+});
+
+/* ---------- stages ---------- */
+const STAGES=[
+  {id:'brief',n:'Brief',ct:'1 place',s:'done'},
+  {id:'survey',n:'Survey',ct:'6 waiting',s:'you'},
+  {id:'roster',n:'Roster',ct:'41 routes',s:'done'},
+  {id:'capture',n:'Capture',ct:'Day 3 of 4',s:'run'},
+  {id:'extract',n:'Extract',ct:'61 records',s:'done'},
+  {id:'match',n:'Match',ct:'3 waiting',s:'you'},
+  {id:'normalise',n:'Normalise',ct:'23 drafts',s:'done'},
+  {id:'review',n:'Review',ct:'3 open',s:'you'},
+  {id:'publish',n:'Publish',ct:'1 ready',s:'wait'},
+];
+const SCREEN_OF={capture:'roster'};
+$('#stages').innerHTML=STAGES.map((s,i)=>`<button class="stg" data-id="${s.id}" data-s="${s.s}" title="${s.n}: ${s.ct}"><span class="nm"><i>${i+1}</i>${s.n}</span><span class="ct"><span class="st"></span>${s.ct}</span></button>`).join('');
+$('#stages').addEventListener('click',e=>{const b=e.target.closest('.stg');if(b)go(SCREEN_OF[b.dataset.id]||b.dataset.id)});
+
+/* ---------- screens ---------- */
+const L=$('#left'),R=$('#right'),SH=$('#sheet');
+let radius=2.0, briefLangs={it:true,de:true,en:true};
+function lineage(run){return `<div class="lin mono">${RID} · ${run}</div>`}
+
+const SCREENS={};
+
+/* 1. Brief */
+SCREENS.brief=()=>{
+  L.style.width='380px';
+  L.innerHTML=`<div class="ph"><h2>New research</h2><div class="sub">Name a place. The point and radius set where every search looks.</div></div>
+  <div class="pb">
+    <div class="field"><label class="l" for="place">Place</label>
+      <input class="inp" id="place" value="Tre Cime di Lavaredo" autocomplete="off">
+      <div class="m muted" style="font-size:12px;margin-top:6px" id="found">Found: Tre Cime di Lavaredo, Belluno / South Tyrol, Italy · 46.6186 N, 12.3047 E</div>
+    </div>
+    <div class="field"><label class="l" for="rad">Radius <span style="float:right;text-transform:none;letter-spacing:0;font-family:'IBM Plex Sans';color:var(--text)" id="radv"></span></label>
+      <input type="range" class="range" id="rad" min="0.5" max="4" step="0.5" value="${radius}">
+      <div class="faint" style="font-size:11.5px;margin-top:2px">Scrapers get the square around the circle; results outside the circle are trimmed. Drive time comes later.</div>
+    </div>
+    <div class="field"><label class="l">Languages</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap" id="langs">
+        ${[['it','Italian'],['de','German'],['en','English'],['lld','Ladin']].map(([k,n])=>`<button class="chip" data-l="${k}" aria-pressed="${!!briefLangs[k]}">${n}</button>`).join('')}
+      </div>
+      <div class="faint" style="font-size:11.5px;margin-top:6px">Local languages plus English, by default.</div>
+    </div>
+    <div class="field"><label class="l">Research id</label>
+      <div class="mono" style="padding:8px 10px;border:1px dashed var(--line);border-radius:5px">${RID}</div>
+      <div class="faint" style="font-size:11.5px;margin-top:6px">Made when you start. It never changes; every later step is a numbered run inside it.</div>
+    </div>
+  </div>
+  <div class="pf"><span class="grow">Default databases are included.</span><button class="btn pri" id="start">Start research</button></div>`;
+  const upd=()=>{$('#radv').textContent=radius.toFixed(1)+' km';drawBrief()};
+  $('#rad').oninput=e=>{radius=+e.target.value;upd()};
+  $('#langs').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;briefLangs[b.dataset.l]=!briefLangs[b.dataset.l];b.setAttribute('aria-pressed',briefLangs[b.dataset.l])};
+  $('#place').onkeydown=e=>{if(e.key==='Enter')toast('Place found. Point set on the map.')};
+  $('#start').onclick=()=>{toast('Research started: brief-1 saved');go('survey')};
+  setView(1600,1000,radius*800+500,radius*800+500,{l:412,r:16,t:84,b:16});
+  upd();
+};
+function drawBrief(){
+  clearOv();const r=radius*400,s=view.upp;
+  el('rect',{class:'box',x:1600-r,y:1000-r,width:2*r,height:2*r},ov);
+  el('circle',{class:'radius',cx:1600,cy:1000,r},ov);
+  el('line',{x1:1600,y1:1000,x2:1600+r,y2:1000,stroke:'var(--source)','stroke-width':1.2,'vector-effect':'non-scaling-stroke'},ov);
+  const t=el('text',{x:1600+r/2,y:1000-8*s,'text-anchor':'middle','font-size':14*s,class:'t-src'},ov);t.textContent=radius.toFixed(1)+' km';
+  const b=el('text',{x:1600-r+8*s,y:1000-r+18*s,'font-size':12*s,class:'t-src'},ov);b.textContent='scraper box';
+  pin(1600,1000,'ink','',null,{r:6});
+  el('circle',{cx:1600,cy:1000,r:14*s,fill:'none',stroke:'var(--text)','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},ov);
+}
+
+/* 2. Survey */
+const LEADS=[
+ {k:'Databases',items:[
+  ['Database 1','IT EN','ok','Copyrighted','approved','41 routes in box','dbs'],
+  ['Database 2','DE EN','ok','Copyrighted','approved','29 routes in box'],
+  ['Open map data','—','ok','Open licence','approved','paths, huts, peaks'],
+  ['Database 3','EN','ask','Copyrighted','parked','contact: form on site, asked 28 Nov'],
+ ]},
+ {k:'Websites',items:[
+  ['Mountain guides site','IT','ok','Copyrighted','found','12 route pages'],
+  ['Alpine club section pages','DE','ask','Copyrighted','parked','contact: office email, not sent'],
+  ['Hut website (Lavaredo)','IT DE','ok','Copyrighted','found','access, opening dates','hut'],
+ ]},
+ {k:'Social',items:[
+  ['Forum thread: south edge conditions','IT','ok','Copyrighted','found','2025, 34 posts','forum'],
+  ['Photo group: Drei Zinnen','DE','no','Copyrighted','rejected','login wall'],
+ ]},
+ {k:'Search results',items:[
+  ['Local blog','DE','ok','Copyrighted','captured','9 trip reports'],
+  ['Trip report site','EN','ok','Copyrighted','approved','5 reports'],
+  ['Video page','EN','no','Copyrighted','failed','robots.txt disallows'],
+ ]},
+ {k:'Books owned',items:[
+  ['Guidebook A (2016)','IT','ok','Copyrighted','captured','photos of 14 pages, by Michel'],
+ ]},
+ {k:'Books to buy',items:[
+  ['Guidebook B (2021)','DE','ok','Copyrighted','found','covers 18 of 41 routes'],
+  ['Guidebook C, classic routes','IT','ok','Copyrighted','found','covers 6 of 41 routes'],
+ ]},
+ {k:'Uploads',items:[
+  ['Descent sketch from hut warden','IT','ok','Permission held','captured','1 photo, 27 Nov','sketch'],
+  ['Michel, photos 2024','—','ok','Own','captured','38 photos, 11 geotagged','photos'],
+ ]},
+];
+const PERM={ok:'Allowed',ask:'Ask first',no:'Blocked'};
+SCREENS.survey=()=>{
+  L.style.width='460px';
+  const decidable=s=>['found','approved','parked','rejected'].includes(s);
+  L.innerHTML=`<div class="ph"><h2>Leads</h2><div class="sub">Nothing is captured until you approve it. 32 leads found, 6 waiting for you.</div>${lineage('survey-2')}</div>
+  <div style="padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:8px">
+    <input class="inp" placeholder="Paste a link, or name a book" style="flex:1">
+    <button class="btn">Add link</button><button class="btn">Add photo</button><button class="btn">Add book</button>
+  </div>
+  <div class="pb">${LEADS.map(gp=>`<div class="grp"><span class="cap">${gp.k}</span><span class="n">${gp.items.length}</span></div>`+gp.items.map((it,i)=>{
+    const [nm,lang,perm,rights,state,meta,f]=it;
+    return `<div class="row lead" data-state="${state}" ${f?`data-f="lead-${f}"`:''}>
+      <div class="main"><div class="t">${nm} ${lang!=='—'?`<span class="tag">${lang}</span>`:''}</div>
+      <div class="m"><span class="perm ${perm}">${PERM[perm]}</span><span>${rights}</span><span class="faint">${meta}</span></div></div>
+      ${decidable(state)&&perm!=='no'?`<div class="dec" role="group" aria-label="Decide">${['approved','parked','rejected'].map(v=>`<button data-v="${v}" aria-pressed="${state===v}">${v==='approved'?'Approve':v==='parked'?'Park':'Reject'}</button>`).join('')}</div>`:`<span class="state ${state}">${state}</span>`}
+    </div>`}).join('')).join('')}</div>
+  <div class="pf"><span class="grow" id="survSum">5 approved, 6 waiting</span><button class="btn pri" onclick="go('roster')">Capture approved leads</button></div>`;
+  L.querySelector('.pb').addEventListener('click',e=>{const b=e.target.closest('.dec button');if(!b)return;const row=b.closest('.lead');row.dataset.state=b.dataset.v;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));const n=L.querySelectorAll('.lead[data-state="approved"]').length;$('#survSum').textContent=n+' approved, '+L.querySelectorAll('.lead[data-state="found"]').length+' waiting'});
+  setView(1650,1000,radius*800+300,radius*800+300,{l:492,r:16,t:84,b:16});
+  clearOv();const r=radius*400;
+  el('circle',{class:'radius',cx:1600,cy:1000,r,style:'opacity:.55'},ov);
+  const s=view.upp;
+  pin(1930,1130,'src','Hut website','lead-hut',{glyph:'W',left:true});
+  pin(1180,1362,'src','Forum thread: parking','lead-forum',{glyph:'S'});
+  pin(1832,1036,'src','Descent sketch','lead-sketch',{glyph:'U'});
+  [[1700,1230],[1590,980],[1385,990],[1790,985],[1560,1280],[1960,880],[1850,540],[1820,940],[1400,1310],[1250,1360],[2000,1000]].forEach(([x,y],i)=>pin(x,y,'src',i===0?'11 geotagged photos':'','lead-photos',{r:4,left:true}));
+};
+
+/* 3. Roster + Capture */
+const ROSTER=[
+ ['Spigolo Giallo','Cima Piccola','VI-',12,'330 m',true,'done',1790,985],
+ ['Via Normale','Cima Piccola','III',8,'250 m',true,'done',1812,935],
+ ['Via Innerkofler','Cima Piccola','IV',9,'280 m',true,'run',1740,858],
+ ['Comici-Dimai','Cima Grande','VII-',17,'550 m',true,'done',1580,812],
+ ['Direttissima','Cima Grande','VIII-',19,'550 m',true,'run',1612,814],
+ ['Spigolo Dibona','Cima Grande','V',15,'500 m',true,'queued',1660,850],
+ ['Via Normale','Cima Grande','III',10,'450 m',true,'done',1560,960],
+ ['Cassin-Ratti','Cima Ovest','VII-',20,'500 m',true,'queued',1380,830],
+ ['Spigolo Demuth','Cima Ovest','V+',14,'450 m',true,'queued',1318,872],
+ ['Via Normale','Cima Ovest','III',9,'400 m',true,'done',1400,970],
+ ['Fessura Preuss','Torre Piccolissima','V',6,'180 m',true,'queued',1810,872],
+ ['Spigolo Frida','Punta di Frida','IV+',7,'200 m',false,'',1850,975],
+ ['Via ferrata Paterno','Monte Paterno','ferrata',0,'—',false,'',2110,700],
+ ['South wall boulders','Rif. Auronzo area','6a–7b',0,'—',false,'',1260,1300],
+];
+SCREENS.roster=()=>{
+  L.style.width='380px';R.style.width='480px';
+  L.innerHTML=`<div class="ph"><h2>Roster</h2><div class="sub">41 routes from 3 databases. Every crag gets a crag search; routes passing the filter get their own.</div>${lineage('roster-1 · capture-3')}</div>
+  <div style="padding:10px 16px;border-bottom:1px solid var(--line)">
+    <div class="k" style="margin-bottom:6px">Per-route search filter</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" aria-pressed="true">Multi-pitch</button><button class="chip" aria-pressed="false">Grade V and up</button><button class="chip" aria-pressed="false">Ticked by hand</button></div>
+  </div>
+  <div class="pb">
+    ${ROSTER.map((r,i)=>`<div class="row" data-f="r${i}"><input type="checkbox" ${r[5]?'checked':''} aria-label="Search ${r[0]}" style="margin-top:3px;accent-color:var(--text)">
+      <div class="main"><div class="t">${r[0]} <span class="faint" style="font-weight:400">${r[1]}</span></div>
+      <div class="m"><span>${r[2]}</span>${r[3]?`<span>${r[3]} pitches</span><span>${r[4]}</span>`:''}${r[5]?'':'<span class="faint">no route search</span>'}</div></div>
+      <span class="state ${r[6]==='done'?'captured':''}">${r[6]==='run'?'searching':r[6]}</span></div>`).join('')}
+    <div class="row faint" style="font-size:12px">27 more routes</div>
+  </div>
+  <div class="pf" style="flex-direction:column;align-items:stretch;gap:6px">
+    <div style="display:flex;align-items:baseline;gap:8px"><span class="k">Search queue</span><span class="muted" style="font-size:12px;flex:1">48 a day · pauses and resumes</span><span class="mono faint">capture-3</span></div>
+    <div class="days">
+      <div class="day"><div class="k">29 Nov</div>48 done<div class="bar2"><i style="width:100%"></i></div></div>
+      <div class="day"><div class="k">30 Nov</div>48 done<div class="bar2"><i style="width:100%"></i></div></div>
+      <div class="day now"><div class="k">Today</div>21 of 48<div class="bar2"><i style="width:44%"></i></div></div>
+      <div class="day"><div class="k">2 Dec</div>14 queued<div class="bar2"><i style="width:0"></i></div></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><span style="flex:1;font-size:12.5px">Add 6 ticked routes: <b>about 36 searches of 213 remaining</b> this month.</span><button class="btn pri" onclick="toast('36 searches added to the queue')">Add to queue</button></div>
+  </div>`;
+  R.innerHTML=`<div class="ph"><div class="k" style="color:var(--dispute)">Recipe waiting for approval</div><h2>local-blog · trip reports</h2><div class="sub">Written by the recipe agent. Tried on three sample pages. It decides which pages to fetch, never what to drop.</div>${lineage('recipe local-blog v1 · capture-3')}</div>
+  <div style="padding:10px 16px;border-bottom:1px solid var(--line)" class="mono">
+    start <b>/tag/drei-zinnen</b> · follow <b>/20YY/MM/*</b> · pages <b>article</b> · pictures <b>in-article figures + linked full size</b>
+  </div>
+  <div class="pb">
+    ${[['Gelbe Kante, Sept. 2024','1 920 words, 7 pictures, 2 links'],['Normalweg Kleine Zinne','1 140 words, 4 pictures, 1 PDF topo'],['Abseilen nach der Kante (comment thread)','610 words, 1 picture, 22 comments']].map((p,i)=>`
+    <div class="rp">
+      <div><div class="page"><div class="bar"></div><div class="side"></div><div class="tl" style="width:72%"></div><div class="img hit"></div><div class="tl" style="width:70%"></div><div class="tl" style="width:66%"></div>${i!==2?'<div class="img hit" style="height:22px;width:50%"></div>':'<div class="tl" style="width:60%"></div><div class="tl" style="width:68%"></div>'}</div><div class="faint" style="font-size:11px;margin-top:4px">Original page ${i+1}</div></div>
+      <div class="cap-out"><b>${p[0]}</b><br>${p[1]}<br>raw HTML stored as fetched<br>clean text derived (rebuildable)<br><span class="okk">nothing discarded</span> · side menu kept in raw<br><a class="cl" href="#" onclick="toast('Opens capture/local-blog/page-${i+1}.html (sample)');return false">capture/local-blog/page-${i+1}.html</a></div>
+    </div>`).join('')}
+  </div>
+  <div class="pf"><span class="grow">Approve to run it on 9 pages.</span><button class="btn" onclick="toast('Sent back to the recipe agent')">Ask for changes</button><button class="btn pri" onclick="toast('Recipe approved')">Approve recipe</button></div>`;
+  setView(1620,910,640,340,{l:412,r:512,t:84,b:16});
+  clearOv();
+  ROSTER.forEach((r,i)=>pin(r[7],r[8],r[5]?(r[6]==='done'?'src':'ink'):'hollow',i===0?r[0]:'','r'+i,{r:6,fs:12}));
+};
+
+/* Extract / Normalise: short status screens */
+SCREENS.extract=()=>{
+  L.style.width='400px';
+  L.innerHTML=`<div class="ph"><h2>Extract</h2><div class="sub">Runs on its own. One native record per route per source page, values as written.</div>${lineage('extract-2')}</div>
+  <div class="pb"><div class="field">
+    <div class="stat"><span>Pages read</span><b>214</b></div><div class="stat"><span>Native records</span><b>61</b></div>
+    <div class="stat"><span>Pictures labelled</span><b>140</b></div><div class="stat"><span>Fields left empty (not stated)</span><b>388</b></div>
+    <div class="stat"><span>Descent rule checks</span><b style="color:var(--ok)">0 failures</b></div>
+  </div>
+  <div class="grp"><span class="cap">Leftovers: facts with no field</span><span class="n">3</span></div>
+  ${['Hut opening dates (7 pages)','Cable on part of the descent (4 pages)','Bivouac spot on the ledge (2 pages)'].map(t=>`<div class="row"><div class="main">${t}</div><button class="btn sm">Propose field</button></div>`).join('')}
+  </div>`;
+  setView(1620,950,900,600,{l:432,r:16,t:84,b:16});clearOv();
+  ROSTER.slice(0,11).forEach((r,i)=>pin(r[7],r[8],'src','','r'+i,{r:5}));
+};
+SCREENS.normalise=()=>{
+  L.style.width='400px';
+  L.innerHTML=`<div class="ph"><h2>Normalise</h2><div class="sub">Code, plus one translation call. Originals are kept beside every value.</div>${lineage('normalise-2')}</div>
+  <div class="pb"><div class="field">
+    <div class="stat"><span>Drafts written</span><b>23</b></div><div class="stat"><span>Lengths converted to metres</span><b>74</b></div>
+    <div class="stat"><span>Grades placed on the ladder</span><b>96</b></div><div class="stat"><span>Text translated to English</span><b>182 passages</b></div>
+  </div>
+  <div class="grp"><span class="cap">Grade ladder, sample</span></div>
+  ${[['VI-','UIAA','≈ 5a, approx'],['V+','UIAA','≈ 4c, approx'],['6a','French','≈ 5a, approx']].map(g=>`<div class="row"><div class="main"><b>${g[0]}</b> <span class="faint">${g[1]}</span></div><span class="muted">${g[2]}</span></div>`).join('')}
+  </div>`;
+  setView(1620,950,900,600,{l:432,r:16,t:84,b:16});clearOv();
+};
+
+/* 4. Match */
+SCREENS.match=()=>{
+  L.style.width='470px';
+  L.innerHTML=`<div class="ph"><h2>Match</h2><div class="sub">Records the agent thinks are one route. You confirm every group. Threshold 0.75.</div>${lineage('match-1')}</div>
+  <div class="pb">
+   <div class="mg" data-f="m1">
+     <div class="hd"><span class="nm">Spigolo Giallo</span><span class="score"><span class="bar3"><i style="width:94%"></i></span>0.94</span></div>
+     ${[['src','Database 1','“Spigolo Giallo” · VI- · 300 m','EN'],['src','Guidebook A, p.142','“Spigolo Giallo” · VI- · 340 m','IT'],['src','Local blog','“Gelbe Kante” · V+/VI- · ca. 350 m','DE'],['hollow','Database 2','“Gelbe Kante (Comici)” · VI · 12 SL','DE']].map(r=>`<div class="mrec"><span class="mk ${r[0]==='src'?'s':''}" style="${r[0]==='hollow'?'border:1.5px solid var(--muted);border-radius:50%':''};width:9px;height:9px"></span><span>${r[1]} <span class="muted">${r[2]}</span></span><span class="tag">${r[3]}</span></div>`).join('')}
+     <ul class="reasons"><li>“Gelbe Kante” is the German name of the same edge</li><li>Same crag, same face, starts 40 m apart</li><li class="neg">Lengths differ, 300 to 350 m</li></ul>
+     <div style="display:flex;gap:8px"><button class="btn pri sm" onclick="this.closest('.mg').style.opacity=.55;toast('Group confirmed')">Confirm group</button><button class="btn sm">Split a record out</button><button class="btn sm">Reject</button></div>
+   </div>
+   <div class="mg" data-f="m2">
+     <div class="hd"><span class="nm">Comici-Dimai, Cima Grande</span><span class="score"><span class="bar3"><i style="width:88%"></i></span>0.88</span></div>
+     <div class="mrec"><span class="mk s" style="width:9px;height:9px"></span><span>Database 1 <span class="muted">“Via Comici-Dimai” · VII- · 550 m</span></span><span class="tag">EN</span></div>
+     <div class="mrec"><span class="mk s" style="width:9px;height:9px"></span><span>Database 2 <span class="muted">“Comici-Führe, Nordwand” · VII- · 17 SL</span></span><span class="tag">DE</span></div>
+     <ul class="reasons"><li>First-ascent names match in both</li><li>Same face, same pitch count where stated</li></ul>
+     <div style="display:flex;gap:8px"><button class="btn pri sm" onclick="this.closest('.mg').style.opacity=.55;toast('Group confirmed')">Confirm group</button><button class="btn sm">Reject</button></div>
+   </div>
+   <div class="mg low" data-f="m3">
+     <div class="hd"><span class="nm">Below threshold: map by hand</span><span class="score"><span class="bar3"><i style="width:58%"></i></span>0.58</span></div>
+     <div class="mrec"><span class="mk s" style="width:9px;height:9px;background:var(--dispute)"></span><span>Local blog <span class="muted">“Gelbe Kante mit Direktausstieg” · VI · 380 m</span></span><span class="tag">DE</span></div>
+     <ul class="reasons"><li>Name contains “Gelbe Kante”</li><li class="neg">“mit Direktausstieg”: a variant finish, maybe a link-up</li><li class="neg">Last 3 pitches described differently</li></ul>
+     <div class="k">This record is</div>
+     <div class="mapto" id="mapto">
+       <button aria-pressed="false">Same route<small>add to Spigolo Giallo</small></button>
+       <button aria-pressed="true">Variant of a route<small>Spigolo Giallo, own variant entry</small></button>
+       <button aria-pressed="false">Link-up<small>keep apart, note both routes</small></button>
+       <button aria-pressed="false">A different route<small>new roster entry</small></button>
+     </div>
+     <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><button class="btn pri sm" onclick="toast('Mapping saved. Added to the matching gold set.')">Save mapping</button><span class="faint" style="font-size:11.5px">Your mapping goes into the matching gold set.</span></div>
+   </div>
+  </div>
+  <div class="pf"><span class="grow">3 groups shown of 19 · 16 confirmed</span></div>`;
+  $('#mapto').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#mapto').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+  setView(1700,920,560,300,{l:502,r:16,t:84,b:16});
+  clearOv();const s=view.upp;
+  // group 1: spider to centroid
+  const c1=[1795,992];
+  [[1790,985],[1810,1010],[1776,1004]].forEach(p=>line(`M${c1[0]} ${c1[1]}L${p[0]} ${p[1]}`,'ln-ghost','m1'));
+  pin(1790,985,'src','Database 1','m1',{r:5,fs:11});pin(1810,1010,'src','Local blog','m1',{r:5,fs:11});
+  pin(1776,1004,'hollow','Guidebook A (no coordinates, crag centre)','m1',{r:5,fs:11,left:true});
+  // group 2
+  line('M1580 812L1596 806','ln-ghost','m2');pin(1580,812,'src','Database 1','m2',{r:5,fs:11,left:true});pin(1596,806,'src','Database 2','m2',{r:5,fs:11});
+  // group 3: below threshold
+  pin(1822,972,'disp','Local blog: “mit Direktausstieg”','m3',{r:5,fs:11});
+  line('M1790 985 C1800 960 1798 930 1784 905','ln-route','m1');
+  line('M1822 972 C1815 950 1800 935 1772 918','ln-ghost','m3');
+};
+
+/* 5. Review */
+const OPTS={
+ length:[
+  ['340 m','Guidebook A','p.142','340 m di sviluppo','340 m of climbing','IT','capture/guidebook-a/IMG_4410.jpg',true],
+  ['300 m','Database 1','route page','Length: 300m','','EN','capture/database-1/r-88213.html',true],
+  ['350 m','Local blog','Sept. 2024','ca. 350 Klettermeter','about 350 climbing metres','DE','capture/local-blog/page-1.html',false],
+ ],
+ grade:[
+  ['VI-','Guidebook A','UIAA','VI-, un passo di VI','VI-, one move of VI','IT','capture/guidebook-a/IMG_4410.jpg',true],
+  ['VI','Database 2','UIAA','Schwierigkeit VI','Difficulty VI','DE','capture/database-2/r-1192.html',false],
+  ['V+/VI-','Local blog','UIAA','meist V+, Schlüsselstelle VI-','mostly V+, crux VI-','DE','capture/local-blog/page-1.html',false],
+ ],
+ start:[
+  ['46.6177 N, 12.3071 E','Database 1','stated coords','Start: 46.6177, 12.3071','','EN','capture/database-1/r-88213.html',true,'start-a'],
+  ['46.6172 N, 12.3075 E','Local blog','photo geotag','Einstieg (Foto)','Start (photo)','DE','capture/local-blog/img-03.jpg',false,'start-b'],
+ ],
+};
+function fieldBlock(key,name,why,resText){
+  return `<div class="fld" data-key="${key}"><div class="fld-h"><span class="nm">${name}</span><span class="why">${why}</span><span class="sp"></span><button class="btn sm" onclick="toast('Type your own value')">Type my own</button></div>
+  ${OPTS[key].map((o,i)=>`<label class="opt" ${o[8]?`data-f="${o[8]}"`:''}><input type="checkbox" ${o[7]?'checked':''} data-i="${i}">
+    <span class="v">${o[0]}</span><span class="src"><b>${o[1]}</b>${o[2]}</span>
+    <span class="q"><span class="orig">${o[3]}</span> <span class="tag">${o[5]}</span>${o[4]?`<span class="tr">${o[4]}</span>`:''}</span>
+    <a class="cl" href="#" title="${o[6]}" onclick="toast('Opens ${o[6]} (sample)');return false">capture</a></label>`).join('')}
+  <div class="res"><span class="k">Decision</span><span class="rv"></span><span class="who">${resText}</span></div></div>`;
+}
+function refreshField(f){
+  const key=f.dataset.key,ch=[...f.querySelectorAll('input:checked')].map(i=>OPTS[key][+i.dataset.i]);
+  const rv=f.querySelector('.rv');
+  if(!ch.length){rv.innerHTML='<span class="faint">No value. Pick one or more, or type your own.</span>';f.style.borderLeftColor='var(--dispute)';return}
+  f.style.borderLeftColor='var(--text)';
+  rv.innerHTML=ch.length===1?`<span class="multi"><span>${ch[0][0]} <em>per ${ch[0][1]}</em></span></span>`:`Keep ${ch.length} values <span class="multi">${ch.map(c=>`<span>${c[0]} <em>per ${c[1]}</em></span>`).join('')}</span>`;
+}
+const topo=(seed,kind)=>{ // tiny picture placeholders
+  const c=['var(--rock)','var(--scree)'];let w=`<svg viewBox="0 0 72 54"><rect width="72" height="54" fill="${kind==='photo'?'var(--terrain-hi)':'var(--solid)'}"/>`;
+  if(kind==='photo')w+=`<path d="M0 54 L18 ${14+seed%9} L30 ${8+seed%5} L44 ${18+seed%7} L72 ${10+seed%6} V54Z" fill="${c[0]}"/><path d="M0 54 L30 40 L72 46 V54Z" fill="${c[1]}"/>`;
+  else w+=`<path d="M8 50 C14 40 12 30 20 22 S30 10 34 4" fill="none" stroke="var(--muted)" stroke-width="1"/><path d="M38 52 C42 40 40 28 46 18 S52 8 56 4" fill="none" stroke="var(--muted)" stroke-width="1"/><path d="M28 52 C30 42 ${26+seed%6} 32 32 22 S36 10 40 4" fill="none" stroke="var(--dispute)" stroke-width="1.6"/><circle cx="31" cy="${28+seed%8}" r="2" fill="none" stroke="var(--text)" stroke-width="1"/>`;
+  return w+'</svg>';
+};
+const PITCHES=[
+ [1,'35 m','IV+','Corner left of the edge to a ledge with two pegs.','3 of 3 agree',[['topo','topo, guidebook A','evidence only'],['photo','route photo, own','can publish']]],
+ [2,'30 m','V','Up the slab onto the edge, belay on its right side.','3 of 3 agree',[['topo','topo, guidebook A','evidence only']]],
+ [3,'25 m','V+','Steep wall on good holds to a small stance.','2 of 3 agree',[['photo','route photo, local blog','evidence only']]],
+ [4,'30 m','VI-','Overhanging crack on the edge. The crux, well pegged.','Grade differs: VI- / VI',[['topo','topo, guidebook A','evidence only'],['photo','route photo, own','can publish']]],
+ [5,'35 m','V','Traverse right, then straight up the yellow rock.','3 of 3 agree',[]],
+];
+SCREENS.review=(sub)=>{
+  L.classList.add('off');
+  SH.innerHTML=`<div class="sh-head">
+    <div style="flex:1;min-width:0">
+      <div class="crumb"><button class="btn sm" id="allDrafts">All drafts</button>Cima Piccola · south face <span class="mono" style="text-transform:none;letter-spacing:0;color:var(--faint)">draft/cima-piccola/spigolo-giallo.json · normalise-2</span></div>
+      <h1>Spigolo Giallo</h1>
+      <div class="facts"><span><b>VI-</b> UIAA, ≈ 5a approx</span><span class="d">length: 2 values kept</span><span class="d">pitches: 11, 12 or 13</span><span>5 sources</span><span>Dan saved Pitches 2 h ago. You have those changes.</span></div>
+    </div>
+    <div style="display:flex;gap:8px;flex:none"><button class="btn" onclick="toast('Saved. Version stays a draft.')">Save</button><button class="btn pri" onclick="go('publish')">Ready to publish</button></div>
+  </div>
+  <div class="sh-body">
+    <nav class="sh-nav">
+      <a href="#s-dis" class="on">Disagreements <span class="n d">3</span></a>
+      <a href="#s-agr">Agreed <span class="n">8</span></a>
+      <a href="#s-pit">Pitches <span class="n">12</span></a>
+      <a href="#s-app">Approach, parking <span class="n">5</span></a>
+      <a href="#s-des">Descent <span class="n d">1 empty</span></a>
+      <a href="#s-src">Sources <span class="n">5</span></a>
+      <div class="sep"></div>
+      <div class="note">Hover a value to light its pin on the map.</div>
+      <div class="note mono" style="margin-top:auto;font-size:10.5px;line-height:1.5">${RID}<br>extract-2 · match-1<br>normalise-2</div>
+    </nav>
+    <div class="sh-main" id="shmain">
+      <section class="sec" id="s-dis"><h3>Disagreements <span class="x">Sources differ. Tick one value, or tick two to keep both with their sources.</span></h3>
+        ${fieldBlock('length','Length','3 sources, 3 values','Michel, 30 Nov')}
+        ${fieldBlock('grade','Grade','3 sources, 3 values','best supported, not yet decided')}
+        ${fieldBlock('start','Start of route','2 points, 55 m apart','best supported, not yet decided')}
+      </section>
+      <section class="sec" id="s-agr"><h3>Agreed <span class="x">Collapsed. Open a row to see its sources.</span></h3>
+        <div class="agreed">${[
+          ['Name','Spigolo Giallo · also “Gelbe Kante” (DE)','5 of 5'],
+          ['Crag, face','Cima Piccola, south face','5 of 5'],
+          ['Aspect','South','4 of 4'],
+          ['First ascent','E. Comici, M. Varale, R. Zanutti, 1933','3 of 3'],
+          ['Rock','Dolomite, yellow and grey','2 of 2'],
+          ['Gear','Pegs in place; small cams and nuts useful','3 of 3'],
+          ['Time on route','4 to 6 hours','3 of 3'],
+          ['Access','Toll road to Rif. Auronzo, open June to October','2 of 2'],
+        ].map(a=>`<div class="ag" onclick="this.classList.toggle('open')"><span class="nm">${a[0]}</span><span>${a[1]}</span><span class="cnt">${a[2]} agree</span><span class="chev">&#9656;</span><div class="ag-x">Database 1 · Guidebook A · Database 2 · Local blog <a class="cl" href="#" onclick="return false">captures</a></div></div>`).join('')}</div>
+      </section>
+      <section class="sec" id="s-pit"><h3>Pitches <span class="x">12 per Guidebook A, 13 per Database 2, 11 per local blog. Showing 1 to 5.</span></h3>
+        ${PITCHES.map(p=>`<div class="pitch"><span class="pn">${p[0]}</span><div><div class="pg">${p[2]}</div><div class="muted">${p[1]}</div></div>
+          <div class="pd">${p[3]}<div class="m" style="${p[4].includes('differs')?'color:var(--dispute)':''}">${p[4]}</div></div>
+          <div class="pics">${p[5].map((x,i)=>`<div class="pic">${topo(p[0]*3+i,x[0])}<span>${x[1]}</span><span class="${x[2]==='can publish'?'use':''}">${x[2]}</span></div>`).join('')}</div></div>`).join('')}
+        <div class="pitch" style="grid-template-columns:1fr"><button class="btn sm" style="justify-self:start">Show pitches 6 to 12</button></div>
+      </section>
+      <section class="sec" id="s-app"><h3>Approach and parking <span class="x">Map features are pre-seeded from sources; anything else you draw.</span></h3>
+        <div class="agreed">
+          ${[['park','s','Parking','Rif. Auronzo car park, toll road','src','Database 1 · “Parcheggio Rif. Auronzo”'],
+             ['path101','ls','Approach path','Path 101 east to Rif. Lavaredo','src','Guidebook A · open map path as guide'],
+             ['scree','lc','Approach, last part','Scree to the foot of the edge','cur','Drawn by Michel, 30 Nov'],
+             ['start-a','s','Start of route','46.6177 N, 12.3071 E','src','Database 1 (disputed, see above)'],
+             ['topout','c','Top-out','Summit of Cima Piccola','cur','Placed by Dan, 30 Nov']].map(f=>`<div class="feat" data-f="${f[0]}"><span class="mk ${f[1]}"></span><span>${f[2]}</span><span class="muted">${f[3]}</span><span class="prov ${f[4]==='src'?'s':'c'}">${f[4]==='src'?'from source':'placed by curator'}</span></div>`).join('')}
+        </div>
+        <div class="sub2">Approach steps</div>
+        <ol class="steps">
+          <li><span>From Rif. Auronzo take path 101 east, flat, to Rif. Lavaredo. 20 min. <span class="faint">Guidebook A, Database 1</span></span></li>
+          <li><span>Leave the path below the hut and go up scree to the foot of the yellow edge. 30 min. <span class="faint">Guidebook A, “ghiaione fino all'attacco”</span></span></li>
+        </ol>
+      </section>
+      <section class="sec" id="s-des"><h3>Descent and abseils <span class="x">Nothing here is inferred.</span></h3>
+        <div class="descent">
+          <div class="descent-h"><span class="lock">Human only</span><div><div class="t">Every fact shows its source quote, or is marked as entered by a curator.</div><div class="r">Not stated means empty. No value here is estimated, filled in or carried over by the app.</div></div></div>
+          <div class="df" data-f="desc-line"><span class="nm">Way down</span><span class="val">Abseil, then walk</span><div class="ev"><span class="q"><span class="orig">discesa per la via normale, 4 doppie, poi a piedi alla forcella</span><span class="tr">descent by the normal route, 4 abseils, then on foot to the col</span></span><div class="src"><span class="prov s">Source quote</span>Guidebook A, p.143 <span class="tag">IT</span><a class="cl" href="#" onclick="toast('Opens capture/guidebook-a/IMG_4411.jpg (sample)');return false">capture</a></div></div></div>
+          <div class="df"><span class="nm">Number of abseils</span><span class="val">4</span><div class="ev"><span class="q"><span class="orig">4 doppie</span><span class="tr">4 abseils</span></span><div class="src"><span class="prov s">Source quote</span>Guidebook A, p.143 · also in descent sketch <a class="cl" href="#" onclick="return false">capture</a></div></div></div>
+          <div class="df"><span class="nm">Rope needed</span><span class="val">2 × 50 m</span><div class="ev"><span class="q"><span class="orig">Zwei 50-m-Seile reichen</span><span class="tr">Two 50 m ropes are enough</span></span><div class="src"><span class="prov s">Source quote</span>Local blog, Sept. 2024 <span class="tag">DE</span><a class="cl" href="#" onclick="return false">capture</a></div></div></div>
+          <div class="df" data-f="a1 a2 a3"><span class="nm">Abseils 1 to 3</span><span class="val">25 m each</span><div class="ev"><span class="q"><span class="orig">doppie da 25 m su anelli cementati</span><span class="tr">25 m abseils from cemented rings</span></span><div class="src"><span class="prov s">Source quote</span>Descent sketch, hut warden · permission held <a class="cl" href="#" onclick="return false">capture</a></div></div></div>
+          <div class="df" data-f="a4"><span class="nm">Abseil 4, anchor</span><span class="val">Ring, left of gully</span><div class="ev c"><span class="q">Seen and photographed on 14 Aug 2024. Ring bolt on the left wall of the gully, above the chockstone.</span><div class="src"><span class="prov c">Entered by curator</span>Michel, 30 Nov · from own photo IMG_2231</div></div></div>
+          <div class="df" data-f="a4"><span class="nm">Abseil 4, length</span><span class="val faint">empty</span><div class="ev e"><span class="q">No source states this length. Leave it empty or enter what you know.</span><div class="empty-in"><input placeholder="metres" aria-label="Abseil 4 length"><button class="btn sm cur">Enter as curator</button></div></div></div>
+          <div class="df" data-f="desc-line"><span class="nm">Descent line on map</span><span class="val">Drawn</span><div class="ev c"><span class="q">Line from summit to the gully foot, through anchors A1 to A4.</span><div class="src"><span class="prov c">Drawn by curator</span>Dan, 30 Nov <button class="btn sm cur" id="drawBtn">Redraw on map</button></div></div></div>
+        </div>
+      </section>
+      <section class="sec" id="s-src"><h3>Sources <span class="x">Five native records feed this draft.</span></h3>
+        <div class="agreed">${[['Guidebook A','book owned · copyrighted','extract/guidebook-a/p142-r3','extract-2'],['Database 1','database · copyrighted','extract/database-1/r-88213','extract-2'],['Database 2','database · copyrighted','extract/database-2/r-1192','extract-2'],['Local blog','search result · copyrighted','extract/local-blog/page-1-r1','extract-2'],['Descent sketch','upload · permission held','extract/uploads/sketch-1','extract-2']].map(s=>`<div class="ag" style="grid-template-columns:130px 1fr auto"><span>${s[0]}</span><span class="muted">${s[1]} · <span class="mono">${s[2]}</span></span><span class="mono faint">${s[3]}</span></div>`).join('')}</div>
+      </section>
+    </div>
+  </div>`;
+  SH.querySelectorAll('.fld').forEach(f=>{refreshField(f);f.addEventListener('change',()=>refreshField(f))});
+  const main=$('#shmain');
+  SH.querySelector('.sh-nav').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();main.scrollTop=$(a.getAttribute('href')).offsetTop-main.offsetTop});
+  main.addEventListener('scroll',()=>{let cur='s-dis';main.querySelectorAll('.sec').forEach(s=>{if(s.offsetTop-main.offsetTop-40<=main.scrollTop)cur=s.id});SH.querySelectorAll('.sh-nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur))});
+  $('#allDrafts').onclick=()=>{SH.classList.remove('up');reviewList()};
+  $('#drawBtn').onclick=startDraw;
+  requestAnimationFrame(()=>SH.classList.add('up'));
+  const sw=Math.min(900,innerWidth*.63);
+  setView(1600,1120,820,560,{l:16,r:sw+40,t:84,b:56});
+  drawRouteFeatures();
+  if(sub){setTimeout(()=>{main.style.scrollBehavior='auto';main.scrollTop=$('#s-'+sub).offsetTop-main.offsetTop;main.dispatchEvent(new Event('scroll'))},60)}
+};
+let descentPts=[[1762,912],[1784,906],[1804,926],[1812,952],[1818,986],[1830,1010]];
+function drawRouteFeatures(){
+  clearOv();
+  line('M1300 1330 C1420 1310 1520 1290 1640 1240 S1840 1160 1930 1130','ln-src','path101','path 101 · from source',1560,1300);
+  line('M1880 1148 C1850 1080 1810 1030 1790 985','ln-cur','scree');
+  line('M1790 985 C1800 960 1784 940 1772 922 S1764 914 1762 912','ln-route','route');
+  line('M'+descentPts.map(p=>p.join(' ')).join('L'),'ln-cur','desc-line','descent · drawn by curator',1838,1040);
+  pin(1180,1362,'src','Parking · from source','park',{r:7});
+  pin(1790,985,'src','Start A','start-a',{r:6,left:true});
+  pin(1806,1000,'src','Start B','start-b',{r:5,fs:11});
+  pin(1762,912,'cur','Top-out','topout',{r:6,left:true});
+  [['a1',1784,906],['a2',1804,926],['a3',1812,952]].forEach(([f,x,y],i)=>pin(x,y,'src','A'+(i+1),f,{r:4.5,fs:11}));
+  pin(1818,986,'cur','A4','a4',{r:4.5,fs:11});
+}
+function reviewList(){
+  L.classList.remove('off');L.style.width='400px';
+  L.innerHTML=`<div class="ph"><h2>Drafts to review</h2><div class="sub">23 drafts. Open one to review it beside the map.</div>${lineage('normalise-2')}</div><div class="pb">
+  ${[['Spigolo Giallo','Cima Piccola',3,'r0'],['Comici-Dimai','Cima Grande',2,'r3'],['Via Normale','Cima Piccola',1,'r1'],['Cassin-Ratti','Cima Ovest',0,'r7'],['Via Normale','Cima Grande',0,'r6']].map(d=>`<div class="row" data-f="${d[3]}" style="cursor:pointer" onclick="go('review')"><div class="main"><div class="t">${d[0]} <span class="faint" style="font-weight:400">${d[1]}</span></div><div class="m">${d[2]?`<span style="color:var(--dispute)">${d[2]} disagreements</span>`:'<span>all fields agree</span>'}</div></div></div>`).join('')}</div>`;
+  setView(1620,900,620,330,{l:432,r:16,t:84,b:16});clearOv();
+  ROSTER.slice(0,11).forEach((r,i)=>pin(r[7],r[8],'src',[0,3].includes(i)?r[0]:'','r'+i,{r:6}));
+}
+/* drawing the descent line */
+function startDraw(){descentPts=[];document.body.classList.add('drawing');drawRouteFeatures();toast('Click the map to place points')}
+$('#map').addEventListener('click',e=>{
+  if(!document.body.classList.contains('drawing'))return;
+  const m=$('#map'),pt=m.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(m.getScreenCTM().inverse());
+  descentPts.push([Math.round(p.x),Math.round(p.y)]);drawRouteFeatures();
+});
+$('#drawDone').onclick=()=>{document.body.classList.remove('drawing');toast('Descent line saved as placed by curator')};
+$('#drawUndo').onclick=()=>{descentPts.pop();drawRouteFeatures()};
+
+/* 6. Publish */
+let published=false;
+SCREENS.publish=()=>{
+  R.style.width='500px';
+  R.innerHTML=`<div class="ph"><div class="k">${published?'Published':'Publish'}</div><h2>Spigolo Giallo</h2><div class="mono muted" style="margin-top:4px">record/italy/dolomites/cima-piccola/spigolo-giallo.json</div></div>
+  <div class="pb">
+    <div style="display:flex;gap:16px;padding:14px 16px;border-bottom:1px solid var(--line);align-items:flex-end">
+      <div><div class="k">Version</div><div class="big">${published?'4':'3 → 4'}</div></div>
+      <div style="flex:1"><div class="k">Published by</div><div style="font-size:14px;font-weight:500">${published?'Michel · 1 Dec 2026, 10:42':'Michel (you)'}</div></div>
+      ${published?'':`<button class="btn pri" id="pubBtn">Publish version 4</button>`}
+    </div>
+    <div class="field" style="padding-top:8px">
+      ${[['3 disagreements decided','length keeps two values: 300 m per Database 1, 340 m per Guidebook A'],['Descent: 7 facts','5 with source quotes, 2 entered by curator, 1 left empty on purpose'],['Map features: 9','6 from source, 3 placed by curator'],['Pictures in the record: 2','own and permission held; 6 copyrighted stay as private evidence'],['Built from 5 uncurated records','none are replaced or moved']].map(c=>`<div class="check"><span class="ck"></span><span><b style="font-weight:500">${c[0]}</b><br><span class="muted">${c[1]}</span></span></div>`).join('')}
+    </div>
+    <div class="grp" style="position:static"><span class="cap">Lineage</span><select class="inp" style="width:auto;padding:2px 6px;margin-left:auto;font-size:12px" id="linSel"><option value="abs">Descent · number of abseils</option><option value="len">Length</option></select></div>
+    <div class="field" id="linBox"></div>
+    <div class="grp" style="position:static"><span class="cap">Versions</span></div>
+    <div class="field vers">
+      ${published?'<div><b>v4</b><span>Michel · 1 Dec 2026 · review of research a1b2</span><span class="mono faint">publish-1</span></div>':''}
+      <div><b>v3</b><span>Dan · 12 Oct 2026 · gear notes</span><span class="mono faint">studio</span></div>
+      <div><b>v2</b><span>Michel · 4 Jun 2026</span><span class="mono faint">studio</span></div>
+      <div><b>v1</b><span>legacy import</span><span class="mono faint">legacy</span></div>
+    </div>
+  </div>`;
+  const LIN={
+   abs:[['Curated field','descent.abseils.count = 4','record v4'],['Decision','Accepted Guidebook A value · Dan, 30 Nov 18:02','review'],['Draft','draft/cima-piccola/spigolo-giallo.json','normalise-2'],['Native record','extract/guidebook-a/p142-r3 · quote “4 doppie”','extract-2'],['Capture','capture/guidebook-a/IMG_4411.jpg · photo of p.143 by Michel','capture-3']],
+   len:[['Curated field','length = 300 m (Database 1) · 340 m (Guidebook A)','record v4'],['Decision','Kept two values · Michel, 30 Nov 16:40','review'],['Draft','draft/cima-piccola/spigolo-giallo.json','normalise-2'],['Native records','extract/database-1/r-88213 · extract/guidebook-a/p142-r3','extract-2'],['Captures','capture/database-1/r-88213.html · capture/guidebook-a/IMG_4410.jpg','capture-1, capture-3']],
+  };
+  const drawLin=k=>{$('#linBox').innerHTML=`<ol class="trail">${LIN[k].map((s,i)=>`<li class="${i===0?'c':''}"><span class="k">${s[0]}</span><span class="v">${s[1]}</span><span class="mono">${s[2]}</span></li>`).join('')}</ol>`};
+  drawLin('abs');$('#linSel').onchange=e=>drawLin(e.target.value);
+  if($('#pubBtn'))$('#pubBtn').onclick=()=>{published=true;STAGES[8].ct='v4 published';STAGES[8].s='done';refreshStrip();toast('Published version 4');SCREENS.publish()};
+  setView(1600,1120,820,560,{l:16,r:532,t:84,b:56});
+  drawRouteFeatures();
+};
+function refreshStrip(){document.querySelectorAll('.stg').forEach((b,i)=>{b.dataset.s=STAGES[i].s;b.querySelector('.ct').innerHTML=`<span class="st"></span>${STAGES[i].ct}`})}
+
+/* ---------- router ---------- */
+let cur='';
+function go(name,sub){
+  const scr=SCREENS[name]?name:'brief';cur=scr;
+  document.body.className='s-'+scr;
+  document.body.classList.remove('drawing');
+  document.querySelectorAll('.stg').forEach(b=>b.classList.toggle('on',b.dataset.id===scr||(scr==='roster'&&b.dataset.id==='capture')));
+  L.classList.toggle('off',['review','publish'].includes(scr));
+  R.classList.toggle('off',!['roster','publish'].includes(scr));
+  if(scr!=='review')SH.classList.remove('up');
+  $('#legend').style.left=['review','publish'].includes(scr)?'16px':(parseInt(L.style.width||400)+32)+'px';
+  SCREENS[scr](sub);
+  $('#legend').style.left=['review','publish'].includes(scr)?'16px':(parseInt(L.style.width||400)+32)+'px';
+  $('#samplemark').style.left=$('#legend').style.left;
+  const h='#'+scr+(sub?'/'+sub:'');if(location.hash!==h)history.replaceState(null,'',h);
+}
+function fromHash(){const [n,s]=location.hash.slice(1).split('/');go(n||'brief',s)}
+addEventListener('hashchange',fromHash);
+addEventListener('resize',()=>go(cur));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawing'))$('#drawDone').click()});
+fromHash();
+</script>
+</body>
+</html>

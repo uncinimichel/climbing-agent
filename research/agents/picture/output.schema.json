@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "picture agent output: kind, legibility, visible text",
+  "type": "object", "additionalProperties": false, "required": ["kind", "legibility", "text"],
+  "properties": {
+    "kind": {"enum": ["topo_line", "topo_diagram", "guide_page", "route_photo", "approach_photo", "people", "junk"]},
+    "legibility": {"type": "integer", "minimum": 1, "maximum": 3,
+                   "description": "1 = lines/text cannot be read at working size, 2 = readable with effort, 3 = clear"},
+    "text": {"type": ["string", "null"], "description": "text visible in the image, as written, '; ' between pieces; null if none"}
+  }
+}

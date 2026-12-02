@@ -1,0 +1,400 @@
+"""Stage 2, Survey: a brief -> leads (sources to capture), with permission and rights.
+
+Actions: survey.run, leads.list, leads.add, input.add, leads.approve, leads.park,
+leads.reject. Leads live in research/<id>/leads.json (schema "leads").
+
+States: found -> approved | parked | rejected; "captured" and "failed" are set by
+Capture. Rules:
+- default databases are added approved;
+- a blocked lead can never be approved;
+- an ask_first lead starts parked and can only be parked or rejected until a human
+  records permission (leads.approve permission="..."), which makes it allowed;
+- re-running the survey never changes an existing lead's state.
+Every state change goes through dispatch, so log.jsonl holds it with the actor.
+
+Search goes through research.search (recorded captures); the survey agent
+(research/agents/survey/) judges what each result is and its language. Module
+attribute AGENT_CALL replaces the `claude` call in tests.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import mimetypes
+from pathlib import Path
+
+from research import search
+from research.core import agents, gate, ids, lineage, store
+from research.core.actions import PermissionDenied, action, require_human
+from research.core.schemas import validate
+
+AGENT_CALL = None  # None = the claude command
+
+LENSES = {
+    "it": {"crags": "{names} arrampicata vie relazione", "guidebooks": "{names} guida arrampicata libro",
+           "forums": "{names} arrampicata forum", "social": "{names} arrampicata video",
+           "access": "{names} arrampicata chiusura divieto frana"},
+    "de": {"crags": "{names} Klettern Route Topo Beschreibung", "guidebooks": "{names} Kletterführer",
+           "forums": "{names} Klettern Forum Tourenbericht", "social": "{names} Klettern Video",
+           "access": "{names} Klettern Sperrung Felssturz"},
+    "fr": {"crags": "{names} escalade voies topo", "guidebooks": "{names} topo guide escalade livre",
+           "forums": "{names} escalade forum", "social": "{names} escalade vidéo",
+           "access": "{names} escalade interdiction fermeture éboulement"},
+    "es": {"crags": "{names} escalada vías croquis reseña", "guidebooks": "{names} guía escalada libro",
+           "forums": "{names} escalada foro", "social": "{names} escalada vídeo",
+           "access": "{names} escalada prohibido cierre regulación"},
+    "en": {"crags": "{names} rock climbing routes topo", "guidebooks": "{names} climbing guidebook",
+           "forums": "{names} climbing forum trip report", "social": "{names} climbing video",
+           "access": "{names} climbing access closure rockfall"},
+}
+URL_KINDS = ("database", "website", "social", "search_result")
+OPEN = ("found", "approved", "parked", "rejected", "failed")
+MAX_ALSO = 8
+
+
+# --- leads file --------------------------------------------------------------
+
+def _key(rid: str) -> str:
+    return f"{ids.research_prefix(rid)}/leads.json"
+
+
+def _brief(rid: str) -> dict:
+    k = f"{ids.research_prefix(rid)}/brief.json"
+    if not store.exists(k):
+        raise LookupError(f"no research {rid!r}")
+    return store.read_json(k)
+
+
+def _load(rid: str) -> dict:
+    _brief(rid)
+    return store.read_json(_key(rid)) if store.exists(_key(rid)) else {"research_id": rid, "leads": []}
+
+
+def _save(doc: dict, actor: dict, run: str | None = None, gate_: str | None = None) -> None:
+    rid = doc["research_id"]
+    run = run or (doc.get("lineage") or {}).get("run") or lineage.start_run(rid, "survey", actor, {"for": "leads"})
+    body = {k: v for k, v in doc.items() if k != "lineage"}
+    validate("leads", {**body, "lineage": lineage.envelope(research_id=rid, run=run, stage="survey", actor=actor,
+                                                           gate=gate_)})
+    lineage.write_json(_key(rid), body, research_id=rid, run=run, stage="survey", actor=actor, gate=gate_)
+
+
+def _find(doc: dict, lead_id: str) -> dict:
+    for lead in doc["leads"]:
+        if lead["id"] == lead_id:
+            return lead
+    raise LookupError(f"no lead {lead_id!r}")
+
+
+def lead_id(url: str | None = None, title: str = "", prefix: str = "L") -> str:
+    basis = ids.normalise_url(url) if url else ids.slug(title)
+    return f"{prefix}-{hashlib.sha1(basis.encode()).hexdigest()[:12]}"
+
+
+def _defaults() -> list[dict]:
+    return json.loads(search.PERMISSIONS_FILE.read_text())["default_databases"]
+
+
+def new_lead(*, kind, title, url, language, actor, run=None, found_via=None, route=None,
+             isbn=None, notes="", rights=None) -> dict:
+    """A lead with its permission looked up. ask_first starts parked."""
+    if url:
+        p = search.site_permission(url)
+        perm = {"status": p["status"], "basis": p["basis"], "contact": p.get("contact")}
+        if p.get("social") and kind in URL_KINDS:
+            kind = "social"
+        rights = rights or p["rights"]
+    else:
+        perm = {"status": "allowed", "basis": "no web address: nothing is fetched", "contact": None}
+        rights = rights or "copyrighted"
+    lead = {"id": lead_id(url, title, "B" if kind.startswith("book") else "L"), "kind": kind,
+            "title": title, "url": url, "language": language, "permission": perm, "rights": rights,
+            "state": "parked" if perm["status"] == "ask_first" else "found",
+            "state_reason": f"ask first: {perm['basis']}" if perm["status"] == "ask_first" else None,
+            "found_by": dict(actor), "found_in_run": run, "found_via": found_via,
+            "default_database": False, "route": route, "isbn": isbn, "notes": notes or ""}
+    validate("lead", lead)
+    return lead
+
+
+def merge(doc: dict, lead: dict, *, by_domain: bool = True) -> str:
+    """Add lead unless it is already there. Returns "new", "same" or "merged" (the URL
+    noted on the existing lead of the same site). Existing leads keep their state."""
+    url = lead.get("url")
+    for old in doc["leads"]:
+        if old["id"] == lead["id"] or (url and old.get("url") and ids.normalise_url(old["url"]) == ids.normalise_url(url)):
+            return "same"
+        if lead.get("isbn") and old.get("isbn") == lead["isbn"]:
+            return "same"
+    if url and by_domain and lead["kind"] != "social":
+        dom = search.domain_of(url)
+        for old in doc["leads"]:
+            if old.get("url") and old["kind"] != "social" and search.domain_of(old["url"]) == dom:
+                line = f"also: {url}"
+                notes = old.get("notes") or ""
+                if line not in notes and notes.count("also: ") < MAX_ALSO:
+                    old["notes"] = (notes + "\n" + line).strip()
+                return "merged"
+    doc["leads"].append(lead)
+    return "new"
+
+
+def add_defaults(doc: dict, brief: dict, actor: dict, run: str | None) -> int:
+    cc = brief["place"].get("country_code")
+    n = 0
+    for d in _defaults():
+        if d["countries"] and cc not in d["countries"]:
+            continue
+        lead = new_lead(kind="database", title=d["title"], url=d["url"], language="en", actor=actor,
+                        run=run, found_via={"backend": "default", "query": None, "lang": None, "capture": None})
+        lead["default_database"] = True
+        if lead["permission"]["status"] != "blocked":
+            lead["state"], lead["state_reason"] = "approved", "default database"
+        n += merge(doc, lead, by_domain=False) == "new"
+    return n
+
+
+def _counts(leads: list[dict]) -> dict:
+    out = {"by_kind": {}, "by_permission": {}, "by_state": {}}
+    for lead in leads:
+        for k, v in (("by_kind", lead["kind"]), ("by_permission", lead["permission"]["status"]),
+                     ("by_state", lead["state"])):
+            out[k][v] = out[k].get(v, 0) + 1
+    return out
+
+
+# --- actions: list, add, input ----------------------------------------------
+
+RID = {"research_id": {"type": "string"}}
+
+
+@action("leads.list", stage="survey", summary="List a research's leads, optionally by state or kind",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, "state": {"type": "string"}, "kind": {"type": "string"}}})
+def list_leads(actor, research_id, state=None, kind=None):
+    leads = [l for l in _load(research_id)["leads"]
+             if (state is None or l["state"] == state) and (kind is None or l["kind"] == kind)]
+    return {"research_id": research_id, "leads": leads, "counts": _counts(leads)}
+
+
+@action("leads.add", stage="survey", summary="Add a lead by hand: a link, a book owned, a book to buy, or a note",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "kind", "title"],
+                "properties": {**RID,
+                               "kind": {"enum": ["database", "website", "social", "search_result",
+                                                 "book_owned", "book_to_buy", "note"]},
+                               "title": {"type": "string", "minLength": 1},
+                               "url": {"type": "string"},
+                               "language": {"type": "string", "pattern": "^[a-z]{2,3}$"},
+                               "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]},
+                               "isbn": {"type": "string"}, "notes": {"type": "string"},
+                               "route": {"type": "string"}}})
+def add_lead(actor, research_id, kind, title, url=None, language=None, rights=None, isbn=None,
+             notes=None, route=None):
+    doc = _load(research_id)
+    language = language or _brief(research_id)["languages"][0]
+    if kind in URL_KINDS and not url:
+        raise ValueError(f"a {kind} lead needs a url")
+    if kind == "note":
+        if not notes:
+            raise ValueError("a note needs notes=...")
+        kind, url, rights = "upload", None, rights or "own"
+    via = {"backend": "manual", "query": None, "lang": None, "capture": None}
+    lead = new_lead(kind=kind, title=title, url=url, language=language, actor=actor, found_via=via,
+                    route=route, isbn=isbn, notes=notes or "", rights=rights)
+    if kind == "upload":
+        lead["id"] = lead_id(None, title + (notes or ""), "N")
+    outcome = merge(doc, lead, by_domain=False)
+    _save(doc, actor)
+    return {"research_id": research_id, "outcome": outcome, "lead": lead if outcome == "new" else None}
+
+
+@action("input.add", stage="survey", summary="Attach a local file (guidebook photo, PDF, sketch) as an upload with a rights label",
+        params={"type": "object", "additionalProperties": False,
+                "required": ["research_id", "path", "title", "rights"],
+                "properties": {**RID, "path": {"type": "string", "minLength": 1},
+                               "title": {"type": "string", "minLength": 1},
+                               "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]},
+                               "input_type": {"enum": ["pdf", "photo", "sketch"],
+                                              "description": "default: from the file type (pdf or photo)"},
+                               "language": {"type": "string", "pattern": "^[a-z]{2,3}$"},
+                               "notes": {"type": "string"}, "route": {"type": "string"}}})
+def add_input(actor, research_id, path, title, rights, input_type=None, language=None, notes=None, route=None):
+    """One path for uploads: the capture stage stores the file (capture.capture_upload), this
+    adds the lead of kind upload that points at it (state captured)."""
+    from research.stages import capture
+    p = Path(path).expanduser()
+    if not p.is_file():
+        raise FileNotFoundError(f"no file {path!r}")
+    data = p.read_bytes()
+    cid = hashlib.sha256(data).hexdigest()[:16]   # capture.capture_upload's capture id
+    doc = _load(research_id)
+    lid = f"U-{cid[:12]}"
+    if any(l["id"] == lid for l in doc["leads"]):
+        return {"research_id": research_id, "outcome": "same", "lead_id": lid}
+    input_type = input_type or capture.upload_input_type(p.name, mimetypes.guess_type(p.name)[0])
+    m = capture.capture_upload(research_id, actor, p.name, data, input_type, lead={"id": lid}, rights=rights,
+                               content_type=mimetypes.guess_type(p.name)[0])
+    run = m["lineage"]["run"]
+    lead = {"id": lid, "kind": "upload", "title": title, "url": None,
+            "language": language or _brief(research_id)["languages"][0],
+            "permission": {"status": "allowed", "basis": f"uploaded by {actor['kind']}:{actor['name']}", "contact": None},
+            "rights": rights, "state": "captured", "state_reason": None, "found_by": dict(actor),
+            "found_in_run": run, "found_via": {"backend": "upload", "query": None, "lang": None, "capture": m["raw_key"]},
+            "default_database": False, "route": route, "isbn": None, "notes": notes or ""}
+    doc["leads"].append(lead)
+    _save(doc, actor)
+    return {"research_id": research_id, "outcome": "new", "lead": lead, "capture": m["raw_key"],
+            "capture_id": cid, "text_status": m["text_status"]}
+
+
+# --- actions: state changes --------------------------------------------------
+
+def _transition(actor, research_id, lead_id_, to, reason):
+    doc = _load(research_id)
+    lead = _find(doc, lead_id_)
+    if lead["state"] == to:
+        return {"research_id": research_id, "lead": lead, "changed": False}
+    if lead["state"] not in OPEN:
+        raise ValueError(f"lead {lead_id_} is {lead['state']}; only Capture changes it now")
+    before = lead["state"]
+    lead["state"], lead["state_reason"] = to, reason
+    _save(doc, actor)
+    return {"research_id": research_id, "lead": lead, "changed": True, "from": before}
+
+
+@action("leads.approve", stage="survey", summary="Approve a lead for capture; a human may record a site's permission here",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "lead_id"],
+                "properties": {**RID, "lead_id": {"type": "string"},
+                               "permission": {"type": "string", "minLength": 3,
+                                              "description": "human only: the permission received (who, when, terms)"},
+                               "contact": {"type": "string"},
+                               "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]}}})
+def approve(actor, research_id, lead_id, permission=None, contact=None, rights=None):
+    doc = _load(research_id)
+    lead = _find(doc, lead_id)
+    status = lead["permission"]["status"]
+    if status == "blocked":
+        raise PermissionDenied(f"lead {lead_id} is blocked ({lead['permission']['basis']}); it cannot be approved")
+    if permission is not None:
+        require_human(actor, "recording a site permission")
+        lead["permission"] = {"status": "allowed",
+                              "basis": f"permission recorded by {actor['name']} on {lineage.now()[:10]}: {permission}",
+                              "contact": contact or lead["permission"].get("contact")}
+        if rights:
+            lead["rights"] = rights
+        _save(doc, actor)
+    elif status == "ask_first":
+        raise PermissionDenied(f"lead {lead_id} is ask first ({lead['permission']['basis']}): "
+                               "park or reject it, or a human approves it with permission=...")
+    return _transition(actor, research_id, lead_id, "approved", None)
+
+
+@action("leads.park", stage="survey", summary="Park a lead (keep it, do not capture yet)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "lead_id"],
+                "properties": {**RID, "lead_id": {"type": "string"}, "reason": {"type": "string"}}})
+def park(actor, research_id, lead_id, reason=None):
+    return _transition(actor, research_id, lead_id, "parked", reason)
+
+
+@action("leads.reject", stage="survey", summary="Reject a lead",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "lead_id"],
+                "properties": {**RID, "lead_id": {"type": "string"}, "reason": {"type": "string"}}})
+def reject(actor, research_id, lead_id, reason=None):
+    return _transition(actor, research_id, lead_id, "rejected", reason)
+
+
+# --- survey.run --------------------------------------------------------------
+
+def place_names(brief: dict) -> list[str]:
+    p = brief["place"]
+    names = [n.strip() for n in (p.get("name") or "").split(" - ") if n.strip()]
+    if p.get("query") and p["query"] not in names:
+        names.insert(0, p["query"])
+    return list(dict.fromkeys(names)) or [p["query"]]
+
+
+@action("survey.run", stage="survey", summary="Search for leads in each language, judge them with the survey agent, merge into leads.json",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID,
+                               "backend": {"type": "string", "description": "search backend: agent (default) or serpapi"},
+                               "languages": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]{2,3}$"}},
+                               "lenses": {"type": "array", "items": {"enum": ["crags", "guidebooks", "forums", "social", "access"]}},
+                               "num": {"type": "integer", "minimum": 1, "maximum": 20},
+                               "max_extra_searches": {"type": "integer", "minimum": 0, "maximum": 20},
+                               "ungated": {"type": "boolean", "description": "run although the survey agent has not passed its test-split eval; output is stamped gate=ungated"}}})
+def run_survey(actor, research_id, backend="agent", languages=None, lenses=None, num=8, max_extra_searches=3,
+               ungated=False):
+    brief = _brief(research_id)
+    if backend not in search.BACKENDS:
+        raise ValueError(f"unknown search backend {backend!r} (have: {', '.join(search.BACKENDS)})")
+    g = gate.check("survey", ungated)
+    langs = list(dict.fromkeys(languages or brief["languages"]))
+    names = place_names(brief)
+    run = lineage.start_run(research_id, "survey", actor,
+                            {"backend": backend, "languages": langs, "lenses": lenses, "num": num, "gate": g})
+    doc = _load(research_id)
+    defaults = add_defaults(doc, brief, actor, run)
+    name_q = " OR ".join(f'"{n}"' for n in names)
+
+    searches, refusals, judged_all, errors = [], [], [], []
+    tally = {"new": 0, "same": 0, "merged": 0, "junk": 0}
+    for lang in langs:
+        results, seen = [], set()
+        for lens, tmpl in LENSES.get(lang, LENSES["en"]).items():
+            if lenses and lens not in lenses:
+                continue
+            q = tmpl.format(names=name_q)
+            try:
+                rows = search.search(q, lang=lang, num=num, backend=backend, research_id=research_id,
+                                     run=run, actor=actor)
+            except search.SearchBudgetError as e:
+                refusals.append(f"{lang}/{lens}: {e}")
+                continue
+            except Exception as e:  # one failed search does not stop the survey
+                errors.append(f"search {lang}/{lens}: {type(e).__name__}: {e}")
+                continue
+            cap = search.capture_of(research_id, backend, q, lang, num)
+            searches.append({"lang": lang, "lens": lens, "query": q, "results": len(rows), "capture": cap})
+            for r in rows:
+                n = ids.normalise_url(r["url"])
+                if n not in seen:
+                    seen.add(n)
+                    results.append({**r, "query": q, "lang": lang, "lens": lens, "_capture": cap})
+        inp = {"place": {"name": names[0], "names": names[1:], "region": brief["place"].get("region"),
+                         "country": brief["place"].get("country"),
+                         "country_code": brief["place"].get("country_code"),
+                         "lat": brief["place"].get("lat"), "lon": brief["place"].get("lon")},
+               "languages": [lang], "max_extra_searches": max_extra_searches,
+               "results": [{k: v for k, v in r.items() if k != "_capture"} for r in results]}
+        try:
+            out = agents.run_agent("survey", inp, call=AGENT_CALL)
+        except Exception as e:
+            errors.append(f"survey agent {lang}: {type(e).__name__}: {e}")
+            continue
+        by_url = {ids.normalise_url(r["url"]): r for r in results}
+        for j in out["leads"]:
+            judged_all.append({**j, "search_lang": lang})
+            if not j["keep"]:
+                tally["junk"] += 1
+                continue
+            r = by_url.get(ids.normalise_url(j["url"])) if j.get("url") else None
+            via = ({"backend": backend, "query": r["query"], "lang": r["lang"], "capture": r["_capture"]} if r
+                   else {"backend": "survey-agent", "query": None, "lang": lang, "capture": None})
+            try:
+                lead = new_lead(kind=j["kind"], title=j["title"], url=j.get("url"), language=j["language"],
+                                actor=actor, run=run, found_via=via, isbn=j.get("isbn"),
+                                notes=f"{j['topic']}: {j['reason']}")
+            except Exception as e:
+                errors.append(f"lead {j.get('url')}: {type(e).__name__}: {e}")
+                continue
+            tally[merge(doc, lead)] += 1
+
+    report_key = f"{ids.research_prefix(research_id)}/survey/{run}.json"
+    lineage.write_json(report_key, {"searches": searches, "refusals": refusals, "errors": errors,
+                                    "judged": judged_all},
+                       research_id=research_id, run=run, stage="survey", actor=actor,
+                       derived_from=[s["capture"] for s in searches if s["capture"]], gate=g)
+    _save(doc, actor, run, g)
+    return {"research_id": research_id, "run": run, "gate": g, "languages": langs, "searches": len(searches),
+            "refusals": refusals, "errors": errors, "defaults_added": defaults, **tally,
+            "report": report_key, "counts": _counts(doc["leads"])}

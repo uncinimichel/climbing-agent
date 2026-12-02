@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "recipe: which pages of one domain (or which upload type) to capture",
+  "type": "object", "additionalProperties": false,
+  "required": ["domain", "kind", "status"],
+  "properties": {
+    "domain": {"type": "string", "minLength": 1, "description": "host without www, or upload-<type>"},
+    "kind": {"enum": ["site", "upload"]},
+    "input_type": {"enum": ["pdf", "photo", "sketch", null]},
+    "status": {"enum": ["draft", "approved", "broken", "builtin", "rejected"]},
+    "start_urls": {"type": "array", "items": {"type": "string"}},
+    "follow": {"type": "array", "items": {"type": "string"}, "description": "regexes: index pages whose links are followed"},
+    "content": {"type": "array", "items": {"type": "string"}, "description": "regexes: content pages (images downloaded)"},
+    "max_depth": {"type": "integer", "minimum": 0, "maximum": 5},
+    "max_pages": {"type": "integer", "minimum": 1, "maximum": 500},
+    "max_images": {"type": "integer", "minimum": 0, "maximum": 50},
+    "main_selector": {"type": ["string", "null"]},
+    "image_selector": {"type": ["string", "null"]},
+    "text": {"type": "string", "description": "upload recipes: how text is derived"},
+    "notes": {"type": "string"},
+    "proposed_by": {"type": ["object", "null"]},
+    "proposed_at": {"type": ["string", "null"]},
+    "approved_by": {"type": ["object", "null"]},
+    "approved_at": {"type": ["string", "null"]},
+    "broken_reason": {"type": ["string", "null"]},
+    "rejected_by": {"type": ["object", "null"]},
+    "rejected_at": {"type": ["string", "null"]},
+    "reject_reason": {"type": ["string", "null"]}
+  },
+  "if": {"properties": {"kind": {"const": "site"}}},
+  "then": {"required": ["start_urls", "follow", "content", "max_depth", "max_pages"]}
+}

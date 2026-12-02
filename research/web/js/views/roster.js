@@ -1,0 +1,138 @@
+// Roster and capture: crags and routes on the map and in a list, the search flag and the
+// hand ticks; the budget plan is shown before anything runs, then the queue status.
+import { call } from '../api.js';
+import { h, clear, chip, toast, confirmDlg, ago, fmtVal } from '../dom.js';
+import { state, rail, setKeys, refresh } from '../app.js';
+import { makeMap, cragIcon } from '../map.js';
+import { startStage, startButton, backendCosts } from '../runs.js';
+import { go, href } from '../app.js';
+
+export async function render({ rid, main }) {
+  let [roster, plan, cstat] = await Promise.all([
+    call('roster.get', { research_id: rid }).then(r => r.roster).catch(() => null),
+    call('capture.plan', { research_id: rid }),
+    call('capture.status', { research_id: rid }),
+  ]);
+  main.className = 'l-wide';
+  const center = h('section', { class: 'pane center' });
+  const side = h('aside', { class: 'pane side' });
+  main.append(rail('search_budget'), center, side);
+  let selCrag = null, map = null;
+  const markers = {};
+  const onlyFilter = { v: false };
+
+  function drawCenter() {
+    clear(center);
+    if (!roster) {
+      center.append(h('div', { class: 'empty' }, h('b', {}, 'No roster yet.'), 'The roster is built from the climbing databases over the brief’s box. ',
+        h('div', { style: { marginTop: '10px' } }, startButton(rid, 'roster.build', 'Build the roster…', () => go(href(rid, 'roster'))))));
+      return;
+    }
+    const routes = roster.crags.flatMap(c => c.routes);
+    const mapEl = h('div', { class: 'lmap', style: { height: '300px' } });
+    center.append(
+      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Roster · ${roster.lineage?.run || ''}`),
+        h('h1', {}, `${roster.crags.length} crags, ${routes.length} routes`),
+        h('div', { class: 'row muted', style: { fontSize: '13px' } },
+          `${routes.filter(r => r.search).length} routes pass the search filter (${state.brief?.route_filter?.min_pitches ?? 2}+ pitches) · ${routes.filter(r => r.ticked).length} ticked by hand`,
+          h('span', { class: 'spacer' }),
+          h('label', { class: 'row' }, h('input', { type: 'checkbox', class: 'cb', checked: onlyFilter.v, onchange: e => { onlyFilter.v = e.target.checked; drawCenter(); } }), 'only routes that will be searched')),
+        h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))))),
+      h('div', { style: { padding: '12px 22px 6px' } }, mapEl),
+    );
+    for (const c of roster.crags) {
+      const rs = c.routes.filter(r => !onlyFilter.v || r.search || r.ticked);
+      if (onlyFilter.v && !rs.length) continue;
+      center.append(h('div', { class: 'crag', dataset: { id: c.id } },
+        h('div', { class: 'crag-h', onclick: () => focusCrag(c.id) },
+          h('h3', {}, c.name), h('span', { class: 'd' }, `${c.routes.length} routes`),
+          c.distance_km != null ? h('span', { class: 'd' }, `${c.distance_km} km from the point`) : h('span', { class: 'd' }, 'no position'),
+          h('span', { class: 'spacer' }), ...c.sources.map(s => chip(s.source))),
+        rs.length ? h('table', { class: 'tbl route-tbl' },
+          h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', {}, 'Grade'),
+            h('th', { class: 'num' }, 'Length'), h('th', { class: 'num' }, 'Pitches'), h('th', {}, 'Sources'), h('th', {}, 'Searched by name'))),
+          h('tbody', {}, rs.map(r => h('tr', {},
+            h('td', {}, h('input', { type: 'checkbox', class: 'cb', checked: r.ticked, 'aria-label': `tick ${r.name}`, onchange: e => tick(r, e.target.checked) })),
+            h('td', {}, r.name, r.other_names?.length ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, r.other_names.join(' · ')) : null),
+            h('td', {}, fmtVal(r.grade)), h('td', { class: 'num' }, r.length_m != null ? `${r.length_m} m` : '—'),
+            h('td', { class: 'num' }, r.pitches ?? '—'), h('td', {}, r.sources.map(s => s.source).join(', ')),
+            h('td', {}, r.search ? chip('filter', 's-approved') : r.ticked ? chip('ticked', 's-approved') : h('span', { class: 'muted' }, 'crag search only'))))))
+          : null));
+    }
+    drawMap(mapEl);
+  }
+
+  function drawMap(el) {
+    map = makeMap(el, { center: [state.brief.place.lat, state.brief.place.lon], zoom: 12 });
+    if (!map) return;
+    const L = window.L;
+    const circle = L.circle([state.brief.place.lat, state.brief.place.lon], { radius: state.brief.radius_km * 1000, color: '#888', weight: 1.2, fillOpacity: 0.03, dashArray: '4 4' }).addTo(map);
+    map.fitBounds(circle.getBounds(), { padding: [4, 4] });
+    for (const c of roster.crags) {
+      if (c.lat == null) continue;
+      markers[c.id] = L.marker([c.lat, c.lon], { icon: cragIcon() }).addTo(map)
+        .bindTooltip(`${c.name} · ${c.routes.length} routes`, { direction: 'top' })
+        .on('click', () => focusCrag(c.id, false));
+    }
+  }
+
+  function focusCrag(id, pan = true) {
+    selCrag = id;
+    const c = roster.crags.find(x => x.id === id);
+    center.querySelectorAll('.crag').forEach(e => e.classList.toggle('on', e.dataset.id === id));
+    const el = center.querySelector(`.crag[data-id="${CSS.escape(id)}"]`);
+    if (!pan && el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (pan && map && c?.lat != null) { map.setView([c.lat, c.lon], 15); markers[id]?.openTooltip(); }
+  }
+
+  async function tick(r, ticked) {
+    try {
+      await call('roster.tick', { research_id: rid, route_ids: [r.id], ticked });
+      toast(`${ticked ? 'Ticked' : 'Unticked'}: ${r.name}`);
+      [roster, plan] = await Promise.all([call('roster.get', { research_id: rid }).then(x => x.roster), call('capture.plan', { research_id: rid })]);
+      await refresh();
+      drawSide();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function drawSide() {
+    clear(side);
+    const q = plan.quota || {};
+    const jobs = cstat.jobs || {};
+    const kinds = Object.keys(jobs);
+    const st = [...new Set(kinds.flatMap(k => Object.keys(jobs[k])))];
+    side.append(
+      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Capture · before anything runs'), h('h2', {}, 'Search budget')),
+      h('div', { class: 'pane-b' },
+        h('div', { class: 'box' },
+          h('div', { style: { fontSize: '15px', fontWeight: 600, marginBottom: '2px' } }, `${plan.searches} name searches waiting`),
+          h('div', { class: 'muted', style: { fontSize: '12px', marginBottom: '8px' } }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them; you choose when you start.`),
+          backendCosts(plan, 'agent'),
+          h('div', { class: 'muted', style: { fontSize: '12px', marginBottom: '10px' } }, `Languages: ${(plan.languages || []).join(', ')} · ${plan.fetch_jobs} approved leads to fetch`),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn primary', onclick: runCapture, disabled: !plan.searches && !plan.fetch_jobs }, 'Start capture…'),
+            h('span', { class: 'muted', style: { fontSize: '12px' } }, 'You see the plan and confirm before anything is fetched or searched.'))),
+        h('h2', { style: { margin: '18px 0 6px' } }, 'Queue'),
+        cstat.stopped ? h('p', { class: 'note' }, `Stopped ${ago(cstat.stopped.at)}: ${cstat.stopped.reason} (${cstat.stopped.run}).`) : h('p', { class: 'note' }, 'The queue has not run yet.'),
+        kinds.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Job'), st.map(s => h('th', { class: 'num' }, s)))),
+          h('tbody', {}, kinds.map(k => h('tr', {}, h('td', {}, k), st.map(s => h('td', { class: 'num' }, String(jobs[k][s] ?? 0)))))))
+          : h('p', { class: 'muted' }, 'No jobs queued.'),
+        h('h2', { style: { margin: '18px 0 6px' } }, 'Captures per source'),
+        h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
+          h('tbody', {}, Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0)).map(([s, v]) => h('tr', {},
+            h('td', {}, s), h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0))))))));
+  }
+
+  async function runCapture() {
+    await startStage(rid, 'capture.run', { onDone: async () => {
+      [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
+      await refresh(); drawSide();
+    } });
+  }
+
+  drawCenter(); drawSide();
+  const ids = () => roster ? roster.crags.map(c => c.id) : [];
+  setKeys([
+    [['j', 'k'], 'crag', e => { const a = ids(); const i = a.indexOf(selCrag); focusCrag(a[Math.max(0, Math.min(a.length - 1, i + (e.key === 'j' ? 1 : -1)))]); }],
+  ]);
+}

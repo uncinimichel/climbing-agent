@@ -1,0 +1,10 @@
+{
+  "name": "matching",
+  "model": "sonnet",
+  "tools": [],
+  "threshold": 0.85,
+  "pass_marks": {"no_wrong_merge": 0.98, "no_missed_merge": 0.90},
+  "gold": {"items": "../../../research-data/_gold/matching/items.jsonl",
+           "split": "../../../research-data/_gold/matching/split.json"},
+  "notes": "Gold is built at run time by `python -m research.agents.matching.scorer convert` from the private Costa Blanca labels (never copied into this repo) plus research-data/_gold/matching/human.jsonl (every human match decision). Both files are git-ignored. Metrics: wrong_merge_rate (strict: any proposal whose records a human split, or a proposal on an item a human was unsure about) <= 0.02 is gated as no_wrong_merge >= 0.98; missed_merge_rate <= 0.10 as no_missed_merge >= 0.90; human_share is reported."
+}

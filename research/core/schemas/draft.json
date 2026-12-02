@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/draft.json",
+  "title": "draft: research/<id>/draft/<crag>/<route>.json, normalised candidates per field",
+  "type": "object", "additionalProperties": false,
+  "required": ["research_id", "crag", "route", "match_group", "fields", "pitches"],
+  "properties": {
+    "lineage": {"$ref": "common.json#/$defs/lineage"},
+    "research_id": {"type": "string", "minLength": 1},
+    "crag": {"type": "string", "minLength": 1},
+    "route": {"type": "string", "minLength": 1},
+    "crag_group": {"oneOf": [{"$ref": "common.json#/$defs/key"}, {"type": "null"}],
+                   "description": "the human-confirmed crag group (match/crags/<c-id>.json) the crag name comes from, if any"},
+    "crag_alternates": {"type": "array", "items": {"type": "string"},
+                        "description": "other names of the same crag in that confirmed crag group"},
+    "match_group": {"$ref": "common.json#/$defs/key"},
+    "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/draft_field"}},
+    "pitches": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["number", "fields"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/draft_field"}}
+      }
+    }}
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object", "additionalProperties": false, "required": ["record", "value", "original"],
+      "properties": {
+        "record": {"$ref": "common.json#/$defs/key", "description": "native record key"},
+        "value": {"description": "normalised: English, metres; grades keep their native value"},
+        "original": {"description": "the native field (value, as_written, evidence) unchanged"},
+        "english": {"type": ["string", "null"]},
+        "ladder": {"type": ["number", "null"], "description": "position on the internal difficulty ladder"},
+        "approx_uk_tech": {"type": ["string", "null"], "description": "approximate British technical equivalent"},
+        "english_note": {"type": ["string", "null"], "description": "why english is absent or how to read it (e.g. a descent translation is a reading aid only; a translation discarded for a number or grade mismatch)"},
+        "tag": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["value", "by", "keyword", "note"],
+          "properties": {"value": {"type": "string"}, "by": {"const": "keyword"},
+                         "keyword": {"type": "string", "minLength": 1}, "note": {"type": "string"}}}],
+          "description": "descent.methods.<n>: a method tag assigned by code from a keyword in the source's words (never without its keyword)"},
+        "legacy": {"type": "boolean", "description": "descent.method: a category assigned by an earlier extraction, not the source's words"},
+        "legacy_note": {"type": "string"}
+      }
+    },
+    "draft_field": {
+      "type": "object", "additionalProperties": false, "required": ["candidates", "best", "agree", "disputed"],
+      "properties": {
+        "candidates": {"type": "array", "items": {"$ref": "#/$defs/candidate"}},
+        "best": {"type": ["integer", "null"], "description": "index of the best-supported candidate"},
+        "agree": {"type": "integer", "minimum": 0},
+        "disputed": {"type": "boolean"}
+      }
+    }
+  }
+}

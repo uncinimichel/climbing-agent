@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/match-group.json",
+  "title": "match group: native records judged to be one route",
+  "type": "object", "additionalProperties": false,
+  "required": ["id", "research_id", "records", "score", "reasons", "state", "proposed_by"],
+  "properties": {
+    "lineage": {"$ref": "common.json#/$defs/lineage"},
+    "id": {"type": "string", "minLength": 1},
+    "research_id": {"type": "string", "minLength": 1},
+    "roster_route": {"type": ["string", "null"]},
+    "kind": {"enum": ["route", "crag"], "description": "absent = route. A crag group says several crag names are one crag; its records are the native records naming them"},
+    "crags": {"type": "array", "items": {"type": "string"}, "description": "crag group only: the crag names as written"},
+    "relation": {"enum": ["same", "part_of"], "description": "crag group only: same = one crag under several names; part_of = crags[0] is part of crags[1] (a tower of a group). Absent = same"},
+    "records": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.json#/$defs/key"}},
+    "identities": {"type": "array", "items": {"type": "string"}, "description": "stable member identities, aligned with records: <source>/<capture id>/<route slug> for page records, <source>/<id> for database records; they survive a re-extraction"},
+    "remaps": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["at", "old", "new"],
+      "properties": {"at": {"type": "string"}, "run": {"type": "string"}, "old": {"type": "string"}, "new": {"type": ["string", "null"]}, "note": {"type": "string"}}},
+      "description": "re-extractions applied to this group: old record key -> new record key of the same identity"},
+    "score": {"type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "null for a manual mapping"},
+    "threshold": {"type": ["number", "null"]},
+    "reasons": {"type": "array", "items": {"type": "string"}},
+    "state": {"enum": ["proposed", "needs_mapping", "single", "confirmed", "rejected", "manual", "needs_recheck", "superseded"],
+              "description": "proposed: at or above the threshold, awaiting a human. needs_mapping: below it, a human maps by hand. single: one record with no candidate in other sources. confirmed/rejected/manual: human decisions. needs_recheck: a confirmed or mapped group whose pages were re-extracted and changed (a route gone or new); a human re-confirms. superseded: a crag proposal a later run did not make again (kept, hidden by default)"},
+    "proposed_by": {"$ref": "common.json#/$defs/actor"},
+    "decided_by": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/actor"}]},
+    "decided_at": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"state": {"enum": ["confirmed", "rejected", "manual"]}}},
+     "then": {"required": ["decided_by"],
+              "properties": {"decided_by": {"$ref": "common.json#/$defs/actor",
+                                            "properties": {"kind": {"const": "human"}}}}}}
+  ]
+}

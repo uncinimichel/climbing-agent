@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit input: one field of one native record, its quote, and the text around the quote",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "route",
+    "field",
+    "meaning",
+    "value",
+    "quote",
+    "window",
+    "descent"
+  ],
+  "properties": {
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "crag"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "crag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "field": {
+      "type": "string",
+      "minLength": 1,
+      "description": "field path in the native record (an id only; judge against `meaning`), e.g. length, descent.stations[0], other_stated[3]"
+    },
+    "value": {
+      "type": "string",
+      "description": "the value as the record holds it, written out"
+    },
+    "quote": {
+      "type": "string",
+      "minLength": 1
+    },
+    "window": {
+      "type": "string",
+      "description": "the cleaned page text around the quote"
+    },
+    "descent": {
+      "type": "boolean",
+      "description": "true for descent and abseil facts"
+    },
+    "meaning": {
+      "type": "string",
+      "minLength": 1,
+      "description": "what the value claims, in one plain sentence (from the field-meaning table in research/stages/audit.py); the field path itself is only an id"
+    }
+  }
+}

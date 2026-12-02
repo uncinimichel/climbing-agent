@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "survey agent output: one judgement per source",
+  "type": "object", "additionalProperties": false,
+  "required": ["leads"],
+  "properties": {
+    "leads": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["title", "keep", "kind", "language", "topic", "reason"],
+        "properties": {
+          "url": {"type": ["string", "null"], "description": "copied exactly from a result or from your own search; null only for a book with no page"},
+          "title": {"type": "string", "minLength": 1},
+          "keep": {"type": "boolean", "description": "false for junk: shops, hotels, hiking-only, other places, dead pages"},
+          "kind": {"enum": ["database", "website", "social", "search_result", "book_to_buy"]},
+          "language": {"type": "string", "pattern": "^[a-z]{2,3}$"},
+          "topic": {"enum": ["crags_routes", "guidebook", "forum", "social_video", "access_news", "other"]},
+          "isbn": {"type": ["string", "null"]},
+          "from_results": {"type": "boolean", "description": "true if the url came from the input results, false if you found it yourself"},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 300}
+        }
+      }
+    }
+  }
+}

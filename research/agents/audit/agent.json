@@ -1,0 +1,15 @@
+{
+  "name": "audit",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {
+    "accuracy": 0.85,
+    "flag_recall": 0.9
+  },
+  "pass_marks_status": "provisional: proposed 2026-12-02 from a 42-item invented gold set (other_stated, descent stations and methods added), to be confirmed by a human",
+  "gold": {
+    "items": "gold/items.jsonl",
+    "split": "gold/split.json"
+  },
+  "notes": "Citation audit: does one quote support one field value for THIS route? Gold is hand-written with invented crags and routes (no scraped text), tracked in gold/. Metrics: accuracy (exact verdict); flag_recall (items whose gold verdict is not 'supported' that the agent did not call 'supported'); hard_fail = a descent item the agent calls 'supported' when gold says otherwise (descent rule). Every input carries `meaning`: the sentence the value claims, from FIELD_MEANINGS / OTHER_LABELS in research/stages/audit.py (gold items are built with the same table)."
+}

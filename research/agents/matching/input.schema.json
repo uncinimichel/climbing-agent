@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "matching agent input: two or more candidate route records from different sources",
+  "type": "object", "additionalProperties": false, "required": ["records"],
+  "properties": {
+    "records": {
+      "type": "array", "minItems": 2, "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ref", "source", "url", "name", "crag", "sector", "grade", "length", "pitches", "first_ascent", "description"],
+        "properties": {
+          "ref": {"type": "string", "pattern": "^r[0-9]+$"},
+          "source": {"type": "string"},
+          "url": {"type": "string"},
+          "name": {"type": "string"},
+          "crag": {"type": ["string", "null"]},
+          "sector": {"type": ["string", "null"]},
+          "grade": {"type": ["string", "null"], "description": "as written, with the system in brackets when known"},
+          "length": {"type": ["string", "null"], "description": "as written with unit, e.g. '700 m'"},
+          "pitches": {"type": ["integer", "null"]},
+          "first_ascent": {"type": ["string", "null"]},
+          "description": {"type": ["string", "null"], "description": "first few hundred characters, original language"},
+          "link_up": {"type": ["array", "null"], "items": {"type": "string"},
+                      "description": "when the source states this record is a link-up: the routes it joins"}
+        }
+      }
+    }
+  }
+}

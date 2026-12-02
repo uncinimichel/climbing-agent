@@ -1,0 +1,38 @@
+// Plain help: the nine stages in one line each, the two inks, and what "ungated" means.
+import { h, clear, srcTag, curTag, chip } from './dom.js';
+
+export const STAGE_HELP = [
+  ['Brief', 'You name a place and a radius. That fixes the area and mints the research id.', 'you'],
+  ['Survey', 'An agent searches the web in each language for leads. Nothing is fetched until you approve a lead.', 'agent + you'],
+  ['Roster', 'The climbing databases list every known crag and route in the area. No model.', 'code'],
+  ['Capture', 'Approved pages, pictures and files are stored privately, exactly as fetched.', 'code'],
+  ['Extract', 'An agent reads each page into a record per route, every value with its quote.', 'agent'],
+  ['Match', 'An agent groups records from different sources that are the same route. You confirm.', 'agent + you'],
+  ['Normalise', 'Drafts in metres and one grade ladder, with an English reading aid beside the original.', 'code + translation'],
+  ['Review', 'You decide every field. The descent is yours alone: quoted from a source, or entered by you.', 'you'],
+  ['Publish', 'You publish a new version of the curated record the trip planner reads.', 'you'],
+];
+
+export function helpBody() {
+  return h('div', { class: 'help' },
+    h('ol', { class: 'help-stages' }, STAGE_HELP.map(([n, line, who]) => h('li', {}, h('b', {}, n), h('span', {}, line), h('small', {}, who)))),
+    h('div', { class: 'help-terms' },
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Two inks'),
+        h('p', {}, srcTag('from source'), ' came from a captured page or picture, with its quote. ', curTag('placed by curator'), ' was entered or drawn by a named person.')),
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Ungated'),
+        h('p', {}, chip('ungated', 'gate'), ' Every agent must pass its own exam (an eval on held-back examples) before its output may feed a draft. Until it passes, you can still run it “ungated”: everything it writes is stamped, review warns you, and publishing asks you to accept it explicitly.')),
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Private evidence'),
+        h('p', {}, 'Copyrighted pictures and pages, or ones whose rights are unknown, can support a fact but are never published.'))));
+}
+
+export function openHelp() {
+  let dlg = document.getElementById('helpdlg');
+  if (!dlg) {
+    dlg = h('dialog', { id: 'helpdlg', class: 'wide' });
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+    document.body.append(dlg);
+  }
+  clear(dlg).append(h('div', { class: 'dh row' }, h('h2', {}, 'How the research desk works'), h('span', { class: 'spacer' }),
+    h('button', { class: 'btn small', onclick: () => dlg.close(), autofocus: true }, 'Close')), h('div', { class: 'db' }, helpBody()));
+  dlg.showModal();
+}

@@ -147,7 +147,9 @@ class Store:
                 if not (rel.parts[0] == "routes" or len(rel.parts) >= 4):
                     continue
                 r = json.loads(f.read_text())
-                for pk in r.get("parkings", []):       # legacy PostGIS geom → plain lat/lon
+                if not isinstance(r, dict) or "id" not in r:
+                    continue                           # scrape scratch files (ukc-routes.json) are not route docs
+                for pk in r.get("parkings", []):      # legacy PostGIS geom → plain lat/lon
                     if pk.get("lat") is None and pk.get("geom"):
                         pk["lat"], pk["lon"] = wkb_latlon(pk["geom"])
                 self.routes[r["id"]] = r

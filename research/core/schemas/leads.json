@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/leads.json",
+  "title": "leads file: research/<id>/leads.json",
+  "type": "object", "additionalProperties": false,
+  "required": ["research_id", "leads"],
+  "properties": {
+    "lineage": {"$ref": "common.json#/$defs/lineage"},
+    "research_id": {"type": "string", "minLength": 1},
+    "leads": {"type": "array", "items": {"$ref": "lead.json"}}
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "recipe agent input: a site's landing page and a few sample pages, as outlines",
+  "type": "object", "additionalProperties": false,
+  "required": ["domain", "landing", "samples"],
+  "properties": {
+    "domain": {"type": "string", "minLength": 1},
+    "landing": {"$ref": "#/$defs/outline"},
+    "samples": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/outline"}}
+  },
+  "$defs": {
+    "outline": {
+      "type": "object", "additionalProperties": false,
+      "required": ["url", "title", "headings", "links"],
+      "properties": {
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "headings": {"type": "array", "items": {"type": "string"}},
+        "links": {"type": "array", "items": {"type": "object", "required": ["text", "url"],
+                  "properties": {"text": {"type": "string"}, "url": {"type": "string"}}}},
+        "containers": {"type": "array", "items": {"type": "string"}},
+        "images": {"type": "integer"}
+      }
+    }
+  }
+}

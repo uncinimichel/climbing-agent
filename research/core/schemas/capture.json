@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/capture.json",
+  "title": "capture manifest entry: one fetched page, picture or file",
+  "type": "object", "additionalProperties": false,
+  "required": ["capture_id", "source", "url", "status", "fetched_at"],
+  "properties": {
+    "lineage": {"$ref": "common.json#/$defs/lineage"},
+    "capture_id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "source": {"type": "string", "minLength": 1},
+    "url": {"type": "string", "minLength": 1, "description": "page address, or upload:<name> for uploads"},
+    "lead_id": {"type": ["string", "null"]},
+    "recipe": {"type": ["string", "null"], "description": "recipe key, or null for a database scraper"},
+    "status": {"enum": ["ok", "failed"]},
+    "reason": {"type": ["string", "null"], "description": "why it failed; required when failed"},
+    "fetched_at": {"type": "string"},
+    "http_status": {"type": ["integer", "null"]},
+    "content_type": {"type": ["string", "null"]},
+    "bytes": {"type": ["integer", "null"], "minimum": 0},
+    "sha256": {"type": ["string", "null"]},
+    "raw_key": {"type": ["string", "null"], "description": "verbatim bytes as fetched"},
+    "text_key": {"type": ["string", "null"], "description": "derived cleaned text, regenerable"},
+    "text_status": {"enum": ["extracted", "not_extracted", "none", null], "description": "extracted: text_key holds it; not_extracted: a text format the tools could not read (e.g. scanned PDF); none: not a text format (picture)"},
+    "rights": {"$ref": "common.json#/$defs/rights"},
+    "parent": {"type": ["string", "null"], "description": "capture id of the page this picture/file was found on"},
+    "alt": {"type": ["string", "null"], "description": "picture: the img alt text on its page"},
+    "caption": {"type": ["string", "null"], "description": "picture: its caption on the page (figcaption, thumb caption)"},
+    "nearby": {"type": ["string", "null"], "description": "picture: page text just before and after it"}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "failed"}}},
+     "then": {"required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1}}}},
+    {"if": {"properties": {"status": {"const": "ok"}}},
+     "then": {"required": ["raw_key"], "properties": {"raw_key": {"type": "string", "minLength": 1}}}}
+  ]
+}

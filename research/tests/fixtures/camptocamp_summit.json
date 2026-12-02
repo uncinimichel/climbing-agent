@@ -1,0 +1,32 @@
+{
+  "waypoint": {
+    "document_id": 40595,
+    "waypoint_type": "summit",
+    "elevation": 2999,
+    "geometry": {"geom": "{\"type\": \"Point\", \"coordinates\": [1369500.0, 5880100.0]}"},
+    "locales": [
+      {"lang": "it", "title": "Cima Grande di Lavaredo", "summary": "La cima principale."},
+      {"lang": "de", "title": "Grosse Zinne", "summary": null}
+    ],
+    "orientations": ["N", "S"],
+    "rock_types": ["dolomie"]
+  },
+  "routes": [
+    {"document_id": 54558, "activities": ["rock_climbing", "mountain_climbing"],
+     "locales": [{"lang": "it", "title": "Spigolo Giallo", "summary": "Classico spigolo."}],
+     "rock_free_rating": "6a", "global_rating": "TD", "height_diff_difficulties": 330,
+     "climbing_outdoor_type": "multi"},
+    {"document_id": 1542291, "activities": ["mountain_climbing"],
+     "locales": [{"lang": "sl", "title": "Mazzorana - Milani (JZ raz)", "summary": null}],
+     "rock_free_rating": null, "global_rating": "TD-", "height_diff_difficulties": null,
+     "climbing_outdoor_type": "multi"},
+    {"document_id": 999001, "activities": ["rock_climbing"],
+     "locales": [{"lang": "it", "title": "Monotiro di prova", "summary": null}],
+     "rock_free_rating": "5c", "global_rating": null, "height_diff_difficulties": 25,
+     "climbing_outdoor_type": "single"},
+    {"document_id": 1352555, "activities": ["hiking"],
+     "locales": [{"lang": "fr", "title": "Tour des Tre Cime", "summary": null}],
+     "rock_free_rating": null, "global_rating": null, "height_diff_difficulties": null,
+     "climbing_outdoor_type": null}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "recipe",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {},
+  "gold": {"items": null, "split": null},
+  "notes": "Input is page outlines only (titles, headings, links, containers), never whole pages, so no tools. Gold to build: per domain, every known URL plus the hand-picked content pages (scorer.py: recall and precision of the pages the recipe selects). Pass marks are a human decision; none set yet."
+}

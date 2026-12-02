@@ -1,0 +1,8 @@
+{
+  "domain": "upload-pdf",
+  "kind": "upload",
+  "input_type": "pdf",
+  "status": "builtin",
+  "text": "pypdf",
+  "notes": "Uploads are stored verbatim as one capture. Text is extracted with pypdf when the PDF has a text layer; otherwise text_status is not_extracted."
+}

@@ -1,0 +1,125 @@
+"""Agent runner. An agent is a folder research/agents/<name>/:
+
+    agent.json          {"name", "model", "tools": [...], "pass_marks": {metric: min},
+                         "gold": {"items": path|null, "split": path|null}}
+    prompt.md           the prompt; "{{input}}" and "{{output_schema}}" are filled in
+                        (if absent, both are appended)
+    input.schema.json   validated before the call
+    output.schema.json  validated after; one retry with the error, then raise
+
+The model is called through the `claude` command on the subscription
+(`claude -p <prompt> --model <model> --output-format json`), as ingest/llm.py
+does. No API key, no SDK. Pass `call=` to replace the command (tests, or a
+Strands/Bedrock call later): call(prompt, model, tools) -> the model's text.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Callable
+
+from research.core.schemas import SchemaError, errors
+
+AGENTS_DIR = Path(__file__).resolve().parents[1] / "agents"
+
+
+class AgentError(RuntimeError):
+    pass
+
+
+DATA_PREFIX = "data:"
+
+
+def gold_path(p, agent_dir: Path):
+    """Resolve one agent.json gold path. "data:<key>" is a key under the data root
+    (RESEARCH_DATA_DIR or research-data/), so gold follows the data root wherever it is.
+    A relative path that lands inside the default research-data/ folder is re-rooted
+    the same way (older agent.json files). Anything else is returned unchanged
+    (evalkit resolves it against the agent folder)."""
+    from research.core import store
+    if not isinstance(p, str) or not p:
+        return p
+    if p.startswith(DATA_PREFIX):
+        return str(store.root() / p[len(DATA_PREFIX):])
+    q = Path(p).expanduser()
+    if q.is_absolute() or p.startswith("~"):
+        return p
+    default = (store.REPO_ROOT / "research-data").resolve()
+    full = (agent_dir / q).resolve()
+    if full == default or default in full.parents:
+        return str(store.root() / full.relative_to(default))
+    return p
+
+
+def load(name: str, agents_dir: Path | None = None) -> dict:
+    d = (agents_dir or AGENTS_DIR) / name
+    if not (d / "agent.json").exists():
+        raise AgentError(f"no agent folder {d}")
+    cfg = json.loads((d / "agent.json").read_text())
+    if isinstance(cfg.get("gold"), dict):
+        cfg["gold"] = {k: (gold_path(v, d) if k in ("items", "split") else v) for k, v in cfg["gold"].items()}
+    return {"dir": d, "config": cfg,
+            "prompt": (d / "prompt.md").read_text() if (d / "prompt.md").exists() else "",
+            "input_schema": json.loads((d / "input.schema.json").read_text()),
+            "output_schema": json.loads((d / "output.schema.json").read_text())}
+
+
+def render(prompt: str, input_doc, output_schema: dict) -> str:
+    inp = json.dumps(input_doc, indent=2, ensure_ascii=False)
+    out = json.dumps(output_schema, indent=2)
+    if "{{input}}" not in prompt:
+        prompt += "\n\n## Input\n\n```json\n{{input}}\n```\n"
+    if "{{output_schema}}" not in prompt:
+        prompt += ("\n\n## Output\n\nReply with one JSON document only, valid against this schema:"
+                   "\n\n```json\n{{output_schema}}\n```\n")
+    return prompt.replace("{{input}}", inp).replace("{{output_schema}}", out)
+
+
+def claude_call(prompt: str, model: str, tools: list[str]) -> str:
+    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json"]
+    if tools:
+        argv += ["--allowedTools", ",".join(tools)]
+    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900)
+    if proc.returncode != 0:
+        raise AgentError(f"claude exited {proc.returncode}: {proc.stderr.strip()[:400]}")
+    payload = json.loads(proc.stdout)
+    if payload.get("is_error"):
+        raise AgentError(f"claude error: {str(payload.get('result'))[:400]}")
+    return payload["result"]
+
+
+def parse(text: str):
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    return json.loads(text)
+
+
+def run_agent(name: str, input_doc, *, call: Callable[[str, str, list], str] | None = None,
+              model: str | None = None, agents_dir: Path | None = None):
+    """Run agent `name` on input_doc and return its schema-valid output."""
+    a = load(name, agents_dir)
+    cfg = a["config"]
+    bad = errors(a["input_schema"], input_doc)
+    if bad:
+        raise SchemaError(f"{name}: invalid input: {'; '.join(bad[:5])}")
+    call = call or claude_call
+    model = model or cfg["model"]
+    prompt = render(a["prompt"], input_doc, a["output_schema"])
+    problem = None
+    for attempt in (1, 2):
+        p = prompt if attempt == 1 else (
+            prompt + f"\n\n## Your previous reply was rejected\n\n{problem}\n\nReply again with valid JSON only.")
+        text = call(p, model, cfg.get("tools", []))
+        try:
+            out = parse(text)
+        except (json.JSONDecodeError, IndexError) as e:
+            problem = f"Not valid JSON: {e}"
+            continue
+        bad = errors(a["output_schema"], out)
+        if not bad:
+            return out
+        problem = "Schema errors: " + "; ".join(bad[:10])
+    raise AgentError(f"{name}: invalid output after retry: {problem}")

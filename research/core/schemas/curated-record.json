@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.research.invalid/curated-record.json",
+  "title": "curated record: one published version of a route (spec 9. Publish)",
+  "type": "object", "additionalProperties": false,
+  "required": ["key", "version", "derived_from", "fields", "pitches", "map_features", "published_by", "published_at"],
+  "properties": {
+    "lineage": {"$ref": "common.json#/$defs/lineage"},
+    "key": {"type": "string", "pattern": "^record/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+\\.json$"},
+    "version": {"type": "integer", "minimum": 1},
+    "research_id": {"type": ["string", "null"]},
+    "legacy": {"type": "boolean"},
+    "derived_from": {"type": "array", "items": {"$ref": "common.json#/$defs/key"},
+                     "description": "uncurated records and decision files this version was built from"},
+    "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/curated_field"}},
+    "pitches": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["number", "fields"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/curated_field"}}
+      }
+    }},
+    "map_features": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "geometry", "origin", "decided_by"],
+      "properties": {
+        "kind": {"$ref": "common.json#/$defs/map_feature_kind"},
+        "label": {"type": ["string", "null"]},
+        "geometry": {"$ref": "common.json#/$defs/geometry"},
+        "origin": {"enum": ["from_source", "placed_by_curator"]},
+        "record": {"type": ["string", "null"], "description": "native record key when from_source"},
+        "decided_by": {"$ref": "common.json#/$defs/actor"}
+      }
+    }},
+    "pictures": {"type": "array", "description": "attached pictures: rights own, open licence or permission held only",
+                 "items": {"$ref": "#/$defs/picture"}},
+    "private_evidence": {"type": "array", "description": "pictures that may not be attached (copyrighted or unknown rights): private links only",
+                         "items": {"$ref": "#/$defs/picture"}},
+    "published_by": {"$ref": "common.json#/$defs/actor", "properties": {"kind": {"const": "human"}}},
+    "published_at": {"type": "string"},
+    "previous_version": {"type": ["integer", "null"]}
+  },
+  "$defs": {
+    "picture": {
+      "type": "object", "additionalProperties": false, "required": ["picture", "capture", "rights"],
+      "properties": {
+        "picture": {"$ref": "common.json#/$defs/key"},
+        "capture": {"$ref": "common.json#/$defs/key"},
+        "caption": {"type": ["string", "null"]},
+        "rights": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/rights"}]},
+        "url": {"type": ["string", "null"], "description": "where the source shows it"},
+        "target": {"type": ["string", "null"], "description": "field or p<n>:<field> it belongs to"}
+      }
+    },
+    "attributed_value": {
+      "type": "object", "additionalProperties": false, "required": ["value", "attribution"],
+      "properties": {
+        "value": {},
+        "original": {"description": "native wording when it came from a source"},
+        "attribution": {
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "properties": {
+            "kind": {"enum": ["source", "curator"]},
+            "record": {"type": ["string", "null"], "description": "native record key"},
+            "evidence": {"type": "array", "items": {"$ref": "common.json#/$defs/evidence"}},
+            "actor": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/actor"}]}
+          },
+          "allOf": [{"if": {"properties": {"kind": {"const": "source"}}},
+                     "then": {"required": ["record"], "properties": {"record": {"type": "string"}}}}]
+        }
+      }
+    },
+    "curated_field": {
+      "description": "One or more attributed values (several when the human cannot decide), plus who decided.",
+      "type": "object", "additionalProperties": false, "required": ["values", "decision", "decided_by", "decided_at"],
+      "properties": {
+        "values": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/attributed_value"}},
+        "decision": {"enum": ["accepted", "picked", "typed", "several", "legacy"]},
+        "decided_by": {"$ref": "common.json#/$defs/actor"},
+        "decided_at": {"type": "string"}
+      }
+    }
+  }
+}

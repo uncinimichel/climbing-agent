@@ -1,0 +1,454 @@
+"""Stage 8, Review: one draft -> human decisions per field (spec "8. Review").
+
+Actions: review.get, review.decide (human only), review.suggest (agents too).
+
+Files, beside the draft research/<id>/draft/<crag>/<route>.json:
+    <route>.decisions.json     human decisions; never touches the draft or native records
+    <route>.suggestions.jsonl  suggested decisions (agents or humans); never count as decisions
+
+Decisions file:
+    {research_id, draft, version, fields: {target: decision}, features: {id: change},
+     descent_not_stated: null | {actor, at}, history: [{at, actor, op, target}], lineage}
+    target  "<field>" for a route field, "p<n>:<field>" for a pitch field
+    decision {field, pitch, choice: accept|pick|type|several, values: [value], note, actor, at}
+    value   {value, candidate, record, original, evidence, entered_by_curator}
+
+Map features: every feature a source states is listed with id "src:<field>:<candidate>:<i>"
+and origin from_source; a curator may keep, move or delete it (a moved one becomes
+placed_by_curator). Added features get id "cur-<n>", origin placed_by_curator, with the actor.
+
+The descent rule: fields whose name starts with descent/abseil/rope_length, and
+abseil_anchor / descent_path features, are the descent section. Nothing there is ever
+suggested by code; agents may only point at a source's quote; every decision there is
+a human's and either cites a source's evidence (pick) or is entered by the curator (type).
+"""
+from __future__ import annotations
+
+import re
+
+from research.core import ids, lineage, store
+from research.core.actions import ActionError, action, require_human
+
+SECTIONS = ("approach", "parking", "descent")
+DESCENT_HEADS = ("descent", "abseil", "rope_length")
+DESCENT_KINDS = ("abseil_anchor", "descent_path")
+SLUG = "^[a-z0-9][a-z0-9-]*$"
+CHOICES = ("accept", "pick", "type", "several")
+_UNSET = object()  # tells "value": null (typed as empty) from no value at all
+
+_ROUTE = {"research_id": {"type": "string"},
+          "crag": {"type": "string", "pattern": SLUG},
+          "route": {"type": "string", "pattern": SLUG}}
+_GEOMETRY = {"type": "object", "required": ["type", "coordinates"],
+             "properties": {"type": {"enum": ["Point", "LineString"]}, "coordinates": {"type": "array"}}}
+_KIND = {"enum": ["parking", "route_start", "belay_anchor", "abseil_anchor", "top_out",
+                  "approach_path", "descent_path", "other"]}
+_VALUE_ITEM = {"type": "object", "additionalProperties": False,
+               "properties": {"candidate": {"type": "integer", "minimum": 0}, "value": {},
+                              "cite": {"type": "integer", "minimum": 0}}}
+
+
+# -- keys and loading ------------------------------------------------------------
+
+def keys(research_id: str, crag: str, route: str) -> dict:
+    base = f"{ids.research_prefix(research_id)}/draft/{crag}/{route}"
+    return {"draft": f"{base}.json", "decisions": f"{base}.decisions.json",
+            "suggestions": f"{base}.suggestions.jsonl"}
+
+
+def load_draft(research_id, crag, route) -> dict:
+    k = keys(research_id, crag, route)["draft"]
+    if not store.exists(k):
+        raise LookupError(f"no draft {k}")
+    return store.read_json(k)
+
+
+def load_decisions(research_id, crag, route) -> dict:
+    k = keys(research_id, crag, route)
+    if store.exists(k["decisions"]):
+        return store.read_json(k["decisions"])
+    return {"research_id": research_id, "draft": k["draft"], "version": 0, "fields": {},
+            "features": {}, "descent_not_stated": None, "history": []}
+
+
+def target_key(field: str, pitch: int | None = None) -> str:
+    return field if pitch is None else f"p{pitch}:{field}"
+
+
+def section_of(field: str, kind: str | None = None) -> str | None:
+    if kind in DESCENT_KINDS:
+        return "descent"
+    head = re.split(r"[.\[]", field, maxsplit=1)[0]
+    if head.startswith(DESCENT_HEADS):
+        return "descent"
+    return head if head in SECTIONS else None
+
+
+def is_descent(field: str) -> bool:
+    return section_of(field) == "descent"
+
+
+def draft_field(draft: dict, field: str, pitch: int | None = None) -> dict:
+    if pitch is None:
+        fields = draft["fields"]
+    else:
+        p = next((p for p in draft["pitches"] if p["number"] == pitch), None)
+        if p is None:
+            raise LookupError(f"draft has no pitch {pitch}")
+        fields = p["fields"]
+    if field not in fields:
+        raise LookupError(f"draft has no field {target_key(field, pitch)!r}")
+    return fields[field]
+
+
+def all_targets(draft: dict):
+    """(field, pitch, draft_field) for every route field, then every pitch field."""
+    for f, df in draft["fields"].items():
+        yield f, None, df
+    for p in draft["pitches"]:
+        for f, df in p["fields"].items():
+            yield f, p["number"], df
+
+
+# -- reading source wording ----------------------------------------------------------
+
+def evidence_of(original) -> list[dict]:
+    """Evidence objects anywhere in a native field or section (quote/picture + capture)."""
+    out = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "capture" in o and ("quote" in o or "picture" in o) and set(o) <= {"capture", "quote", "picture", "note", "path", "key"}:
+                out.append(o)
+                return
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(original)
+    return out
+
+
+def wording_of(original) -> str | None:
+    if isinstance(original, dict):
+        if isinstance(original.get("as_written"), str):
+            return original["as_written"]
+        if isinstance(original.get("text"), dict):
+            return original["text"].get("as_written")
+    return None
+
+
+def features_in(original) -> list[dict]:
+    return list(original.get("map_features") or []) if isinstance(original, dict) else []
+
+
+def candidate_view(i: int, c: dict) -> dict:
+    ev = evidence_of(c["original"])
+    return {"index": i, "record": c["record"], "value": c["value"], "english": c.get("english"), "english_note": c.get("english_note"),
+            "original_wording": wording_of(c["original"]), "evidence": ev,
+            "captures": sorted({e["capture"] for e in ev}),
+            "ladder": c.get("ladder"), "approx_uk_tech": c.get("approx_uk_tech"),
+            "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note")}
+
+
+def is_legacy(field: str, df: dict | None = None) -> bool:
+    """descent.method: a category from an earlier extraction. Never the source's words, so it
+    can be neither accepted nor picked; a human decides the stated facts or types a value."""
+    return field == "descent.method" or bool(df and any(c.get("legacy") for c in df["candidates"]))
+
+
+def suggestion_of(field: str, df: dict) -> dict | None:
+    """The draft's best-supported candidate; never for the descent section."""
+    if is_descent(field) or df.get("best") is None or not df["candidates"]:
+        return None
+    i = df["best"]
+    return {"candidate": i, "value": df["candidates"][i]["value"], "record": df["candidates"][i]["record"]}
+
+
+# -- map features ------------------------------------------------------------------
+
+def features(draft: dict, decisions: dict) -> list[dict]:
+    """Source features with curator changes applied, then curator-added ones."""
+    out = []
+    changes = decisions.get("features", {})
+    for f, df in draft["fields"].items():
+        if section_of(f) is None:
+            continue
+        for ci, c in enumerate(df["candidates"]):
+            for fi, mf in enumerate(features_in(c["original"])):
+                fid = f"src:{f}:{ci}:{fi}"
+                feat = {"id": fid, "section": section_of(f, mf.get("kind")), "kind": mf["kind"],
+                        "label": mf.get("label"), "geometry": mf.get("geometry"), "origin": "from_source",
+                        "record": c["record"], "evidence": mf.get("evidence", []), "decision": None,
+                        "deleted": False}
+                ch = changes.get(fid)
+                if ch:
+                    feat["decision"] = ch
+                    feat["deleted"] = ch["op"] == "delete"
+                    if ch.get("geometry"):
+                        feat.update(geometry=ch["geometry"], origin="placed_by_curator", placed_by=ch["actor"])
+                out.append(feat)
+    for fid, ch in changes.items():
+        if fid.startswith("cur-"):
+            out.append({"id": fid, "section": ch["section"], "kind": ch["kind"], "label": ch.get("label"),
+                        "geometry": ch["geometry"], "origin": "placed_by_curator", "record": None,
+                        "evidence": [], "placed_by": ch["actor"], "decision": ch,
+                        "deleted": ch["op"] == "delete"})
+    return out
+
+
+# -- review.get --------------------------------------------------------------------
+
+def _field_view(field, pitch, df, decisions, suggestions):
+    t = target_key(field, pitch)
+    return {"target": t, "field": field, "pitch": pitch, "section": section_of(field),
+            "descent": is_descent(field), "disputed": df["disputed"], "agree": df["agree"],
+            "sources": len(df["candidates"]),
+            "suggestion": suggestion_of(field, df),
+            "candidates": [candidate_view(i, c) for i, c in enumerate(df["candidates"])],
+            "decision": decisions["fields"].get(t),
+            "suggested_decisions": [s for s in suggestions if s["target"] == t]}
+
+
+def _split(views):
+    return {"disputed": [v for v in views if v["disputed"]], "agreed": [v for v in views if not v["disputed"]]}
+
+
+@action("review.get", stage="review", summary="The review view of one draft: disputed fields first, pitches, sections with map features, decisions",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "crag", "route"],
+                "properties": _ROUTE})
+def get(actor, research_id, crag, route):
+    draft = load_draft(research_id, crag, route)
+    dec = load_decisions(research_id, crag, route)
+    k = keys(research_id, crag, route)
+    sugg = store.read_jsonl(k["suggestions"])
+    # <section>.map_features carry the sources' map features: shown under sections, decided per feature
+    route_views = [_field_view(f, None, df, dec, sugg) for f, df in draft["fields"].items()
+                   if not f.endswith(".map_features")]
+    feats = features(draft, dec)
+    sections = {}
+    for s in SECTIONS:
+        sections[s] = {"fields": [v["target"] for v in route_views if v["section"] == s],
+                       "map_features": [f for f in feats if f["section"] == s],
+                       "human_only": s == "descent"}
+    sections["descent"]["not_stated"] = dec.get("descent_not_stated")
+    pitches = []
+    for p in sorted(draft["pitches"], key=lambda p: p["number"]):
+        views = [_field_view(f, p["number"], df, dec, sugg) for f, df in p["fields"].items()]
+        pitches.append({"number": p["number"], **_split(views)})
+    open_disputes = [t for f, n, df in all_targets(draft)
+                     if df["disputed"] and (t := target_key(f, n)) not in dec["fields"]]
+    ungated = lineage.ungated(k["draft"])
+    return {"research_id": research_id, "crag": crag, "route": route,
+            "draft_key": k["draft"], "decisions_key": k["decisions"], "version": dec["version"],
+            "ungated": ungated,
+            "gate_warning": (f"{len(ungated)} artefact(s) behind this draft were made by an agent that has not "
+                             "passed its eval (gate=ungated); publishing needs accept_ungated=true") if ungated else None,
+            **_split(route_views), "pitches": pitches, "sections": sections,
+            "other_map_features": [f for f in feats if f["section"] not in SECTIONS],
+            "decisions": dec, "suggestions": sugg, "open_disputes": open_disputes}
+
+
+# -- building a decision -------------------------------------------------------------
+
+def _from_candidate(df, i, field):
+    if not 0 <= i < len(df["candidates"]):
+        raise ActionError(f"{field}: no candidate {i} (has {len(df['candidates'])})")
+    c = df["candidates"][i]
+    if c.get("legacy"):
+        raise ActionError(f"{field}: candidate {i} is a {c.get('legacy_note') or 'legacy category'}; "
+                          "it cannot be picked or cited: decide the stated methods and stations, or type a value")
+    ev = evidence_of(c["original"])
+    if is_descent(field) and not ev:
+        raise ActionError(f"{field}: candidate {i} has no source evidence; descent values must cite a source")
+    return {"value": c["value"], "candidate": i, "record": c["record"],
+            "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False}
+
+
+def _typed(value, df=None, cite=None, field=""):
+    """A curator-entered value; `cite` names the candidate it was rewritten from (its evidence is kept)."""
+    out = {"value": value, "candidate": None, "record": None, "original": None, "evidence": [],
+           "entered_by_curator": True}
+    if cite is not None:
+        src = _from_candidate(df, cite, field)
+        out.update(cites=cite, cited_record=src["record"], evidence=src["evidence"])
+    return out
+
+
+def build_values(field, df, choice, candidate=None, value=_UNSET, values=None, cite=None) -> list[dict]:
+    if choice == "accept":
+        s = suggestion_of(field, df)
+        if s is None:
+            raise ActionError(f"{field}: there is no suggestion to accept"
+                              + (" (the descent section is never suggested)" if is_descent(field) else ""))
+        return [_from_candidate(df, s["candidate"], field)]
+    if choice == "pick":
+        if candidate is None:
+            raise ActionError("pick needs candidate")
+        return [_from_candidate(df, candidate, field)]
+    if choice == "type":
+        if value is _UNSET:
+            raise ActionError("type needs value")
+        return [_typed(value, df, cite, field)]
+    if choice == "several":
+        if not values or len(values) < 2:
+            raise ActionError("several needs at least two values")
+        out = []
+        for v in values:
+            if "candidate" in v:
+                out.append(_from_candidate(df, v["candidate"], field))
+            elif "value" in v:
+                out.append(_typed(v["value"], df, v.get("cite"), field))
+            else:
+                raise ActionError("each of several values needs candidate or value")
+        return out
+    raise ActionError(f"unknown choice {choice!r}")
+
+
+def _save(actor, research_id, crag, route, dec, op, target, seen_version):
+    k = keys(research_id, crag, route)
+    current = load_decisions(research_id, crag, route)["version"]
+    warning = None
+    if seen_version is not None and seen_version != current:
+        last = (dec["history"] or [{}])[-1]
+        warning = (f"the decisions changed since you opened them (you saw version {seen_version}, now {current}"
+                   + (f", last saved by {last['actor']['name']} at {last['at']}" if last else "") + "); saved anyway")
+    dec["version"] = current + 1
+    dec["history"].append({"at": lineage.now(), "actor": actor, "op": op, "target": target})
+    if "lineage" not in dec:
+        run = lineage.start_run(research_id, "review", actor, {"crag": crag, "route": route})
+        dec["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="review", actor=actor,
+                                          derived_from=[k["draft"]])
+    store.write_json(k["decisions"], dec)
+    return {"research_id": research_id, "key": k["decisions"], "version": dec["version"], "warning": warning}
+
+
+@action("review.decide", stage="review", summary="Human decision on one field, pitch field or map feature; stored beside the draft",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "crag", "route", "op"],
+                "properties": {**_ROUTE,
+                               "op": {"enum": ["field", "clear", "add_feature", "move_feature", "keep_feature",
+                                               "delete_feature", "descent_not_stated"]},
+                               "field": {"type": "string", "minLength": 1},
+                               "pitch": {"type": "integer", "minimum": 1},
+                               "choice": {"enum": list(CHOICES)},
+                               "candidate": {"type": "integer", "minimum": 0},
+                               "value": {},
+                               "cite": {"type": "integer", "minimum": 0,
+                                        "description": "with choice=type: the candidate whose evidence the typed value rewrites"},
+                               "values": {"type": "array", "items": _VALUE_ITEM},
+                               "feature_id": {"type": "string"},
+                               "section": {"enum": list(SECTIONS) + ["other"]},
+                               "kind": _KIND, "label": {"type": "string"}, "geometry": _GEOMETRY,
+                               "note": {"type": "string"},
+                               "seen_version": {"type": "integer", "minimum": 0}}})
+def decide(actor, research_id, crag, route, op, field=None, pitch=None, choice=None, candidate=None,
+           value=_UNSET, cite=None, values=None, feature_id=None, section=None, kind=None, label=None, geometry=None,
+           note=None, seen_version=None):
+    require_human(actor, "recording a review decision")
+    draft = load_draft(research_id, crag, route)
+    dec = load_decisions(research_id, crag, route)
+    at = lineage.now()
+
+    if op in ("field", "clear"):
+        if not field:
+            raise ActionError(f"{op} needs field")
+        df = draft_field(draft, field, pitch)
+        t = target_key(field, pitch)
+        if is_descent(field):
+            require_human(actor, "deciding anything in the descent section")
+        if op == "clear":
+            dec["fields"].pop(t, None)
+        else:
+            if not choice:
+                raise ActionError("field decision needs choice")
+            vals = build_values(field, df, choice, candidate, value, values, cite)
+            dec["fields"][t] = {"field": field, "pitch": pitch, "choice": choice, "values": vals,
+                                "note": note, "actor": actor, "at": at}
+            if is_descent(field):
+                dec["descent_not_stated"] = None
+        return _save(actor, research_id, crag, route, dec, op, t, seen_version)
+
+    if op == "descent_not_stated":
+        require_human(actor, "marking the descent as not stated")
+        stated = [f for f, df in draft["fields"].items()
+                  if is_descent(f) and df["candidates"] and not is_legacy(f, df)]
+        if stated:
+            raise ActionError(f"sources do state the descent ({', '.join(stated)}); decide those fields instead")
+        dec["descent_not_stated"] = {"actor": actor, "at": at, "note": note}
+        return _save(actor, research_id, crag, route, dec, op, "descent", seen_version)
+
+    # map features
+    if op == "add_feature":
+        if not (section and kind and geometry):
+            raise ActionError("add_feature needs section, kind and geometry")
+        n = 1 + sum(1 for f in dec["features"] if f.startswith("cur-"))
+        fid = f"cur-{n}"
+        sec = "descent" if kind in DESCENT_KINDS else section
+        dec["features"][fid] = {"op": "add", "section": sec, "kind": kind, "label": label,
+                                "geometry": geometry, "origin": "placed_by_curator", "actor": actor,
+                                "at": at, "note": note}
+        res = _save(actor, research_id, crag, route, dec, op, fid, seen_version)
+        return {**res, "feature_id": fid}
+    feats = {f["id"]: f for f in features(draft, dec)}
+    if feature_id not in feats:
+        raise LookupError(f"no map feature {feature_id!r}")
+    if feats[feature_id]["section"] == "descent":
+        require_human(actor, "changing a descent map feature")
+    prev = dec["features"].get(feature_id, {})
+    if op == "move_feature":
+        if not geometry:
+            raise ActionError("move_feature needs geometry")
+        dec["features"][feature_id] = {**prev, "op": "move" if not feature_id.startswith("cur-") else "add",
+                                       "geometry": geometry, "origin": "placed_by_curator",
+                                       "actor": actor, "at": at, "note": note}
+    elif op == "keep_feature":
+        if feature_id.startswith("cur-"):
+            raise ActionError("keep_feature is for source features")
+        dec["features"][feature_id] = {"op": "keep", "actor": actor, "at": at, "note": note}
+    elif op == "delete_feature":
+        dec["features"][feature_id] = {**prev, "op": "delete", "actor": actor, "at": at, "note": note}
+    return _save(actor, research_id, crag, route, dec, op, feature_id, seen_version)
+
+
+@action("review.suggest", stage="review", summary="Store a suggested decision with reasons (never counts as a decision; descent: point at a source quote only)",
+        params={"type": "object", "additionalProperties": False,
+                "required": ["research_id", "crag", "route", "field", "reasons"],
+                "properties": {**_ROUTE,
+                               "field": {"type": "string", "minLength": 1},
+                               "pitch": {"type": "integer", "minimum": 1},
+                               "choice": {"enum": list(CHOICES)},
+                               "candidate": {"type": "integer", "minimum": 0},
+                               "value": {},
+                               "values": {"type": "array", "items": _VALUE_ITEM},
+                               "quote": {"type": "string", "minLength": 1},
+                               "reasons": {"type": "string", "minLength": 1}}})
+def suggest(actor, research_id, crag, route, field, reasons, pitch=None, choice=None, candidate=None,
+            value=_UNSET, values=None, quote=None):
+    draft = load_draft(research_id, crag, route)
+    df = draft_field(draft, field, pitch)
+    t = target_key(field, pitch)
+    entry = {"target": t, "field": field, "pitch": pitch, "by": actor, "at": lineage.now(), "reasons": reasons}
+    if is_descent(field):
+        # agents never suggest a descent value: only point at a source's own quote
+        if choice or values or value is not _UNSET:
+            require_human(actor, "suggesting a value in the descent section")
+            raise ActionError("descent: nobody suggests values; point at a source quote (candidate + quote) or decide")
+        if candidate is None or quote is None:
+            raise ActionError("descent suggestion needs candidate and the source quote it points at")
+        if not 0 <= candidate < len(df["candidates"]):
+            raise ActionError(f"no candidate {candidate}")
+        ev = evidence_of(df["candidates"][candidate]["original"])
+        hit = [e for e in ev if e.get("quote") and quote in e["quote"]]
+        if not hit:
+            raise ActionError("that quote is not in the candidate's evidence")
+        entry.update(kind="points_at_quote", candidate=candidate,
+                     record=df["candidates"][candidate]["record"], evidence=hit)
+    else:
+        if not choice:
+            raise ActionError("suggestion needs choice")
+        entry.update(kind="decision", choice=choice,
+                     values=build_values(field, df, choice, candidate, value, values))
+    k = keys(research_id, crag, route)["suggestions"]
+    store.append_jsonl(k, entry)
+    return {"research_id": research_id, "key": k, "suggestion": entry}

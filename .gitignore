@@ -24,3 +24,10 @@ corpus/uploads/
 corpus/.raw_cache/
 corpus/topos.json
 corpus/record/
+
+# Research app working data (captures, extracts, drafts): raw scraped material is
+# private and this repo is public. Never commit.
+research-data/
+
+# Screenshots of the working research app show text from captured pages: keep local.
+research/web/shots/

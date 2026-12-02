@@ -1,0 +1,8 @@
+{
+  "name": "prompt-improver",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {},
+  "gold": {"items": null, "split": null},
+  "notes": "Used only by research/loops/run.py. Input: another agent's current prompt, its output schema and the failure groups from a dev-split eval. Output: a full revised prompt and a change note. It has no gold set and no gate: its proposal is judged by re-running the target agent's own dev eval, and only a human accepts it (research/loops/accept.py)."
+}

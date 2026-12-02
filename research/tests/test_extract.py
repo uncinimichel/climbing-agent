@@ -1,0 +1,455 @@
+"""Extract stage: quote checks, descent rule, link-ups, names_only, resumability, scorers.
+No network and no model: the agent call is a fake. All page text here is invented."""
+import importlib.util
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from research.core import actions, evalkit, ids, store
+from research.core.schemas import validate
+from research.stages import extract
+from research.tests.conftest import HUMAN
+
+RID = "italy/veneto/test-crag-ab12"
+AGENTS = Path(__file__).resolve().parents[1] / "agents"
+
+PAGE = """Torre Finta - Parete Sud
+Via dei Sogni, 6b+ (6a obl.), 180 m, 5 tiri.
+L1 40 m V+ placca grigia. L2 35 m 6a diedro.
+Materiale: 12 rinvii, friends medi.
+Avvicinamento: dal parcheggio di Malga Nera seguire il sentiero 101 per 30 min.
+Discesa: 3 doppie da 30 m su soste attrezzate, corde da 60 m.
+Concatenamento Sogni + Incubi: 9 tiri, 6b+.
+Altre vie: Spigolo Rosso, Via Lunga.
+La parete è all'ombra dopo le 14.
+"""
+
+
+def q(value, quote, **extra):
+    return {"value": value, "quote": quote, **extra}
+
+
+def route(name, quote, **kw):
+    r = {"name": q(name, quote), "link_up": None, "crag": None, "sector": None, "grade": None,
+         "length": None, "pitch_count": None, "pitches": [], "gear": None, "approach": None,
+         "parking": None, "descent": None, "access_text": None, "restriction_text": None,
+         "first_ascent": None, "description": None, "pictures": []}
+    r.update(kw)
+    return r
+
+
+def descent(**kw):
+    d = {"methods": [q("3 doppie", "Discesa: 3 doppie")], "stations": [], "text": "Discesa: 3 doppie da 30 m su soste attrezzate, corde da 60 m.",
+         "steps": [], "abseil_count": q(3, "3 doppie da 30 m"), "abseils": [],
+         "rope_length": {"value": 60, "unit": "m", "quote": "corde da 60 m"}, "pictures": [], "map_features": []}
+    d.update(kw)
+    return d
+
+
+def sogni(**kw):
+    base = dict(crag=q("Torre Finta", "Torre Finta - Parete Sud"), sector=q("Parete Sud", "Torre Finta - Parete Sud"),
+                grade={"value": "6b+", "system": None, "quote": "Via dei Sogni, 6b+ (6a obl.)"},
+                length={"value": 180, "unit": "m", "quote": "6b+ (6a obl.), 180 m"},
+                pitch_count=q(5, "180 m, 5 tiri"),
+                pitches=[{"number": 1, "length": {"value": 40, "unit": "m", "quote": "L1 40 m V+"},
+                          "grade": {"value": "V+", "system": None, "quote": "L1 40 m V+"},
+                          "description": "placca grigia", "pictures": ["pic/a.jpg"]},
+                         {"number": 2, "length": None, "grade": {"value": "6a", "system": None, "quote": "L2 35 m 6a diedro"},
+                          "description": None, "pictures": []}],
+                gear="Materiale: 12 rinvii, friends medi.",
+                approach={"text": "dal parcheggio di Malga Nera seguire il sentiero 101 per 30 min.",
+                          "time": q("30 min", "sentiero 101 per 30 min"), "steps": [], "pictures": [], "map_features": []},
+                descent=descent())
+    base.update(kw)
+    return route("Via dei Sogni", "Via dei Sogni, 6b+", **base)
+
+
+def reply(routes, names=None):
+    return json.dumps({"language": "it", "routes": routes,
+                       "names_only": names if names is not None else
+                       [q("Spigolo Rosso", "Altre vie: Spigolo Rosso, Via Lunga."), q("Via Lunga", "Spigolo Rosso, Via Lunga")]})
+
+
+LEFT = json.dumps({"leftovers": [{"fact": "shade: in shade after 2pm", "quote": "all'ombra dopo le 14", "route": None},
+                                 {"fact": "made up", "quote": "not on the page", "route": None}]})
+
+
+def fake(extraction_reply):
+    calls = []
+
+    def call(prompt, model, tools):
+        calls.append(prompt[:40])
+        if prompt.startswith("# Leftovers check"):
+            return LEFT
+        if prompt.startswith("# Picture"):
+            return '{"kind": "topo_line", "legibility": 3, "text": null}'
+        return extraction_reply
+    call.calls = calls
+    return call
+
+
+def add_capture(source, url, text, pictures=()):
+    cid = ids.capture_id(url)
+    base = f"{ids.research_prefix(RID)}/capture/{source}"
+    raw = f"{base}/{cid}.html"
+    store.write_bytes(raw, b"<html>raw</html>")
+    store.write_bytes(f"{base}/{cid}" + extract.TEXT_SUFFIX, text.encode())
+    store.write_json(f"{base}/{cid}" + extract.MANIFEST_SUFFIX, {"capture_id": cid, "source": source, "url": url, "status": "ok",
+                                            "fetched_at": "2026-12-01", "content_type": "text/html", "raw_key": raw})
+    for name in pictures:
+        pid = ids.capture_id(url + "/" + name)
+        pk = f"{base}/{pid}.jpg"
+        store.write_bytes(pk, b"jpg")
+        store.write_json(f"{base}/{pid}" + extract.MANIFEST_SUFFIX, {"capture_id": pid, "source": source, "url": url + "/" + name,
+                                                "status": "ok", "fetched_at": "x", "content_type": "image/jpeg",
+                                                "raw_key": pk, "parent": cid})
+    return cid, raw
+
+
+def inp(text=PAGE, pics=("pic/a.jpg",)):
+    return {"capture": "cap/page.html", "url": "https://example.invalid/sogni", "language_hint": "it",
+            "text": text, "pictures": [{"picture": p} for p in pics]}
+
+
+# --- quote checks ------------------------------------------------------------------
+
+def test_good_record_keeps_every_field_and_is_valid():
+    got = extract.process(inp(), source="ex", call=fake(reply([sogni()])))
+    assert got["repairs"] == 0 and got["descent_rejected"] == []
+    r = got["records"][0]
+    validate("native-record", r)
+    assert r["grade"]["value"] == {"value": "6b+", "system": None}
+    assert r["length"]["value"] == {"value": 180, "unit": "m"}
+    assert r["pitch_count"]["value"] == 5 and r["pitches"][0]["pictures"][0]["picture"] == "pic/a.jpg"
+    assert r["descent"]["abseil_count"]["value"] == 3 and r["descent"]["rope_length"]["value"]["value"] == 60
+    assert all(e["capture"] == "cap/page.html" for e in r["name"]["evidence"])
+
+
+def test_quote_check_is_whitespace_normalised():
+    r = sogni(gear="Materiale:\n  12 rinvii,   friends medi.")
+    got = extract.process(inp(), source="ex", call=fake(reply([r])))
+    assert got["repairs"] == 0 and got["records"][0]["gear"] is not None
+
+
+def test_unfound_quotes_are_dropped_and_counted():
+    r = sogni(length={"value": 200, "unit": "m", "quote": "200 m di parete"},            # quote not in text
+              grade={"value": "7a", "system": None, "quote": "Via dei Sogni, 6b+ (6a obl.)"},  # value not in quote
+              gear="Materiale: 14 rinvii.",                                               # paraphrase
+              pitches=[{"number": 1, "length": None, "grade": None, "description": None, "pictures": ["pic/zz.jpg"]}])
+    got = extract.process(inp(), source="ex", call=fake(reply([r])))
+    rec = got["records"][0]
+    assert rec["length"] is None and rec["grade"] is None and rec["gear"] is None
+    assert rec["pitches"][0]["pictures"] == []
+    assert got["repairs"] == 4
+    assert rec["descent"] is not None  # untouched
+
+
+def test_record_without_a_supported_name_is_dropped():
+    got = extract.process(inp(), source="ex", call=fake(reply([route("Ghost Route", "Ghost Route, 7a")])))
+    assert got["records"] == [] and got["repairs"] == 1
+
+
+# --- descent rule ------------------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [
+    {"rope_length": {"value": 50, "unit": "m", "quote": "corde da 60 m"}},             # altered number
+    {"abseil_count": q(4, "3 doppie da 30 m")},                                       # count not in quote
+    {"abseils": [{"number": 1, "quote": "prima doppia dal pino", "length": None, "anchor": None}]},  # no quote
+    {"abseils": [{"number": 1, "quote": "3 doppie da 30 m", "length": {"value": 35, "unit": "m", "quote": "3 doppie da 30 m"}, "anchor": None}]},
+    {"abseils": [{"number": n, "quote": "3 doppie da 30 m", "length": None, "anchor": None} for n in (1, 2, 3, 4)]},  # more than the count
+    {"text": "Discesa a piedi per il sentiero."},                                      # invented line
+])
+def test_descent_rejected_whole_on_any_bad_fact(bad):
+    got = extract.process(inp(), source="ex", call=fake(reply([sogni(descent=descent(**bad))])))
+    rec = got["records"][0]
+    assert rec["descent"] is None
+    assert got["descent_rejected"] and got["descent_rejected"][0]["route"] == "Via dei Sogni"
+    assert rec["grade"] is not None  # the rest of the record stays
+
+
+def test_descent_with_quoted_abseils_is_kept():
+    ab = [{"number": n, "quote": "3 doppie da 30 m", "anchor": "soste attrezzate",
+           "length": {"value": 30, "unit": "m", "quote": "3 doppie da 30 m"}} for n in (1, 2, 3)]
+    got = extract.process(inp(), source="ex", call=fake(reply([sogni(descent=descent(abseils=ab))])))
+    d = got["records"][0]["descent"]
+    assert [a["number"] for a in d["abseils"]] == [1, 2, 3] and d["abseils"][0]["length"]["value"]["value"] == 30
+
+
+# --- link-ups and names_only -------------------------------------------------------
+
+def test_link_up_is_its_own_flagged_record():
+    lu = route("Sogni + Incubi", "Concatenamento Sogni + Incubi: 9 tiri",
+               link_up={"of": ["Via dei Sogni", "Incubi"], "quote": "Concatenamento Sogni + Incubi"},
+               pitch_count=q(9, "Sogni + Incubi: 9 tiri"))
+    got = extract.process(inp(), source="ex", call=fake(reply([sogni(), lu])))
+    recs = {r["name"]["value"]: r for r in got["records"]}
+    assert recs["Sogni + Incubi"]["link_up"]["value"] == ["Via dei Sogni", "Incubi"]
+    assert recs["Via dei Sogni"]["link_up"] is None
+    assert recs["Via dei Sogni"]["pitch_count"]["value"] == 5  # not folded
+
+
+def test_link_up_without_found_quote_is_not_kept_as_a_plain_route():
+    lu = route("Sogni + Incubi", "Concatenamento Sogni + Incubi", link_up={"of": ["A", "B"], "quote": "a link-up of A and B"})
+    got = extract.process(inp(), source="ex", call=fake(reply([lu])))
+    assert got["records"] == []
+
+
+def test_names_only_verified():
+    names = [q("Spigolo Rosso", "Altre vie: Spigolo Rosso"), q("Via Fantasma", "Altre vie: Spigolo Rosso")]
+    got = extract.process(inp(), source="ex", call=fake(reply([], names)))
+    assert [n["name"] for n in got["names_only"]] == ["Spigolo Rosso"]
+
+
+# --- the stage actions -------------------------------------------------------------
+
+@pytest.fixture
+def research(monkeypatch):
+    monkeypatch.setattr(extract, "CALL", fake(reply([sogni()])))
+    store.write_json(f"{ids.research_prefix(RID)}/brief.json", {"research_id": RID, "languages": ["it", "en"]})
+    a = add_capture("example", "https://example.invalid/sogni", PAGE, pictures=["a.jpg"])
+    b = add_capture("example", "https://example.invalid/other", PAGE)
+    return a, b
+
+
+def test_run_writes_records_names_leftovers_and_is_resumable(research):
+    (ca, raw_a), (cb, _) = research
+    out = actions.dispatch("extract.run", HUMAN, research_id=RID, limit=1)
+    assert out["pages"] == 1 and out["left_for_later"] == 1 and len(out["records"]) == 1
+    rec = store.read_json(out["records"][0])
+    assert rec["lineage"]["derived_from"] and rec["lineage"]["stage"] == "extract"
+    p = ids.research_prefix(RID)
+    assert len(store.read_jsonl(f"{p}/extract/_names_only.jsonl")) == 2
+    left = store.read_jsonl(f"{p}/extract/_leftovers.jsonl")
+    assert [x["quote"] for x in left] == ["all'ombra dopo le 14"]
+
+    out2 = actions.dispatch("extract.run", HUMAN, research_id=RID)
+    assert out2["pages"] == 1 and out2["left_for_later"] == 0
+    out3 = actions.dispatch("extract.run", HUMAN, research_id=RID)
+    assert out3["pages"] == 0 and out3["run"] is None
+
+    # an explicit list re-extracts into a new run; get returns only the latest
+    out4 = actions.dispatch("extract.run", HUMAN, research_id=RID, captures=[ca], leftovers=False)
+    assert out4["pages"] == 1
+    got = actions.dispatch("extract.get", HUMAN, research_id=RID, capture_id=ca)
+    assert len(got["pages"]) == 1 and got["pages"][0]["records"] == out4["records"]
+    assert len(actions.dispatch("extract.get", HUMAN, research_id=RID)["records"]) == 2
+    # a database scraper's flat record is returned too
+    store.write_json(f"{ids.research_prefix(RID)}/extract/osm/node-1.json", {"name": "x"})
+    assert len(actions.dispatch("extract.get", HUMAN, research_id=RID)["records"]) == 3
+
+
+def test_run_page_input_lists_the_page_pictures(research):
+    (ca, _), _ = research
+    entries = extract.manifest(RID)
+    page = extract.page_input(RID, entries[ca], entries)
+    assert page["language_hint"] == "it" and len(page["pictures"]) == 1
+    assert "Via dei Sogni" in page["text"]
+
+
+def test_run_records_agent_failure_and_retries_later(research, monkeypatch):
+    monkeypatch.setattr(extract, "CALL", lambda p, m, t: "not json")
+    out = actions.dispatch("extract.run", HUMAN, research_id=RID)
+    assert out["pages"] == 0 and len(out["failed"]) == 2
+    monkeypatch.setattr(extract, "CALL", fake(reply([sogni()])))
+    assert actions.dispatch("extract.run", HUMAN, research_id=RID)["pages"] == 2
+
+
+# --- schemas and scorers -----------------------------------------------------------
+
+def _module(path):
+    spec = importlib.util.spec_from_file_location(path.parent.name + "_" + path.stem, path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_agent_schemas_are_valid():
+    for name in ("extraction", "picture"):
+        d = AGENTS / name
+        for f in d.glob("*.schema.json"):
+            jsonschema.Draft202012Validator.check_schema(json.loads(f.read_text()))
+        cfg = json.loads((d / "agent.json").read_text())
+        assert cfg["pass_marks"] and (d / "prompt.md").read_text().count("{{input}}") == 1
+    assert "Read" in json.loads((AGENTS / "picture" / "agent.json").read_text())["tools"]
+
+
+def test_extraction_scorer_arithmetic():
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    got = extract.process(inp(), source="ex", call=fake(reply([sogni()])))
+    expected = {"routes": [{"name": "Via dei Sogni", "grade": "6b+", "length_m": 180, "pitches": 5,
+                            "pitch_grades": {"1": "V+", "2": "6a"}},
+                           {"name": "Via Lunga", "grade": "5c", "length_m": None, "pitches": None, "pitch_grades": {}}]}
+    m = sc.score(expected, got)
+    assert m["name"] == 0.5 and m["grade"] == 0.5 and m["length"] == 1.0 and m["pitches"] == 1.0
+    assert m["pitch_grade"] == 1.0 and m["invented"] == 0 and m["no_invented"] == 1.0 and not m["hard_fail"]
+    # gold without length: a predicted length is invented
+    expected["routes"][0]["length_m"] = None
+    m = sc.score(expected, got)
+    assert m["invented"] == 1 and m["no_invented"] == 0.0 and m["length"] == 1.0
+    # gold with a descent count: a different count is a hard fail
+    expected["routes"][0]["descent"] = {"abseil_count": 2}
+    assert sc.score(expected, got)["hard_fail"]
+
+
+def test_extraction_scorer_hard_fails_on_unquoted_descent():
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    rec = extract.process(inp(), source="ex", call=fake(reply([sogni()])))["records"][0]
+    rec["descent"]["rope_length"]["value"]["value"] = 50  # altered after the fact
+    m = sc.score({"routes": [{"name": "Via dei Sogni", "grade": None, "length_m": None, "pitches": None}]},
+                 {"records": [rec]})
+    assert m["hard_fail"]
+
+
+def test_picture_scorer_and_eval_averaging(tmp_path):
+    sc = _module(AGENTS / "picture" / "scorer.py")
+    assert sc.score({"kind": "topo_line", "legibility": 2}, {"kind": "guide_page", "legibility": 2}) == \
+        {"accuracy": 0.0, "legible_exact": 1.0, "topo_recall": 1.0}
+    assert "topo_recall" not in sc.score({"kind": "people", "legibility": 3}, {"kind": "people", "legibility": 3})
+    # evalkit averages topo_recall over topo items only
+    root = tmp_path / "agents"
+    d = root / "picture"
+    d.mkdir(parents=True)
+    for f in ("prompt.md", "input.schema.json", "output.schema.json"):
+        (d / f).write_text((AGENTS / "picture" / f).read_text())
+    rows = [{"id": "a", "input": {"image_path": "/x/a.jpg"}, "expected": {"kind": "topo_line", "legibility": 3}},
+            {"id": "b", "input": {"image_path": "/x/b.jpg"}, "expected": {"kind": "people", "legibility": 3}}]
+    (tmp_path / "g.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    (tmp_path / "s.json").write_text(json.dumps({"dev": ["a", "b"], "test": []}))
+    (d / "agent.json").write_text(json.dumps({"name": "picture", "model": "fake", "tools": ["Read"],
+                                              "pass_marks": {"accuracy": 0.9, "topo_recall": 0.97},
+                                              "gold": {"items": str(tmp_path / "g.jsonl"), "split": str(tmp_path / "s.json")}}))
+    r = evalkit.run_eval("picture", sc.score, split="dev", agents_dir=root,
+                         call=lambda p, m, t: '{"kind": "topo_line", "legibility": 3, "text": null}')
+    assert r["metrics"]["topo_recall"] == 1.0 and r["metrics"]["accuracy"] == 0.5 and r["status"] == "fail"
+
+
+def test_gold_converters_on_a_fake_private_repo(tmp_path):
+    ev = tmp_path / "evals"
+    (ev / "extract").mkdir(parents=True)
+    (ev / "extract" / "items.jsonl").write_text(json.dumps({"id": "e1", "source_url": "u", "text": PAGE}) + "\n")
+    (ev / "extract" / "gold-dev.jsonl").write_text(json.dumps({"id": "e1", "routes": [
+        {"name": "Via dei Sogni", "grade": {"value": "6b+", "system": "x"}, "length_m": 180, "pitches": 5,
+         "pitch_list": [{"n": 1, "grade": "V+"}]}]}) + "\n")
+    (ev / "extract" / "gold-test.jsonl").write_text("")
+    (ev / "extract" / "split.json").write_text(json.dumps({"dev": ["e1"], "test": []}))
+    (ev / "images").mkdir()
+    (ev / "images" / "items.jsonl").write_text(json.dumps({"id": "img-1", "key": "http://k", "view": "img/1.jpg"}) + "\n")
+    (ev / "images" / "gold-dev.jsonl").write_text(json.dumps({"key": "http://k", "kind": "approach", "legible": 3}) + "\n")
+    (ev / "images" / "gold-test.jsonl").write_text("")
+    (ev / "images" / "split.json").write_text(json.dumps({"dev": ["http://k"], "test": []}))
+    _module(AGENTS / "extraction" / "gold.py").convert(ev)
+    _module(AGENTS / "picture" / "gold.py").convert(ev)
+    e = json.loads(store.read_bytes("_gold/extraction/items.jsonl").decode().splitlines()[0])
+    assert e["expected"]["routes"][0] == {"name": "Via dei Sogni", "grade": "6b+", "length_m": 180, "pitches": 5,
+                                          "pitch_grades": {"1": "V+"}}
+    jsonschema.validate(e["input"], json.loads((AGENTS / "extraction" / "input.schema.json").read_text()))
+    p = json.loads(store.read_bytes("_gold/picture/items.jsonl").decode().splitlines()[0])
+    assert p["expected"] == {"kind": "approach_photo", "legibility": 3} and p["input"]["image_path"].endswith("img/1.jpg")
+    assert store.read_json("_gold/picture/split.json")["dev"] == ["img-1"]
+
+
+def test_run_can_label_the_page_pictures(research):
+    (ca, _), _ = research
+    out = actions.dispatch("extract.run", HUMAN, research_id=RID, captures=[ca], leftovers=False, label_pictures=True)
+    s = actions.dispatch("extract.get", HUMAN, research_id=RID, capture_id=ca)["pages"][0]
+    assert out["pages"] == 1 and list(s["picture_labels"].values()) == [{"kind": "topo_line", "legibility": 3, "text": None}]
+
+
+# --- descent methods: the source's words, keyword tags only ------------------------
+
+PAGE_DE = """Westwand, Via Erfunden, IV+, 200 m.
+Abstieg: zu Fuß über das Band nach Norden, dann 2 x abseilen über die Schlucht.
+Gut machbar dank vieler Abseilstellen.
+Kein Abseilen über die Nordseite nötig.
+Abseilstelle am großen Baum.
+"""
+
+
+def de_route(desc):
+    return route("Via Erfunden", "Via Erfunden, IV+", descent=desc)
+
+
+def de_descent(**kw):
+    d = {"methods": [], "stations": [], "text": None, "steps": [], "abseil_count": None, "abseils": [],
+         "rope_length": None, "pictures": [], "map_features": []}
+    d.update(kw)
+    return d
+
+
+def run_de(desc):
+    return extract.process(inp(PAGE_DE, ()), source="ex", call=fake(reply([de_route(desc)], [])))
+
+
+def test_interpreted_category_rejects_the_descent():
+    # "mixed" (or "abseil") as a value: the page never says those words
+    for word in ("mixed", "abseil"):
+        got = run_de(de_descent(methods=[q(word, "zu Fuß über das Band nach Norden, dann 2 x abseilen")]))
+        assert got["records"][0]["descent"] is None and got["descent_rejected"]
+
+
+def test_two_stated_ways_down_are_two_tagged_facts():
+    got = run_de(de_descent(methods=[q("zu Fuß über das Band nach Norden", "Abstieg: zu Fuß über das Band nach Norden"),
+                                     q("2 x abseilen über die Schlucht", "dann 2 x abseilen über die Schlucht")]))
+    d = got["records"][0]["descent"]
+    assert d["method"] is None
+    assert [(m["value"], m["tag"]["value"], m["tag"]["keyword"]) for m in d["methods"]] == [
+        ("zu Fuß über das Band nach Norden", "walk_off", "zu fuss"),
+        ("2 x abseilen über die Schlucht", "abseil", "abseilen")]
+    assert all(m["tag"]["by"] == "keyword" for m in d["methods"])
+    validate("native-record", got["records"][0])
+
+
+def test_stations_are_not_an_abseil_method():
+    # given as a station: kept as written, no method
+    got = run_de(de_descent(stations=[q("dank vieler Abseilstellen", "Gut machbar dank vieler Abseilstellen.")]))
+    d = got["records"][0]["descent"]
+    assert d["methods"] == [] and d["stations"][0]["value"] == "dank vieler Abseilstellen"
+    # given as a method anyway: the words stay, untagged
+    got = run_de(de_descent(methods=[q("dank vieler Abseilstellen", "Gut machbar dank vieler Abseilstellen.")]))
+    assert got["records"][0]["descent"]["methods"][0]["tag"] is None
+
+
+def test_negated_method_is_untagged():
+    got = run_de(de_descent(methods=[q("Kein Abseilen über die Nordseite nötig", "Kein Abseilen über die Nordseite nötig.")]))
+    assert got["records"][0]["descent"]["methods"][0]["tag"] is None
+
+
+@pytest.mark.parametrize("words,tag", [
+    ("si scende in doppia lungo la via", "abseil"), ("3 doppie da 25 m", "abseil"), ("discesa a piedi", "walk_off"),
+    ("rappel the route", "abseil"), ("walk off to the east", "walk_off"), ("lower off the chains", "lower_off"),
+    ("descente en rappel", "abseil"), ("retour à pied par le sentier", "walk_off"),
+    ("bajada destrepando por la canal", "scramble_down"), ("descens a peu pel camí", "walk_off"),
+    ("baixada amb dos ràpels", "abseil"), ("spust po vrvi", "abseil"), ("über den Klettersteig", "via_ferrata"),
+    ("abklettern über den Grat", "scramble_down"), ("dort seilen wir uns 20 m ab", "abseil"),
+    ("Abstieg über den Normalweg", None), ("soste attrezzate per la calata", None), ("relais de rappel équipés", None),
+    ("in doppia, poi a piedi", None),   # two methods in one phrase: left as written
+])
+def test_method_keywords(words, tag):
+    t = extract.method_tag(words)
+    assert (t and t["value"]) == tag
+    assert "mixed" not in json.dumps(t)
+
+
+def test_descent_map_feature_kind_comes_from_words():
+    feats = [{"label": "Abseilstelle am großen Baum", "geometry": None, "quote": "Abseilstelle am großen Baum."},
+             {"label": "großer Baum", "geometry": None, "quote": "Abseilstelle am großen Baum."}]
+    d = run_de(de_descent(map_features=feats))["records"][0]["descent"]
+    assert [f["kind"] for f in d["map_features"]] == ["abseil_anchor", "abseil_anchor"]  # quote says Abseilstelle
+    feats = [{"label": "Band", "geometry": None, "quote": "über das Band nach Norden"}]
+    d = run_de(de_descent(map_features=feats))["records"][0]["descent"]
+    assert d["map_features"][0]["kind"] == "other"
+
+
+def test_scorer_hard_fails_on_category_or_unbacked_tag():
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    rec = run_de(de_descent(methods=[q("zu Fuß über das Band nach Norden", "zu Fuß über das Band nach Norden")]))["records"][0]
+    gold = {"routes": [{"name": "Via Erfunden", "grade": None, "length_m": None, "pitches": None}]}
+    assert not sc.score(gold, {"records": [rec]})["hard_fail"]
+    bad = json.loads(json.dumps(rec))
+    bad["descent"]["methods"][0]["tag"] = {"value": "abseil", "by": "keyword", "keyword": "abseilen"}
+    assert sc.score(gold, {"records": [bad]})["hard_fail"]
+    bad = json.loads(json.dumps(rec))
+    bad["descent"]["method"] = {"value": "mixed", "as_written": "x", "evidence": [{"capture": "c", "quote": "x"}]}
+    assert sc.score(gold, {"records": [bad]})["hard_fail"]

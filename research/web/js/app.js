@@ -1,0 +1,263 @@
+// Shell: router, top bar (research + nine-stage strip + theme), the needs-a-human rail,
+// keyboard shortcuts shown in the footer. Each screen lives in views/<name>.js.
+import { call, actor, userName, setUserName, NAME_RE } from './api.js';
+import { resumeRuns } from './runs.js';
+import { h, $, clear, append, kbd, toast, ago, confirmDlg } from './dom.js';
+import { openHelp } from './help.js';
+
+const VIEWS = {
+  home: () => import('./views/home.js'),
+  new: () => import('./views/newresearch.js'),
+  leads: () => import('./views/leads.js'),
+  roster: () => import('./views/roster.js'),
+  match: () => import('./views/match.js'),
+  review: () => import('./views/review.js'),
+  publish: () => import('./views/publish.js'),
+  recipes: () => import('./views/recipes.js'),
+  audit: () => import('./views/audit.js'),
+};
+
+export const STAGES = [
+  { id: 'brief', label: 'Brief', screen: '' },
+  { id: 'survey', label: 'Survey', screen: 'leads' },
+  { id: 'roster', label: 'Roster', screen: 'roster' },
+  { id: 'capture', label: 'Capture', screen: 'roster' },
+  { id: 'extract', label: 'Extract', screen: 'roster' },
+  { id: 'match', label: 'Match', screen: 'match' },
+  { id: 'normalise', label: 'Normalise', screen: 'review' },
+  { id: 'review', label: 'Review', screen: 'review' },
+  { id: 'publish', label: 'Publish', screen: 'review?show=ready' },
+];
+
+// where an inbox item is decided
+export const INBOX_LINK = {
+  leads_to_approve: 'leads?state=found', permission_to_record: 'leads?perm=ask_first',
+  books_to_buy: 'leads?kind=book_to_buy', recipes_to_approve: 'recipes', search_budget: 'roster',
+  matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
+  matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
+  drafts_to_review: 'review', routes_to_publish: 'review?show=ready',
+};
+
+export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
+
+export const href = (rid, screen = '') => `#/r/${encodeURIComponent(rid)}${screen ? '/' + screen : ''}`;
+export const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+
+function parse() {
+  const raw = location.hash.replace(/^#/, '') || '/';
+  const [path, qs] = raw.split('?');
+  const parts = path.split('/').filter(Boolean);
+  const query = Object.fromEntries(new URLSearchParams(qs || ''));
+  if (parts[0] === 'new') return { view: 'new', query };
+  if (parts[0] === 'r' && parts[1]) {
+    const rid = decodeURIComponent(parts[1]);
+    const view = parts[2] || 'home';
+    return { view: VIEWS[view] ? view : 'home', rid, rest: parts.slice(3).map(decodeURIComponent), query };
+  }
+  return { view: 'home', query };
+}
+
+// -- research context (status + inbox), loaded once per screen change ---------------
+export async function loadResearch(rid, force = false) {
+  if (!rid) { state.rid = null; state.status = state.inbox = state.brief = null; return; }
+  if (!force && state.rid === rid && state.status) return;
+  state.rid = rid;
+  const [status, inbox, brief, overview] = await Promise.all([
+    call('research.status', { research_id: rid }),
+    call('inbox.list', { research_id: rid }),
+    call('brief.get', { research_id: rid }),
+    call('web.overview', { research_id: rid }).catch(() => null),
+  ]);
+  Object.assign(state, { status, inbox, brief: brief.brief, overview });
+}
+
+export async function refresh() { await loadResearch(state.rid, true); renderTop(current.view); }
+
+// -- top bar ---------------------------------------------------------------------------
+function stageStates() {
+  const s = state.status?.stages || {}, ib = state.inbox;
+  const items = ib?.waiting_for_human || [];
+  const needs = id => items.filter(i => i.stage === id && i.who !== 'agent');
+  const has = id => ['done', 'has output'].includes(s[id]?.state);
+  const act = ib?.activity || {};
+  const out = {};
+  for (const st of STAGES) {
+    let cls = 'waiting', txt = 'waiting', n = needs(st.id);
+    const k = st.id === 'normalise' ? 'draft' : st.id;
+    if (has(k) || (st.id === 'review' && has('draft'))) { cls = 'done'; txt = 'done'; }
+    if (st.id === 'brief') txt = s.brief ? `${state.brief?.radius_km ?? ''} km` : 'waiting';
+    if (st.id === 'survey' && s.survey) txt = `${s.survey.leads} leads`;
+    if (st.id === 'roster' && s.roster?.routes != null) txt = `${s.roster.routes} routes`;
+    if (st.id === 'capture' && s.capture?.files) txt = `${Object.keys(s.capture.by_folder || {}).length} sources`;
+    if (st.id === 'extract' && s.extract?.files) txt = `${s.extract.files} files`;
+    if (st.id === 'match' && s.match?.files) txt = `${s.match.by_folder?.groups ?? s.match.files} groups`;
+    if (st.id === 'normalise' && s.draft) txt = `${s.draft.drafts ?? s.draft.files} drafts`;
+    if (st.id === 'publish') {
+      const pub = state.overview?.published || 0;
+      cls = pub ? 'done' : 'waiting';
+      txt = `${pub} published`;
+    }
+    if (st.id === 'capture' && act.capture_queue?.paused) { cls = 'running'; txt = 'queue paused'; }
+    if (st.id === 'extract' && act.pages_waiting_for_extraction?.count) { cls = 'running'; txt = `${act.pages_waiting_for_extraction.count} pages queued`; }
+    if (n.length) {
+      cls = 'needs';
+      const c = n.reduce((a, i) => a + i.count, 0);
+      const pub = state.overview?.published || 0;
+      txt = st.id === 'review' ? `${c} open` : st.id === 'publish' ? `${c} ready${pub ? ` · ${pub} published` : ''}` : `${c} need you`;
+    }
+    out[st.id] = { cls, txt };
+  }
+  return out;
+}
+
+const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', recipes: 'capture', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
+
+export function renderTop(view) {
+  const box = $('#rid-box');
+  clear(box);
+  if (state.rid && state.brief) {
+    append(box, [h('span', { class: 'name', title: state.brief.place.display_name }, state.brief.place.name),
+      h('span', { class: 'id mono', title: state.rid }, state.rid)]);
+  } else {
+    append(box, [h('span', { class: 'name' }, view === 'new' ? 'New research' : 'No research open'),
+      h('span', { class: 'id mono' }, 'pick one or start a new one')]);
+  }
+  const nav = clear($('#stages'));
+  if (!state.rid) return;
+  const ss = stageStates();
+  for (const st of STAGES) {
+    const s = ss[st.id];
+    const label = { waiting: 'waiting', running: 'running', needs: 'needs you', done: 'done' }[s.cls];
+    nav.append(h('a', {
+      class: `stg ${s.cls}${SCREEN_STAGE[view] === st.id ? ' cur' : ''}`, href: href(state.rid, st.screen),
+      title: `${st.label}: ${label} · ${s.txt}`, style: { textDecoration: 'none' },
+    }, h('div', { class: 'bar' }, h('i')), h('span', { class: 'lbl' }, st.label), h('span', { class: 'st' }, s.txt)));
+  }
+}
+
+// -- rail: what needs a human in this research -------------------------------------
+export function rail(activeKind) {
+  const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => b.count - a.count);
+  const total = items.reduce((a, i) => a + i.count, 0);
+  const el = h('aside', { class: 'pane rail' },
+    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, `Needs a human · ${items.length}`),
+      h('a', { class: 'btn-s', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox')),
+    h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
+      class: 'qi' + (i.kind === activeKind ? ' on' : ''), href: href(state.rid, INBOX_LINK[i.kind] || ''),
+    }, h('span', { class: 'stage' }, i.stage), h('span', { class: 't' }, i.title),
+      h('span', { class: 'm' }, h('span', {}, `${i.count} waiting`), h('span', {}, i.who === 'human' ? 'human only' : '')))))),
+    h('div', { class: 'rail-foot' }, runsLine(), total ? '' : 'Nothing waiting for a human.'),
+  );
+  return el;
+}
+
+export function runsLine() {
+  const runs = state.status?.runs || {};
+  const last = Object.values(runs).map(r => r[r.length - 1]).filter(Boolean);
+  return last.length ? h('div', {}, 'Latest runs: ', h('span', { class: 'mono' }, last.join(', '))) : null;
+}
+
+// -- keys --------------------------------------------------------------------------
+let keymap = {};
+export function setKeys(list) {
+  // list: [[key(s), label, fn]]; fn may be null for display only
+  keymap = {};
+  const box = clear($('#keys'));
+  for (const [keys, label, fn] of list) {
+    const ks = Array.isArray(keys) ? keys : [keys];
+    if (fn) ks.forEach(k => { keymap[k] = fn; });
+    box.append(h('span', {}, ks.map(k => kbd(k === 'Enter' ? '↵' : k)), label));
+  }
+  for (const [k, l] of [['t', 'theme'], ['?', 'help']]) box.append(h('span', {}, kbd(k), l));
+}
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t.closest && t.closest('input,textarea,select,[contenteditable],dialog[open]')) {
+    if (e.key === 'Escape' && t.blur) t.blur();
+    return;
+  }
+  if (keymap[e.key]) { e.preventDefault(); keymap[e.key](e); return; }
+  if (e.key === 't') cycleTheme();
+  else if (e.key === 'n') go('#/new');
+  else if (e.key === '?') openHelp();
+  else if (e.key === 'i' && state.rid) go(href(state.rid));
+});
+
+// -- theme ---------------------------------------------------------------------------
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('rd-theme', t); } catch { /* private mode */ }
+  document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  window.dispatchEvent(new Event('themechange'));
+}
+function currentTheme() { return document.documentElement.dataset.theme || 'auto'; }
+function cycleTheme() { const o = ['auto', 'light', 'dark']; applyTheme(o[(o.indexOf(currentTheme()) + 1) % 3]); }
+document.querySelectorAll('#theme button').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.t)));
+$('#help').addEventListener('click', openHelp);
+applyTheme(currentTheme());
+
+// -- router ----------------------------------------------------------------------------
+let current = { view: null };
+let seq = 0;
+export async function route() {
+  const r = parse();
+  const my = ++seq;
+  const main = $('#main');
+  main.className = '';
+  main.removeAttribute('style');
+  try {
+    if (r.rid) await loadResearch(r.rid, current.view !== r.view || current.rid !== r.rid || r.view === 'home');
+    else if (r.view !== 'home') await loadResearch(null);
+    if (my !== seq) return;
+    current = r;
+    renderTop(r.view);
+    const mod = await VIEWS[r.view]();
+    if (my !== seq) return;
+    clear(main);
+    setKeys([]);
+    await mod.render({ ...r, main, isCurrent: () => my === seq });
+  } catch (err) {
+    console.error(err);
+    clear(main);
+    main.append(h('div', { class: 'pane', style: { gridColumn: '1 / -1' } }, h('div', { class: 'empty' },
+      h('b', {}, 'This screen could not load.'), err.message, h('p', {}, h('a', { href: '#/' }, 'Back to the researches')))));
+  }
+}
+
+function tickLive() {
+  const el = $('#live');
+  clear(el);
+  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), ' · local API') : 'API not reached']);
+}
+
+// the reviewer's name: asked once, kept in this browser, sent with every call
+export async function askName(first = false) {
+  const inp = h('input', { class: 'inp', style: { width: '100%' }, value: userName(), maxlength: '40', placeholder: 'e.g. Michel Uncini', autocomplete: 'name' });
+  const ok = await confirmDlg(first ? 'Who is reviewing?' : 'Change your name', h('div', { class: 'form' },
+    h('p', { style: { margin: 0 } }, 'Every decision, entry and drawing you save is signed with this name. It is kept in this browser only.'),
+    inp, h('p', { class: 'muted', style: { margin: 0, fontSize: '12px' } }, 'Letters, digits, spaces and . _ \' - only, at most 40 characters.')),
+    'Use this name', { ready: () => NAME_RE.test(inp.value.trim()) });
+  if (ok) { setUserName(inp.value.trim()); await loadMe(); }
+}
+async function loadMe() {
+  try {
+    state.me = await actor();
+    $('#me').textContent = (state.me.name || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+    $('#me').title = `You sign as ${state.me.kind} "${state.me.name}". Click to change.`;
+  } catch (e) { toast(e.message, true); }
+  tickLive();
+}
+
+(async () => {
+  $('#me').addEventListener('click', () => askName());
+  await loadMe();
+  window.addEventListener('hashchange', route);
+  route();
+  if (!userName()) askName(true);
+  resumeRuns();
+})();
+
+export { ago };

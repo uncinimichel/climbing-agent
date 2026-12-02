@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "matching agent output: one verdict on the records left after `exclude`",
+  "type": "object", "additionalProperties": false, "required": ["verdict", "score", "exclude", "reasons"],
+  "properties": {
+    "verdict": {"enum": ["same", "different", "unsure"],
+                "description": "same: every record not in exclude is one and the same route. different: they are not one route. unsure: cannot tell."},
+    "score": {"type": "number", "minimum": 0, "maximum": 1,
+              "description": "probability that the records not in exclude are one route"},
+    "exclude": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^r[0-9]+$"},
+                "description": "refs of records that are NOT this route (link-up, variation, other route); [] when none"},
+    "reasons": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 3},
+                "description": "short reasons, each citing the refs and fields it rests on"}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translation agent output: one English text per input field id",
+  "type": "object", "additionalProperties": false, "required": ["translations"],
+  "properties": {
+    "translations": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "english"],
+      "properties": {"id": {"type": "string"}, "english": {"type": "string"}}}}
+  }
+}

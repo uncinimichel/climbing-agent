@@ -11,6 +11,14 @@ only `climbing_outdoor_type == "multi"` -> multi-pitch is taken, since it's
 source-stated structure. Coverage is Alps-heavy (Marche: 0 — checked), so this
 source earns its keep on alpine/trad bboxes, which is the trip planner's home
 turf anyway.
+
+Two waypoint types are planned: `climbing_outdoor` (crags) and `summit` (peaks
+such as the Tre Cime or Puig Campana, whose routes are attached to the summit,
+not to a crag). For summits only routes with a rock_climbing or
+mountain_climbing activity are kept (asked of the API with `act=`, and checked
+again here). Grades: rock_free_rating is the French free grade; when only
+global_rating is given it is the alpine overall grade (F..ED), tagged "alpine".
+Requests are throttled to at most one per second.
 """
 from __future__ import annotations
 
@@ -27,7 +35,10 @@ NEEDS_BROWSER = False
 DELAY_S = 1.0
 
 API = "https://api.camptocamp.org"
-UA = "climbing-agent-crawler/0.1 (+https://github.com/uncinimichel/climbing-agent; polite, personal project)"
+UA = "climbing-research-app/0.1 (route research; low volume)"
+WTYPES = ("climbing_outdoor", "summit")
+SUMMIT_ACTIVITIES = ("rock_climbing", "mountain_climbing")
+_last = 0.0
 _R = 6378137.0
 
 ROCK_MAP = {  # c2c rock_types (French) -> taxonomy rock_type codes
@@ -49,11 +60,20 @@ def _to_wgs(x: float, y: float) -> tuple[float, float]:
             math.degrees(x / _R))
 
 
+def _throttle() -> None:
+    global _last
+    wait = DELAY_S - (time.monotonic() - _last)
+    if wait > 0:
+        time.sleep(wait)
+    _last = time.monotonic()
+
+
 def _get(path: str, params: dict | None = None) -> dict:
     url = f"{API}{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     last = None
     for attempt in range(3):
+        _throttle()
         try:
             with urllib.request.urlopen(req, timeout=45) as r:
                 return json.load(r)
@@ -86,7 +106,7 @@ def plan(bbox: geo.Bbox, session=None, root=None) -> list[dict]:
     xmax, ymax = _to_merc(n, e)
     items, offset = [], 0
     while True:
-        data = _get("/waypoints", {"wtyp": "climbing_outdoor",
+        data = _get("/waypoints", {"wtyp": ",".join(WTYPES),
                                    "bbox": f"{xmin:.0f},{ymin:.0f},{xmax:.0f},{ymax:.0f}",
                                    "limit": 100, "offset": offset})
         docs = data.get("documents") or []
@@ -95,11 +115,11 @@ def plan(bbox: geo.Bbox, session=None, root=None) -> list[dict]:
             if not geo.contains(bbox, lat, lon):
                 continue
             items.append({"kind": "crag", "id": str(doc["document_id"]),
-                          "name": _title(doc), "lat": lat, "lon": lon})
+                          "name": _title(doc), "lat": lat, "lon": lon,
+                          "wtyp": doc.get("waypoint_type") or "climbing_outdoor"})
         offset += len(docs)
         if offset >= (data.get("total") or 0) or not docs:
             break
-        time.sleep(DELAY_S)
     return items
 
 
@@ -107,13 +127,15 @@ def fetch(item: dict, session=None) -> dict:
     wp = _get(f"/waypoints/{item['id']}")
     routes, offset = [], 0
     while True:
-        data = _get("/routes", {"w": item["id"], "limit": 100, "offset": offset})
+        params = {"w": item["id"], "limit": 100, "offset": offset}
+        if item.get("wtyp") == "summit":
+            params["act"] = ",".join(SUMMIT_ACTIVITIES)
+        data = _get("/routes", params)
         docs = data.get("documents") or []
         routes.extend(docs)
         offset += len(docs)
         if offset >= (data.get("total") or 0) or not docs:
             break
-        time.sleep(DELAY_S)
     return {"waypoint": wp, "routes": routes}
 
 
@@ -131,7 +153,10 @@ def parse(item: dict, payload: dict, bbox: geo.Bbox) -> dict:
             if l.get(key):
                 prose.append(l[key])
         break  # one language's prose is enough for the tagger
-    routes = [_route(doc) for doc in payload.get("routes") or []]
+    docs = payload.get("routes") or []
+    if (item.get("wtyp") or wp.get("waypoint_type")) == "summit":
+        docs = [d for d in docs if set(d.get("activities") or []) & set(SUMMIT_ACTIVITIES)]
+    routes = [_route(doc) for doc in docs]
     c = schema.crag(
         SOURCE_ID, item["id"], item["name"],
         lat=item.get("lat"), lon=item.get("lon"),
@@ -144,7 +169,9 @@ def parse(item: dict, payload: dict, bbox: geo.Bbox) -> dict:
 
 
 def _route(doc: dict) -> dict:
-    grade = doc.get("rock_free_rating") or doc.get("global_rating")
+    grade, system = doc.get("rock_free_rating"), "french"
+    if not grade:
+        grade, system = doc.get("global_rating"), "alpine"
     disciplines = []
     acts = doc.get("activities") or []
     if "ice_climbing" in acts:
@@ -160,7 +187,7 @@ def _route(doc: dict) -> dict:
             break
     return schema.route(
         doc["document_id"], _title(doc),
-        grade_value=grade, grade_system="french" if grade else None,
+        grade_value=grade, grade_system=system if grade else None,
         length_m=doc.get("height_diff_difficulties"),
         disciplines=disciplines,
         url=f"https://www.camptocamp.org/routes/{doc['document_id']}",

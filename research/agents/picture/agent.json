@@ -1,0 +1,9 @@
+{
+  "name": "picture",
+  "model": "haiku",
+  "tools": ["Read"],
+  "pass_marks": {"accuracy": 0.9, "topo_recall": 0.97},
+  "gold": {"items": "data:_gold/picture/items.jsonl",
+           "split": "data:_gold/picture/split.json"},
+  "notes": "The model sees the image through the Read tool (claude -p --allowedTools Read, the file path is in the input). Gold is built at run time from the private repo by gold.py into git-ignored research-data/_gold/. topo_recall is averaged over topo items only (evalkit skips items that do not report a metric)."
+}
