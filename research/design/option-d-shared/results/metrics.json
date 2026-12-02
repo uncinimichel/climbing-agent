@@ -1,0 +1,4823 @@
+{
+ "variants": {
+  "d1": {
+   "1440x900": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 322,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.51,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 831,
+        "h": 65.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 196,
+        "fitts_id": 2.001
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 126,
+        "fitts_id": 2.506
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1332,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.6,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 151.0,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 540,
+        "fitts_id": 3.219
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 106,
+        "fitts_id": 2.348
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 624.8,
+        "h": 221.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 686,
+        "fitts_id": 2.034
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1187,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.5,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 144.9,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 421,
+        "fitts_id": 2.901
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 766,
+        "fitts_id": 4.598
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 724,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 412.3,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.01,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 412.3,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 724,
+        "fitts_id": 4.01
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 2097,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.77,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 423,
+        "fitts_id": 4.059
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 844,
+        "fitts_id": 4.666
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 830,
+        "fitts_id": 5.041
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1164,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 10.96,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 423,
+        "fitts_id": 4.218
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 118.2,
+        "h": 51.8,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 248,
+        "fitts_id": 2.532
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 493,
+        "fitts_id": 4.212
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1290,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 211,
+       "h": 54.7,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 6.69,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 1071,
+        "fitts_id": 4.363
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 223,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-collapse",
+       "w": 30,
+       "h": 30,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.33,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 216,
+        "fitts_id": 3.035
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 7,
+        "fitts_id": 0.295
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 7608,
+      "work_area_changed": true
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 7608,
+      "work_area_changed": true
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 7608,
+      "work_area_changed": true
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 1649,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     }
+    },
+    "contrast": {
+     "light/home/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 5.11,
+      "min_label": "1",
+      "under_4_5": []
+     },
+     "light/home/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "light/work/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.11,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "light/work/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/home/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 5.61,
+      "min_label": "1",
+      "under_4_5": []
+     },
+     "dark/home/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/work/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.61,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "dark/work/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     }
+    }
+   },
+   "1280x800": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 277,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.23,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 671,
+        "h": 65.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 151,
+        "fitts_id": 1.729
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 126,
+        "fitts_id": 2.503
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1131,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 6.73,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 133.2,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 467,
+        "fitts_id": 3.033
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 83,
+        "fitts_id": 2.068
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 539.3,
+        "h": 278.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 581,
+        "fitts_id": 1.627
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1037,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.15,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 127.1,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 368,
+        "fitts_id": 2.736
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 669,
+        "fitts_id": 4.411
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 707,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 353.7,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.98,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 353.7,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 707,
+        "fitts_id": 3.977
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 1895,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.44,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 447,
+        "fitts_id": 4.134
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 738,
+        "fitts_id": 4.481
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 710,
+        "fitts_id": 4.824
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1407,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 12.12,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 414,
+        "fitts_id": 4.191
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 93.3,
+        "h": 40.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 462,
+        "fitts_id": 3.62
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 531,
+        "fitts_id": 4.314
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1166,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 211,
+       "h": 54.7,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 6.52,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 947,
+        "fitts_id": 4.195
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 196,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-collapse",
+       "w": 30,
+       "h": 30,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.17,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 189,
+        "fitts_id": 2.87
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 7,
+        "fitts_id": 0.295
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 6778,
+      "work_area_changed": true
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 6778,
+      "work_area_changed": true
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 6778,
+      "work_area_changed": true
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 1649,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "d2": {
+   "1440x900": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 420,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.9,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 619,
+        "h": 65.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 306,
+        "fitts_id": 2.511
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 114,
+        "fitts_id": 2.387
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 2448,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 11.18,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 654,
+        "fitts_id": 3.697
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 1108,
+        "fitts_id": 5.446
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 624.8,
+        "h": 221.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 686,
+        "fitts_id": 2.034
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1194,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.82,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 615,
+        "fitts_id": 3.613
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 579,
+        "fitts_id": 4.212
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 683,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 412.3,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.93,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 412.3,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 683,
+        "fitts_id": 3.93
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 2081,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.71,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 407,
+        "fitts_id": 4.007
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 844,
+        "fitts_id": 4.666
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 830,
+        "fitts_id": 5.041
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1159,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 10.95,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 423,
+        "fitts_id": 4.218
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 118.2,
+        "h": 51.8,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 248,
+        "fitts_id": 2.532
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 488,
+        "fitts_id": 4.197
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 438,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 211,
+       "h": 54.7,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.64,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 496,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-collapse",
+       "w": 30,
+       "h": 30,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.41,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 489,
+        "fitts_id": 4.112
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 7,
+        "fitts_id": 0.295
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 1649,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.781,
+       "chrome_frac": 0.219,
+       "pipeline_frac": 0.135,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.875,
+       "chrome_frac": 0.125,
+       "pipeline_frac": 0.041,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     }
+    },
+    "contrast": {
+     "light/home/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.11,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "light/home/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "light/work/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.11,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "light/work/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/home/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.61,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "dark/home/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/work/expanded": {
+      "pipeline": "right",
+      "labels": 30,
+      "min_ratio": 5.61,
+      "min_label": "Pipeline",
+      "under_4_5": []
+     },
+     "dark/work/reduced": {
+      "pipeline": "rail",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     }
+    }
+   },
+   "1280x800": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 385,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.15,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 459,
+        "h": 140.5,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 230,
+        "fitts_id": 1.397
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 155,
+        "fitts_id": 2.756
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 2091,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 10.35,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 562,
+        "fitts_id": 3.496
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 948,
+        "fitts_id": 5.228
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 539.3,
+        "h": 278.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 581,
+        "fitts_id": 1.627
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1051,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.49,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 536,
+        "fitts_id": 3.434
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 515,
+        "fitts_id": 4.053
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 608,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 353.7,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.77,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 353.7,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 608,
+        "fitts_id": 3.775
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 1799,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.11,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 351,
+        "fitts_id": 3.808
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 738,
+        "fitts_id": 4.481
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 710,
+        "fitts_id": 4.824
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1402,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 12.11,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 414,
+        "fitts_id": 4.191
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 93.3,
+        "h": 40.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 462,
+        "fitts_id": 3.62
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 526,
+        "fitts_id": 4.302
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 438,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 211,
+       "h": 54.7,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.64,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 211,
+        "h": 54.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 2.322
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 496,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-collapse",
+       "w": 30,
+       "h": 30,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.41,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 489,
+        "fitts_id": 4.112
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 7,
+        "fitts_id": 0.295
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 1649,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "right",
+       "work_frac": 0.755,
+       "chrome_frac": 0.245,
+       "pipeline_frac": 0.15,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "rail",
+       "work_frac": 0.86,
+       "chrome_frac": 0.14,
+       "pipeline_frac": 0.045,
+       "names_readable": 0,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": [
+        "brief",
+        "survey",
+        "roster",
+        "capture",
+        "extract",
+        "match",
+        "normalise",
+        "review",
+        "publish"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "d3": {
+   "1440x900": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 322,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.5,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 831,
+        "h": 65.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 196,
+        "fitts_id": 2.001
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 126,
+        "fitts_id": 2.5
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1500,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 8.13,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 151.0,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 540,
+        "fitts_id": 3.219
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 127,
+        "fitts_id": 2.559
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 738.2,
+        "h": 202.7,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 833,
+        "fitts_id": 2.353
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1216,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.55,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 144.9,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 421,
+        "fitts_id": 2.901
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 795,
+        "fitts_id": 4.649
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 672,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 489.8,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.91,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 489.8,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 672,
+        "fitts_id": 3.908
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 2331,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.99,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 356,
+        "fitts_id": 3.825
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 996,
+        "fitts_id": 4.896
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 979,
+        "fitts_id": 5.273
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1186,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 10.8,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 437,
+        "fitts_id": 4.265
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 147.8,
+        "h": 64.8,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 269,
+        "fitts_id": 2.363
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 480,
+        "fitts_id": 4.176
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1173,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 120.2,
+       "h": 37,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 8.15,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 120.2,
+        "h": 37,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 581,
+        "fitts_id": 4.063
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 132.5,
+        "h": 37,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 592,
+        "fitts_id": 4.087
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 233,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-expand",
+       "w": 28,
+       "h": 28,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.71,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 28,
+        "h": 28,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 219,
+        "fitts_id": 3.143
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 14,
+        "fitts_id": 0.563
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.842,
+       "chrome_frac": 0.158,
+       "pipeline_frac": 0.073,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.873,
+       "chrome_frac": 0.127,
+       "pipeline_frac": 0.042,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     }
+    },
+    "contrast": {
+     "light/home/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 5.11,
+      "min_label": "1",
+      "under_4_5": []
+     },
+     "light/home/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "light/work/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 4.79,
+      "min_label": "8",
+      "under_4_5": []
+     },
+     "light/work/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 6.43,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/home/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 5.61,
+      "min_label": "1",
+      "under_4_5": []
+     },
+     "dark/home/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     },
+     "dark/work/expanded": {
+      "pipeline": "top",
+      "labels": 38,
+      "min_ratio": 5.24,
+      "min_label": "8",
+      "under_4_5": []
+     },
+     "dark/work/reduced": {
+      "pipeline": "compact",
+      "labels": 20,
+      "min_ratio": 7.61,
+      "min_label": "6",
+      "under_4_5": []
+     }
+    }
+   },
+   "1280x800": {
+    "tasks": {
+     "T1": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 281,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-approve",
+       "w": 91.2,
+       "h": 27,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 4.27,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "survey open",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "inbox-item-survey",
+        "w": 671,
+        "h": 65.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 151,
+        "fitts_id": 1.729
+       },
+       {
+        "kind": "reach",
+        "hook": "lead-approve",
+        "w": 91.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 130,
+        "fitts_id": 2.538
+       }
+      ],
+      "desc": "From home, open the top inbox item and reach its decision control"
+     },
+     "T2": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1294,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "lead-filter-books",
+       "w": 106.2,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.49,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "3 books listed",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 133.2,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 467,
+        "fitts_id": 3.033
+       },
+       {
+        "kind": "click",
+        "hook": "lead-filter-books",
+        "w": 106.2,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 108,
+        "fitts_id": 2.37
+       },
+       {
+        "kind": "reach",
+        "hook": "books-list",
+        "w": 652.6,
+        "h": 221.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 719,
+        "fitts_id": 2.086
+       }
+      ],
+      "desc": "Find the list of guidebooks to buy"
+     },
+     "T3": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1051,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "match-confirm",
+       "w": 101.9,
+       "h": 33,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.18,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "group 2 opened",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 127.1,
+        "h": 65,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 368,
+        "fitts_id": 2.736
+       },
+       {
+        "kind": "click",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 683,
+        "fitts_id": 4.439
+       },
+       {
+        "kind": "reach",
+        "hook": "match-confirm",
+        "w": 101.9,
+        "h": 33,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 0,
+        "fitts_id": 0.0
+       }
+      ],
+      "desc": "Confirm one proposed match group, then open the next"
+     },
+     "T4": {
+      "clicks": 1,
+      "typing": 0,
+      "travel_px": 642,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-field-grade-pick-1",
+       "w": 431.3,
+       "h": 47.9,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.85,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "grade picked",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-field-grade-pick-1",
+        "w": 431.3,
+        "h": 47.9,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 642,
+        "fitts_id": 3.846
+       }
+      ],
+      "desc": "In review, resolve one disagreeing field by picking a source value"
+     },
+     "T5": {
+      "clicks": 3,
+      "typing": 1,
+      "travel_px": 2120,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "descent-save",
+       "w": 71.0,
+       "h": 26,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 13.71,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "fact saved with its quote",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "descent-use-quote",
+        "w": 109.2,
+        "h": 27,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 371,
+        "fitts_id": 3.881
+       },
+       {
+        "kind": "click",
+        "hook": "descent-quote-3",
+        "w": 150.1,
+        "h": 34.6,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 881,
+        "fitts_id": 4.726
+       },
+       {
+        "kind": "type",
+        "text": "6 abseils of 25 m",
+        "focused": "descent-value"
+       },
+       {
+        "kind": "click",
+        "hook": "descent-save",
+        "w": 71.0,
+        "h": 26,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 868,
+        "fitts_id": 5.103
+       }
+      ],
+      "desc": "In review, record one descent fact from a quoted statement"
+     },
+     "T6": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1179,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "review-to-roster",
+       "w": 125.5,
+       "h": 24,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 10.94,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "roster open",
+        "ok": true
+       },
+       {
+        "check": "same draft, decision kept",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "review-to-roster",
+        "w": 125.5,
+        "h": 24,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 426,
+        "fitts_id": 4.229
+       },
+       {
+        "kind": "reach",
+        "hook": "roster-pin-1",
+        "w": 125.4,
+        "h": 55.3,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 253,
+        "fitts_id": 2.478
+       },
+       {
+        "kind": "click",
+        "hook": "nav-back",
+        "w": 215.8,
+        "h": 28.1,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 500,
+        "fitts_id": 4.232
+       }
+      ],
+      "desc": "From review, jump to the roster map and back to the same draft"
+     },
+     "T7": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 1031,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "stage-match",
+       "w": 102.5,
+       "h": 37,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 7.8,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "match open",
+        "ok": true
+       },
+       {
+        "check": "survey again",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "stage-match",
+        "w": 102.5,
+        "h": 37,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 510,
+        "fitts_id": 3.887
+       },
+       {
+        "kind": "click",
+        "hook": "stage-survey",
+        "w": 114.8,
+        "h": 37,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 521,
+        "fitts_id": 3.914
+       }
+      ],
+      "desc": "From a work screen, go to a different stage and back (pipeline navigation cost)"
+     },
+     "T8": {
+      "clicks": 2,
+      "typing": 0,
+      "travel_px": 207,
+      "all_visible_without_scroll": true,
+      "scroll_px": 0,
+      "smallest_target": {
+       "hook": "pipeline-expand",
+       "w": 28,
+       "h": 28,
+       "under_24": false
+      },
+      "targets_under_24": [],
+      "fitts_id_sum": 3.54,
+      "asserts_ok": true,
+      "asserts": [
+       {
+        "check": "back to the starting state",
+        "ok": true
+       }
+      ],
+      "steps": [
+       {
+        "kind": "click",
+        "hook": "pipeline-expand",
+        "w": 28,
+        "h": 28,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 193,
+        "fitts_id": 2.978
+       },
+       {
+        "kind": "click",
+        "hook": "pipeline-collapse",
+        "w": 30,
+        "h": 30,
+        "visible_without_scroll": true,
+        "scroll_px": 0,
+        "travel_px": 14,
+        "fitts_id": 0.563
+       }
+      ],
+      "desc": "Collapse and expand the pipeline (on a work screen)"
+     }
+    },
+    "shifts": {
+     "home -> stage (pipeline click)": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "home -> inbox item": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "stage -> stage": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "review -> roster -> back": {
+      "anchors_checked": 14,
+      "anchors_moved": 0,
+      "moved": [],
+      "displacement_px": 0,
+      "work_area_changed": false
+     },
+     "work -> home": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     },
+     "reduce pipeline on work screen": {
+      "anchors_checked": 14,
+      "anchors_moved": 11,
+      "moved": [
+       "nav-home",
+       "pipeline-collapse,pipeline-expand",
+       "stage-brief",
+       "stage-survey",
+       "stage-roster",
+       "stage-capture",
+       "stage-extract",
+       "stage-match",
+       "stage-normalise",
+       "stage-review",
+       "stage-publish"
+      ],
+      "displacement_px": 82,
+      "work_area_changed": true
+     }
+    },
+    "static": {
+     "home": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "brief": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "survey": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "roster": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "capture": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "extract": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "match": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "normalise": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "review": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     },
+     "publish": {
+      "expanded": {
+       "pipeline": "top",
+       "work_frac": 0.823,
+       "chrome_frac": 0.177,
+       "pipeline_frac": 0.083,
+       "names_readable": 9,
+       "state_text_readable": 9,
+       "glyphs_visible": 9,
+       "unreadable": []
+      },
+      "reduced": {
+       "pipeline": "compact",
+       "work_frac": 0.858,
+       "chrome_frac": 0.142,
+       "pipeline_frac": 0.048,
+       "names_readable": 9,
+       "state_text_readable": 0,
+       "glyphs_visible": 9,
+       "unreadable": []
+      }
+     }
+    }
+   }
+  }
+ },
+ "console_errors": {
+  "d1": [],
+  "d2": [],
+  "d3": []
+ }
+}
