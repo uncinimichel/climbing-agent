@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "recipe: which pages of one domain (or which upload type) to capture",
+  "title": "recipe: the fetching plan for one site (which links under it are captured), or an upload type",
   "type": "object", "additionalProperties": false,
   "required": ["domain", "kind", "status"],
   "properties": {
@@ -14,7 +14,6 @@
     "max_depth": {"type": "integer", "minimum": 0, "maximum": 5},
     "max_pages": {"type": "integer", "minimum": 1, "maximum": 500},
     "max_images": {"type": "integer", "minimum": 0, "maximum": 50},
-    "main_selector": {"type": ["string", "null"]},
     "image_selector": {"type": ["string", "null"]},
     "text": {"type": "string", "description": "upload recipes: how text is derived"},
     "notes": {"type": "string"},
@@ -26,22 +25,10 @@
     "rejected_by": {"type": ["object", "null"]},
     "rejected_at": {"type": ["string", "null"]},
     "reject_reason": {"type": ["string", "null"]},
-    "drop": {"type": "array", "maxItems": 20, "description": "reading: elements removed as clutter, each with the reason (research/recipes/reading.py)",
-             "items": {"type": "object", "additionalProperties": false, "required": ["selector", "why"],
-                       "properties": {"selector": {"type": "string", "minLength": 1}, "why": {"type": "string"}}}},
-    "headings": {"type": "array", "maxItems": 20, "description": "reading: a heading inserted before each matched element (adds structure)",
-                 "items": {"type": "object", "additionalProperties": false, "required": ["selector", "heading"],
-                           "properties": {"selector": {"type": "string", "minLength": 1}, "heading": {"type": "string", "minLength": 1, "maxLength": 120}}}},
-    "needs_browser": {"type": ["boolean", "null"], "description": "true: the site is drawn by script; the recipe reads nothing and says so"},
+    "needs_browser": {"type": ["boolean", "null"], "description": "true: the site is drawn by script; nothing is fetched by the plan until a browser is available"},
     "needs_browser_reason": {"type": ["string", "null"], "maxLength": 500},
     "agent_needs_browser": {"type": ["boolean", "null"], "description": "what the recipe agent said about needing a browser (information; the mechanical tag decides)"},
-    "written_by": {"enum": ["agent", "code", null], "description": "code: written without the recipe agent (a site that needs a browser)"},
-    "check": {"type": ["object", "null"], "required": ["state", "applied"],
-              "description": "the safety rule's verdict on the site's sample pages (reading.check); reading is applied only when applied is true",
-              "properties": {"state": {"enum": ["applied", "not_applied", "needs_browser"]}, "applied": {"type": "boolean"},
-                             "reason": {"type": ["string", "null"]}, "checked_at": {"type": ["string", "null"]},
-                             "research_id": {"type": ["string", "null"]}, "pages": {"type": "array"},
-                             "lost": {"type": "integer"}, "justified": {"type": "integer"}}}
+    "written_by": {"enum": ["agent", "code", null], "description": "code: written without the recipe agent (a site that needs a browser)"}
   },
   "if": {"properties": {"kind": {"const": "site"}}},
   "then": {"required": ["start_urls", "follow", "content", "max_depth", "max_pages"]}

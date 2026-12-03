@@ -412,7 +412,7 @@ PREVIEW_TEXT_CAP = 20_000
         summary="Site recipes of a research with their three-page preview: captured text beside the address, picture list, status (read only)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
 def recipes(actor, research_id):
-    from research.recipes import engine, reading
+    from research.recipes import engine
     from research.stages import capture
     base = f"{ids.research_prefix(research_id)}/recipes/"
     browser = capture.browser_domains(research_id)   # the needs-browser roll-up per domain
@@ -449,7 +449,9 @@ def recipes(actor, research_id):
                     "recipe": live or pv.get("recipe"), "gate": (pv.get("lineage") or {}).get("gate"),
                     "proposed_at": (pv.get("recipe") or {}).get("proposed_at"), "pages": pages,
                     "needs_browser": browser.get(domain),
-                    "reading": reading.summary(rec)})   # applied / not applied: would lose content / needs a browser
+                    "site_needs_browser": bool(rec.get("needs_browser")),
+                    "needs_browser_reason": rec.get("needs_browser_reason"),
+                    "links": pv.get("links")})   # what the plan would fetch, judged on the sample pages
     out.sort(key=lambda r: (not r["waiting"], r["domain"]))
     q = capture.recipe_queue(research_id)["domains"]
     queued = [{"domain": d, **{k: e.get(k) for k in ("state", "note", "queued_at", "result")}}

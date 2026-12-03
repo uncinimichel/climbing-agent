@@ -6,18 +6,20 @@ site sample set: {"id", "source", "kind", "domain", "input": <recipe agent input
 {"id", "url", "cache", "group", "probes": [[field, kind, needle], ...]}], "samples": [...],
 "needs_browser": bool, "needs_browser_reason"}}.
 
-The agent's recipe is applied to the held pages (research.recipes.reading: the same code the
-app reads pages with) and compared with the plain minimal text of the same page:
+A recipe is a fetching plan, so the eval asks one thing: would the plan fetch the pages
+that are known to hold route content? The held pages are such pages, and the agent never saw
+them (only outlines of other pages of the same site).
 
-    content_kept          share of the expected values/quotes present in the minimal text
-                          that are still present in the recipe's text. Pass mark 1.0 (zero
-                          tolerance, judged on every item): this is the safety rule as a metric.
-    clutter_removed       1 - recipe chars / minimal chars, mean over held pages (information).
+    pages_found           share of the held pages' addresses the plan's `content` patterns
+                          select (re.search, as the crawler does). Pass mark in agent.json.
+                          A plan that says needs_browser on a site whose samples are tagged
+                          so scores 1.0 (nothing can be fetched yet); a pattern that does
+                          not compile scores 0.
     needs_browser_right   1 when the recipe says needs_browser exactly when the mechanical tag
                           on its sample pages does (information).
-    applied               1 when the app's safety rule (reading.check, structural basis) would
-                          apply the recipe's reading on the item's sample pages (information).
-    reads                 1 when the recipe has reading instructions at all (information).
+    junk_kept             share of typical non-content addresses (login, search, cart, tag,
+                          account) the content patterns would also select: a sign of a
+                          pattern that is too broad (information).
 
 evaluate(split) first runs every item through the agent with replies cached on disk by a hash
 of model + prompt (research-data/_gold/recipe/cache/); if the usage limit is hit it stops,
@@ -30,60 +32,52 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
+from urllib.parse import urljoin
 
 from research.core import agents, evalkit, store
 
 OUT = "_gold/recipe"
-READING_KEYS = ("main_selector", "drop", "headings", "needs_browser", "needs_browser_reason")
+JUNK_PATHS = ("/login", "/account/settings", "/search?q=climbing", "/cart", "/tag/news", "/wp-login.php")
 
 
-def as_recipe(output: dict) -> dict:
-    return {"kind": "site", "domain": "gold.invalid", **{k: output.get(k) for k in READING_KEYS}}
+def _selects(patterns, url: str) -> bool:
+    return any(re.search(p, url) for p in patterns)
 
 
 def score(expected: dict, output: dict) -> dict:
-    from research.loops.cleanmodes import present
-    from research.recipes import reading
-    from research.stages import capture
-    recipe = as_recipe(output or {})
-    found = kept = 0
-    clutter = []
-    for h in expected.get("held") or []:
-        raw = store.read_bytes(h["cache"])
-        minimal = capture.clean_html(raw, h["url"], mode="minimal")
-        text = reading.recipe_text(raw, h["url"], recipe)
-        for f, k, n in h["probes"]:
-            if present((f, k, n), minimal):
-                found += 1
-                kept += present((f, k, n), text)
-        clutter.append(max(0.0, 1 - len(text) / max(len(minimal), 1)))
-    samples = [{"url": s["url"], "raw": store.read_bytes(s["cache"])}
-               for s in expected.get("samples") or [] if not s.get("needs_browser")]
-    applied = reading.check({**recipe, "needs_browser": False}, samples)["applied"] if samples else False
-    return {"content_kept": kept / found if found else 1.0,
-            "clutter_removed": sum(clutter) / len(clutter) if clutter else 0.0,
-            "needs_browser_right": 1.0 if bool(recipe.get("needs_browser")) == bool(expected.get("needs_browser")) else 0.0,
-            "applied": 1.0 if applied else 0.0,
-            "reads": 1.0 if reading.has_reading(recipe) else 0.0}
+    out = output or {}
+    patterns = [p for p in out.get("content") or [] if isinstance(p, str)]
+    try:
+        for p in patterns + list(out.get("follow") or []):
+            re.compile(p)
+        valid = True
+    except re.error:
+        valid = False
+    says_nb, is_nb = bool(out.get("needs_browser")), bool(expected.get("needs_browser"))
+    held = [h["url"] for h in expected.get("held") or []]
+    if not valid:
+        found = 0.0
+    elif says_nb and is_nb:
+        found = 1.0
+    else:
+        found = sum(_selects(patterns, u) for u in held) / len(held) if held else 1.0
+    base = held[0] if held else "https://gold.invalid/"
+    junk = [urljoin(base, j) for j in JUNK_PATHS]
+    return {"pages_found": found,
+            "needs_browser_right": 1.0 if says_nb == is_nb else 0.0,
+            "junk_kept": sum(_selects(patterns, u) for u in junk) / len(junk) if valid else 1.0}
 
 
 def explain(expected: dict, output: dict) -> list[dict]:
-    """The expected values the recipe's text loses, page by page (for the dev failure list)."""
-    from research.loops.cleanmodes import present
-    from research.recipes import reading
-    from research.stages import capture
-    recipe = as_recipe(output or {})
-    out = []
-    for h in expected.get("held") or []:
-        raw = store.read_bytes(h["cache"])
-        minimal = capture.clean_html(raw, h["url"], mode="minimal")
-        got = reading.read(raw, h["url"], recipe)
-        lost = [{"field": f, "needle": str(n)[:120]} for f, k, n in h["probes"]
-                if present((f, k, n), minimal) and not present((f, k, n), got["text"])]
-        if lost:
-            out.append({"url": h["url"], "lost": lost, "notes": got["notes"]})
-    return out
+    """The held pages the plan would not fetch (for the dev failure list)."""
+    patterns = (output or {}).get("content") or []
+    try:
+        return [{"url": h["url"], "content": patterns} for h in expected.get("held") or []
+                if not _selects(patterns, h["url"])]
+    except re.error as e:
+        return [{"error": f"pattern does not compile: {e}", "content": patterns}]
 
 
 def evaluate(split: str = "test", *, call=None, model: str | None = None, workers: int = 1) -> dict:

@@ -1,10 +1,11 @@
 """The recipe engine: one engine runs every site recipe.
 
-A recipe (saved/<domain>.json, schema recipe.schema.json) says where to start, which
-links to follow (`follow` regexes: index pages), which pages are content (`content`
-regexes: their images are downloaded too), how deep and how many pages. It only decides
-*which* pages are fetched: every fetched page is stored whole by the capture function
-the caller passes in. It never discards content.
+A recipe is a FETCHING PLAN for one site and nothing else: given the site, which links
+under it are fetched. (saved/<domain>.json, schema recipe.schema.json) It says where to
+start, which links to follow (`follow` regexes: index pages), which pages are content
+(`content` regexes: their images are downloaded too), how deep and how many pages. Every
+fetched page is stored whole and read as the plain visible page, the same way for every
+site: a recipe never changes how a page is read, so it can never lose content.
 
 Status: draft (proposed, not usable) -> approved (by a human, recipe.approve) ->
 broken (a run returned nothing or under a third of the previous run's pages).
@@ -72,6 +73,33 @@ def single_page(url: str) -> dict:
     """The implicit recipe for one plain page: fetch it and its images, nothing else."""
     return {"domain": domain_of(url), "kind": "site", "status": "approved", "single": True, "start_urls": [url],
             "follow": [], "content": [""], "max_depth": 0, "max_pages": 1}
+
+
+def site_needs_browser(flags: list) -> bool:
+    """The site-level needs-browser tag from its pages' mechanical tags (capture.browser_check):
+    at least half of the pages looked at are drawn by script. Used by the pipeline and the eval."""
+    flags = [bool(f) for f in flags]
+    return bool(flags) and sum(flags) * 2 >= len(flags)
+
+
+def planned_links(recipe: dict, pages: list[tuple[bytes, str]], cap: int = 200) -> dict:
+    """What the plan would fetch, judged on pages already saved (no fetching): the same-site
+    links on those pages it keeps as content, follows as index pages, or leaves alone.
+    {"content": [url], "follow": [url], "ignored": int}. For a human to check the plan."""
+    content, follow, ignored, seen = [], [], 0, set()
+    for raw, url in pages:
+        for link in [url] + links(raw, url):
+            if link in seen or not same_site(link, recipe["domain"]):
+                continue
+            seen.add(link)
+            if _match(recipe.get("content") or [], link):
+                content.append(link)
+            elif _match(recipe.get("follow") or [], link):
+                follow.append(link)
+            else:
+                ignored += 1
+    return {"content": content[:cap], "follow": follow[:cap], "ignored": ignored,
+            "content_total": len(content), "follow_total": len(follow)}
 
 
 def links(raw: bytes, base_url: str) -> list[str]:

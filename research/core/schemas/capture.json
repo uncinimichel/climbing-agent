@@ -24,8 +24,6 @@
     "text_mode": {"enum": ["minimal", "trimmed", "fallback", null], "description": "the cleaning mode the cleaned text was made with (capture.clean_html); absent on older captures (trimmed)"},
     "needs_browser": {"type": ["boolean", "null"], "description": "true: the saved HTML is a script-drawn page whose content only a real (headless) browser shows; decided mechanically at capture time"},
     "needs_browser_reason": {"type": ["string", "null"], "maxLength": 500, "description": "why the page was tagged needs_browser"},
-    "text_recipe": {"type": ["string", "null"], "description": "the site recipe (domain) whose reading instructions made the cleaned text; absent: the plain page in text_mode"},
-    "text_recipe_note": {"type": ["string", "null"], "maxLength": 600, "description": "why an approved, applied recipe was NOT used for this page (it would lose content): the plain page was kept"},
     "rights": {"$ref": "common.json#/$defs/rights"},
     "parent": {"type": ["string", "null"], "description": "capture id of the page this picture/file was found on"},
     "alt": {"type": ["string", "null"], "description": "picture: the img alt text on its page"},

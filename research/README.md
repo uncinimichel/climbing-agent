@@ -436,15 +436,16 @@ The web app shows a "needs a browser" chip (title: why) on the captures-per-sour
 and list (Roster screen), on leads, on recipes and in the capture text pane. Fetching with a
 headless browser is not built.
 
-## Site recipes: once per site, the safety rule, the eval
+## Site recipes: a fetching plan per site, once per site, the eval
 
-A site recipe (`research/recipes/saved/<domain>.json`, `recipe.schema.json`) says which pages
-of a site to fetch (`start_urls`, `follow`, `content`, `max_depth`, `max_pages`, pictures) and,
-optionally, how to read them (`research/recipes/reading.py`): `main_selector` (only that
-element is read), `drop` (`[{selector, why}]`: clutter removed, each with its reason) and
-`headings` (`[{selector, heading}]`: structure added). Reading = the page after those
-instructions through `clean_html(mode="minimal")`. Optional fields: `needs_browser`,
-`needs_browser_reason`, `agent_needs_browser`, `written_by` (`agent`/`code`), `check`.
+A site recipe (`research/recipes/saved/<domain>.json`, `recipe.schema.json`) is a **fetching
+plan and nothing else**: given a site, which links under it are captured (`start_urls`,
+`follow`, `content`, `max_depth`, `max_pages`, pictures). The pages it selects are what the
+later stages get. A recipe never changes how a page is read: every page of every site is read
+as the plain visible page (`clean_html(mode="minimal")`), so a recipe cannot lose content.
+Optional fields: `needs_browser`, `needs_browser_reason`, `agent_needs_browser`, `written_by`
+(`agent`/`code`). (Owner's decision 2026-12-03: the earlier reading instructions, their safety
+rule and `recipe.check` were removed to keep this simple.)
 
 - **Every non-database site once.** `capture.run` queues each site with a captured page in
   `research/<id>/recipes/queue.json` (idempotent per domain per research; result
@@ -453,35 +454,21 @@ instructions through `clean_html(mode="minimal")`. Optional fields: `needs_brows
   allowed; gated, `ungated=true` stamps the preview) runs the recipe agent once per queued site on
   outlines of up to 5 pages already captured (no fetching). A site whose samples are at least
   half tagged `needs_browser` gets a recipe written by code that says so (no agent). A site
-  that already has an approved recipe is only re-checked. Inbox: "Sites waiting for the recipe
-  agent" (`recipes_queued`, blocks nothing).
-- **The safety rule** (`reading.check`, in code): a recipe's reading is applied only if, on the
-  site's sample pages, its text keeps every evidence quote and value as written that the plain
-  minimal text's extraction gave (no exceptions); where no extraction exists yet, every
-  heading, list item, table row and number-with-unit of the minimal text, unless it sits in an
-  element the recipe drops with a reason (listed item by item). The verdict is stored on the
-  recipe as `check` (`applied` / `not_applied` + "recipe not applied: would lose ..." /
-  `needs_browser`); `recipe.check` re-runs it (e.g. after extraction). At capture,
-  `capture.derive(recipe=reading.for_url(url))` uses a recipe only when a human approved it AND
-  its check says applied AND this page loses nothing structural by it
-  (`reading.guarded_text`); the manifest then records `text_recipe`, otherwise
-  `text_recipe_note` says why and the plain minimal text is kept. Approval (`recipe.approve`)
-  is unchanged and human only. The web Recipes screen shows "applied" / "not applied: would lose
-  content" / "needs a browser" in words, with what would be lost; the inbox lists lossy recipes
-  under `recipes_not_applied` (blocks nothing).
+  that already has an approved recipe is not analysed again. Inbox: "Sites waiting for the
+  recipe agent" (`recipes_queued`, blocks nothing).
+- **What a human approves.** The preview (`recipes/<domain>.preview.json`) lists the links the
+  plan would fetch among those on the sample pages (`engine.planned_links`: content pages,
+  index pages followed, how many are left alone), beside each sample as the app reads it. The
+  web Recipes screen shows that list. Approval (`recipe.approve`) is human only; capture never
+  follows an unapproved plan.
 - **The eval.** `python -m research.agents.recipe.gold` builds git-ignored
   `_gold/recipe/{items.jsonl,split.json,skipped.json}` from the saved extraction-gold pages:
-  per site up to three items of {3-5 sample pages as outlines; expected = the known values of
-  OTHER pages of the site} (UKC/theCrag DEV items and prose drafts only; never an extraction
-  test item, never multi-pitch). Split by stable hash of the domain. `python -m
+  per site up to three items of {3-5 sample pages as outlines; expected = OTHER pages of the
+  site known to hold route content} (UKC/theCrag DEV items and prose drafts only; never an
+  extraction test item, never multi-pitch). Split by stable hash of the domain. `python -m
   research.agents.recipe.scorer --split dev|test` caches replies by prompt hash in
   `_gold/recipe/cache/`, stops at the usage limit with `progress-<split>.json` and no report.
-  Metrics: `content_kept` (pass mark 1.0: the safety rule as a metric), `clutter_removed`,
-  `needs_browser_right`, `applied`, `reads` (information). `python -m
-  research.agents.recipe.extraction_check` (DEV only) runs the extraction agent on recipe text
-  versus minimal text (cleanmodes cache) and reports `extraction_not_worse`.
-- First run 2026-12-03 (sonnet): DEV 6 items (gulliver.it, outzer.fr) content_kept 1.0;
-  TEST 13 items (bergsteigen.com, climber.co.uk, multilargo.com, thecrag, ukc) content_kept
-  1.0, needs_browser_right 1.0; both "fail" only on the coverage rules (too few items per
-  kind). extraction_not_worse on DEV: 7 of 8 changed pages not worse.
-  Tests: `research/tests/test_recipe_reading.py`.
+  Metrics: `pages_found` (share of the held pages the plan's content patterns select; pass
+  mark 0.9, provisional until the owner sets it), `needs_browser_right`, `junk_kept`
+  (information).
+  Tests: `research/tests/test_recipe_plan.py`.

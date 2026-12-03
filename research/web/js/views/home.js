@@ -127,11 +127,10 @@ function decisionTitle(i) {
     routes_to_publish: `Publish ${i.count} routes`,
     label_request: i.title,
     needs_browser: `${i.count} page${i.count === 1 ? ' needs' : 's need'} a browser`,
-    recipes_not_applied: `${i.count} site recipe${i.count === 1 ? '' : 's'} not applied: would lose content`,
     recipes_queued: `${i.count} site${i.count === 1 ? '' : 's'} waiting for the recipe agent`,
   }[i.kind];
   return t || i.title;
 }
 function unit(i) {
-  return { recipes_not_applied: 'recipes', recipes_queued: 'sites', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', recipes_to_approve: 'recipes', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+  return { recipes_queued: 'sites', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', recipes_to_approve: 'recipes', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
 }

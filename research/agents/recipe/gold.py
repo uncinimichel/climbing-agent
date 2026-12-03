@@ -14,7 +14,7 @@ An item is one site:
     expected  {"held": [{"id", "url", "cache", "group", "probes"}]: OTHER pages of the same
                site with known values/quotes (cleanmodes probes: (field, kind, needle)),
                "samples": [{"url", "cache", "needs_browser"}],
-               "needs_browser": the mechanical site tag on the samples (reading.site_needs_browser),
+               "needs_browser": the mechanical site tag on the samples (engine.site_needs_browser),
                "needs_browser_reason"}.
 A site with N known pages gives up to three items (the known pages dealt round-robin into
 the held sets; samples come from the site's other pages). On a site with at least three
@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 from research.agents.extraction import gold_web as W
 from research.core import evalkit, store
-from research.recipes import engine, reading
+from research.recipes import engine
 from research.stages import capture
 
 OUT = "_gold/recipe"
@@ -135,7 +135,7 @@ def build() -> dict:
                 continue
             outs = [capture.outline(store.read_bytes(p["cache"]), p["url"], d) for p in chosen]
             flags = [p["needs_browser"]["needs_browser"] for p in chosen]
-            nb = reading.site_needs_browser(flags)
+            nb = engine.site_needs_browser(flags)
             reg = evalkit.registrable_domain(chosen[0]["url"])
             items.append({
                 "id": f"recipe-{d}-{i + 1}", "source": source_label(d), "kind": evalkit.domain_kind(reg),

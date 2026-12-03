@@ -90,8 +90,7 @@ def test_propose_writes_draft_and_preview(site):
     def fake_model(prompt, model, tools):
         sent.append(prompt)
         return json.dumps({k: RECIPE[k] for k in ("follow", "content", "max_depth", "max_pages")}
-                          | {"start_urls": ["https://climb.example/crags"], "main_selector": "article",
-                             "image_selector": None, "notes": "crag list then crag pages"})
+                          | {"start_urls": ["https://climb.example/crags"], "image_selector": None, "notes": "crag list then crag pages"})
     capture.AGENT_CALL = fake_model
     try:
         r = actions.dispatch("recipe.propose", AGENT, research_id=RID, url="https://climb.example/")
@@ -106,7 +105,7 @@ def test_propose_writes_draft_and_preview(site):
 
 
 def test_scorer_and_no_gold():
-    # the scorer itself is tested on hand-made gold in test_recipe_reading.py
+    # the scorer itself is tested on hand-made gold in test_recipe_plan.py
     assert scorer.evaluate()["status"] == "no gold yet"
 
 

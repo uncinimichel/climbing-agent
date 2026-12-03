@@ -1,5 +1,5 @@
-"""Recipe reading, the safety rule, the once-per-site recipe queue, needs-browser sites, the
-recipe agent's gold builder and scorer. No network, no model: a fake site (pages written
+"""A recipe is a fetching plan only: the once-per-site recipe queue, needs-browser sites, the
+links a plan would fetch, the recipe agent's gold builder and scorer. No network, no model: a fake site (pages written
 for these tests) and a fake agent."""
 import json
 
@@ -10,7 +10,7 @@ from research.agents.recipe import gold as rgold
 from research.agents.recipe import scorer as rscorer
 from research.core import actions, evalkit, store
 from research.core.schemas import SchemaError, validate, validate_with
-from research.recipes import engine, reading
+from research.recipes import engine
 from research.stages import capture
 from research.tests.conftest import AGENT, HUMAN, pass_gate
 from research.tests.test_capture import RID, Site, lead, permission, write_leads
@@ -36,11 +36,9 @@ PAGES = {
     "/route/beta": (200, "text/html", route_page("Via Beta", "5c", "180 m")),
     "/route/gamma": (200, "text/html", route_page("Via Gamma", "7a", "320 m")),
 }
-BAD = {"start_urls": [f"https://{D}/route/alpha"], "follow": [], "content": ["/route/"], "max_depth": 0,
-       "max_pages": 5, "main_selector": "article", "notes": "the article holds the route"}
-GOOD = {**BAD, "main_selector": None, "drop": [{"selector": "nav.menu", "why": "site menu"},
-                                               {"selector": "footer.foot", "why": "site footer"}],
-        "headings": [{"selector": "div.facts", "heading": "Route facts"}]}
+GOOD = {"start_urls": [f"https://{D}/routes"], "follow": ["/routes$"], "content": [r"/route/[a-z0-9]+$"],
+        "max_depth": 1, "max_pages": 5, "notes": "route list then route pages"}
+BAD = {**GOOD, "content": ["/topo/"]}
 URL = f"https://{D}/route/alpha"
 
 
@@ -78,100 +76,36 @@ def capture_two(paths=("/route/alpha", "/route/beta")):
     return actions.dispatch("capture.run", AGENT, research_id=RID)
 
 
-# -- 2. the safety rule, mechanically ---------------------------------------------------------
+# -- a recipe never changes how a page is read ------------------------------------------------
 
-def test_selector_that_drops_the_grade_box_is_not_applied():
-    raw = route_page("Via Alpha")
-    c = reading.check({"kind": "site", **BAD}, [{"url": URL, "raw": raw}])
-    assert not c["applied"] and c["state"] == "not_applied"
-    lost = [x["text"] for x in c["pages"][0]["lost"]]
-    assert any("6a+" in t for t in lost) and "250 m" in lost
-    assert c["reason"].startswith("recipe not applied: would lose")
-    # with extraction results the quotes decide, and a lost quote is never excused
-    c = reading.check({"kind": "site", **BAD}, [{"url": URL, "raw": raw, "quotes": ["6a+", "Via Alpha"]}])
-    assert not c["applied"] and c["pages"][0]["basis"] == "quotes"
-    assert [x["text"] for x in c["pages"][0]["lost"]] == ["6a+"]
-    dropping_facts = {"kind": "site", **GOOD, "drop": [{"selector": "div.facts", "why": "looks like a widget"}]}
-    assert reading.check(dropping_facts, [{"url": URL, "raw": raw}])["applied"]      # structure: justified
-    assert not reading.check(dropping_facts, [{"url": URL, "raw": raw, "quotes": ["6a+"]}])["applied"]  # quote: no
-
-
-def test_good_recipe_only_removes_justified_clutter_and_adds_structure():
-    raw = route_page("Via Alpha")
-    text = reading.recipe_text(raw, URL, {"kind": "site", **GOOD})
-    minimal = capture.clean_html(raw, URL, mode="minimal")
-    assert "About us" in minimal and "About us" not in text and "All routes" not in text
-    assert "## Route facts" in text and "6a+" in text and "250 m" in text and len(text) < len(minimal)
-    c = reading.check({"kind": "site", **GOOD}, [{"url": URL, "raw": raw}])
-    assert c["applied"] and c["justified"] >= 2 and all(j["why"] for j in c["pages"][0]["justified"])
-    # the same drop without a reason is not justified: not applied
-    no_why = {"kind": "site", **GOOD, "drop": [{"selector": "nav.menu", "why": ""}]}
-    assert not reading.check(no_why, [{"url": URL, "raw": raw}])["applied"]
-    # nothing to check on: never applied
-    assert not reading.check({"kind": "site", **GOOD}, [])["applied"]
-
-
-def test_lossy_recipe_falls_back_to_minimal_after_approval(fake_site, monkeypatch):
+def test_page_text_is_the_same_whatever_the_recipe_says(fake_site, monkeypatch):
     capture_two()
-    agent = use_agent(monkeypatch, BAD)
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID)
-    assert len(agent.prompts) == 1 and r["sites"][0]["result"] == "not_applied"
-    rec = engine.load(D)
-    assert rec["check"]["applied"] is False and "would lose" in rec["check"]["reason"]
-    assert reading.summary(rec)["words"] == "not applied: would lose content"
-    # approval stays a human action, unchanged; approving does not make a lossy recipe read pages
-    with pytest.raises(actions.PermissionDenied):
-        actions.dispatch("recipe.approve", AGENT, domain=D)
-    actions.dispatch("recipe.approve", HUMAN, domain=D, research_id=RID)
-    assert reading.for_url(f"https://{D}/route/gamma") is None
-    write_leads(RID, [lead(9, f"https://{D}/route/gamma")])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    m = next(x for x in capture.manifests(RID) if x["url"].endswith("/gamma"))
-    assert "text_recipe" not in m
-    text = store.read_bytes(m["text_key"]).decode()
-    assert "7a" in text and "320 m" in text and "About us" in text      # the plain minimal page
-    inbox = actions.dispatch("inbox.list", AGENT, research_id=RID)["waiting_for_human"]
-    lossy = next(i for i in inbox if i["kind"] == "recipes_not_applied")
-    assert lossy["items"] == [D] and "would lose" in lossy["reasons"][D] and lossy["blocks"] is False
+    plain = {m["url"]: store.read_bytes(m["text_key"]) for m in capture.manifests(RID) if m.get("text_key")}
+    use_agent(monkeypatch, GOOD)
+    actions.dispatch("recipe.run", AGENT, research_id=RID)
+    actions.dispatch("recipe.approve", HUMAN, domain=D)
+    actions.dispatch("capture.reclean", AGENT, research_id=RID, write=True)
+    after = {m["url"]: store.read_bytes(m["text_key"]) for m in capture.manifests(RID) if m.get("text_key")}
+    assert after == plain and b"Grade" in plain[URL] and b"6a+" in plain[URL]
+    with pytest.raises(SchemaError):     # reading instructions are not part of a recipe any more
+        engine.save({**engine.load(D), "drop": [{"selector": "nav", "why": "menu"}]})
 
 
-def test_applied_recipe_reads_pages_after_approval_only(fake_site, monkeypatch):
+def test_preview_lists_the_links_the_plan_would_fetch(fake_site, monkeypatch):
     capture_two()
     use_agent(monkeypatch, GOOD)
     r = actions.dispatch("recipe.run", AGENT, research_id=RID)
-    assert r["sites"][0]["result"] == "applied"
-    assert reading.for_url(f"https://{D}/route/gamma") is None          # not approved yet
-    actions.dispatch("recipe.approve", HUMAN, domain=D, research_id=RID)
-    write_leads(RID, [lead(9, f"https://{D}/route/gamma")])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    m = next(x for x in capture.manifests(RID) if x["url"].endswith("/gamma"))
-    validate("capture", m)
-    assert m["text_recipe"] == D
-    text = store.read_bytes(m["text_key"]).decode()
-    assert "7a" in text and "## Route facts" in text and "About us" not in text
+    assert r["sites"][0]["result"] == "proposed"
+    row = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"][0]
+    assert row["waiting"] and not row["site_needs_browser"]
+    assert set(row["links"]["content"]) == {f"https://{D}/route/alpha", f"https://{D}/route/beta"}
+    assert row["links"]["follow"] == [f"https://{D}/routes"] and row["links"]["ignored"] >= 2   # home, about
 
 
-def test_page_guard_holds_even_with_a_forged_check(fake_site):
-    """An approved recipe whose stored verdict says applied (written by anyone) is still
-    refused on a page it would cut: that page keeps the plain text and says why."""
-    engine.save({"domain": D, "kind": "site", "status": "approved", **BAD,
-                 "check": {"state": "applied", "applied": True}})
-    write_leads(RID, [lead(1, URL)])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    m = next(x for x in capture.manifests(RID) if x["url"] == URL)
-    assert "text_recipe" not in m and m["text_recipe_note"].startswith("recipe not applied to this page")
-    assert "6a+" in store.read_bytes(m["text_key"]).decode()
-
-
-def test_check_uses_extraction_quotes_once_they_exist(fake_site, monkeypatch):
-    capture_two()
-    use_agent(monkeypatch, {**GOOD, "drop": GOOD["drop"] + [{"selector": "div.facts", "why": "a widget"}]})
-    actions.dispatch("recipe.run", AGENT, research_id=RID)
-    assert engine.load(D)["check"]["applied"]           # structural check: the drop has a reason
-    m = next(x for x in capture.manifests(RID) if x["url"] == URL)
-    monkeypatch.setattr(capture, "page_quotes", lambda rid: {m["raw_key"]: ["6a+"]})
-    got = actions.dispatch("recipe.check", AGENT, research_id=RID, domain=D)
-    assert got["check"]["state"] == "not_applied" and "6a+" in got["check"]["reason"]
+def test_planned_links_are_same_site_only():
+    raw = b'<a href="/route/x1">x</a><a href="https://other.example/route/y">y</a><a href="/login">in</a>'
+    got = engine.planned_links({"domain": D, **GOOD}, [(raw, f"https://{D}/routes")])
+    assert got["content"] == [f"https://{D}/route/x1"] and got["follow"] == [f"https://{D}/routes"] and got["ignored"] == 1
 
 
 # -- 1. every non-database site, once ------------------------------------------------------------
@@ -193,7 +127,7 @@ def test_site_is_queued_once_per_research_and_analysed_once(fake_site, monkeypat
     assert capture.recipe_queue(RID)["domains"][D]["state"] == "done"
     assert capture.queue_recipes(RID, "capture-9", AGENT) == []
     rows = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"]
-    assert rows[0]["reading"]["words"] == "applied" and rows[0]["waiting"]
+    assert rows[0]["waiting"] and "reading" not in rows[0]
 
 
 def test_database_sites_are_never_queued(fake_site, monkeypatch):
@@ -223,41 +157,16 @@ def test_needs_browser_site_gets_a_recipe_saying_so(fake_site, monkeypatch):
     assert not agent.prompts and r["sites"][0]["result"] == "needs_browser"
     rec = engine.load(D)
     assert rec["needs_browser"] and rec["written_by"] == "code" and "drawn by script" in rec["needs_browser_reason"]
-    assert reading.summary(rec)["words"] == "needs a browser" and not reading.applies(rec)
     rows = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"]
-    assert rows[0]["reading"]["state"] == "needs_browser" and not rows[0]["waiting"]
+    assert rows[0]["site_needs_browser"] and not rows[0]["waiting"]
     kinds = [i["kind"] for i in actions.dispatch("inbox.list", AGENT, research_id=RID)["waiting_for_human"]]
     assert "recipes_to_approve" not in kinds and "needs_browser" in kinds
 
 
 def test_site_browser_tag_is_half_the_pages():
-    assert reading.site_needs_browser([True, True, False, False])
-    assert not reading.site_needs_browser([True, False, False])
-    assert not reading.site_needs_browser([])
-
-
-# -- 6. schemas: optional fields only ----------------------------------------------------------------
-
-def test_recipe_schema_reading_fields_optional():
-    base = {"domain": D, "kind": "site", "status": "draft", **{k: BAD[k] for k in
-            ("start_urls", "follow", "content", "max_depth", "max_pages")}}
-    validate_with(engine.SCHEMA, base)
-    validate_with(engine.SCHEMA, {**base, "drop": GOOD["drop"], "headings": GOOD["headings"], "needs_browser": False,
-                                  "check": {"state": "applied", "applied": True, "reason": None, "pages": []},
-                                  "written_by": "agent", "agent_needs_browser": None})
-    for bad in ({"drop": [{"selector": "nav"}]}, {"check": {"state": "maybe", "applied": True}},
-                {"headings": [{"selector": "div", "heading": ""}]}):
-        with pytest.raises(SchemaError):
-            validate_with(engine.SCHEMA, {**base, **bad})
-
-
-def test_capture_schema_recipe_text_fields_optional():
-    m = {"capture_id": "a" * 16, "source": "climb-example", "url": URL, "status": "ok", "fetched_at": "t",
-         "raw_key": "x.html"}
-    validate("capture", m)
-    validate("capture", {**m, "text_recipe": D, "text_recipe_note": None})
-    with pytest.raises(SchemaError):
-        validate("capture", {**m, "text_recipe_note": "x" * 700})
+    assert engine.site_needs_browser([True, True, False, False])
+    assert not engine.site_needs_browser([True, False, False])
+    assert not engine.site_needs_browser([])
 
 
 # -- 3. the eval: gold builder and scorer ---------------------------------------------------------
@@ -312,16 +221,17 @@ def _gold_item(raw_url="https://climb.example/route/alpha"):
                          "needs_browser": False, "needs_browser_reason": None}}
 
 
-def test_scorer_content_kept_is_the_safety_rule_as_a_metric():
+def test_scorer_asks_whether_the_plan_fetches_the_known_route_pages():
     it = _gold_item()
+    assert rscorer.score(it["expected"], GOOD) == {"pages_found": 1.0, "needs_browser_right": 1.0, "junk_kept": 0.0}
     bad = rscorer.score(it["expected"], BAD)
-    assert bad["content_kept"] == pytest.approx(1 / 3) and bad["applied"] == 0.0 and bad["clutter_removed"] > 0.3
-    good = rscorer.score(it["expected"], GOOD)
-    assert good["content_kept"] == 1.0 and good["applied"] == 1.0 and good["clutter_removed"] > 0 and good["reads"] == 1.0
-    plain = rscorer.score(it["expected"], {"main_selector": None})
-    assert plain["content_kept"] == 1.0 and plain["clutter_removed"] == 0.0 and plain["reads"] == 0.0
+    assert bad["pages_found"] == 0.0 and rscorer.explain(it["expected"], BAD)[0]["url"].endswith("/route/alpha")
+    broad = rscorer.score(it["expected"], {**GOOD, "content": [".*"]})
+    assert broad["pages_found"] == 1.0 and broad["junk_kept"] == 1.0
+    assert rscorer.score(it["expected"], {**GOOD, "content": ["("]})["pages_found"] == 0.0     # does not compile
     assert rscorer.score(it["expected"], {**GOOD, "needs_browser": True})["needs_browser_right"] == 0.0
-    assert rscorer.explain(it["expected"], BAD)[0]["lost"][0]["needle"] == "6a+"
+    shell = {**it["expected"], "needs_browser": True}
+    assert rscorer.score(shell, {**BAD, "needs_browser": True})["pages_found"] == 1.0
 
 
 def _write_gold(items, side="dev"):
@@ -330,10 +240,10 @@ def _write_gold(items, side="dev"):
                                                  "test": [i["id"] for i in items] if side == "test" else []})
 
 
-def test_eval_runs_through_the_harness_and_fails_on_lost_content():
+def test_eval_runs_through_the_harness_and_fails_on_missed_pages():
     _write_gold([_gold_item()])
     r = rscorer.evaluate("dev", call=lambda p, m, t: json.dumps(BAD))
-    assert r["metrics"]["content_kept"] < 1 and not r["passed"]
+    assert r["metrics"]["pages_found"] < 1 and not r["passed"]
     rows = store.read_jsonl(r["items_file"])
     assert rows[0]["source"] == f"prose-{D}" and rows[0]["kind"] == "blog" and rows[0]["domain"] == D
 
@@ -367,7 +277,7 @@ def test_eval_caches_agent_replies_by_input(monkeypatch):
         return json.dumps(GOOD)
     monkeypatch.setattr(cleanmodes.Caller, "__call__", fake_claude)
     r = rscorer.evaluate("dev")
-    assert r["metrics"]["content_kept"] == 1.0 and len(calls) == 1
+    assert r["metrics"]["pages_found"] == 1.0 and len(calls) == 1
     rscorer.evaluate("dev")
     assert len(calls) == 1                                          # second run: all from the cache
     assert evalkit.load_gold("recipe")[0]["id"] == "recipe-x-1"
