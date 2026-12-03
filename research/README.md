@@ -461,14 +461,21 @@ rule and `source_plan.check` were removed to keep this simple.)
   index pages followed, how many are left alone), beside each sample as the app reads it. The
   web Source plans screen shows that list. Approval (`source_plan.approve`) is human only; capture never
   follows an unapproved plan.
-- **The eval.** `python -m research.agents.source_plan.gold` builds git-ignored
-  `_gold/source_plan/{items.jsonl,split.json,skipped.json}` from the saved extraction-gold pages:
-  per site up to three items of {3-5 sample pages as outlines; expected = OTHER pages of the
-  site known to hold route content} (UKC/theCrag DEV items and prose drafts only; never an
-  extraction test item, never multi-pitch). Split by stable hash of the domain. `python -m
-  research.agents.source_plan.scorer --split dev|test` caches replies by prompt hash in
-  `_gold/source_plan/cache/`, stops at the usage limit with `progress-<split>.json` and no report.
-  Metrics: `pages_found` (share of the held pages the plan's content patterns select; pass
-  mark 0.9, provisional until the owner sets it), `needs_browser_right`, `junk_kept`
-  (information).
-  Tests: `research/tests/test_source_plan_plan.py`.
+- **The eval: one item per site, judged by navigation style.** Sites differ, but the ways of
+  getting to their climbing pages are few, so that is what is measured. `python -m
+  research.agents.source_plan.gold fetch` saves a small copy of each candidate site (breadth
+  first from an entry page, at most 24 pages, 2 link steps, one request per second per site;
+  candidates: the earlier survey in `ingest/research/costa-blanca/evals.json` and the prose
+  draft sites; never a database site, never multi-pitch.com, never a site that refuses).
+  `... gold build` (offline) labels every saved page by code (`climbing` / `other` /
+  `unclear`, after leaving out lines that repeat across the site) and the site by style, which
+  is the item's `source`: `single`, `list`, `deep`, `paged`, `needs_browser` (`has_search` is a
+  tag). Split by stable hash of the domain. `python -m research.agents.source_plan.scorer
+  --split dev|test` replays each plan on the saved copy with the app's own crawler
+  (`engine.run`). Metrics: `reached` (share of the copy's climbing pages the replay arrives at
+  and keeps; pass mark 0.9, provisional until the owner sets it), `pages_found`,
+  `junk_fetched`, `needs_browser_right` (information). A style is judged at 5+ sites
+  (`min_source_items`); the site-kind coverage rule is off for this agent. Replies are cached
+  by prompt hash in `_gold/source_plan/cache/`; a usage-limit stop writes
+  `progress-<split>.json` and no report.
+  Tests: `research/tests/test_source_plan_agent.py`.
