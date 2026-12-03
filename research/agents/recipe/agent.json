@@ -2,7 +2,7 @@
   "name": "recipe",
   "model": "sonnet",
   "tools": [],
-  "pass_marks": {},
-  "gold": {"items": null, "split": null},
-  "notes": "Input is page outlines only (titles, headings, links, containers), never whole pages, so no tools. Gold to build: per domain, every known URL plus the hand-picked content pages (scorer.py: recall and precision of the pages the recipe selects). Pass marks are a human decision; none set yet."
+  "pass_marks": {"content_kept": 1.0},
+  "gold": {"items": "data:_gold/recipe/items.jsonl", "split": "data:_gold/recipe/split.json"},
+  "notes": "Input is page outlines only (titles, headings, links, containers, block sizes), never whole pages, so no tools. Gold is built mechanically by gold.py (python -m research.agents.recipe.gold) into git-ignored research-data/_gold/recipe/ from saved pages with known answers (extraction DEV items and prose drafts; never extraction test items, never multi-pitch). scorer.py applies the recipe to OTHER pages of the same site. Only content_kept (the safety rule as a metric, zero tolerance) has a pass mark; clutter_removed, needs_browser_right, applied and reads are information until a human sets marks."
 }

@@ -1,6 +1,7 @@
 """Stage 4, Capture: raw pages, pictures and files, verbatim, plus the search queue.
 
-Actions: capture.plan, capture.run, capture.status, capture.reclean, recipe.propose, recipe.approve, recipe.reject.
+Actions: capture.plan, capture.run, capture.status, capture.reclean, recipe.propose, recipe.run, recipe.check,
+recipe.approve, recipe.reject.
 
 Storage, per research (raw is private, never published):
 
@@ -8,7 +9,8 @@ Storage, per research (raw is private, never published):
     capture/<source>/<capture_id>.clean.txt         cleaned text DERIVED from the raw (regenerate_text)
     capture/<source>/<capture_id>.capture.json     manifest entry, schema "capture"
     capture-queue.json                              persistent queue of search and fetch jobs
-    recipes/<domain>.preview.json                   recipe.propose preview for a human
+    recipes/<domain>.preview.json                   recipe preview for a human (recipe.propose / recipe.run)
+    recipes/queue.json                              sites queued for one recipe run each (recipe.run)
 
 <source> is the page's host as a slug ("it-wikipedia-org"); a picture sits in its page's
 source folder with `parent` = the page's capture id. Uploads use source "upload".
@@ -39,7 +41,7 @@ from research import query_variants
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action, require_human
 from research.core.schemas import validate
-from research.recipes import engine
+from research.recipes import engine, reading
 
 STAGE = "capture"
 FRESH_DAYS = 30
@@ -565,17 +567,27 @@ def browser_check(raw: bytes, content_type: str | None = "text/html") -> dict:
 
 
 def derive(raw: bytes, content_type: str | None, url: str, selector: str | None = None,
-           mode: str | None = None) -> dict:
+           mode: str | None = None, recipe: dict | None = None) -> dict:
     """The cleaned text of one capture and what is recorded with it:
-    {"text", "text_status", "text_mode", "needs_browser", "needs_browser_reason"}.
+    {"text", "text_status", "text_mode", "needs_browser", "needs_browser_reason",
+     "text_recipe", "text_recipe_note"}.
     text_status "needs_browser": the text is kept (for a person to look at) but is not
-    trustworthy and Extract does not read it."""
+    trustworthy and Extract does not read it.
+    recipe: a site recipe whose reading applies (reading.for_url; approved by a human and
+    passed the safety rule). Used in minimal mode only, and only when THIS page loses
+    nothing by it (reading.guarded_text); otherwise the plain minimal text is kept and
+    text_recipe_note says why."""
     ct = content_type or ""
-    out = {"text": None, "text_status": "none", "text_mode": None, "needs_browser": None, "needs_browser_reason": None}
+    out = {"text": None, "text_status": "none", "text_mode": None, "needs_browser": None, "needs_browser_reason": None,
+           "text_recipe": None, "text_recipe_note": None}
     if ct in ("text/html", "application/xhtml+xml"):
         mode = mode or DEFAULT_CLEAN_MODE
         nb = browser_check(raw, ct)
-        out.update(text=clean_html(raw, url, selector, mode), text_mode=mode,
+        text = None
+        if recipe is not None and mode == "minimal" and not nb["needs_browser"] and reading.applies(recipe):
+            text, note = reading.guarded_text(raw, url, recipe)
+            out.update(text_recipe=recipe["domain"] if text is not None else None, text_recipe_note=note)
+        out.update(text=text if text is not None else clean_html(raw, url, selector, mode), text_mode=mode,
                    text_status="needs_browser" if nb["needs_browser"] else "extracted",
                    needs_browser=nb["needs_browser"], needs_browser_reason=nb["reason"])
     elif ct == "application/pdf":
@@ -587,15 +599,18 @@ def derive(raw: bytes, content_type: str | None, url: str, selector: str | None 
 
 
 def derive_text(raw: bytes, content_type: str | None, url: str, selector: str | None = None,
-                mode: str | None = None):
+                mode: str | None = None, recipe: dict | None = None):
     """(text or None, text_status). See derive()."""
-    d = derive(raw, content_type, url, selector, mode)
+    d = derive(raw, content_type, url, selector, mode, recipe)
     return d["text"], d["text_status"]
+
+
+RECORDED = ("text_mode", "needs_browser", "needs_browser_reason", "text_recipe", "text_recipe_note")
 
 
 def _record_fields(d: dict) -> dict:
     """The optional manifest fields derive() decides (only those it set)."""
-    return {k: d[k] for k in ("text_mode", "needs_browser", "needs_browser_reason") if d[k] is not None}
+    return {k: d[k] for k in RECORDED if d.get(k) is not None}
 
 
 def regenerate_text(manifest_k: str, selector: str | None = None, mode: str | None = None) -> str | None:
@@ -604,14 +619,16 @@ def regenerate_text(manifest_k: str, selector: str | None = None, mode: str | No
     m = store.read_json(manifest_k)
     if m.get("status") != "ok":
         return None
-    d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], selector, mode)
+    d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], selector, mode,
+               reading.for_url(m["url"]))
     if d["text"] is None:
         return None
     key = m.get("text_key") or (m["raw_key"].rsplit(".", 1)[0] + ".clean.txt")
     env = lineage.read(m["raw_key"])  # the raw's own lineage: same research, run and actor
     lineage.write_bytes(key, d["text"].encode(), research_id=env["research_id"], run=env["run"], stage=STAGE,
                         actor=env["actor"], derived_from=[m["raw_key"]])
-    new = {**m, "text_key": key, "text_status": d["text_status"], **_record_fields(d)}
+    new = {**{k: v for k, v in m.items() if k not in ("text_recipe", "text_recipe_note")},
+           "text_key": key, "text_status": d["text_status"], **_record_fields(d)}
     if new != m:
         validate("capture", new)
         store.write_json(manifest_k, new)   # keeps its lineage object
@@ -669,7 +686,8 @@ def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=(), mo
         old_k = m.get("text_key")
         if not old_k or not store.exists(old_k):
             continue
-        d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], mode=mode)
+        d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], mode=mode,
+                   recipe=reading.for_url(m["url"]))
         new = d["text"]
         if new is None:
             continue
@@ -875,7 +893,7 @@ def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, recipe: dict | 
             sk, sm = shared
             m = ctx.write_manifest({**base, **{k: sm.get(k) for k in (
                 "fetched_at", "http_status", "content_type", "bytes", "sha256", "raw_key", "text_key", "text_status")},
-                **{k: sm[k] for k in ("text_mode", "needs_browser", "needs_browser_reason") if k in sm},
+                **{k: sm[k] for k in RECORDED if k in sm},
                 "status": "ok"}, derived_from=[sk])
     if m is None:
         m = _fetch_and_store(ctx, url, base, own_k, selector)
@@ -915,7 +933,7 @@ def _fetch_and_store(ctx: Ctx, url: str, base: dict, own_k: str, selector) -> di
         raw_k = f"{folder}/{base['capture_id']}-{n}.{ext}"
     kw = dict(research_id=ctx.research_id, run=ctx.run, stage=STAGE, actor=ctx.actor)
     lineage.write_bytes(raw_k, data, **kw)
-    d = derive(data, ct, res["final_url"], selector)
+    d = derive(data, ct, res["final_url"], selector, recipe=reading.for_url(res["final_url"]))
     text_k = None
     if d["text"] is not None:
         text_k = lineage.write_bytes(raw_k.rsplit(".", 1)[0] + ".clean.txt", d["text"].encode(), derived_from=[raw_k], **kw)
@@ -1216,13 +1234,14 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
             stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
         _save_queue(rid, q, run_id, actor)
     _tag_leads(rid, run_id, actor)   # the needs-browser roll-up per domain, onto the leads
+    recipes_queued = queue_recipes(rid, run_id, actor)   # every new non-database site, once (recipe.run)
     pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
     q["stopped"] = {"at": lineage.now(), "run": run_id,
                     "reason": stop or ("queue empty" if not pending else "nothing runnable")}
     _save_queue(rid, q, run_id, actor)
     return {"research_id": rid, "run": run_id, "jobs_added": added, "stopped": q["stopped"]["reason"],
             "requests": ctx.fetcher.requests, "pending": sum(1 for j in q["jobs"] if j["state"] == "pending"),
-            "backend": backend, **stats}
+            "backend": backend, "recipes_queued": recipes_queued, **stats}
 
 
 def _do_fetch(ctx: Ctx, job: dict, stats: dict) -> str | None:
@@ -1357,9 +1376,36 @@ def reclean(actor, research_id, mode=None, write=False):
 
 
 # -- recipes -----------------------------------------------------------------------
+#
+# Every non-database site is analysed ONCE per research, when it first appears: capture.run
+# queues the site (recipes/queue.json, idempotent per domain) after its first page is
+# captured; recipe.run then gives the recipe agent outlines of up to RECIPE_SAMPLES pages
+# already captured (no fetching). A site whose sample pages are drawn by script gets a recipe
+# written by code that says "needs a browser" (no agent). Sites the database scrapers cover
+# (site_permissions.json default_databases, and any lead of kind database) are never queued.
+# Whatever a recipe says, its reading is used only after the safety rule (reading.check) on
+# those samples and a human's approval (recipe.approve).
+
+RECIPE_SAMPLES = 5
+HTML_TYPES = ("text/html", "application/xhtml+xml")
+BLOCK_TAGS = ["main", "article", "section", "div", "nav", "aside", "header", "footer", "ul", "table", "form"]
+USAGE_LIMIT = re.compile(r"usage limit|hit your limit|limit reached|rate limit|5-hour limit|weekly limit", re.I)
+
+
+def transient(err: Exception) -> bool:
+    """A usage limit, or `claude` exiting with no detail (agents.claude_call keeps only
+    stderr, and the limit message is on stdout): not the agent's answer, try again later."""
+    msg = str(err)
+    return bool(USAGE_LIMIT.search(msg) or re.fullmatch(r"claude exited \d+:\s*", msg))
+
+
+def _selector_of(el) -> str:
+    return el.name + (f"#{el['id']}" if el.get("id") else "") + "".join(f".{c}" for c in (el.get("class") or [])[:2])
+
 
 def outline(raw: bytes, url: str, domain: str) -> dict:
-    """Title, headings, same-site links and candidate containers: never the page text."""
+    """Title, headings, same-site links, candidate containers and their sizes: never the
+    page text (only whether the whole visible text is a loading or enable-JavaScript message)."""
     soup = BeautifulSoup(raw, "html.parser")
     heads = [f"{h.name}: {h.get_text(' ', strip=True)[:120]}" for h in soup.find_all(["h1", "h2", "h3"])][:40]
     links = []
@@ -1370,11 +1416,35 @@ def outline(raw: bytes, url: str, domain: str) -> dict:
     boxes = []
     for el in soup.find_all(["main", "article", "section", "div"]):
         if el.get("id") or el.name in ("main", "article"):
-            boxes.append(el.name + (f"#{el['id']}" if el.get("id") else "")
-                         + "".join(f".{c}" for c in (el.get("class") or [])[:2]))
-    return {"url": url, "title": soup.title.get_text(" ", strip=True)[:200] if soup.title else "",
-            "headings": heads, "links": links[:150], "containers": list(dict.fromkeys(boxes))[:30],
-            "images": len(soup.find_all("img"))}
+            boxes.append(_selector_of(el))
+    scripts = [s.get_text() or "" for s in soup.find_all("script")]
+    records = 0
+    for code in scripts:
+        acc: list = []
+        for doc in _data_tables(code):
+            _record_lists(doc, acc)
+        records = max([records] + [len(rows) for rows, _ in acc])
+    body = soup.body or soup
+    for t in body.find_all(["script", "style", "noscript", "template"]):
+        t.decompose()
+    visible = re.sub(r"\s+", " ", body.get_text(" ", strip=True))
+    blocks = []
+    for el in body.find_all(BLOCK_TAGS):
+        if not (el.get("id") or el.get("class") or el.name in ("main", "article", "nav", "aside", "header", "footer", "table")):
+            continue
+        chars = len(el.get_text(" ", strip=True))
+        if chars < 40:
+            continue
+        blocks.append({"selector": _selector_of(el), "chars": chars, "links": len(el.find_all("a")),
+                       "headings": len(el.find_all(["h1", "h2", "h3", "h4"]))})
+    out = {"url": url, "title": soup.title.get_text(" ", strip=True)[:200] if soup.title else "",
+           "headings": heads, "links": links[:150], "containers": list(dict.fromkeys(boxes))[:30],
+           "images": len(soup.find_all("img")), "visible_chars": len(visible),
+           "script_share": round(sum(len(s) for s in scripts) / max(len(raw), 1), 2),
+           "data_records": records, "blocks": blocks[:40]}
+    if len(visible) <= NB_LOADING_TEXT and (LOADING.match(visible) or JS_NOTICE.search(visible)):
+        out["loading_message"] = True
+    return out
 
 
 def _pick_samples(links: list[dict], landing: str, n: int = 3) -> list[str]:
@@ -1383,6 +1453,271 @@ def _pick_samples(links: list[dict], landing: str, n: int = 3) -> list[str]:
     cands.sort(key=lambda u: -urlsplit(u).path.count("/"))
     step = max(len(cands) // n, 1)
     return cands[::step][:n]
+
+
+def scraper_domains(rid: str | None = None) -> set[str]:
+    """Sites the hand-written database scrapers cover: never given a recipe."""
+    from research import search
+    import json
+    doms = {engine.domain_of(d["url"]) for d in json.loads(search.PERMISSIONS_FILE.read_text())["default_databases"]
+            if d.get("url")}
+    if rid:
+        doms |= {engine.domain_of(x["url"]) for x in _leads(rid)["leads"] if x.get("kind") == "database" and x.get("url")}
+    return doms
+
+
+def _recipe_queue_key(rid: str) -> str:
+    return f"{_p(rid)}/recipes/queue.json"
+
+
+def recipe_queue(rid: str) -> dict:
+    """{"research_id", "domains": {domain: {"state": pending|done|failed, "queued_at",
+    "queued_run", "first_url", "note", "result"}}}."""
+    k = _recipe_queue_key(rid)
+    return store.read_json(k) if store.exists(k) else {"research_id": rid, "domains": {}}
+
+
+def _save_recipe_queue(rid: str, q: dict, run: str, actor: dict) -> None:
+    q = {k: v for k, v in q.items() if k != "lineage"}
+    lineage.write_json(_recipe_queue_key(rid), q, research_id=rid, run=run, stage=STAGE, actor=actor)
+
+
+def _site_page(m: dict) -> bool:
+    return (m.get("status") == "ok" and m.get("source") != "upload" and not m.get("parent")
+            and (m.get("content_type") or "").split(";")[0].strip() in HTML_TYPES and bool(m.get("raw_key")))
+
+
+def queue_recipes(rid: str, run: str, actor: dict) -> list[str]:
+    """Queue every non-database site with a captured page in this research for one recipe
+    run. Idempotent: a domain already in the queue (in any state) is never queued again."""
+    q = recipe_queue(rid)
+    skip = scraper_domains(rid)
+    kinds = {x["id"]: x.get("kind") for x in _leads(rid)["leads"]}
+    added = []
+    for m in sorted(manifests(rid), key=lambda m: (m.get("fetched_at") or "", m["url"])):
+        if not _site_page(m) or kinds.get(m.get("lead_id")) == "database":
+            continue
+        d = engine.domain_of(m["url"])
+        if not d or d in skip or d in q["domains"]:
+            continue
+        q["domains"][d] = {"state": "pending", "queued_at": lineage.now(), "queued_run": run,
+                           "first_url": m["url"], "note": None, "result": None}
+        added.append(d)
+    if added:
+        _save_recipe_queue(rid, q, run, actor)
+    return added
+
+
+def site_pages(rid: str, domain: str) -> list[dict]:
+    """This research's captured HTML pages of one site, once each, in a stable order."""
+    seen, out = set(), []
+    for m in sorted(manifests(rid), key=lambda m: m["url"]):
+        if _site_page(m) and engine.domain_of(m["url"]) == domain and m["capture_id"] not in seen:
+            seen.add(m["capture_id"])
+            out.append(m)
+    return out
+
+
+def _spread(items: list, n: int) -> list:
+    if len(items) <= n:
+        return list(items)
+    step = len(items) / n
+    return [items[int(i * step)] for i in range(n)]
+
+
+def page_quotes(rid: str) -> dict[str, list[str]]:
+    """{raw key: [evidence quotes and values as written]} from this research's current
+    extraction: what reading the plain text gave, which a recipe must keep."""
+    from research.stages import extract
+    out = {k: [q["quote"] for q in v] for k, v in evidence_quotes(rid).items()}
+
+    def walk(o, cap):
+        if isinstance(o, dict):
+            if isinstance(o.get("as_written"), str) and o["as_written"].strip():
+                out.setdefault(cap, []).append(o["as_written"])
+            for k, v in o.items():
+                if k != "lineage":
+                    walk(v, cap)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, cap)
+    for rec in extract.current_records(rid, valid_only=False).values():
+        caps = {ev.get("capture") for ev in _evidence_list(rec)} - {None}
+        for cap in caps:
+            walk(rec, cap)
+    return out
+
+
+def _evidence_list(o) -> list[dict]:
+    acc = []
+    if isinstance(o, dict):
+        acc += [e for e in o.get("evidence") or [] if isinstance(e, dict)]
+        for k, v in o.items():
+            if k not in ("evidence", "lineage"):
+                acc += _evidence_list(v)
+    elif isinstance(o, list):
+        for v in o:
+            acc += _evidence_list(v)
+    return acc
+
+
+def check_pages(rid: str, samples: list[dict], quotes: dict | None = None) -> list[dict]:
+    """Sample manifests -> the pages reading.check takes (pages that need a browser left out)."""
+    quotes = page_quotes(rid) if quotes is None else quotes
+    return [{"url": m["url"], "capture_id": m["capture_id"], "raw": store.read_bytes(m["raw_key"]),
+             "quotes": quotes.get(m["raw_key"]) or None}
+            for m in samples if not m.get("needs_browser")]
+
+
+def _recipe_from(out: dict, domain: str, actor: dict, fallback_url: str) -> dict:
+    r = {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
+         "start_urls": out["start_urls"] or [fallback_url], "follow": out["follow"], "content": out["content"],
+         "max_depth": out["max_depth"], "max_pages": out["max_pages"],
+         "max_images": out.get("max_images", MAX_IMAGES), "main_selector": out.get("main_selector"),
+         "image_selector": out.get("image_selector"), "notes": out.get("notes", ""),
+         "drop": [d for d in out.get("drop") or [] if d.get("selector")],
+         "headings": [x for x in out.get("headings") or [] if x.get("selector") and x.get("heading")],
+         "agent_needs_browser": out.get("needs_browser"), "written_by": "agent",
+         "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
+         "broken_reason": None}
+    if out.get("needs_browser"):
+        r["notes"] = (r["notes"] + f" The recipe agent says the site needs a browser: "
+                      f"{out.get('needs_browser_reason') or 'no reason given'}.").strip()
+    return r
+
+
+def _browser_recipe(domain: str, samples: list[dict], actor: dict) -> dict:
+    flagged = [m for m in samples if m.get("needs_browser")]
+    why = (f"{len(flagged)} of {len(samples)} sample pages are drawn by script "
+           f"({flagged[0].get('needs_browser_reason') or 'tagged at capture'})")[:500]
+    return {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
+            "start_urls": [samples[0]["url"]], "follow": [], "content": [], "max_depth": 0, "max_pages": 1, "max_images": 0,
+            "main_selector": None, "image_selector": None, "drop": [], "headings": [],
+            "needs_browser": True, "needs_browser_reason": why, "written_by": "code",
+            "notes": "Written by code, not the recipe agent: the site's pages need a real browser, so there is "
+                     "nothing to read yet. Its pages are kept and listed under 'Pages that need a browser'.",
+            "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
+            "broken_reason": None}
+
+
+def _write_preview(rid: str, run: str, actor: dict, recipe: dict, samples: list[dict], g) -> str:
+    """recipes/<domain>.preview.json: each sample as the app would read it (the recipe's text
+    when its reading applies, else the plain text) with its pictures."""
+    every = manifests(rid)
+    shown = []
+    for m in samples:
+        text = store.read_bytes(m["text_key"]).decode("utf-8", "replace") if m.get("text_key") and store.exists(m["text_key"]) else None
+        if not m.get("needs_browser") and reading.has_reading(recipe) and (recipe.get("check") or {}).get("applied"):
+            text = reading.recipe_text(store.read_bytes(m["raw_key"]), m["url"], recipe)
+        shown.append({"url": m["url"], "capture_id": m["capture_id"], "status": m["status"], "reason": m.get("reason"),
+                      "text": text,
+                      "images": [{"url": p["url"], "capture_id": p["capture_id"], "status": p["status"]}
+                                 for p in every if p.get("parent") == m["capture_id"]]})
+    pkey = f"{_p(rid)}/recipes/{recipe['domain']}.preview.json"
+    lineage.write_json(pkey, {"domain": recipe["domain"], "recipe": recipe, "pages": shown}, research_id=rid,
+                       run=run, stage=STAGE, actor=actor, gate=g,
+                       derived_from=[manifest_key(rid, m["source"], m["capture_id"]) for m in samples])
+    return pkey
+
+
+def analyse_site(rid: str, domain: str, run: str, actor: dict, *, ungated: bool = False, quotes=None) -> dict:
+    """One queued site: {"result", "note", "recipe"?, "gate"?}. Raises gate.GateClosed when the
+    agent is needed and its gate is closed, AgentError when the agent fails."""
+    pages = site_pages(rid, domain)
+    if not pages:
+        return {"result": None, "note": "no captured page of this site yet", "pending": True}
+    roots = [m for m in pages if urlsplit(m["url"]).path.strip("/") == ""]
+    samples = (roots[:1] + _spread([m for m in pages if m not in roots[:1]], RECIPE_SAMPLES - len(roots[:1])))
+    quotes = page_quotes(rid) if quotes is None else quotes
+    existing = engine.load(domain)
+    g = None
+    if reading.site_needs_browser([m.get("needs_browser") for m in samples]):
+        if existing and existing.get("kind") == "site" and existing.get("status") == "approved":
+            rec = {**existing, "needs_browser": True, "needs_browser_reason": _browser_recipe(domain, samples, actor)["needs_browser_reason"]}
+        else:
+            rec = _browser_recipe(domain, samples, actor)
+        rec["check"] = reading.check(rec, [], research_id=rid)
+        note = "needs a browser: recipe written by code, the recipe agent was not asked"
+    elif existing and existing.get("kind") == "site" and existing.get("status") == "approved":
+        rec = dict(existing)
+        rec["check"] = reading.check(rec, check_pages(rid, samples, quotes), research_id=rid)
+        note = "an approved recipe already exists: checked on this research's pages, the agent was not asked"
+    else:
+        g = gate.check("recipe", ungated)
+        usable = [m for m in samples if not m.get("needs_browser")] or samples
+        outs = [outline(store.read_bytes(m["raw_key"]), m["url"], domain) for m in usable]
+        inp = {"domain": domain, "landing": outs[0], "samples": outs[1:] or outs[:1]}
+        out = agents.run_agent("recipe", inp, call=AGENT_CALL)
+        rec = _recipe_from(out, domain, actor, usable[0]["url"])
+        rec["check"] = reading.check(rec, check_pages(rid, samples, quotes), research_id=rid)
+        note = None
+    engine.save(rec)
+    pkey = _write_preview(rid, run, actor, rec, samples, g)
+    return {"result": rec["check"]["state"], "note": note, "recipe": rec, "preview_key": pkey, "gate": g,
+            "samples": [m["capture_id"] for m in samples]}
+
+
+@action("recipe.run", stage="capture",
+        summary="Run the recipe agent once for each site queued in this research (every non-database site, once, on "
+                "pages already captured; no fetching). A site whose pages need a browser gets a recipe saying so, "
+                "without the agent. Every recipe is checked by the safety rule; approval stays with a human",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, "domains": {"type": "array", "items": {"type": "string"}},
+                               "max_sites": {"type": "integer", "minimum": 1, "maximum": 200},
+                               "ungated": {"type": "boolean", "description": "run although the recipe agent has not passed its test-split eval; previews are stamped gate=ungated"}}})
+def run_recipes(actor, research_id, domains=None, max_sites=20, ungated=False):
+    rid = research_id
+    run_id = lineage.start_run(rid, STAGE, actor, {"recipe.run": domains or "queued", "ungated": ungated})
+    queue_recipes(rid, run_id, actor)   # sites captured before the queue existed
+    q = recipe_queue(rid)
+    todo = [d for d, e in q["domains"].items() if e["state"] == "pending" and (not domains or d in domains)][:max_sites]
+    quotes = page_quotes(rid)
+    done, stopped = [], None
+    for d in todo:
+        e = q["domains"][d]
+        try:
+            got = analyse_site(rid, d, run_id, actor, ungated=ungated, quotes=quotes)
+        except gate.GateClosed as err:
+            stopped = str(err)
+            break
+        except agents.AgentError as err:
+            if transient(err):   # the site stays queued; the next recipe.run picks it up
+                stopped = f"recipe agent unavailable (usage limit or claude error with no detail): {str(err)[:200]}"
+                break
+            e.update(state="failed", note=f"recipe agent failed: {str(err)[:300]}", run=run_id)
+            done.append({"domain": d, "result": "failed", "note": e["note"]})
+            continue
+        if got.get("pending"):
+            e["note"] = got["note"]
+            continue
+        e.update(state="done", result=got["result"], note=got["note"], run=run_id, samples=got["samples"],
+                 reason=got["recipe"]["check"].get("reason"))
+        done.append({"domain": d, "result": got["result"], "reason": e["reason"], "note": got["note"],
+                     "preview_key": got["preview_key"], "gate": got["gate"]})
+    _save_recipe_queue(rid, q, run_id, actor)
+    return {"research_id": rid, "run": run_id, "sites": done, "stopped": stopped,
+            "pending": sorted(d for d, e in q["domains"].items() if e["state"] == "pending"),
+            "next": "a human reads each preview on the Recipes screen, then calls recipe.approve or recipe.reject"}
+
+
+@action("recipe.check", stage="capture",
+        summary="Run the safety rule again for one site's recipe on this research's captured pages (no agent, no "
+                "fetching): its reading is applied only if it keeps every quote and value extraction took from "
+                "the plain page (or, before extraction, every heading, list, table row and number with unit)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "domain"],
+                "properties": {**RID, "domain": {"type": "string", "minLength": 1}}})
+def check_recipe(actor, research_id, domain):
+    r = engine.load(domain)
+    if not r or r.get("kind") != "site":
+        raise LookupError(f"no site recipe for {domain!r}")
+    pages = site_pages(research_id, domain)
+    roots = [m for m in pages if urlsplit(m["url"]).path.strip("/") == ""]
+    samples = roots[:1] + _spread([m for m in pages if m not in roots[:1]], RECIPE_SAMPLES - len(roots[:1]))
+    r["check"] = reading.check(r, check_pages(research_id, samples), research_id=research_id)
+    engine.save(r)
+    run_id = lineage.start_run(research_id, STAGE, actor, {"recipe.check": domain})
+    _write_preview(research_id, run_id, actor, r, samples, None)
+    return {"research_id": research_id, "domain": domain, "check": reading.summary(r)}
 
 
 @action("recipe.propose", stage="capture",
@@ -1407,30 +1742,19 @@ def propose(actor, research_id, url, samples=None, max_fetches=40, ungated=False
         if got["manifest"]["status"] == "ok":
             outlines.append(outline(got["raw"], s, domain))
     out = agents.run_agent("recipe", {"domain": domain, "landing": lo, "samples": outlines}, call=AGENT_CALL)
-    recipe = {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
-              "start_urls": out["start_urls"] or [url], "follow": out["follow"], "content": out["content"],
-              "max_depth": out["max_depth"], "max_pages": out["max_pages"],
-              "max_images": out.get("max_images", MAX_IMAGES), "main_selector": out.get("main_selector"),
-              "image_selector": out.get("image_selector"), "notes": out.get("notes", ""),
-              "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
-              "broken_reason": None}
+    recipe = _recipe_from(out, domain, actor, url)
     engine.save(recipe)
 
     def cap(u, is_content):
         return capture_url(ctx, u, recipe=recipe, content=is_content)
-    shown = []
-    for got in engine.preview(recipe, cap):
-        m = got["manifest"]
-        text = store.read_bytes(m["text_key"]).decode() if m.get("text_key") else None
-        shown.append({"url": m["url"], "capture_id": m["capture_id"], "status": m["status"],
-                      "reason": m.get("reason"), "text": text,
-                      "images": [{"url": i["url"], "capture_id": i["capture_id"], "status": i["status"]}
-                                 for i in got["images"]]})
-    pkey = f"{_p(research_id)}/recipes/{domain}.preview.json"
-    lineage.write_json(pkey, {"domain": domain, "recipe": recipe, "pages": shown}, research_id=research_id,
-                       run=run_id, stage=STAGE, actor=actor, gate=g,
-                       derived_from=[manifest_key(research_id, source_for(p["url"]), p["capture_id"]) for p in shown])
+    previewed = [got["manifest"] for got in engine.preview(recipe, cap)]
+    recipe["check"] = reading.check(recipe, check_pages(research_id, [m for m in previewed if _site_page(m)]),
+                                    research_id=research_id)
+    engine.save(recipe)
+    pkey = _write_preview(research_id, run_id, actor, recipe, previewed, g)
+    shown = store.read_json(pkey)["pages"]
     return {"research_id": research_id, "run": run_id, "gate": g, "recipe": recipe, "preview_key": pkey,
+            "reading": reading.summary(recipe),
             "preview": [{"url": p["url"], "status": p["status"], "text_chars": len(p["text"] or ""),
                          "images": len(p["images"])} for p in shown],
             "next": "a human reads the preview, then calls recipe.approve"}

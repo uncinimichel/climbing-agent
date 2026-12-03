@@ -19,7 +19,15 @@
         "links": {"type": "array", "items": {"type": "object", "required": ["text", "url"],
                   "properties": {"text": {"type": "string"}, "url": {"type": "string"}}}},
         "containers": {"type": "array", "items": {"type": "string"}},
-        "images": {"type": "integer"}
+        "images": {"type": "integer"},
+        "visible_chars": {"type": "integer", "minimum": 0, "description": "characters of visible text on the page"},
+        "script_share": {"type": "number", "minimum": 0, "description": "inline script bytes / page bytes"},
+        "data_records": {"type": "integer", "minimum": 0, "description": "records in the largest inline data table (a JSON list of objects in a script)"},
+        "loading_message": {"type": "boolean", "description": "the whole visible text is a loading or enable-JavaScript message"},
+        "blocks": {"type": "array", "maxItems": 40, "items": {"type": "object", "additionalProperties": false,
+                   "required": ["selector", "chars", "links"],
+                   "properties": {"selector": {"type": "string"}, "chars": {"type": "integer"}, "links": {"type": "integer"},
+                                  "headings": {"type": "integer"}}}}
       }
     }
   }

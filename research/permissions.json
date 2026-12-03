@@ -21,6 +21,8 @@
   "recipe.propose":   ["human", "agent"],
   "recipe.approve":   ["human"],
   "recipe.reject":    ["human"],
+  "recipe.run":       ["human", "agent"],
+  "recipe.check":     ["human", "agent"],
   "extract.run":      ["human", "agent"],
   "extract.get":      ["human", "agent"],
   "labels.request":   ["human", "agent"],

@@ -126,7 +126,7 @@ placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the
 latest TEST-split report in `_evals/<agent>/` for the model in `agent.json`. Stages that use
-an agent (`survey.run`, `recipe.propose`, `extract.run`, `match.run` via
+an agent (`survey.run`, `recipe.propose`, `recipe.run`, `extract.run`, `match.run` via
 `stages/match.py`, `normalise.run` when it must translate) refuse with `GateClosed`
 unless called with `ungated=true`; then every artefact they write carries `gate: "ungated"`,
 `review.get` shows it, and `publish.route` refuses unless a human passes `accept_ungated=true`.
@@ -435,3 +435,53 @@ also stores on every lead of that domain (`needs_browser`, `needs_browser_reason
 The web app shows a "needs a browser" chip (title: why) on the captures-per-source table
 and list (Roster screen), on leads, on recipes and in the capture text pane. Fetching with a
 headless browser is not built.
+
+## Site recipes: once per site, the safety rule, the eval
+
+A site recipe (`research/recipes/saved/<domain>.json`, `recipe.schema.json`) says which pages
+of a site to fetch (`start_urls`, `follow`, `content`, `max_depth`, `max_pages`, pictures) and,
+optionally, how to read them (`research/recipes/reading.py`): `main_selector` (only that
+element is read), `drop` (`[{selector, why}]`: clutter removed, each with its reason) and
+`headings` (`[{selector, heading}]`: structure added). Reading = the page after those
+instructions through `clean_html(mode="minimal")`. Optional fields: `needs_browser`,
+`needs_browser_reason`, `agent_needs_browser`, `written_by` (`agent`/`code`), `check`.
+
+- **Every non-database site once.** `capture.run` queues each site with a captured page in
+  `research/<id>/recipes/queue.json` (idempotent per domain per research; result
+  `recipes_queued`). Sites of the database scrapers (`site_permissions.json`
+  `default_databases`, any lead of kind `database`) are never queued. `recipe.run` (agents
+  allowed; gated, `ungated=true` stamps the preview) runs the recipe agent once per queued site on
+  outlines of up to 5 pages already captured (no fetching). A site whose samples are at least
+  half tagged `needs_browser` gets a recipe written by code that says so (no agent). A site
+  that already has an approved recipe is only re-checked. Inbox: "Sites waiting for the recipe
+  agent" (`recipes_queued`, blocks nothing).
+- **The safety rule** (`reading.check`, in code): a recipe's reading is applied only if, on the
+  site's sample pages, its text keeps every evidence quote and value as written that the plain
+  minimal text's extraction gave (no exceptions); where no extraction exists yet, every
+  heading, list item, table row and number-with-unit of the minimal text, unless it sits in an
+  element the recipe drops with a reason (listed item by item). The verdict is stored on the
+  recipe as `check` (`applied` / `not_applied` + "recipe not applied: would lose ..." /
+  `needs_browser`); `recipe.check` re-runs it (e.g. after extraction). At capture,
+  `capture.derive(recipe=reading.for_url(url))` uses a recipe only when a human approved it AND
+  its check says applied AND this page loses nothing structural by it
+  (`reading.guarded_text`); the manifest then records `text_recipe`, otherwise
+  `text_recipe_note` says why and the plain minimal text is kept. Approval (`recipe.approve`)
+  is unchanged and human only. The web Recipes screen shows "applied" / "not applied: would lose
+  content" / "needs a browser" in words, with what would be lost; the inbox lists lossy recipes
+  under `recipes_not_applied` (blocks nothing).
+- **The eval.** `python -m research.agents.recipe.gold` builds git-ignored
+  `_gold/recipe/{items.jsonl,split.json,skipped.json}` from the saved extraction-gold pages:
+  per site up to three items of {3-5 sample pages as outlines; expected = the known values of
+  OTHER pages of the site} (UKC/theCrag DEV items and prose drafts only; never an extraction
+  test item, never multi-pitch). Split by stable hash of the domain. `python -m
+  research.agents.recipe.scorer --split dev|test` caches replies by prompt hash in
+  `_gold/recipe/cache/`, stops at the usage limit with `progress-<split>.json` and no report.
+  Metrics: `content_kept` (pass mark 1.0: the safety rule as a metric), `clutter_removed`,
+  `needs_browser_right`, `applied`, `reads` (information). `python -m
+  research.agents.recipe.extraction_check` (DEV only) runs the extraction agent on recipe text
+  versus minimal text (cleanmodes cache) and reports `extraction_not_worse`.
+- First run 2026-12-03 (sonnet): DEV 6 items (gulliver.it, outzer.fr) content_kept 1.0;
+  TEST 13 items (bergsteigen.com, climber.co.uk, multilargo.com, thecrag, ukc) content_kept
+  1.0, needs_browser_right 1.0; both "fail" only on the coverage rules (too few items per
+  kind). extraction_not_worse on DEV: 7 of 8 changed pages not worse.
+  Tests: `research/tests/test_recipe_reading.py`.

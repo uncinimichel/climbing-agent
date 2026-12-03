@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.recipes import engine
+from research.recipes import engine, reading
 from research.stages import capture, extract, match, normalise, publish, review
 
 SHOW = 20  # ids listed per item
@@ -32,15 +32,21 @@ def _leads(rid):
     return store.read_json(k)["leads"] if store.exists(k) else []
 
 
-def _recipes_waiting(rid) -> list[str]:
+def _recipes(rid) -> list[tuple[str, dict]]:
+    """(domain, live recipe) for every site recipe previewed in this research."""
     out = []
     for k in store.list_keys(f"{ids.research_prefix(rid)}/recipes"):
         if k.endswith(".preview.json"):
             domain = k.rsplit("/", 1)[1][:-len(".preview.json")]
             r = engine.load(domain)
-            if r and r.get("kind") == "site" and r.get("status") in ("draft", "broken"):
-                out.append(domain)
+            if r and r.get("kind") == "site":
+                out.append((domain, r))
     return out
+
+
+def _recipes_waiting(rid) -> list[str]:
+    """Recipes a human should read (a needs-browser recipe has nothing to approve)."""
+    return [d for d, r in _recipes(rid) if r.get("status") in ("draft", "broken") and not r.get("needs_browser")]
 
 
 def _drafts(rid, actor):
@@ -96,9 +102,23 @@ def inbox(actor, research_id):
                            "checking the climbing against a guidebook", "input.add (once you have it)"))
 
     recipes = _recipes_waiting(rid)
+    every = dict(_recipes(rid))
     if recipes:
         items.append(_item("capture", "recipes_to_approve", "Site recipes waiting for approval (preview fetched)", recipes,
-                           "capture of more than the landing page of those sites", "recipe.approve"))
+                           "capture of more than the landing page of those sites", "recipe.approve",
+                           {"reading": {d: reading.summary(every[d])["words"] for d in recipes[:SHOW]}}))
+    lossy = [d for d, r in every.items() if reading.state(r) == reading.NOT_APPLIED]
+    if lossy:   # informational: the plain page is read for these sites, nothing is lost
+        items.append(_item("capture", "recipes_not_applied",
+                           "Site recipes not applied: they would lose content, so the plain page is read",
+                           lossy, "nothing: those sites are read as the plain page",
+                           "recipe.check (after extraction) or recipe.reject",
+                           {"blocks": False, "reasons": {d: (every[d].get("check") or {}).get("reason") for d in lossy[:SHOW]}}))
+    queued = [d for d, e in capture.recipe_queue(rid)["domains"].items() if e.get("state") == "pending"]
+    if queued:
+        items.append(_item("capture", "recipes_queued", "Sites waiting for their one recipe run", queued,
+                           "reading instructions for those sites (until then the plain page is read)", "recipe.run",
+                           {"blocks": False}))
 
     browser = capture.browser_pages(rid)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser

@@ -123,12 +123,15 @@ def present(probe, text: str) -> bool:
 # -- the cached model call ------------------------------------------------------------
 
 class Caller:
-    def __init__(self, dry_run: bool = False):
-        self.dry_run, self.stop, self.lock = dry_run, None, threading.Lock()
+    """claude -p with replies cached on disk by a hash of model + prompt (under
+    `<prefix>/cache/`); raises UsageLimit (and refuses further calls) at the usage limit."""
+
+    def __init__(self, dry_run: bool = False, prefix: str = OUT):
+        self.dry_run, self.stop, self.lock, self.prefix = dry_run, None, threading.Lock(), prefix
         self.calls = self.cached = 0
 
     def key(self, prompt: str, model: str) -> str:
-        return f"{OUT}/cache/{hashlib.sha256((model + chr(0) + prompt).encode()).hexdigest()}.json"
+        return f"{self.prefix}/cache/{hashlib.sha256((model + chr(0) + prompt).encode()).hexdigest()}.json"
 
     def __call__(self, prompt: str, model: str, tools: list) -> str:
         k = self.key(prompt, model)

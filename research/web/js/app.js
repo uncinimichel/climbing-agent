@@ -36,6 +36,7 @@ export const INBOX_LINK = {
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
   drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
+  recipes_not_applied: 'recipes', recipes_queued: 'recipes',
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };

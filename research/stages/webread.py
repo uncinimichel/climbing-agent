@@ -412,7 +412,7 @@ PREVIEW_TEXT_CAP = 20_000
         summary="Site recipes of a research with their three-page preview: captured text beside the address, picture list, status (read only)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
 def recipes(actor, research_id):
-    from research.recipes import engine
+    from research.recipes import engine, reading
     from research.stages import capture
     base = f"{ids.research_prefix(research_id)}/recipes/"
     browser = capture.browser_domains(research_id)   # the needs-browser roll-up per domain
@@ -443,13 +443,18 @@ def recipes(actor, research_id):
                           "capture_id": pg.get("capture_id"), "text": text[:PREVIEW_TEXT_CAP],
                           "text_chars": len(text), "truncated": len(text) > PREVIEW_TEXT_CAP, "images": imgs})
         status = live.get("status") or (pv.get("recipe") or {}).get("status")
+        rec = live or pv.get("recipe") or {}
         out.append({"domain": domain, "preview_key": k, "status": status,
-                    "waiting": live.get("kind") == "site" and status in ("draft", "broken"),
+                    "waiting": live.get("kind") == "site" and status in ("draft", "broken") and not live.get("needs_browser"),
                     "recipe": live or pv.get("recipe"), "gate": (pv.get("lineage") or {}).get("gate"),
                     "proposed_at": (pv.get("recipe") or {}).get("proposed_at"), "pages": pages,
-                    "needs_browser": browser.get(domain)})
+                    "needs_browser": browser.get(domain),
+                    "reading": reading.summary(rec)})   # applied / not applied: would lose content / needs a browser
     out.sort(key=lambda r: (not r["waiting"], r["domain"]))
-    return {"research_id": research_id, "recipes": out}
+    q = capture.recipe_queue(research_id)["domains"]
+    queued = [{"domain": d, **{k: e.get(k) for k in ("state", "note", "queued_at", "result")}}
+              for d, e in sorted(q.items()) if e.get("state") != "done"]
+    return {"research_id": research_id, "recipes": out, "queued": queued}
 
 
 # -- geocode preview (no research is minted) ---------------------------------------------

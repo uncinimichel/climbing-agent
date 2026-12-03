@@ -106,10 +106,7 @@ def test_propose_writes_draft_and_preview(site):
 
 
 def test_scorer_and_no_gold():
-    exp = {"urls": ["https://s/a/1", "https://s/a/2", "https://s/b", "https://s/login"],
-           "content": ["https://s/a/1", "https://s/a/2", "https://s/b"]}
-    assert scorer.score(exp, {"content": [r"/a/\d+$"]}) == {"recall": 2 / 3, "precision": 1.0}
-    assert scorer.score(exp, {"content": [r"https://s/"]}) == {"recall": 1.0, "precision": 0.75}
+    # the scorer itself is tested on hand-made gold in test_recipe_reading.py
     assert scorer.evaluate()["status"] == "no gold yet"
 
 

@@ -12,6 +12,14 @@
     "max_images": {"type": "integer", "minimum": 0, "maximum": 50},
     "main_selector": {"type": ["string", "null"]},
     "image_selector": {"type": ["string", "null"]},
+    "drop": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false,
+             "required": ["selector", "why"],
+             "properties": {"selector": {"type": "string", "minLength": 1}, "why": {"type": "string", "minLength": 3}}}},
+    "headings": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false,
+                 "required": ["selector", "heading"],
+                 "properties": {"selector": {"type": "string", "minLength": 1}, "heading": {"type": "string", "minLength": 1, "maxLength": 120}}}},
+    "needs_browser": {"type": "boolean"},
+    "needs_browser_reason": {"type": ["string", "null"]},
     "notes": {"type": "string"}
   }
 }
