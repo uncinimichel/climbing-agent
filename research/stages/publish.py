@@ -23,6 +23,7 @@ import copy
 import posixpath
 import re
 
+from research import sources
 from research.core import ids, lineage, store
 from research.core.actions import ActionError, action, require_human
 from research.core.schemas import validate
@@ -167,7 +168,8 @@ def _curated_field(dec_entry, target, pictures):
     for v in dec_entry["values"]:
         attr = ({"kind": "curator", "record": None, "evidence": v.get("evidence", []), "actor": dec_entry["actor"]}
                 if v["entered_by_curator"] else
-                {"kind": "source", "record": v["record"], "evidence": v["evidence"], "actor": dec_entry["actor"]})
+                {"kind": "source", "record": v["record"], "evidence": v["evidence"], "actor": dec_entry["actor"],
+                 **({"source_check": v["source_check"]} if v.get("source_check") else {})})
         out = {"value": take_pictures(copy.deepcopy(v["value"]), target, pictures), "attribution": attr}
         if v.get("original") is not None:
             out["original"] = v["original"]
@@ -267,7 +269,8 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
         problems.append({"target": "gate", "problem": f"depends on {len(ungated)} ungated artefact(s) (agent not past its eval); "
                                                       "a human must pass accept_ungated=true", "records": ungated[:20]})
     if check:
-        return {"research_id": research_id, "ready": not problems, "problems": problems, "ungated": ungated}
+        return {"research_id": research_id, "ready": not problems, "problems": problems, "ungated": ungated,
+                "source_checks": source_checks(rec)}
     if problems:
         raise NotReady("cannot publish: " + "; ".join(f"{p['target']}: {p['problem']}" for p in problems))
 
@@ -290,6 +293,21 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
     return {"research_id": research_id, "run": run, "key": key, "version_key": vkey, "version": version,
             "ungated_accepted": len(ungated),
             "pictures_attached": len(rec["pictures"]), "pictures_private": len(rec["private_evidence"])}
+
+
+def source_checks(rec: dict) -> list[dict]:
+    """The sign-off list: every value going into the record whose source the extraction agent
+    was never scored on, or only on its kind (research/sources.py). It blocks nothing."""
+    out = []
+    targets = [(f, cf) for f, cf in rec["fields"].items()]
+    targets += [(review.target_key(f, p["number"]), cf) for p in rec["pitches"] for f, cf in p["fields"].items()]
+    for t, cf in targets:
+        for v in cf["values"]:
+            chk = v["attribution"].get("source_check") or {}
+            if chk.get("state") in (sources.NOT_MEASURED, sources.KIND_MEASURED):
+                out.append({"target": t, "record": v["attribution"].get("record"), "state": chk["state"],
+                            "domain": chk.get("domain"), "kind": chk.get("kind")})
+    return out
 
 
 # -- lineage.trace -------------------------------------------------------------------

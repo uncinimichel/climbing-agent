@@ -61,7 +61,7 @@ export async function render(ctx) {
     if (!l) return;
     try {
       await call(name, { research_id: rid, lead_id: l.id, ...extra });
-      toast(`${{ 'leads.approve': 'Approved', 'leads.park': 'Parked', 'leads.reject': 'Rejected' }[name]}: ${l.title}`);
+      toast(`${{ 'leads.approve': 'Approved', 'leads.park': 'Parked', 'leads.reject': 'Rejected', 'leads.set_kind': 'Kind of source saved' }[name]}: ${l.title}`);
       leads = (await call('leads.list', { research_id: rid })).leads;
       await refresh();
       drawCenter(); drawSide();
@@ -83,6 +83,9 @@ export async function render(ctx) {
             h('dt', {}, 'Permission'), h('dd', {}, chip(PERM_LABEL[l.permission.status], l.permission.status), ' ', l.permission.basis || ''),
             l.permission.contact ? [h('dt', {}, 'Contact'), h('dd', {}, l.permission.contact)] : null,
             h('dt', {}, 'Rights'), h('dd', {}, (l.rights || 'not labelled').replace(/_/g, ' ')),
+            h('dt', { title: 'Used to say whether the extraction agent has been scored on this kind of source. Set by a person; never guessed.' }, 'Kind of source'),
+            h('dd', {}, h('select', { class: 'inp', style: { padding: '1px 4px' }, onchange: e => act('leads.set_kind', { kind: e.target.value || null }) },
+              h('option', { value: '' }, 'unknown'), ['database', 'blog', 'guidebook', 'forum', 'scan'].map(k => h('option', { value: k, selected: l.source_kind === k }, k)))),
             h('dt', {}, 'State'), h('dd', {}, chip(l.state, 's-' + l.state), l.state_reason ? ` ${l.state_reason}` : ''),
             h('dt', {}, 'Found by'), h('dd', {}, actorName(l.found_by), l.found_in_run ? ` · ${l.found_in_run}` : '', l.found_via?.query ? ` · “${l.found_via.query}”` : ''),
             l.isbn ? [h('dt', {}, 'ISBN'), h('dd', {}, l.isbn)] : null,

@@ -27,6 +27,8 @@ def agent_dir(tmp_path):
     (d / "agent.json").write_text(json.dumps({
         "name": "echo", "model": "fake-model", "tools": [],
         "pass_marks": {"exact": 0.9},
+        # harness mechanics only: per-source rules off (they have their own tests)
+        "min_source_items": 1, "max_source_share": 1.0, "min_kind_sources": 0,
         "gold": {"items": str(gold / "echo.jsonl"), "split": str(gold / "split.json")}}))
     return root
 
@@ -94,7 +96,7 @@ def test_eval_saves_per_item_results(agent_dir):
     assert r["items_file"] == r["report"][:-3] + ".items.jsonl"
     rows = store.read_jsonl(r["items_file"])
     assert [x["id"] for x in rows] == ["b", "c"]
-    assert rows[0] == {"id": "b", "expected": {"double": 4}, "output": {"double": 4},
+    assert rows[0] == {"id": "b", "source": "unknown", "kind": "unknown", "domain": None, "expected": {"double": 4}, "output": {"double": 4},
                        "metrics": {"exact": 1.0}, "hard_fail": False, "error": None}
     assert rows[1]["output"] is None and "down" in rows[1]["error"] and rows[1]["metrics"] == {"exact": 0.0}
 

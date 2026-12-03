@@ -33,6 +33,7 @@ if __name__ == "__main__":
 
 GOLD = Path(__file__).resolve().parent / "gold"
 PREFIX = "audit-syn-"
+HAND_WRITTEN = "hand-written"  # evalkit source slug of the hand-written items; built ones are "synthetic"
 
 UIAA = ["III", "III+", "IV-", "IV", "IV+", "V-", "V", "V+", "VI-", "VI", "VI+", "VII-", "VII", "VII+", "VIII-"]
 FRENCH = ["4a", "4b", "4c", "5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b"]
@@ -157,7 +158,7 @@ def _item(rec, field, value, quote, verdict, descent, tag):
     if not m:
         raise ValueError(f"{field}: {why}")
     fid = re.sub(r"[^a-z0-9]+", "-", field).strip("-")
-    return {"id": f"{PREFIX}{rec['key']}-{fid}-{tag}",
+    return {"id": f"{PREFIX}{rec['key']}-{fid}-{tag}", "source": "synthetic", "kind": "synthetic", "domain": None,
             "input": {"route": rec["route"], "field": field, "meaning": m, "value": value, "quote": quote,
                       "window": rec["window"], "descent": descent},
             "expected": {"verdict": verdict, "descent": descent,
@@ -205,7 +206,10 @@ def write(gold: Path = GOLD) -> dict:
     """Replace the syn- items in gold/items.jsonl and split.json; hand-written items untouched."""
     rows, split = build()
     items_p, split_p = gold / "items.jsonl", gold / "split.json"
-    keep = [ln for ln in items_p.read_text().splitlines() if ln.strip() and not json.loads(ln)["id"].startswith(PREFIX)]
+    hand = [json.loads(ln) for ln in items_p.read_text().splitlines() if ln.strip()]
+    keep = [json.dumps({**h, "source": h.get("source") or HAND_WRITTEN, "kind": "synthetic", "domain": None},
+                       ensure_ascii=False)
+            for h in hand if not h["id"].startswith(PREFIX)]
     items_p.write_text("\n".join(keep + [json.dumps(r, ensure_ascii=False) for r in rows]) + "\n")
     old = json.loads(split_p.read_text())
     new = {k: [i for i in old.get(k, []) if not i.startswith(PREFIX)] + split[k] for k in ("dev", "test")}

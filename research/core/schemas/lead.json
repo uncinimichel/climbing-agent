@@ -24,7 +24,9 @@
     "default_database": {"type": "boolean", "description": "pre-ticked default database"},
     "route": {"type": ["string", "null"], "description": "roster route id this lead was searched for"},
     "isbn": {"type": ["string", "null"]},
-    "notes": {"type": "string"}
+    "notes": {"type": "string"},
+    "source_kind": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/source_kind"}],
+                    "description": "database, blog, guidebook, forum or scan: set by a person in Survey (leads.set_kind); unknown is null"}
   },
   "allOf": [
     {"if": {"properties": {"kind": {"enum": ["database", "website", "social", "search_result"]}}},

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 
+from research import sources
 from research.core import ids, lineage, store
 from research.core.actions import ActionError, action, require_human
 
@@ -57,10 +58,24 @@ def keys(research_id: str, crag: str, route: str) -> dict:
 
 
 def load_draft(research_id, crag, route) -> dict:
+    """The draft, with every candidate's `source_check` (research/sources.py): the one
+    normalise stored, else computed now and marked stored=false (drafts written before the
+    mark existed). In memory only: the draft file is never rewritten here."""
     k = keys(research_id, crag, route)["draft"]
     if not store.exists(k):
         raise LookupError(f"no draft {k}")
-    return store.read_json(k)
+    draft = store.read_json(k)
+    fill_source_checks(research_id, draft)
+    return draft
+
+
+def fill_source_checks(research_id: str, draft: dict, marker=None) -> dict:
+    for _f, _p, df in all_targets(draft):
+        for c in df["candidates"]:
+            if c.get("source_check") is None:
+                marker = marker or sources.Marker(research_id)
+                c["source_check"] = {**marker.for_record(c["record"]), "stored": False}
+    return draft
 
 
 def load_decisions(research_id, crag, route) -> dict:
@@ -150,7 +165,19 @@ def candidate_view(i: int, c: dict) -> dict:
             "captures": sorted({e["capture"] for e in ev}),
             "ladder": c.get("ladder"), "approx_uk_tech": c.get("approx_uk_tech"),
             "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note"),
-            "derived": bool(c.get("derived")), "derived_note": c.get("derived_note")}
+            "derived": bool(c.get("derived")), "derived_note": c.get("derived_note"),
+            "source_check": _check_view(c.get("source_check"))}
+
+
+def _check_view(chk: dict | None) -> dict | None:
+    """The mark as review shows it: label, title text for the not-measured chip, and whether
+    it was stored with the draft (normalise) or computed at review time."""
+    if not chk:
+        return None
+    out = {**chk, "stored": chk.get("stored", True)}
+    if chk["state"] == sources.NOT_MEASURED:
+        out["title"] = sources.NOT_MEASURED_TITLE
+    return out
 
 
 def is_legacy(field: str, df: dict | None = None) -> bool:
@@ -263,8 +290,11 @@ def _from_candidate(df, i, field):
     ev = evidence_of(c["original"])
     if is_descent(field) and not ev:
         raise ActionError(f"{field}: candidate {i} has no source evidence; descent values must cite a source")
-    return {"value": c["value"], "candidate": i, "record": c["record"],
-            "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False}
+    out = {"value": c["value"], "candidate": i, "record": c["record"],
+           "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False}
+    if c.get("source_check"):   # what was known about the source when the value was decided
+        out["source_check"] = c["source_check"]
+    return out
 
 
 def _typed(value, df=None, cite=None, field=""):

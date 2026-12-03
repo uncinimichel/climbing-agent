@@ -151,6 +151,22 @@ def test_merge_keeps_both_sets():
     assert ids == ["ext-01", "c2c-1-fr"]
 
 
+def test_merge_picks_up_other_site_builders():
+    """A gold_<site>.py that leaves <site>-items.jsonl + <site>-split.json is merged as is."""
+    store.write_bytes("_gold/extraction/thecrag-items.jsonl",
+                      (json.dumps({"id": "tc-1", "source": "thecrag", "input": {}, "expected": {}}) + "\n").encode())
+    store.write_json("_gold/extraction/thecrag-split.json", {"dev": [], "test": ["tc-1"]})
+    store.write_bytes("_gold/extraction/c2c-items.jsonl", b"")   # built by build(), not picked up
+    store.write_json("_gold/extraction/c2c-split.json", {"dev": [], "test": []})
+    store.write_bytes("_gold/extraction/half-items.jsonl", b"")  # no split file: ignored
+    parts = build_gold.builder_parts()
+    assert list(parts) == ["thecrag"]
+    priv = [{"id": "ext-01", "source": "costa-blanca", "input": {}, "expected": {}}]
+    out = build_gold.merge(priv, {"dev": ["ext-01"], "test": []}, [], {}, list(parts.values()))
+    assert out["by_source"] == {"costa-blanca": 1, "thecrag": 1}
+    assert store.read_json("_gold/extraction/split.json") == {"dev": ["ext-01"], "test": ["tc-1"]}
+
+
 def test_harness_ignores_the_tags_key(tmp_path):
     from research.core import evalkit
     root = tmp_path / "agents" / "echo"
@@ -159,6 +175,7 @@ def test_harness_ignores_the_tags_key(tmp_path):
     (root / "input.schema.json").write_text("{}")
     (root / "output.schema.json").write_text("{}")
     (root / "agent.json").write_text(json.dumps({"name": "echo", "model": "m", "pass_marks": {"ok": 1.0},
+                                                 "max_source_share": 1.0, "min_kind_sources": 0,
                                                  "gold": {"items": str(tmp_path / "i.jsonl"),
                                                           "split": str(tmp_path / "s.json")}}))
     (tmp_path / "i.jsonl").write_text(json.dumps({"id": "a", "input": {"n": 1}, "expected": 1,

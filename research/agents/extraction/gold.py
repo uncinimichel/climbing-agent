@@ -4,7 +4,8 @@ Reads $PRIVATE_EVALS (default ~/dev/costa-blanca-climbing/evals)/extract/{items,
 gold-test}.jsonl and split.json (old route-record shape) and writes the harness format
 into the store, git-ignored:
 
-    _gold/extraction/items.jsonl   {"id", "input": <agent input>, "expected": {"routes": [...]}}
+    _gold/extraction/items.jsonl   {"id", "source": "costa-blanca", "kind", "domain", "input": <agent input>,
+                                    "expected": {"routes": [...]}}
     _gold/extraction/split.json    {"dev": [...], "test": [...]}
 
 Nothing from the private repo is ever written into this repo. Run:
@@ -20,10 +21,11 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from research.core import store  # noqa: E402
+from research.core import evalkit, store  # noqa: E402
 
 PRIVATE = Path(os.environ.get("PRIVATE_EVALS", "~/dev/costa-blanca-climbing/evals")).expanduser()
 OUT = "_gold/extraction"
+SOURCE = "costa-blanca"  # evalkit's per-item source slug
 
 
 def expected_route(r: dict) -> dict:
@@ -47,7 +49,8 @@ def convert(private: Path = PRIVATE) -> dict:
     rows = []
     for gid, g in sorted(gold.items()):
         it = items[gid]
-        rows.append({"id": gid,
+        dom = evalkit.registrable_domain(it["source_url"])
+        rows.append({"id": gid, "source": SOURCE, "kind": evalkit.domain_kind(dom), "domain": dom,
                      "input": {"capture": f"{OUT}/{gid}", "url": it["source_url"], "language_hint": None,
                                "text": it["text"], "pictures": []},
                      "expected": {"routes": [expected_route(r) for r in g["routes"]]}})

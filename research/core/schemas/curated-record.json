@@ -62,7 +62,8 @@
             "kind": {"enum": ["source", "curator"]},
             "record": {"type": ["string", "null"], "description": "native record key"},
             "evidence": {"type": "array", "items": {"$ref": "common.json#/$defs/evidence"}},
-            "actor": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/actor"}]}
+            "actor": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/actor"}]},
+            "source_check": {"$ref": "common.json#/$defs/source_check"}
           },
           "allOf": [{"if": {"properties": {"kind": {"const": "source"}}},
                      "then": {"required": ["record"], "properties": {"record": {"type": "string"}}}}]

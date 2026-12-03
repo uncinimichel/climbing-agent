@@ -34,7 +34,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from research import grades, numwords
+from research import grades, numwords, sources
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action
 from research.core.schemas import validate
@@ -322,7 +322,7 @@ def _pick(values) -> str | None:
 
 
 def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None = None,
-          budget: dict | None = None) -> dict:
+          budget: dict | None = None, marker=None) -> dict:
     members = {k: recs[k] for k in group["records"] if k in recs}
     tr = _translations(members, model, budget)
     by_field: dict[str, tuple[str, list]] = {}
@@ -344,6 +344,12 @@ def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None =
             for fid, (kind, native) in pf.items():
                 by_pitch.setdefault(n, {}).setdefault(fid, (kind, []))[1].append(
                     _candidate(key, fid, kind, native, lang, pe))
+    # what was known about each value's source when the draft was written (research/sources.py);
+    # informational only: it changes no suggestion and nothing in the descent section
+    marker = marker or sources.Marker(rid)
+    for _kind, cands in [*by_field.values(), *(v for pf in by_pitch.values() for v in pf.values())]:
+        for c in cands:
+            c["source_check"] = marker.for_record(c["record"], members.get(c["record"]))
     fields = {fid: draft_field(fid, kind, cands) for fid, (kind, cands) in by_field.items()}
     pitches = [{"number": n, "fields": {fid: draft_field(fid, kind, c) for fid, (kind, c) in pf.items()}}
                for n, pf in sorted(by_pitch.items())]
@@ -423,12 +429,13 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
     g_ = gate.check("translation", ungated) if translating else None
     run_id = lineage.start_run(rid, "normalise", actor, {"groups": len(groups), "gate": g_})
     names = crag_names(rid, recs)
+    marker = sources.Marker(rid)
     before = {}  # match group key -> draft keys already written for it
     for k in draft_keys(rid):
         before.setdefault(store.read_json(k).get("match_group"), []).append(k)
     written, taken, moved, conflicts = [], {}, [], []
     for g in groups:
-        doc = build(rid, g, recs, model, crag_map=names, budget=budget)
+        doc = build(rid, g, recs, model, crag_map=names, budget=budget, marker=marker)
         key = _draft_key(rid, doc["crag"], doc["route"])
         if key in taken and taken[key] != g["id"]:  # same name, other route: keep both
             key = key[:-5] + f"-{g['id'][2:8]}.json"
@@ -451,9 +458,11 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
         written.append(key)
     flagged = sum(1 for k in written for f in store.read_json(k)["fields"].values()
                   for c in f["candidates"] if (c.get("english_note") or "").startswith("translation discarded"))
+    from research.stages import labels   # rule 2: ask for labels from big unmeasured sites (asks only)
+    asked = labels.check(rid, actor, table=marker.table, counts=labels.domain_counts(rid))
     return {"research_id": rid, "run": run_id, "gate": g_, "drafts": written, "translations_discarded": flagged,
             "remap": remapped, "translation_calls": budget["used"] if budget else None,
-            "moved": moved, "move_conflicts": conflicts}
+            "moved": moved, "move_conflicts": conflicts, "label_requests": asked["created"]}
 
 
 def _review_files(draft_key: str) -> list[str]:

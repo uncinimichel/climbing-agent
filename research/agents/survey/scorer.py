@@ -50,7 +50,8 @@ def build_gold() -> dict:
     junk = sorted({domain_of(e["domain"]) for e in evals if e["verdict"] in JUNK} - set(good))
     lines, split = [], {"dev": [], "test": []}
     for iid, langs, part in ITEMS:
-        item = {"id": iid, "input": {"place": PLACE, "languages": langs, "results": [], "max_extra_searches": 8},
+        item = {"id": iid, "source": "costa-blanca",
+                "input": {"place": PLACE, "languages": langs, "results": [], "max_extra_searches": 8},
                 "expected": {"good": good, "junk": junk}}
         lines.append(json.dumps(item, ensure_ascii=False))
         split[part].append(iid)

@@ -3,7 +3,7 @@
 Reads $PRIVATE_EVALS (default ~/dev/costa-blanca-climbing/evals)/images/{items,gold-dev,
 gold-test}.jsonl and split.json and writes, into the git-ignored store:
 
-    _gold/picture/items.jsonl   {"id", "input": {"image_path"}, "expected": {"kind", "legibility"}}
+    _gold/picture/items.jsonl   {"id", "source", "input": {"image_path"}, "expected": {"kind", "legibility"}}
     _gold/picture/split.json    {"dev": [...], "test": [...]}
 
 Images stay where they are in the private repo; only their paths are written.
@@ -19,7 +19,7 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from research.core import store  # noqa: E402
+from research.core import evalkit, store  # noqa: E402
 
 PRIVATE = Path(os.environ.get("PRIVATE_EVALS", "~/dev/costa-blanca-climbing/evals")).expanduser()
 OUT = "_gold/picture"
@@ -39,7 +39,8 @@ def convert(private: Path = PRIVATE) -> dict:
         for g in _lines(d / name):
             it = items[g["key"]]
             ids[g["key"]] = it["id"]
-            rows.append({"id": it["id"],
+            dom = evalkit.registrable_domain(it.get("page"))
+            rows.append({"id": it["id"], "source": "costa-blanca", "kind": evalkit.domain_kind(dom), "domain": dom,
                          "input": {"image_path": str((private.parent / it["view"]).resolve())},
                          "expected": {"kind": KINDS.get(g["kind"], g["kind"]), "legibility": g["legible"]}})
     rows.sort(key=lambda r: r["id"])

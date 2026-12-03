@@ -14,6 +14,26 @@ add "hard_fail": True (e.g. one invented descent fact): the run then fails
 whatever its scores. Item metrics are averaged and compared with
 agent.json "pass_marks" ({metric: minimum}); every mark must be met.
 
+Sources and kinds (one site must not decide a gate). Every gold item may carry three
+top-level labels (`labels()`): "source", a site slug ("camptocamp", "costa-blanca",
+"synthetic"...); "kind", one of KINDS (database, blog, guidebook, forum, scan,
+synthetic); "domain", the registrable domain of its page or null. Missing = "unknown".
+`judge()` decides a run:
+  - zero-tolerance marks (pass mark >= 1.0) and hard fails apply to every item;
+  - any other mark must be met on every source AND every kind with at least
+    `min_source_items` items reporting it (agent.json, default 15); smaller groups are
+    listed as "too few items to judge" and do not gate; a mark no source can judge is
+    not met;
+  - when one source is more than `max_source_share` of the split (default 1/3) the
+    run is "dominated_by" it and passes only if at least two sources pass on their own;
+  - a kind is "covered" when its items come from at least `min_kind_sources` sources
+    (default 2; "unknown" never is); a one-site kind is "one site only: not covered"
+    and the run passes only if at least one covered kind passes (0 switches this off).
+The overall average is reported but no longer decides.
+agent.json "holdout_sources": items from those sources are always test, never dev.
+`measured(agent)` answers, from the latest test report, which domains and kinds were
+measured and passed (for the review screen).
+
 The report goes to the store at _evals/<agent>/<date>-<model>-<split>.md
 (numbered, never overwritten), with the per-item results (id, expected, output,
 metrics, error) beside it as <same stem>.items.jsonl. Tuning reads dev files only.
@@ -21,6 +41,7 @@ metrics, error) beside it as <same stem>.items.jsonl. Tuning reads dev files onl
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Callable
@@ -28,6 +49,58 @@ from typing import Callable
 from research.core import agents, store
 
 NO_GOLD = "no gold yet"
+UNKNOWN = "unknown"
+MIN_SOURCE_ITEMS = 15
+MAX_SOURCE_SHARE = 1 / 3
+MIN_KIND_SOURCES = 2
+TOO_FEW = "too few items to judge"
+ONE_SITE = "one site only: not covered"
+KINDS = ("database", "blog", "guidebook", "forum", "scan", "synthetic")
+# {"domains": {domain: kind}}, git-ignored, written by a person; research/sources.py reads it too
+DOMAIN_KINDS = "_sources/domain-kinds.json"
+# second-level public suffixes (same list as research/sources.py, so gold domains and
+# pipeline domains are keyed alike)
+_SECOND_LEVEL = {"co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk", "co.nz", "org.nz",
+                 "com.au", "net.au", "org.au", "co.za", "com.br", "com.ar", "com.mx", "co.jp", "or.jp",
+                 "com.cn", "com.tw", "co.kr", "co.in", "co.at", "or.at", "com.es", "org.es", "com.pl",
+                 "co.il", "com.tr", "com.sg", "com.hk", "gv.at", "co.it"}
+
+
+def source_of(item: dict) -> str:
+    s = item.get("source")
+    return s if isinstance(s, str) and s else UNKNOWN
+
+
+def kind_of(item: dict) -> str:
+    k = item.get("kind")
+    return k if k in KINDS else UNKNOWN
+
+
+def labels(item: dict) -> dict:
+    """{"source", "kind", "domain"} of a gold item (contract: missing = "unknown" / None)."""
+    d = item.get("domain")
+    return {"source": source_of(item), "kind": kind_of(item), "domain": d if isinstance(d, str) and d else None}
+
+
+def registrable_domain(url: str | None) -> str | None:
+    """"https://www.camptocamp.org/routes/1" -> "camptocamp.org"; "x.blogspot.com" ->
+    "blogspot.com"; None for anything without a host (local paths, synthetic items)."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(url).hostname or "") if isinstance(url, str) and "://" in url else ""
+    parts = host.lower().strip(".").split(".")
+    if len(parts) < 2:
+        return None
+    return ".".join(parts[-(3 if ".".join(parts[-2:]) in _SECOND_LEVEL else 2):])
+
+
+def domain_kind(domain: str | None) -> str:
+    """Kind of a domain from the git-ignored table DOMAIN_KINDS; "unknown" when the table
+    or the entry is missing."""
+    if not domain or not store.exists(DOMAIN_KINDS):
+        return UNKNOWN
+    doc = store.read_json(DOMAIN_KINDS)
+    k = (doc.get("domains", doc) if isinstance(doc, dict) else {}).get(domain)
+    return k if k in KINDS else UNKNOWN
 
 
 def _gold_paths(agent: str, agents_dir: Path | None) -> tuple[Path | None, Path | None]:
@@ -43,12 +116,17 @@ def _gold_paths(agent: str, agents_dir: Path | None) -> tuple[Path | None, Path 
 
 
 def _load(agent: str, split: str, agents_dir: Path | None) -> list[dict] | None:
+    """Items of one split. Items of a held-out source (agent.json "holdout_sources") are
+    always test, whatever the split file says: never dev, always test."""
     items_p, split_p = _gold_paths(agent, agents_dir)
     if not items_p or not split_p or not items_p.exists() or not split_p.exists():
         return None
+    held = set(agents.load(agent, agents_dir)["config"].get("holdout_sources") or [])
     wanted = set(json.loads(split_p.read_text()).get(split, []))
     items = [json.loads(line) for line in items_p.read_text().splitlines() if line.strip()]
-    return [it for it in items if it["id"] in wanted]
+    if split == "test":
+        return [it for it in items if it["id"] in wanted or source_of(it) in held]
+    return [it for it in items if it["id"] in wanted and source_of(it) not in held]
 
 
 def load_gold(agent: str, split: str = "dev", *, agents_dir: Path | None = None) -> list[dict] | None:
@@ -80,8 +158,6 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
         def fn(inp):
             return agents.run_agent(agent, inp, model=model, agents_dir=agents_dir, call=call)
 
-    sums: dict[str, float] = {}
-    counts: dict[str, int] = {}
     rows = []
     for it in items:
         output, error = None, None
@@ -93,26 +169,184 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
             result["errors"].append(f"{it['id']}: {error}")
             scores = {m: 0.0 for m in marks}
         hard = bool(scores.pop("hard_fail", False))
-        if hard:
-            result["hard_fails"].append(it["id"])
-        rows.append({"id": it["id"], "expected": it["expected"], "output": output,
+        rows.append({"id": it["id"], **labels(it), "expected": it["expected"], "output": output,
                      "metrics": dict(scores), "hard_fail": hard, "error": error})
-        for m, v in scores.items():
-            sums[m] = sums.get(m, 0.0) + float(v)
-            counts[m] = counts.get(m, 0) + 1
-    result["n"] = len(items)
-    # each metric is averaged over the items that report it (a recall over topo
-    # pictures is not reported for non-topo items); a crash reports 0 on every mark
-    result["metrics"] = {m: round(v / counts[m], 4) for m, v in sums.items()}
-    if not marks:
-        result["status"] = "no pass marks"
-    else:
-        ok = not result["hard_fails"] and all(result["metrics"].get(m, 0.0) >= v for m, v in marks.items())
-        result["passed"] = ok
-        result["status"] = "pass" if ok else "fail"
+    result.update(_judge_cfg(rows, cfg))
     result["report"] = _report(result)
     result["items_file"] = _items(result["report"], rows)
     return result
+
+
+def _mean(rows: list[dict]) -> tuple[dict, dict]:
+    """Each metric averaged over the rows that report it (a recall over topo pictures is
+    not reported for non-topo items; a crash reports 0 on every mark), and those counts."""
+    sums: dict[str, float] = {}
+    counts: dict[str, int] = {}
+    for r in rows:
+        for m, v in r["metrics"].items():
+            sums[m] = sums.get(m, 0.0) + float(v)
+            counts[m] = counts.get(m, 0) + 1
+    return {m: round(v / counts[m], 4) for m, v in sums.items()}, counts
+
+
+def _groups(rows: list[dict], field: str, marks: dict, min_items: int) -> dict:
+    """Rows grouped by one label: {value: {"n", "share", "metrics", "judged", "failed",
+    "verdict", "sources"}}. A group judges a mark when at least min_items of its rows
+    report it; zero-tolerance marks and hard fails count on any group."""
+    n = len(rows)
+    zero = {m for m, v in marks.items() if v >= 1.0}
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(r.get(field) or UNKNOWN, []).append(r)
+    out = {}
+    for g, rs in sorted(groups.items()):
+        sm, counts = _mean(rs)
+        judged = sorted(m for m in marks if counts.get(m, 0) >= min_items)
+        failed = [m for m in judged if sm.get(m, 0.0) < marks[m]]
+        failed += [m for m in sorted(zero) if m in sm and sm[m] < 1.0 and m not in failed]
+        if any(r.get("hard_fail") for r in rs):
+            failed.append("hard_fail")
+        verdict = ("fail" if failed else "pass") if len(rs) >= min_items and judged else TOO_FEW
+        out[g] = {"n": len(rs), "share": round(len(rs) / n, 4) if n else 0.0, "metrics": sm,
+                  "judged": judged, "failed": failed, "verdict": verdict,
+                  "sources": sorted({r.get("source") or UNKNOWN for r in rs})}
+    return out
+
+
+def _judge_cfg(rows: list[dict], cfg: dict) -> dict:
+    return judge(rows, cfg.get("pass_marks") or {}, min_items=cfg.get("min_source_items", MIN_SOURCE_ITEMS),
+                 max_share=cfg.get("max_source_share", MAX_SOURCE_SHARE),
+                 min_kind_sources=cfg.get("min_kind_sources", MIN_KIND_SOURCES),
+                 holdout=cfg.get("holdout_sources") or ())
+
+
+def judge(rows: list[dict], marks: dict, *, min_items: int = MIN_SOURCE_ITEMS,
+          max_share: float = MAX_SOURCE_SHARE, min_kind_sources: int = MIN_KIND_SOURCES,
+          holdout=()) -> dict:
+    """Decide a run from per-item rows {"id", "source", "kind", "metrics", "hard_fail"}
+    (rules in the module docstring). Returns {"n", "metrics", "hard_fails", "by_source",
+    "by_kind", "dominated_by", "reasons", "passed", "status", "min_source_items",
+    "max_source_share", "min_kind_sources"}."""
+    n = len(rows)
+    metrics, _ = _mean(rows)
+    zero = {m for m, v in marks.items() if v >= 1.0}
+    by_source = _groups(rows, "source", marks, min_items)
+    by_kind = _groups(rows, "kind", marks, min_items)
+    for k, b in by_kind.items():
+        b["covered"] = k != UNKNOWN and min_kind_sources > 0 and len(b["sources"]) >= min_kind_sources
+        b["held_out"] = [s for s in b["sources"] if s in set(holdout)]
+        if not b["covered"] and k != UNKNOWN and len(b["sources"]) == 1:
+            b["note"] = ONE_SITE
+    top = max(by_source, key=lambda s: by_source[s]["n"]) if by_source else None
+    dominated = top if top and by_source[top]["n"] > max_share * n else None
+    reasons = []
+    hard = [r["id"] for r in rows if r.get("hard_fail")]
+    if hard:
+        reasons.append(f"{len(hard)} hard fail(s)")
+    for m in sorted(zero):
+        if metrics.get(m, 0.0) < 1.0:
+            reasons.append(f"{m} is zero-tolerance and {metrics.get(m, 'not reported')} < 1.0 over all items")
+    for m in sorted(set(marks) - zero):
+        if not any(m in b["judged"] for b in by_source.values()):
+            reasons.append(f"{m}: no source has {min_items} items reporting it")
+        for what, groups in (("source", by_source), ("kind", by_kind)):
+            for g, b in groups.items():
+                if m in b["judged"] and b["metrics"].get(m, 0.0) < marks[m]:
+                    reasons.append(f"{m} on {what} {g}: {b['metrics'].get(m)} < {marks[m]} ({b['n']} items)")
+    if dominated:
+        ok = [s for s, b in by_source.items() if b["verdict"] == "pass"]
+        if len(ok) < 2:
+            reasons.append(f"{dominated} is {by_source[dominated]['share']:.0%} of the split and "
+                           f"{len(ok)} source(s) pass on their own; two are needed")
+    if min_kind_sources > 0 and not any(b["covered"] and b["verdict"] == "pass" for b in by_kind.values()):
+        reasons.append(f"no kind is covered (gold from {min_kind_sources}+ sources) and passing on its own")
+    out = {"n": n, "metrics": metrics, "hard_fails": hard, "by_source": by_source, "by_kind": by_kind,
+           "dominated_by": dominated, "reasons": reasons, "min_source_items": min_items,
+           "max_source_share": max_share, "min_kind_sources": min_kind_sources, "passed": False}
+    if not marks:
+        out["status"] = "no pass marks"
+    else:
+        out["passed"] = not reasons
+        out["status"] = "pass" if out["passed"] else "fail"
+    return out
+
+
+def _gold_labels(agent: str, agents_dir: Path | None) -> dict[str, dict]:
+    """id -> labels() for every gold item (both splits: harness use only)."""
+    items_p, _ = _gold_paths(agent, agents_dir)
+    out = {}
+    if items_p and items_p.exists():
+        for line in items_p.read_text().splitlines():
+            if line.strip():
+                it = json.loads(line)
+                out[it["id"]] = labels(it)
+    return out
+
+
+def _rows_with_labels(agent: str, items_key: str, agents_dir: Path | None) -> list[dict]:
+    """A per-item results file, each row labelled from the current gold (else its own labels)."""
+    gold = _gold_labels(agent, agents_dir)
+    rows = [json.loads(x) for x in store.read_bytes(items_key).decode().splitlines() if x.strip()]
+    return [{**r, **gold.get(r["id"], labels(r))} for r in rows]
+
+
+def rescore(agent: str, items_key: str, *, agents_dir: Path | None = None, write: bool = True) -> dict:
+    """Judge an earlier run's per-item results file (<stem>.items.jsonl) again under the
+    current rules, with no agent call: the stored metrics are kept, each row's source is
+    taken from the current gold by id. With write=True a new report is written (the gate
+    reads it like any other)."""
+    cfg = agents.load(agent, agents_dir)["config"]
+    m = re.match(r"^\d{4}-\d{2}-\d{2}-(.+)-(dev|test)(?:-\d+)?\.items\.jsonl$", items_key.rsplit("/", 1)[1])
+    if not m:
+        raise ValueError(f"not a per-item results file: {items_key}")
+    model, split = m.groups()
+    rows = _rows_with_labels(agent, items_key, agents_dir)
+    result = {"agent": agent, "split": split, "model": model, "pass_marks": cfg.get("pass_marks") or {},
+              "errors": [f"{r['id']}: {r['error']}" for r in rows if r.get("error")],
+              "rescored_from": items_key}
+    result.update(_judge_cfg(rows, cfg))
+    if write:
+        result["report"] = _report(result)
+        result["items_file"] = _items(result["report"], rows)
+    return result
+
+
+_MEASURED: dict = {}
+
+
+def measured(agent: str, *, agents_dir: Path | None = None) -> dict:
+    """What the latest TEST report measured, for marking pipeline output whose source was
+    never measured:
+        {"domains": {domain: {"n", "kind", "measured", "passed"}},
+         "kinds":   {kind: {"n", "sources", "covered", "passed"}}}
+    A domain is measured with at least min_source_items scored test items; passed = it
+    was measured and met every mark it could be judged on. Per-item results are joined
+    with the gold by id. Cached per report; empty dicts when there is no test report or
+    its per-item file is missing."""
+    from research.core import gate
+    r = gate.latest_test(agent)
+    key = r["key"][:-3] + ".items.jsonl" if r else None
+    if not key or not store.exists(key):
+        return {"domains": {}, "kinds": {}}
+    ck = (str(store.root()), agent, key)
+    if ck not in _MEASURED:
+        cfg = agents.load(agent, agents_dir)["config"]
+        rows = _rows_with_labels(agent, key, agents_dir)
+        marks, n_min = cfg.get("pass_marks") or {}, cfg.get("min_source_items", MIN_SOURCE_ITEMS)
+        j = _judge_cfg(rows, cfg)
+        doms = _groups([r for r in rows if r.get("domain")], "domain", marks, n_min)
+        kind_of_dom = {}
+        for x in rows:
+            if x.get("domain"):
+                kind_of_dom.setdefault(x["domain"], {}).setdefault(x["kind"], 0)
+                kind_of_dom[x["domain"]][x["kind"]] += 1
+        _MEASURED[ck] = {
+            "domains": {d: {"n": b["n"], "kind": max(kind_of_dom[d], key=kind_of_dom[d].get),
+                            "measured": b["n"] >= n_min, "passed": b["verdict"] == "pass"}
+                        for d, b in doms.items()},
+            "kinds": {k: {"n": b["n"], "sources": b["sources"], "covered": b["covered"],
+                          "passed": b["verdict"] == "pass"} for k, b in j["by_kind"].items()}}
+    return _MEASURED[ck]
 
 
 def _items(report_key: str, rows: list[dict]) -> str:
@@ -126,11 +360,43 @@ def _items(report_key: str, rows: list[dict]) -> str:
 def _report(r: dict) -> str:
     lines = [f"# Eval: {r['agent']} on {r['split']}", "",
              f"- date: {time.strftime('%Y-%m-%d %H:%M')}", f"- model: {r['model']}",
-             f"- items: {r['n']}", f"- status: **{r['status']}**", ""]
+             f"- items: {r['n']}", f"- status: **{r['status']}**"]
+    if r.get("rescored_from"):
+        lines.append(f"- rescored from: {r['rescored_from']} (stored per-item metrics, no agent call)")
+    lines.append("")
+    if r.get("dominated_by"):
+        b = r["by_source"][r["dominated_by"]]
+        lines += [f"**WARNING: one source dominates: {r['dominated_by']} is {b['n']} of {r['n']} items "
+                  f"({b['share']:.0%} > {r['max_source_share']:.0%}). The gate opens only if at least two "
+                  f"sources pass on their own.**", ""]
+    if r.get("reasons"):
+        lines += ["Not met:", ""] + [f"- {x}" for x in r["reasons"]] + [""]
     if r["metrics"] or r["pass_marks"]:
-        lines += ["| metric | score | pass mark |", "|---|---|---|"]
+        lines += ["| metric | overall (not deciding) | pass mark |", "|---|---|---|"]
         for m in sorted(set(r["metrics"]) | set(r["pass_marks"])):
             lines.append(f"| {m} | {r['metrics'].get(m, '-')} | {r['pass_marks'].get(m, '-')} |")
+        lines.append("")
+    if r.get("by_source"):
+        ms = sorted(set(r["pass_marks"]) | {m for b in r["by_source"].values() for m in b["metrics"]})
+        lines += [f"## By source (judged at {r['min_source_items']}+ items reporting a mark)", "",
+                  "| source | items | share | verdict | " + " | ".join(ms) + " |",
+                  "|---|---|---|---|" + "---|" * len(ms)]
+        for src, b in r["by_source"].items():
+            v = b["verdict"] + (f" ({', '.join(b['failed'])})" if b["failed"] else "")
+            lines.append(f"| {src} | {b['n']} | {b['share']:.0%} | {v} | "
+                         + " | ".join(str(b["metrics"].get(m, "-")) for m in ms) + " |")
+        lines.append("")
+    if r.get("by_kind"):
+        ms = sorted(set(r["pass_marks"]) | {m for b in r["by_kind"].values() for m in b["metrics"]})
+        lines += [f"## By kind (covered = gold from {r['min_kind_sources']}+ sources)", "",
+                  "| kind | items | sources | covered | held out | verdict | " + " | ".join(ms) + " |",
+                  "|---|---|---|---|---|---|" + "---|" * len(ms)]
+        for k, b in r["by_kind"].items():
+            v = b["verdict"] + (f" ({', '.join(b['failed'])})" if b["failed"] else "")
+            cov = "yes" if b["covered"] else b.get("note", "no")
+            lines.append(f"| {k} | {b['n']} | {', '.join(b['sources'])} | {cov} | "
+                         f"{', '.join(b['held_out']) or '-'} | {v} | "
+                         + " | ".join(str(b["metrics"].get(m, "-")) for m in ms) + " |")
         lines.append("")
     if r["hard_fails"]:
         lines += ["## Hard fails (descent rule or other zero-tolerance)", ""] + [f"- {i}" for i in r["hard_fails"]] + [""]

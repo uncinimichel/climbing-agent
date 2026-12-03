@@ -154,6 +154,39 @@ Gold: jsonl of `{"id", "input", "expected"}` plus `{"dev": [ids], "test": [ids]}
 fails the run. `load_gold(agent)` gives the dev split only: **only the harness reads test.**
 Private gold stays in the private repo; point `agent.json` at it, never copy it here.
 
+### Sources and kinds: one site never decides a gate
+
+- Every gold item carries `"source"` (site slug: `camptocamp`, `costa-blanca`, `ukc`,
+  `hand-written`, `synthetic`...), `"kind"` (`database`, `blog`, `guidebook`, `forum`, `scan`,
+  `synthetic`) and `"domain"` (registrable domain of its page, e.g. `camptocamp.org`; null for
+  invented items). Missing = `"unknown"` / null (`evalkit.labels(item)`). Builders set them;
+  private items get their kind from `evalkit.domain_kind(domain)`, which reads the git-ignored
+  table `research-data/_sources/domain-kinds.json` (`{"domains": {"ukclimbing.com": "database"}}`,
+  shared with `research/sources.py`; an unlisted domain is `unknown`).
+- `run_eval` reports every metric overall, per source and per kind, with item counts, in the
+  report and in the result (`by_source`, `by_kind`); per-item rows carry the three labels.
+- Gate (`evalkit.judge`): zero-tolerance marks (pass mark 1.0) and hard fails apply to every
+  item. Any other mark must be met on every source and every kind with at least N items
+  reporting it (`agent.json` `min_source_items`, default 15); smaller groups are listed as
+  "too few items to judge" and do not gate; a mark that no source can judge is not met.
+  The overall average is shown but does not decide.
+- Share cap: a source over `max_source_share` (default 1/3) of the split sets
+  `dominated_by` and a warning line; the run then passes only if at least two sources pass
+  on their own. Nothing is subsampled.
+- Coverage: a kind is covered when its items come from at least `min_kind_sources`
+  (default 2) sources (`unknown` never is); a one-site kind is "one site only: not
+  covered", and a run passes only if at least one covered kind passes.
+- Hold-out: `agent.json` `"holdout_sources": [...]`: those sources' items are always test
+  (never dev, never in `load_gold` or the loops), whatever the split file says; the report
+  names the held-out source per kind.
+- `evalkit.rescore(agent, "<stem>.items.jsonl")` re-judges stored per-item results under
+  the current rules (labels from the current gold, no agent call) and writes a new report.
+- `evalkit.measured(agent) -> {"domains": {domain: {"n", "kind", "measured", "passed"}},
+  "kinds": {kind: {"n", "sources", "covered", "passed"}}}` from the latest test report's
+  per-item results joined with the gold (cached per report; empty dicts without one). A
+  domain is measured with at least N scored test items. The review mark "source not
+  measured" reads it.
+
 Extraction gold (`research/agents/extraction/`) is built, never committed:
 `agent/.venv/bin/python research/agents/extraction/build_gold.py [--offline]` runs both
 builders and writes the merged `research-data/_gold/extraction/{items.jsonl,split.json}`:
@@ -164,7 +197,8 @@ through `capture.clean_html`) with expected values taken from the structured fie
 the rendered pitch table, only when the value is in the text; arguable pages are left out
 (reasons in `c2c-skipped.json`). Items carry a `tags` list (two grades, no pitch list,
 linked pitches...), which the harness ignores. Their split is a hash of the route id, so
-every language version of a route is on the same side. API responses are cached in
+every language version of a route is on the same side. Any other site builder that leaves
+`_gold/extraction/<site>-items.jsonl` + `<site>-split.json` is merged as it is. API responses are cached in
 `_gold/extraction/c2c-cache/` (one request per second at most, stops on 403/429). Running
 `gold.py` alone rewrites items.jsonl with the private items only: use `build_gold.py`.
 
@@ -264,3 +298,65 @@ Output: `_gold/matching/c2c.jsonl`, merged into `items.jsonl`/`split.json` (same
 split); `scorer.convert()` appends `c2c.jsonl`, so a re-convert keeps them. Requests go through
 `ingest/sources/camptocamp.py` (its User-Agent, one per second), cached in `_gold/c2c-cache/`;
 `--offline` builds from the cache. Tests: `research/tests/test_matching_gold_c2c.py`.
+
+## "Source not measured" mark and labelling requests
+
+An eval gate judges an agent on its gold; a page from a site with no gold of its own rides
+on the agent's scores from other sites. Two rules make that visible (`research/sources.py`,
+`research/stages/labels.py`):
+
+- **The mark.** Every draft candidate carries `source_check` (optional; `common.json#/$defs/source_check`):
+  `measured` (the page's registrable domain has its own score in the latest extraction TEST
+  report, `evalkit.measured("extraction")`), `kind measured` (no score for the domain, but its
+  kind of source is covered), `source not measured`, or `by scraper` (a database scraper's
+  record: the extraction agent never read it). Normalise stores it with the candidate;
+  `review.get` shows it (computed then, with `stored: false`, for drafts written before the
+  mark existed); a decision value and the curated value's attribution carry it; `publish.route
+  check=true` lists every non-measured value under `source_checks` (blocks nothing). The web
+  review shows "source not measured" as a neutral chip beside the source name. It changes no
+  suggestion and nothing in the descent section.
+- **Kind of source** is never guessed: the lead's optional `source_kind` (database, blog,
+  guidebook, forum, scan; set by a person with `leads.set_kind` or the Leads screen), else the
+  git-ignored table `_sources/domain-kinds.json` (`{"domains": {"example.org": "blog"}}`, the
+  same table `evalkit` reads), else unknown.
+- **Labelling requests.** When one domain supplies more than `sources.LABEL_THRESHOLD` (30)
+  current records written by the extraction agent in a research and is not measured,
+  `labels.request` (run by `normalise.run` too; agents allowed: it only asks) stores one
+  request per domain in `research/<id>/label-requests.json`; `inbox.list` shows each as
+  "Label 15 pages from <domain> so it gets its own score" until the domain is measured.
+- **Sampler:** `python -m research.stages.labels sample <domain> [--research RID] [--n 15] [--seed 0]`
+  picks captured pages of that domain (stable seed, no agent, no fetching) and appends DRAFT
+  items to `research-data/_gold/extraction/requests/<domain>/drafts.jsonl`:
+  `{"id", "source", "domain", "kind", "url", "capture", "text", "expected": {"routes": [{"name": null,
+  "grade": null, "length_m": null, "pitches": null, "pitch_grades": null}]}, "status": "draft"}`.
+  Items already there are never changed. Tests: `research/tests/test_source_check.py`.
+
+### Extraction gold from other sites (structured) and prose pages (human-approved)
+
+Builders that read real pages through the app's own polite reader (`research.fetch.Fetcher`:
+site permission + robots, one request per second per host, no cookies or logins; a refusal
+raises `gold_web.Blocked` and stops that site). Raw pages are cached and items written under
+git-ignored `research-data/_gold/extraction/`; every item has a top-level `"source"` slug.
+Text is always `capture.clean_html` (selector `"body"` where the default picks the wrong
+element). `--offline` builds from the cache.
+
+- `gold_ukc.py` (source `ukc`): UKC logbook ROUTE pages (crag pages render their route list
+  with script, so a captured crag page has no routes). Expected from the crag page's
+  `table_data` plus the route heading, only when the page text states it; the "Route of
+  Interest" card is a second route. Split: hash of the route id.
+- `gold_thecrag.py` (source `thecrag`): crag pages listing many routes and route pages. The
+  default cleaning keeps only a map link on theCrag and drops the route list (it sits in a
+  `<form>`); the builder renames that form to a div. theCrag answered 403 after ~25 requests
+  on 2026-12-03, so the set is what was fetched before; rerun later, it resumes from cache.
+- `gold_multipitch.py` (source `multi-pitch`, HOLD-OUT: all items test-only; put it in
+  agent.json `holdout_sources`): multi-pitch.com climb pages against the owner's climb
+  records (integration-check climbs 26/43 and the Sella group excluded). Grades are the
+  page's own grade box (British equivalents for some foreign routes), as written.
+- `gold_prose.py` (sources `prose-<domain>`): `drafts` turns hand-written specs
+  (`prose-specs/*.json`, each value with its exact quote) into `prose-drafts.jsonl`
+  (`"status": "draft"`, quotes checked verbatim, no descent); `page` writes the review page
+  `prose-review.html` (Approve / Correct / Not stated per value, quotes highlighted, English
+  reading aid, "Export decisions"); `approve <decisions.json>` writes approved items to
+  `prose-items.jsonl` + `prose-split.json`. Drafts are never gold until approved.
+- Shared plumbing: `gold_web.py`. Merging these files into `items.jsonl` is left to
+  `build_gold.py`. Tests: `research/tests/test_gold_sites.py` (hand-made fixtures only).

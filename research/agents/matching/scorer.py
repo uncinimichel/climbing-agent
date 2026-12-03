@@ -39,6 +39,7 @@ PRIVATE = Path("~/dev/costa-blanca-climbing/audit").expanduser()
 ITEMS, SPLIT = "_gold/matching/items.jsonl", "_gold/matching/split.json"
 C2C_GOLD = "_gold/matching/c2c.jsonl"
 SEED = "matching-split-v1"
+SOURCE = "costa-blanca"  # evalkit's per-item source slug of the private labels
 
 
 def threshold() -> float:
@@ -97,7 +98,15 @@ def _merged(item, label) -> dict | None:
         exp = {"label": "unsure", "refs": refs, "clusters": None, "main": None}
     else:
         return None
-    return {"id": item["id"], "input": {"records": recs}, "expected": exp}
+    return {"id": item["id"], **_labels(recs), "input": {"records": recs}, "expected": exp}
+
+
+def _labels(recs: list[dict]) -> dict:
+    """evalkit labels of a private item: one domain/kind only when every record agrees."""
+    doms = {evalkit.registrable_domain(r.get("url")) for r in recs}
+    kinds = {evalkit.domain_kind(d) for d in doms}
+    return {"source": SOURCE, "kind": kinds.pop() if len(kinds) == 1 else evalkit.UNKNOWN,
+            "domain": doms.pop() if len(doms) == 1 else None}
 
 
 def _pair(item, label) -> dict | None:
@@ -113,7 +122,7 @@ def _pair(item, label) -> dict | None:
     exp = {"same": {"label": "same", "refs": refs, "clusters": [refs], "main": refs},
            "different": {"label": "different", "refs": refs, "clusters": sides, "main": None},
            "unsure": {"label": "unsure", "refs": refs, "clusters": None, "main": None}}.get(lab)
-    return {"id": item["id"], "input": {"records": recs}, "expected": exp} if exp else None
+    return {"id": item["id"], **_labels(recs), "input": {"records": recs}, "expected": exp} if exp else None
 
 
 def _read_jsonl(p: Path) -> list[dict]:
@@ -137,7 +146,7 @@ def convert(private: Path = PRIVATE) -> dict:
         e = h["expected"]
         refs = [r["ref"] for r in h["input"]["records"]]
         main = max(e["clusters"], key=len) if e.get("clusters") else None
-        items.append({"id": h["id"], "input": h["input"],
+        items.append({"id": h["id"], "source": h.get("source") or "human", "input": h["input"],
                       "expected": {"label": e["label"], "refs": refs, "clusters": e.get("clusters"),
                                    "main": main if main and len(main) >= 2 else None}})
     # camptocamp multilingual items (gold_c2c.py build) are kept across a re-convert

@@ -137,3 +137,31 @@ def test_native_field_needs_as_written():
 def test_unknown_kind():
     with pytest.raises(SchemaError, match="unknown schema kind"):
         validate("nope", {})
+
+
+# -- optional "source not measured" fields (research/sources.py) ---------------------------------
+
+CHECK = {"state": "source not measured", "domain": "aforum.de", "kind": None, "kind_from": None,
+         "domain_n": None, "kind_sources": None, "agent": "extraction", "at": "2026-12-03T10:00:00+0000"}
+
+
+def test_source_check_on_draft_candidate_and_curated_value():
+    d = copy.deepcopy(VALID["draft"])
+    d["fields"]["length"]["candidates"][0]["source_check"] = CHECK
+    validate("draft", d)
+    c = copy.deepcopy(VALID["curated-record"])
+    c["fields"]["length"]["values"][0]["attribution"]["source_check"] = {**CHECK, "state": "kind measured", "kind": "blog"}
+    validate("curated-record", c)
+    for bad in ({**CHECK, "state": "probably fine"}, {**CHECK, "kind": "magazine"}, {"domain": "x.org"}):
+        d["fields"]["length"]["candidates"][0]["source_check"] = bad
+        with pytest.raises(SchemaError):
+            validate("draft", d)
+
+
+def test_lead_source_kind_optional_and_closed():
+    lead = copy.deepcopy(VALID["lead"])
+    validate("lead", lead)
+    for k in ("database", "blog", "guidebook", "forum", "scan", None):
+        validate("lead", {**lead, "source_kind": k})
+    with pytest.raises(SchemaError):
+        validate("lead", {**lead, "source_kind": "guessed"})

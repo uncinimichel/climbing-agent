@@ -1,12 +1,17 @@
-"""Build the whole extraction gold set: private-repo items plus camptocamp items.
+"""Build the whole extraction gold set: private-repo items, camptocamp items, and every
+other site builder's items.
 
     agent/.venv/bin/python research/agents/extraction/build_gold.py [--offline] [--max-requests N]
 
 1. gold.py converts the private-repo items (needs $PRIVATE_EVALS). When the private repo
    is not on this machine, the private items already in items.jsonl are kept as they are.
 2. gold_c2c.py builds the camptocamp items (from its cache; fetches only what is missing).
-3. Both are merged into _gold/extraction/items.jsonl and split.json (git-ignored). Each
-   builder keeps its own split; neither can clobber the other's items.
+3. Any other builder (gold_<site>.py) that wrote _gold/extraction/<site>-items.jsonl and
+   <site>-split.json is picked up as it is (this script never runs it).
+4. All are merged into _gold/extraction/items.jsonl and split.json (git-ignored). Each
+   builder keeps its own split; none can clobber another's items. Every item carries a
+   top-level "source" slug (evalkit; a builder that sets none is "unknown"), plus "domain"
+   (from the page url) and "kind" (from the domain table) when the builder left them out.
 """
 from __future__ import annotations
 
@@ -18,16 +23,20 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from research.agents.extraction import gold, gold_c2c  # noqa: E402
-from research.core import store  # noqa: E402
+from research.core import evalkit, store  # noqa: E402
 
 OUT = gold.OUT
+PART_ITEMS = "-items.jsonl"
 
 
-def _read_items() -> list[dict]:
-    k = f"{OUT}/items.jsonl"
+def _jsonl(k: str) -> list[dict]:
     if not store.exists(k):
         return []
     return [json.loads(x) for x in store.read_bytes(k).decode().splitlines() if x.strip()]
+
+
+def _read_items() -> list[dict]:
+    return _jsonl(f"{OUT}/items.jsonl")
 
 
 def _read_split() -> dict:
@@ -35,31 +44,67 @@ def _read_split() -> dict:
     return store.read_json(k) if store.exists(k) else {"dev": [], "test": []}
 
 
-def merge(private_items: list[dict], private_split: dict, c2c_items: list[dict], c2c_split: dict) -> dict:
-    ids = [i["id"] for i in private_items] + [i["id"] for i in c2c_items]
+def builder_parts(skip=("c2c",)) -> dict[str, tuple[list[dict], dict]]:
+    """Every <name>-items.jsonl + <name>-split.json pair a site builder left in OUT
+    (except `skip`, built here): {name: (items, split)}."""
+    out = {}
+    for k in store.list_keys(OUT):
+        rel = k[len(OUT) + 1:]
+        if "/" in rel or not rel.endswith(PART_ITEMS):
+            continue
+        name = rel[:-len(PART_ITEMS)]
+        sk = f"{OUT}/{name}-split.json"
+        if name in skip or not store.exists(sk):
+            continue
+        out[name] = (_jsonl(k), store.read_json(sk))
+    return out
+
+
+def merge(private_items: list[dict], private_split: dict, c2c_items: list[dict], c2c_split: dict,
+          extra: list[tuple[list[dict], dict]] = ()) -> dict:
+    parts = [(private_items, private_split), (c2c_items, c2c_split), *extra]
+    rows = [_label(r) for items, _ in parts for r in items]
+    ids = [r["id"] for r in rows]
     if len(ids) != len(set(ids)):
-        raise ValueError("an item id is in both gold sets")
-    rows = private_items + c2c_items
-    split = {s: list(private_split.get(s, [])) + list(c2c_split.get(s, [])) for s in ("dev", "test")}
+        raise ValueError("an item id is in two gold sets")
+    split = {s: [x for _, sp in parts for x in sp.get(s, [])] for s in ("dev", "test")}
     store.write_bytes(f"{OUT}/items.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode())
     store.write_json(f"{OUT}/split.json", split)
+    by_source: dict[str, int] = {}
+    for r in rows:
+        s = r.get("source") if isinstance(r.get("source"), str) else "unknown"
+        by_source[s] = by_source.get(s, 0) + 1
     return {"items": len(rows), "private": len(private_items), "c2c": len(c2c_items),
-            "dev": len(split["dev"]), "test": len(split["test"])}
+            "by_source": by_source, "dev": len(split["dev"]), "test": len(split["test"])}
+
+
+def _label(item: dict) -> dict:
+    """Fill a missing domain (from the page url) and kind (from the domain table); a
+    builder's own labels win."""
+    dom = item.get("domain") or evalkit.registrable_domain((item.get("input") or {}).get("url"))
+    kind = item.get("kind") if item.get("kind") in evalkit.KINDS else evalkit.domain_kind(dom)
+    return {**item, "kind": kind, "domain": dom}
+
+
+def _label_private(item: dict) -> dict:
+    return _label({**item, "source": gold.SOURCE})
 
 
 def build(*, offline: bool = False, max_requests: int = 800) -> dict:
+    extra = builder_parts()
+    others = {r["id"] for items, _ in extra.values() for r in items}
     try:
         gold.convert()  # rewrites items.jsonl / split.json with the private items only
         priv = _read_items()
         psplit = _read_split()
     except (FileNotFoundError, OSError):
         print("private repo not found: keeping the private items already in items.jsonl", file=sys.stderr)
-        priv = [i for i in _read_items() if not i["id"].startswith("c2c-")]
+        priv = [i for i in _read_items() if not i["id"].startswith("c2c-") and i["id"] not in others]
         keep = {i["id"] for i in priv}
         psplit = {s: [x for x in v if x in keep] for s, v in _read_split().items()}
-    priv = [i for i in priv if not i["id"].startswith("c2c-")]
+    priv = [_label_private(i) for i in priv if not i["id"].startswith("c2c-") and i["id"] not in others]
     c = gold_c2c.build(max_requests=max_requests, offline=offline)
-    return merge(priv, psplit, c["items"], c["split"])
+    return merge(priv, psplit, c["items"], c["split"], list(extra.values()))
 
 
 if __name__ == "__main__":

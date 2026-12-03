@@ -190,6 +190,23 @@
         "contact": {"type": ["string", "null"]}
       }
     },
-    "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]}
+    "rights": {"enum": ["own", "open_licence", "permission_held", "copyrighted"]},
+    "source_kind": {"enum": ["database", "blog", "guidebook", "forum", "scan"],
+                    "description": "what kind of source a site is; set by a person (lead.source_kind or _sources/domain-kinds.json), never guessed"},
+    "source_check": {
+      "type": "object", "additionalProperties": false, "required": ["state"],
+      "description": "whether the extraction agent had been scored on this value's source when the value was reviewed (research/sources.py); informational only, it never changes a suggestion or the descent section",
+      "properties": {
+        "state": {"enum": ["measured", "kind measured", "source not measured", "by scraper"]},
+        "domain": {"type": ["string", "null"], "description": "registrable domain of the page"},
+        "kind": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/source_kind"}]},
+        "kind_from": {"enum": ["lead", "table", null]},
+        "domain_n": {"type": ["integer", "null"], "description": "test items of this domain in the report"},
+        "kind_sources": {"type": ["integer", "null"], "description": "sources of this kind in the report"},
+        "agent": {"type": "string"},
+        "at": {"type": "string"},
+        "stored": {"type": "boolean", "description": "review view only: false when computed at review time for an older draft"}
+      }
+    }
   }
 }

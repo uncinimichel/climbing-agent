@@ -330,7 +330,8 @@ def positive(doc: dict, langs: list[str], rng: random.Random, area: str) -> dict
         recs.append(record(doc, lang, i, grade=grade, length=(i == 1 or rng.random() < 0.7),
                            fa=(i == 1 and rng.random() < 0.6)))
     refs = [r["ref"] for r in recs]
-    return {"id": _id("pos", doc["document_id"], *langs), "input": {"records": recs},
+    return {"id": _id("pos", doc["document_id"], *langs), "source": "camptocamp", "kind": "database",
+            "domain": "camptocamp.org", "input": {"records": recs},
             "expected": {"label": "same", "refs": refs, "clusters": [refs], "main": refs},
             "tags": {"source": "camptocamp", "kind": f"same-route-{len(langs)}lang", "langs": langs,
                      "area": area, "docs": [doc["document_id"]]}}
@@ -348,8 +349,8 @@ def negative(a: dict, la: str, b: dict, lb: str, relation: str, where: str, area
     refs = [r["ref"] for r in recs]
     clusters = [refs[:-1], refs[-1:]]
     langs = [la] + ([extra_a] if extra_a else []) + [lb]
-    return {"id": _id("neg", a["document_id"], b["document_id"], *langs),
-            "input": {"records": recs},
+    return {"id": _id("neg", a["document_id"], b["document_id"], *langs), "source": "camptocamp",
+            "kind": "database", "domain": "camptocamp.org", "input": {"records": recs},
             "expected": {"label": "different", "refs": refs, "clusters": clusters,
                          "main": refs[:-1] if extra_a else None},
             "tags": {"source": "camptocamp", "kind": f"different-{relation}" + ("+same-pair" if extra_a else ""),

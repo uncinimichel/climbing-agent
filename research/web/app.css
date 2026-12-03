@@ -609,3 +609,10 @@ button.av{border:0;cursor:pointer}
 .dq-ctx .mt-lab,.dq-tag .mt-lab{display:inline-block;font-family:var(--f-mono);font-stretch:85%;font-size:9.5px;text-transform:uppercase;color:var(--muted);border:1px dashed var(--line-2);border-radius:2px;padding:0 5px;line-height:16px}
 .os-list dd .remark{flex-basis:100%}
 .os-path{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+
+/* "source not measured": a neutral note, never an alarm (research/sources.py) */
+.chip.unmeasured{color:var(--text-2);border-color:var(--line-2);background:transparent;cursor:help}
+.who-src{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px}
+.mmark{font-family:var(--f-mono);font-stretch:85%;font-size:10px;color:var(--muted);white-space:nowrap;cursor:help}
+.signoff-note{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;font-size:12.5px}
+.signoff-note ul{margin:6px 0 0;padding-left:18px}

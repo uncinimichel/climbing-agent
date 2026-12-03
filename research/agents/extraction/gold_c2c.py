@@ -526,7 +526,8 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
                       "text": text, "pictures": []},
             "expected": {"routes": [route]},
             "tags": sorted(set(tags)),
-            "source": {"site": "camptocamp.org", "document_id": doc["document_id"], "lang": lang,
+            "source": "camptocamp", "kind": "database", "domain": "camptocamp.org",   # evalkit labels
+            "origin": {"site": "camptocamp.org", "document_id": doc["document_id"], "lang": lang,
                        "area": area_of(doc), "country": country_of(doc),
                        "license": (doc.get("license") or {}).get("id", "CC-BY-SA")}}, []
 

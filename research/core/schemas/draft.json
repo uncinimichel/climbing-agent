@@ -42,7 +42,8 @@
         "legacy": {"type": "boolean", "description": "descent.method: a category assigned by an earlier extraction, not the source's words"},
         "legacy_note": {"type": "string"},
         "derived": {"type": "boolean", "description": "pitch_count only: counted in code from a complete 1..n pitch list because the source states no total; never in the descent section"},
-        "derived_note": {"type": "string"}
+        "derived_note": {"type": "string"},
+        "source_check": {"$ref": "common.json#/$defs/source_check"}
       }
     },
     "draft_field": {

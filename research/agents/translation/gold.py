@@ -5,7 +5,7 @@ No reference translations: the gold is the source passage itself plus what must 
 git-ignored store:
 
     _gold/c2c-cache/<sha1>.json          raw API responses (one per request)
-    _gold/translation/items.jsonl        {"id", "input": {"language", "fields": [{id, text}]},
+    _gold/translation/items.jsonl        {"id", "source": "camptocamp", "input": {"language", "fields": [{id, text}]},
                                           "expected": {"language", "source", "fields": [
                                               {"id", "text", "protected": [names], "descent": bool}]}}
     _gold/translation/split.json         stable-hash 50/50 {"dev": [...], "test": [...]}
@@ -51,11 +51,16 @@ def _cache_key(path: str, params: dict | None) -> str:
     return f"{CACHE}/{hashlib.sha1(raw.encode()).hexdigest()}.json"
 
 
+OFFLINE = False  # build(offline=True): cache only, a missing response is an error
+
+
 def get(path: str, params: dict | None = None) -> dict:
     """One API request, cached; stops the whole run when the site refuses us."""
     key = _cache_key(path, params)
     if store.exists(key):
         return store.read_json(key)
+    if OFFLINE:
+        raise KeyError(f"not cached (offline build): {path} {params}")
     from ingest.sources import camptocamp as c2c
     try:
         doc = c2c._get(path, params)
@@ -202,7 +207,9 @@ def passages(route: dict, lang: str) -> list[dict]:
     return out
 
 
-def build(per_lang: int = 30, max_routes: int = 100, pages: int = 3) -> dict:
+def build(per_lang: int = 30, max_routes: int = 100, pages: int = 3, offline: bool = False) -> dict:
+    global OFFLINE
+    OFFLINE = offline
     rows = []
     for lang in LANGS:
         pool = []
@@ -229,7 +236,7 @@ def build(per_lang: int = 30, max_routes: int = 100, pages: int = 3) -> dict:
                 pick.append(p)
         for p in pick:
             iid = f"tr-{lang}-{p['route']}-{hashlib.sha1(p['text'].encode()).hexdigest()[:6]}"
-            rows.append({"id": iid,
+            rows.append({"id": iid, "source": "camptocamp", "kind": "database", "domain": "camptocamp.org",
                          "input": {"language": lang, "fields": [{"id": p["field"], "text": p["text"]}]},
                          "expected": {"language": lang,
                                       "source": {"site": "camptocamp.org", "license": "CC BY-SA",
@@ -253,5 +260,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-lang", type=int, default=30)
     ap.add_argument("--max-routes", type=int, default=100)
+    ap.add_argument("--offline", action="store_true", help="cache only, no requests")
     a = ap.parse_args()
-    print(build(a.per_lang, a.max_routes))
+    print(build(a.per_lang, a.max_routes, offline=a.offline))
