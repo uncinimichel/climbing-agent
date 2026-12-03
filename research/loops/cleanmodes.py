@@ -144,7 +144,7 @@ class Caller:
         import subprocess
         t0 = time.time()
         argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json"]
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=900)
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
         secs = time.time() - t0
         try:
             payload = json.loads(proc.stdout)

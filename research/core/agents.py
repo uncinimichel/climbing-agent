@@ -97,7 +97,9 @@ def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json"]
     if tools:
         argv += ["--allowedTools", ",".join(tools)]
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900)
+    # stdin is closed on purpose: `claude -p` reads anything on standard input as more prompt,
+    # so a caller started from a piped script would leak that script into every agent call.
+    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
     payload = None
     try:
         payload = json.loads(proc.stdout)

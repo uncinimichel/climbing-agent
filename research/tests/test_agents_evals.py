@@ -165,3 +165,20 @@ def test_usage_limit_is_not_scored_and_writes_no_report(tmp_path, monkeypatch):
     monkeypatch.setattr(_agents.subprocess, "run", lambda *a, **k: P())
     with pytest.raises(_agents.UsageLimitError):
         _agents.claude_call("x", "sonnet", [])
+
+
+def test_agent_calls_never_inherit_standard_input(monkeypatch):
+    """`claude -p` reads standard input as more prompt: a run started from a piped script
+    leaked that script into every call (2026-12-03, two extraction runs lost)."""
+    import subprocess
+    from research.core import agents
+    seen = {}
+
+    class Done:
+        returncode, stdout, stderr = 0, '{"result": "ok"}', ""
+
+    def fake_run(argv, **kw):
+        seen.update(kw)
+        return Done()
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert agents.claude_call("p", "sonnet", []) == "ok" and seen["stdin"] is subprocess.DEVNULL
