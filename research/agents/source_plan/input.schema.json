@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "recipe agent input: a site's landing page and a few sample pages, as outlines",
+  "title": "source plan agent input: a site's landing page and a few sample pages, as outlines",
   "type": "object", "additionalProperties": false,
   "required": ["domain", "landing", "samples"],
   "properties": {

@@ -567,7 +567,7 @@ def _write_capture(rid, run, actor, source, url, data: bytes, fetched_at) -> str
     key = f"{_p(rid)}/capture/{source}/{cid}.json"
     common = dict(research_id=rid, run=run, stage="capture", actor=actor)
     lineage.write_bytes(key, data, **common)
-    entry = {"capture_id": cid, "source": source, "url": url, "lead_id": None, "recipe": None,
+    entry = {"capture_id": cid, "source": source, "url": url, "lead_id": None, "source_plan": None,
              "status": "ok", "reason": None, "fetched_at": fetched_at, "http_status": None,
              "content_type": "application/json", "bytes": len(data),
              "sha256": hashlib.sha256(data).hexdigest(), "raw_key": key, "text_key": None,

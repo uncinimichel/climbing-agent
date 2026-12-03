@@ -550,13 +550,13 @@ dialog#helpdlg{max-width:820px}
 .firstrun h1{margin-bottom:6px}
 .firstrun .lead{font-size:14px;color:var(--text-2);max-width:60ch;margin:0 0 18px}
 
-/* recipes */
+/* source plans */
 .rsample{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
 .rs-addr{display:flex;flex-direction:column;gap:6px;font-size:12.5px;min-width:0}
 .rs-url{overflow-wrap:anywhere;font-size:13px}
 .rs-text{max-height:300px;overflow:auto;font-size:12.5px;line-height:1.55}
-.recipe-kv{grid-template-columns:120px minmax(0,1fr)}
-.recipe-kv dd.mono{white-space:pre-wrap;font-size:10.5px}
+.source_plan-kv{grid-template-columns:120px minmax(0,1fr)}
+.source_plan-kv dd.mono{white-space:pre-wrap;font-size:10.5px}
 .fsep{width:1px;height:16px;background:var(--line-2);margin:0 4px}
 .linklike{font:inherit;color:inherit;padding:0;border:0;background:none;cursor:pointer}
 .linklike:hover b{text-decoration:underline}
@@ -617,6 +617,6 @@ button.av{border:0;cursor:pointer}
 .mmark{font-family:var(--f-mono);font-stretch:85%;font-size:10px;color:var(--muted);white-space:nowrap;cursor:help}
 .signoff-note{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;font-size:12.5px}
 .signoff-note ul{margin:6px 0 0;padding-left:18px}
-/* recipe list: a site that needs a browser */
+/* source plan list: a site that needs a browser */
 .chip.reading{cursor:help}
 .qi .m .rd-needs_browser{color:var(--warn)}

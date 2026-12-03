@@ -1,16 +1,16 @@
-"""A recipe is a fetching plan only: the once-per-site recipe queue, needs-browser sites, the
-links a plan would fetch, the recipe agent's gold builder and scorer. No network, no model: a fake site (pages written
+"""A source plan is a fetching plan only: the once-per-site source plan queue, needs-browser sites, the
+links a plan would fetch, the source plan agent's gold builder and scorer. No network, no model: a fake site (pages written
 for these tests) and a fake agent."""
 import json
 
 import pytest
 
 from research.agents.extraction import gold_web as W
-from research.agents.recipe import gold as rgold
-from research.agents.recipe import scorer as rscorer
+from research.agents.source_plan import gold as rgold
+from research.agents.source_plan import scorer as rscorer
 from research.core import actions, evalkit, store
 from research.core.schemas import SchemaError, validate, validate_with
-from research.recipes import engine
+from research.source_plans import engine
 from research.stages import capture
 from research.tests.conftest import AGENT, HUMAN, pass_gate
 from research.tests.test_capture import RID, Site, lead, permission, write_leads
@@ -48,10 +48,10 @@ def fake_site(monkeypatch, tmp_path):
     monkeypatch.setattr(capture, "CLIENT", s.client())
     monkeypatch.setattr(capture, "PERMISSION", permission)
     monkeypatch.setattr(capture, "SEARCH_API", None)
-    monkeypatch.setenv("RESEARCH_RECIPES_DIR", str(tmp_path / "recipes"))
+    monkeypatch.setenv("RESEARCH_SOURCE_PLANS_DIR", str(tmp_path / "source_plans"))
     from research import fetch
     monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
-    pass_gate("recipe")
+    pass_gate("source_plan")
     store.write_json(f"research/{RID}/brief.json", {"research_id": RID, "languages": ["en"]})
     return s
 
@@ -76,27 +76,27 @@ def capture_two(paths=("/route/alpha", "/route/beta")):
     return actions.dispatch("capture.run", AGENT, research_id=RID)
 
 
-# -- a recipe never changes how a page is read ------------------------------------------------
+# -- a source plan never changes how a page is read ------------------------------------------------
 
-def test_page_text_is_the_same_whatever_the_recipe_says(fake_site, monkeypatch):
+def test_page_text_is_the_same_whatever_the_source_plan_says(fake_site, monkeypatch):
     capture_two()
     plain = {m["url"]: store.read_bytes(m["text_key"]) for m in capture.manifests(RID) if m.get("text_key")}
     use_agent(monkeypatch, GOOD)
-    actions.dispatch("recipe.run", AGENT, research_id=RID)
-    actions.dispatch("recipe.approve", HUMAN, domain=D)
+    actions.dispatch("source_plan.run", AGENT, research_id=RID)
+    actions.dispatch("source_plan.approve", HUMAN, domain=D)
     actions.dispatch("capture.reclean", AGENT, research_id=RID, write=True)
     after = {m["url"]: store.read_bytes(m["text_key"]) for m in capture.manifests(RID) if m.get("text_key")}
     assert after == plain and b"Grade" in plain[URL] and b"6a+" in plain[URL]
-    with pytest.raises(SchemaError):     # reading instructions are not part of a recipe any more
+    with pytest.raises(SchemaError):     # reading instructions are not part of a source plan any more
         engine.save({**engine.load(D), "drop": [{"selector": "nav", "why": "menu"}]})
 
 
 def test_preview_lists_the_links_the_plan_would_fetch(fake_site, monkeypatch):
     capture_two()
     use_agent(monkeypatch, GOOD)
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID)
+    r = actions.dispatch("source_plan.run", AGENT, research_id=RID)
     assert r["sites"][0]["result"] == "proposed"
-    row = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"][0]
+    row = actions.dispatch("web.source_plans", AGENT, research_id=RID)["source_plans"][0]
     assert row["waiting"] and not row["site_needs_browser"]
     assert set(row["links"]["content"]) == {f"https://{D}/route/alpha", f"https://{D}/route/beta"}
     assert row["links"]["follow"] == [f"https://{D}/routes"] and row["links"]["ignored"] >= 2   # home, about
@@ -112,55 +112,55 @@ def test_planned_links_are_same_site_only():
 
 def test_site_is_queued_once_per_research_and_analysed_once(fake_site, monkeypatch):
     r = capture_two()
-    assert r["recipes_queued"] == [D]
+    assert r["source_plans_queued"] == [D]
     r = capture_two(("/route/gamma",))
-    assert r["recipes_queued"] == []                                   # idempotent per domain
-    q = capture.recipe_queue(RID)["domains"]
+    assert r["source_plans_queued"] == []                                   # idempotent per domain
+    q = capture.source_plan_queue(RID)["domains"]
     assert list(q) == [D] and q[D]["state"] == "pending"
     inbox = actions.dispatch("inbox.list", AGENT, research_id=RID)["waiting_for_human"]
-    assert next(i for i in inbox if i["kind"] == "recipes_queued")["items"] == [D]
+    assert next(i for i in inbox if i["kind"] == "source_plans_queued")["items"] == [D]
     agent = use_agent(monkeypatch, GOOD)
-    actions.dispatch("recipe.run", AGENT, research_id=RID)
-    actions.dispatch("recipe.run", AGENT, research_id=RID)
+    actions.dispatch("source_plan.run", AGENT, research_id=RID)
+    actions.dispatch("source_plan.run", AGENT, research_id=RID)
     assert len(agent.prompts) == 1                                     # once
     assert "Seven pitches" not in agent.prompts[0] and "Via Alpha" in agent.prompts[0]   # outlines only
-    assert capture.recipe_queue(RID)["domains"][D]["state"] == "done"
-    assert capture.queue_recipes(RID, "capture-9", AGENT) == []
-    rows = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"]
+    assert capture.source_plan_queue(RID)["domains"][D]["state"] == "done"
+    assert capture.queue_source_plans(RID, "capture-9", AGENT) == []
+    rows = actions.dispatch("web.source_plans", AGENT, research_id=RID)["source_plans"]
     assert rows[0]["waiting"] and "reading" not in rows[0]
 
 
 def test_database_sites_are_never_queued(fake_site, monkeypatch):
     assert {"ukclimbing.com", "thecrag.com", "camptocamp.org"} <= capture.scraper_domains()
     monkeypatch.setattr(capture, "scraper_domains", lambda rid=None: {D})
-    assert capture_two()["recipes_queued"] == []
+    assert capture_two()["source_plans_queued"] == []
     monkeypatch.undo()
 
 
 def test_closed_gate_leaves_the_site_queued(fake_site, monkeypatch):
     capture_two()
-    for k in store.list_keys("_evals/recipe"):
+    for k in store.list_keys("_evals/source_plan"):
         store.write_bytes(k, b"# Eval\n\n- status: **fail**\n")
     agent = use_agent(monkeypatch, GOOD)
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID)
+    r = actions.dispatch("source_plan.run", AGENT, research_id=RID)
     assert r["stopped"] and "has not passed" in r["stopped"] and r["pending"] == [D] and not agent.prompts
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID, ungated=True)
+    r = actions.dispatch("source_plan.run", AGENT, research_id=RID, ungated=True)
     assert r["sites"][0]["gate"] == "ungated" and len(agent.prompts) == 1
 
 
-def test_needs_browser_site_gets_a_recipe_saying_so(fake_site, monkeypatch):
+def test_needs_browser_site_gets_a_source_plan_saying_so(fake_site, monkeypatch):
     fake_site.pages.update({f"/app/{n}": (200, "text/html", SHELL) for n in ("a", "b", "c")})
     write_leads(RID, [lead(i, f"https://{D}/app/{n}") for i, n in enumerate("abc")])
     actions.dispatch("capture.run", AGENT, research_id=RID)
     agent = use_agent(monkeypatch, GOOD)
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID)
+    r = actions.dispatch("source_plan.run", AGENT, research_id=RID)
     assert not agent.prompts and r["sites"][0]["result"] == "needs_browser"
     rec = engine.load(D)
     assert rec["needs_browser"] and rec["written_by"] == "code" and "drawn by script" in rec["needs_browser_reason"]
-    rows = actions.dispatch("web.recipes", AGENT, research_id=RID)["recipes"]
+    rows = actions.dispatch("web.source_plans", AGENT, research_id=RID)["source_plans"]
     assert rows[0]["site_needs_browser"] and not rows[0]["waiting"]
     kinds = [i["kind"] for i in actions.dispatch("inbox.list", AGENT, research_id=RID)["waiting_for_human"]]
-    assert "recipes_to_approve" not in kinds and "needs_browser" in kinds
+    assert "source_plans_to_approve" not in kinds and "needs_browser" in kinds
 
 
 def test_site_browser_tag_is_half_the_pages():
@@ -196,7 +196,7 @@ def test_gold_builder_holds_other_pages_and_never_uses_test_items():
                                                                   "expected": {"routes": []}}) + "\n").encode())
     store.write_json(f"{W.OUT}/ukc-split.json", {"dev": [], "test": ["u1"]})
     got = rgold.build()
-    assert [it["id"] for it in got["items"]] == [f"recipe-{D}-1", f"recipe-{D}-2"]
+    assert [it["id"] for it in got["items"]] == [f"source_plan-{D}-1", f"source_plan-{D}-2"]
     for it in got["items"]:
         held = {h["url"] for h in it["expected"]["held"]}
         samples = {s["url"] for s in it["expected"]["samples"]}
@@ -211,7 +211,7 @@ def test_gold_builder_holds_other_pages_and_never_uses_test_items():
 def _gold_item(raw_url="https://climb.example/route/alpha"):
     k = _cache("prose", raw_url, route_page("Via Alpha"))
     s = [_cache("prose", f"https://{D}/route/s{i}", route_page(f"S{i}")) for i in range(3)]
-    return {"id": "recipe-x-1", "source": f"prose-{D}", "kind": "blog", "domain": D,
+    return {"id": "source_plan-x-1", "source": f"prose-{D}", "kind": "blog", "domain": D,
             "input": {"domain": D, "landing": capture.outline(route_page("S0"), f"https://{D}/route/s0", D), "samples": []},
             "expected": {"held": [{"id": "p", "url": raw_url, "cache": k, "group": "prose",
                                    "probes": [["grade", "quote", "6a+"], ["name", "quote", "Via Alpha"],
@@ -235,8 +235,8 @@ def test_scorer_asks_whether_the_plan_fetches_the_known_route_pages():
 
 
 def _write_gold(items, side="dev"):
-    store.write_bytes("_gold/recipe/items.jsonl", "".join(json.dumps(i) + "\n" for i in items).encode())
-    store.write_json("_gold/recipe/split.json", {"dev": [i["id"] for i in items] if side == "dev" else [],
+    store.write_bytes("_gold/source_plan/items.jsonl", "".join(json.dumps(i) + "\n" for i in items).encode())
+    store.write_json("_gold/source_plan/split.json", {"dev": [i["id"] for i in items] if side == "dev" else [],
                                                  "test": [i["id"] for i in items] if side == "test" else []})
 
 
@@ -257,8 +257,8 @@ def test_eval_stops_cleanly_at_the_usage_limit(monkeypatch):
     monkeypatch.setattr(cleanmodes.Caller, "__call__", limited)
     r = rscorer.evaluate("dev")
     assert r["status"] == "stopped" and not r["passed"]
-    assert store.list_keys("_evals/recipe") == []                  # no partial verdict
-    assert store.read_json("_gold/recipe/progress-dev.json")["done"] == 0
+    assert store.list_keys("_evals/source_plan") == []                  # no partial verdict
+    assert store.read_json("_gold/source_plan/progress-dev.json")["done"] == 0
 
 
 def test_eval_caches_agent_replies_by_input(monkeypatch):
@@ -280,7 +280,7 @@ def test_eval_caches_agent_replies_by_input(monkeypatch):
     assert r["metrics"]["pages_found"] == 1.0 and len(calls) == 1
     rscorer.evaluate("dev")
     assert len(calls) == 1                                          # second run: all from the cache
-    assert evalkit.load_gold("recipe")[0]["id"] == "recipe-x-1"
+    assert evalkit.load_gold("source_plan")[0]["id"] == "source_plan-x-1"
 
 
 def test_usage_limit_leaves_the_site_queued(fake_site, monkeypatch):
@@ -290,8 +290,8 @@ def test_usage_limit_leaves_the_site_queued(fake_site, monkeypatch):
     def limited(prompt, model, tools):
         raise agents.AgentError("claude exited 1: ")    # what claude_call raises at the usage limit
     monkeypatch.setattr(capture, "AGENT_CALL", limited)
-    r = actions.dispatch("recipe.run", AGENT, research_id=RID)
-    assert r["stopped"].startswith("recipe agent unavailable") and r["pending"] == [D] and r["sites"] == []
-    assert capture.recipe_queue(RID)["domains"][D]["state"] == "pending"
+    r = actions.dispatch("source_plan.run", AGENT, research_id=RID)
+    assert r["stopped"].startswith("source plan agent unavailable") and r["pending"] == [D] and r["sites"] == []
+    assert capture.source_plan_queue(RID)["domains"][D]["state"] == "pending"
     assert capture.transient(agents.AgentError("claude error: You've hit your 5-hour limit"))
-    assert not capture.transient(agents.AgentError("recipe: invalid output after retry: Schema errors"))
+    assert not capture.transient(agents.AgentError("source_plan: invalid output after retry: Schema errors"))

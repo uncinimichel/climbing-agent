@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "recipe agent output: the fetching plan for one site",
+  "title": "source plan agent output: the fetching plan for one site",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -7,7 +7,7 @@ from research.core import store
 # modules the agents the stage uses count as having passed their test-split eval.
 GATES_OPEN = {"test_extract": ("extraction", "picture"), "test_survey": ("survey",),
               "test_match": ("matching",), "test_normalise": ("matching", "translation"),
-              "test_recipes": ("recipe",)}
+              "test_source_plans": ("source_plan",)}
 
 
 @pytest.fixture(autouse=True)

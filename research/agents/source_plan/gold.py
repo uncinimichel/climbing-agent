@@ -1,6 +1,6 @@
-"""Recipe agent gold, built mechanically from saved pages with known answers (no labelling).
+"""Source plan agent gold, built mechanically from saved pages with known answers (no labelling).
 
-    agent/.venv/bin/python -m research.agents.recipe.gold [--dry-run]
+    agent/.venv/bin/python -m research.agents.source_plan.gold [--dry-run]
 
 Pages: the raw pages the extraction gold builders saved (git-ignored
 research-data/_gold/extraction/{ukc,thecrag,prose}-cache/). Known answers: the UKC and theCrag
@@ -9,7 +9,7 @@ through its pages()). Never an extraction TEST item (their pages are left out en
 never multi-pitch (held out from every tuning set; all its items are extraction test).
 
 An item is one site:
-    input     the recipe agent's input: outlines (capture.outline) of 3 to 5 SAMPLE pages of
+    input     the source plan agent's input: outlines (capture.outline) of 3 to 5 SAMPLE pages of
               the site (the site's root page as landing when it was saved);
     expected  {"held": [{"id", "url", "cache", "group", "probes"}]: OTHER pages of the same
                site with known values/quotes (cleanmodes probes: (field, kind, needle)),
@@ -23,7 +23,7 @@ is measured).
 
 Labels: "source" (ukc, thecrag, prose-<domain>), "kind" (evalkit.domain_kind of the
 registrable domain), "domain". Split: a stable hash of the domain, so a site is wholly dev
-or wholly test. Written to research-data/_gold/recipe/{items.jsonl, split.json, skipped.json}.
+or wholly test. Written to research-data/_gold/source_plan/{items.jsonl, split.json, skipped.json}.
 """
 from __future__ import annotations
 
@@ -34,10 +34,10 @@ from urllib.parse import urlsplit
 
 from research.agents.extraction import gold_web as W
 from research.core import evalkit, store
-from research.recipes import engine
+from research.source_plans import engine
 from research.stages import capture
 
-OUT = "_gold/recipe"
+OUT = "_gold/source_plan"
 SITES = ("ukc", "thecrag", "prose")
 MAX_ITEMS_PER_SITE = 3
 MIN_SAMPLES, MAX_SAMPLES = 3, 5
@@ -138,7 +138,7 @@ def build() -> dict:
             nb = engine.site_needs_browser(flags)
             reg = evalkit.registrable_domain(chosen[0]["url"])
             items.append({
-                "id": f"recipe-{d}-{i + 1}", "source": source_label(d), "kind": evalkit.domain_kind(reg),
+                "id": f"source_plan-{d}-{i + 1}", "source": source_label(d), "kind": evalkit.domain_kind(reg),
                 "domain": reg,
                 "input": {"domain": d, "landing": outs[0], "samples": outs[1:]},
                 "expected": {"held": held,
@@ -162,7 +162,7 @@ def write(got: dict) -> None:
 
 
 def main(argv=None) -> dict:
-    ap = argparse.ArgumentParser(prog="python -m research.agents.recipe.gold")
+    ap = argparse.ArgumentParser(prog="python -m research.agents.source_plan.gold")
     ap.add_argument("--dry-run", action="store_true", help="count only, write nothing")
     a = ap.parse_args(argv)
     got = build()

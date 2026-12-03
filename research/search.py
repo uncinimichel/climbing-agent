@@ -257,7 +257,7 @@ def search(query: str, *, lang: str = "en", num: int = 10, backend=DEFAULT_BACKE
                 "site": site_of(r["url"]), "date": r.get("date")} for r in results]
     raw_key = f"{prefix}/{cid}.{ext}"
     lineage.write_bytes(raw_key, raw, research_id=research_id, run=run, stage="capture", actor=actor)
-    manifest = {"capture_id": cid, "source": "search", "url": url, "lead_id": None, "recipe": None,
+    manifest = {"capture_id": cid, "source": "search", "url": url, "lead_id": None, "source_plan": None,
                 "status": "ok", "reason": None, "fetched_at": lineage.now(), "http_status": None,
                 "content_type": "application/json" if ext == "json" else "text/plain",
                 "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "raw_key": raw_key,

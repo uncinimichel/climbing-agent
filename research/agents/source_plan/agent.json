@@ -1,0 +1,13 @@
+{
+  "name": "source_plan",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {
+    "pages_found": 0.9
+  },
+  "gold": {
+    "items": "data:_gold/source_plan/items.jsonl",
+    "split": "data:_gold/source_plan/split.json"
+  },
+  "notes": "Input is page outlines only (titles, headings, links, containers, block sizes), never whole pages, so no tools. A source plan is a fetching plan only. Gold is built mechanically by gold.py (python -m research.agents.source_plan.gold) into git-ignored research-data/_gold/source_plan/ from saved pages with known answers (extraction DEV items and prose drafts; never extraction test items, never multi-pitch). scorer.py checks the plan on OTHER pages of the same site that are known to hold route content: pages_found is the share of them the plan's content patterns select. The 0.9 pass mark is provisional until a human sets it; needs_browser_right and junk_kept are information."
+}

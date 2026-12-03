@@ -102,7 +102,7 @@ def _capture(old_text: str, raw: bytes = FORUM) -> dict:
     folder = f"research/{RID}/capture/climb-example"
     raw_k = lineage.write_bytes(f"{folder}/aaaaaaaaaaaaaaaa.html", raw, **kw)
     text_k = lineage.write_bytes(f"{folder}/aaaaaaaaaaaaaaaa.clean.txt", old_text.encode(), derived_from=[raw_k], **kw)
-    m = {"capture_id": "aaaaaaaaaaaaaaaa", "source": "climb-example", "url": URL, "lead_id": None, "recipe": None,
+    m = {"capture_id": "aaaaaaaaaaaaaaaa", "source": "climb-example", "url": URL, "lead_id": None, "source_plan": None,
          "rights": "copyrighted", "parent": None, "status": "ok", "reason": None, "fetched_at": lineage.now(),
          "http_status": 200, "content_type": "text/html", "bytes": len(raw), "sha256": "0" * 64,
          "raw_key": raw_k, "text_key": text_k, "text_status": "extracted"}

@@ -95,7 +95,7 @@ def site(monkeypatch, tmp_path):
     monkeypatch.setattr(capture, "CLIENT", s.client())
     monkeypatch.setattr(capture, "PERMISSION", permission)
     monkeypatch.setattr(capture, "SEARCH_API", None)
-    monkeypatch.setenv("RESEARCH_RECIPES_DIR", str(tmp_path / "recipes"))
+    monkeypatch.setenv("RESEARCH_SOURCE_PLANS_DIR", str(tmp_path / "source_plans"))
     monkeypatch.setattr(fetch.time, "sleep", lambda s: None)  # rate limiting is tested with a fake clock
     return s
 

@@ -104,7 +104,7 @@ def test_upload_is_one_path(tmp_path, monkeypatch):
     cid = r["capture_id"]
     m = store.read_json(f"{P}/capture/upload/{cid}.capture.json")
     validate("capture", m)
-    assert m["lead_id"] == r["lead"]["id"] and m["rights"] == "permission_held" and m["recipe"] == "upload-pdf"
+    assert m["lead_id"] == r["lead"]["id"] and m["rights"] == "permission_held" and m["source_plan"] == "upload-pdf"
     assert r["lead"]["kind"] == "upload" and r["lead"]["found_via"]["capture"] == m["raw_key"]
     # the same file through the capture stage's own function is the same capture
     again = capture.capture_upload(RID, HUMAN, "guide-p12.pdf", b"%PDF-1.4 fake", "pdf")

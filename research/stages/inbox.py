@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.recipes import engine
+from research.source_plans import engine
 from research.stages import capture, extract, match, normalise, publish, review
 
 SHOW = 20  # ids listed per item
@@ -32,10 +32,10 @@ def _leads(rid):
     return store.read_json(k)["leads"] if store.exists(k) else []
 
 
-def _recipes(rid) -> list[tuple[str, dict]]:
-    """(domain, live recipe) for every site recipe previewed in this research."""
+def _source_plans(rid) -> list[tuple[str, dict]]:
+    """(domain, live source plan) for every site source plan previewed in this research."""
     out = []
-    for k in store.list_keys(f"{ids.research_prefix(rid)}/recipes"):
+    for k in store.list_keys(f"{ids.research_prefix(rid)}/source_plans"):
         if k.endswith(".preview.json"):
             domain = k.rsplit("/", 1)[1][:-len(".preview.json")]
             r = engine.load(domain)
@@ -44,9 +44,9 @@ def _recipes(rid) -> list[tuple[str, dict]]:
     return out
 
 
-def _recipes_waiting(rid) -> list[str]:
-    """Recipes a human should read (a needs-browser recipe has nothing to approve)."""
-    return [d for d, r in _recipes(rid) if r.get("status") in ("draft", "broken") and not r.get("needs_browser")]
+def _source_plans_waiting(rid) -> list[str]:
+    """Source plans a human should read (a needs-browser source plan has nothing to approve)."""
+    return [d for d, r in _source_plans(rid) if r.get("status") in ("draft", "broken") and not r.get("needs_browser")]
 
 
 def _drafts(rid, actor):
@@ -74,7 +74,7 @@ def _drafts(rid, actor):
 
 
 @action("inbox.list", stage="inbox",
-        summary="Everything waiting for a human in one research (leads, permissions, recipes, search budget, matches, drafts, publishing) and what is running or paused",
+        summary="Everything waiting for a human in one research (leads, permissions, source plans, search budget, matches, drafts, publishing) and what is running or paused",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"}}})
 def inbox(actor, research_id):
@@ -101,14 +101,14 @@ def inbox(actor, research_id):
         items.append(_item("survey", "books_to_buy", "Guidebooks to buy", books,
                            "checking the climbing against a guidebook", "input.add (once you have it)"))
 
-    recipes = _recipes_waiting(rid)
-    if recipes:
-        items.append(_item("capture", "recipes_to_approve", "Site recipes waiting for approval (preview fetched)", recipes,
-                           "capture of more than the landing page of those sites", "recipe.approve"))
-    queued = [d for d, e in capture.recipe_queue(rid)["domains"].items() if e.get("state") == "pending"]
+    source_plans = _source_plans_waiting(rid)
+    if source_plans:
+        items.append(_item("capture", "source_plans_to_approve", "Site source plans waiting for approval (preview fetched)", source_plans,
+                           "capture of more than the landing page of those sites", "source_plan.approve"))
+    queued = [d for d, e in capture.source_plan_queue(rid)["domains"].items() if e.get("state") == "pending"]
     if queued:
-        items.append(_item("capture", "recipes_queued", "Sites waiting for their one recipe run", queued,
-                           "capture of more than the pages already found on those sites", "recipe.run",
+        items.append(_item("capture", "source_plans_queued", "Sites waiting for their one source plan run", queued,
+                           "capture of more than the pages already found on those sites", "source_plan.run",
                            {"blocks": False}))
 
     browser = capture.browser_pages(rid)

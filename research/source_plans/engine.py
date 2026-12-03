@@ -1,18 +1,18 @@
-"""The recipe engine: one engine runs every site recipe.
+"""The source plan engine: one engine runs every site source plan.
 
-A recipe is a FETCHING PLAN for one site and nothing else: given the site, which links
-under it are fetched. (saved/<domain>.json, schema recipe.schema.json) It says where to
+A source plan is a FETCHING PLAN for one site and nothing else: given the site, which links
+under it are fetched. (saved/<domain>.json, schema source_plan.schema.json) It says where to
 start, which links to follow (`follow` regexes: index pages), which pages are content
 (`content` regexes: their images are downloaded too), how deep and how many pages. Every
 fetched page is stored whole and read as the plain visible page, the same way for every
-site: a recipe never changes how a page is read, so it can never lose content.
+site: a source plan never changes how a page is read, so it can never lose content.
 
-Status: draft (proposed, not usable) -> approved (by a human, recipe.approve) ->
+Status: draft (proposed, not usable) -> approved (by a human, source_plan.approve) ->
 broken (a run returned nothing or under a third of the previous run's pages).
-Only approved recipes run in capture.run. Upload recipes have status "builtin".
+Only approved source plans run in capture.run. Upload source plans have status "builtin".
 
 Run history (page counts, for broken detection) lives in the store at
-_recipes/<domain>/runs.jsonl, not in the tracked recipe file.
+_source_plans/<domain>/runs.jsonl, not in the tracked source plan file.
 """
 from __future__ import annotations
 
@@ -31,12 +31,12 @@ from research.core.schemas import validate_with
 from research.fetch import FetchCapReached
 
 HERE = Path(__file__).resolve().parent
-SCHEMA = json.loads((HERE / "recipe.schema.json").read_text())
+SCHEMA = json.loads((HERE / "source_plan.schema.json").read_text())
 BROKEN_RATIO = 1 / 3
 
 
-def recipes_dir() -> Path:
-    return Path(os.environ.get("RESEARCH_RECIPES_DIR") or HERE / "saved")
+def source_plans_dir() -> Path:
+    return Path(os.environ.get("RESEARCH_SOURCE_PLANS_DIR") or HERE / "saved")
 
 
 def domain_of(url: str) -> str:
@@ -50,18 +50,18 @@ def same_site(url: str, domain: str) -> bool:
 
 
 def load(domain: str) -> dict | None:
-    p = recipes_dir() / f"{domain}.json"
+    p = source_plans_dir() / f"{domain}.json"
     return json.loads(p.read_text()) if p.exists() else None
 
 
-def save(recipe: dict) -> dict:
-    validate_with(SCHEMA, recipe)
-    for pat in recipe.get("follow", []) + recipe.get("content", []):
+def save(source_plan: dict) -> dict:
+    validate_with(SCHEMA, source_plan)
+    for pat in source_plan.get("follow", []) + source_plan.get("content", []):
         re.compile(pat)  # a bad regex fails here, not in the middle of a run
-    d = recipes_dir()
+    d = source_plans_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{recipe['domain']}.json").write_text(json.dumps(recipe, indent=2, ensure_ascii=False) + "\n")
-    return recipe
+    (d / f"{source_plan['domain']}.json").write_text(json.dumps(source_plan, indent=2, ensure_ascii=False) + "\n")
+    return source_plan
 
 
 def approved(domain: str) -> dict | None:
@@ -70,7 +70,7 @@ def approved(domain: str) -> dict | None:
 
 
 def single_page(url: str) -> dict:
-    """The implicit recipe for one plain page: fetch it and its images, nothing else."""
+    """The implicit source plan for one plain page: fetch it and its images, nothing else."""
     return {"domain": domain_of(url), "kind": "site", "status": "approved", "single": True, "start_urls": [url],
             "follow": [], "content": [""], "max_depth": 0, "max_pages": 1}
 
@@ -82,19 +82,19 @@ def site_needs_browser(flags: list) -> bool:
     return bool(flags) and sum(flags) * 2 >= len(flags)
 
 
-def planned_links(recipe: dict, pages: list[tuple[bytes, str]], cap: int = 200) -> dict:
+def planned_links(source_plan: dict, pages: list[tuple[bytes, str]], cap: int = 200) -> dict:
     """What the plan would fetch, judged on pages already saved (no fetching): the same-site
     links on those pages it keeps as content, follows as index pages, or leaves alone.
     {"content": [url], "follow": [url], "ignored": int}. For a human to check the plan."""
     content, follow, ignored, seen = [], [], 0, set()
     for raw, url in pages:
         for link in [url] + links(raw, url):
-            if link in seen or not same_site(link, recipe["domain"]):
+            if link in seen or not same_site(link, source_plan["domain"]):
                 continue
             seen.add(link)
-            if _match(recipe.get("content") or [], link):
+            if _match(source_plan.get("content") or [], link):
                 content.append(link)
-            elif _match(recipe.get("follow") or [], link):
+            elif _match(source_plan.get("follow") or [], link):
                 follow.append(link)
             else:
                 ignored += 1
@@ -116,12 +116,12 @@ def _match(patterns, url) -> bool:
     return any(re.search(p, url) for p in patterns)
 
 
-def run(recipe: dict, capture, *, start_urls=None, max_pages=None) -> dict:
+def run(source_plan: dict, capture, *, start_urls=None, max_pages=None) -> dict:
     """Breadth first from the start URLs. capture(url, content: bool) ->
     {"manifest", "raw", "images"}. Returns {"pages", "content", "failed", "complete", "stopped"}."""
-    domain = recipe["domain"]
-    limit = max_pages or recipe["max_pages"]
-    queue = deque((u, 0) for u in (start_urls or recipe["start_urls"]))
+    domain = source_plan["domain"]
+    limit = max_pages or source_plan["max_pages"]
+    queue = deque((u, 0) for u in (start_urls or source_plan["start_urls"]))
     seen, pages, content, failed = set(), [], [], []
     stopped = None
     while queue and len(pages) < limit:
@@ -130,7 +130,7 @@ def run(recipe: dict, capture, *, start_urls=None, max_pages=None) -> dict:
         if cid in seen:
             continue
         seen.add(cid)
-        is_content = _match(recipe["content"], url)
+        is_content = _match(source_plan["content"], url)
         try:
             got = capture(url, is_content)
         except FetchCapReached as e:
@@ -143,36 +143,36 @@ def run(recipe: dict, capture, *, start_urls=None, max_pages=None) -> dict:
             continue
         if is_content:
             content.append(m)
-        if depth < recipe["max_depth"] and (m.get("content_type") or "").endswith("html") and got.get("raw"):
+        if depth < source_plan["max_depth"] and (m.get("content_type") or "").endswith("html") and got.get("raw"):
             for link in links(got["raw"], url):
-                if same_site(link, domain) and (_match(recipe["content"], link) or _match(recipe["follow"], link)):
+                if same_site(link, domain) and (_match(source_plan["content"], link) or _match(source_plan["follow"], link)):
                     queue.append((link, depth + 1))
     return {"pages": pages, "content": content, "failed": failed,
             "complete": stopped is None, "stopped": stopped}
 
 
-def preview(recipe: dict, capture, *, n: int = 3) -> list[dict]:
+def preview(source_plan: dict, capture, *, n: int = 3) -> list[dict]:
     """Fetch the start pages, then the first n content pages they link to (or the
-    start pages themselves if they are content). For a human to check the recipe."""
+    start pages themselves if they are content). For a human to check the source_plan."""
     found = []
-    for url in recipe["start_urls"]:
+    for url in source_plan["start_urls"]:
         if len(found) >= n:
             break
         got = capture(url, False)
-        if _match(recipe["content"], url):
+        if _match(source_plan["content"], url):
             found.append(url)
         if got["manifest"]["status"] == "ok" and got.get("raw"):
             for link in links(got["raw"], url):
-                if same_site(link, recipe["domain"]) and _match(recipe["content"], link) and link not in found:
+                if same_site(link, source_plan["domain"]) and _match(source_plan["content"], link) and link not in found:
                     found.append(link)
     return [capture(u, True) for u in found[:n]]
 
 
 def record_run(domain: str, start_url: str, pages_ok: int, *, research_id: str, run_id: str) -> str | None:
-    """Log a complete run of an approved recipe. If it returned nothing, or under a
-    third of the previous run's pages from the same start, mark the recipe broken and
+    """Log a complete run of an approved source plan. If it returned nothing, or under a
+    third of the previous run's pages from the same start, mark the source plan broken and
     return the reason."""
-    key = f"_recipes/{domain}/runs.jsonl"
+    key = f"_source_plans/{domain}/runs.jsonl"
     prev = [r for r in store.read_jsonl(key) if r["start_url"] == start_url]
     store.append_jsonl(key, {"at": now(), "start_url": start_url, "pages": pages_ok,
                              "research_id": research_id, "run": run_id})

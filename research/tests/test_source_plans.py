@@ -1,13 +1,13 @@
-"""Recipe engine, recipe agent, approval, broken detection, search queue and budget plan.
+"""Source plan engine, source plan agent, approval, broken detection, search queue and budget plan.
 No network: the fake site from test_capture, a fake search service, a fake model."""
 import json
 
 import pytest
 
-from research.agents.recipe import scorer
+from research.agents.source_plan import scorer
 from research.core import actions, store
 from research.core.actions import PermissionDenied
-from research.recipes import engine
+from research.source_plans import engine
 from research.stages import capture
 from research.tests.conftest import AGENT, HUMAN
 from research.tests.test_capture import RID, ctx, lead, site, write_leads  # noqa: F401  (site is a fixture)
@@ -19,25 +19,25 @@ RECIPE = {"domain": "climb.example", "kind": "site", "status": "draft",
 
 def test_engine_on_fake_site(site):
     c = ctx()
-    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, recipe=RECIPE, content=is_content))
+    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, source_plan=RECIPE, content=is_content))
     assert res["complete"]
     assert sorted(m["url"] for m in res["content"]) == ["https://climb.example/crag/alpha",
                                                         "https://climb.example/crag/beta"]
     fetched = site.page_requests()
     assert "https://climb.example/login" not in fetched and not any("elsewhere" in u for u in fetched)
     assert "https://climb.example/img/beta.jpg" in fetched          # content pages bring their pictures
-    assert all(m["recipe"] == "climb.example" for m in res["pages"])
-    # the index page is stored whole too: a recipe never discards content
+    assert all(m["source_plan"] == "climb.example" for m in res["pages"])
+    # the index page is stored whole too: a source plan never discards content
     assert len(res["pages"]) == 3
 
 
 def test_engine_stops_cleanly_at_cap(site):
     c = ctx(max_requests=2)
-    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, recipe=RECIPE, content=is_content))
+    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, source_plan=RECIPE, content=is_content))
     assert not res["complete"] and "cap" in res["stopped"]
 
 
-def test_broken_recipe_detection(site):
+def test_broken_source_plan_detection(site):
     engine.save({**RECIPE, "status": "approved"})
     kw = dict(research_id=RID, run_id="capture-1")
     assert engine.record_run("climb.example", "https://climb.example/crags", 9, **kw) is None
@@ -50,38 +50,38 @@ def test_broken_recipe_detection(site):
     assert engine.approved("climb.example") is None
 
 
-def test_unapproved_recipe_never_runs_and_approval_is_human_only(site):
+def test_unapproved_source_plan_never_runs_and_approval_is_human_only(site):
     engine.save(RECIPE)  # draft
     write_leads(RID, [lead(1, "https://climb.example/crags")])
     actions.dispatch("capture.run", AGENT, research_id=RID)
     assert site.page_requests() == ["https://climb.example/crags"]   # the single page only
     with pytest.raises(PermissionDenied):
-        actions.dispatch("recipe.approve", AGENT, domain="climb.example")
+        actions.dispatch("source_plan.approve", AGENT, domain="climb.example")
     with pytest.raises(PermissionDenied):   # the in-function check holds even without the table
         capture.approve(AGENT, domain="climb.example")
-    r = actions.dispatch("recipe.approve", HUMAN, domain="climb.example", research_id=RID)
-    assert r["recipe"]["status"] == "approved" and r["recipe"]["approved_by"] == HUMAN
+    r = actions.dispatch("source_plan.approve", HUMAN, domain="climb.example", research_id=RID)
+    assert r["source_plan"]["status"] == "approved" and r["source_plan"]["approved_by"] == HUMAN
     write_leads(RID, [lead(1, "https://climb.example/crags", state="captured"),
                       lead(2, "https://climb.example/crags?x=1")])
     actions.dispatch("capture.run", AGENT, research_id=RID)
     assert "https://climb.example/crag/beta" in site.page_requests()
 
 
-def test_reject_is_human_only_and_a_rejected_recipe_never_runs(site):
+def test_reject_is_human_only_and_a_rejected_source_plan_never_runs(site):
     engine.save(RECIPE)  # draft
     with pytest.raises(PermissionDenied):
-        actions.dispatch("recipe.reject", AGENT, domain="climb.example")
+        actions.dispatch("source_plan.reject", AGENT, domain="climb.example")
     with pytest.raises(PermissionDenied):
         capture.reject(AGENT, domain="climb.example")
-    r = actions.dispatch("recipe.reject", HUMAN, domain="climb.example", research_id=RID, reason="follows the shop pages")
-    assert r["recipe"]["status"] == "rejected" and r["recipe"]["rejected_by"] == HUMAN
-    assert r["recipe"]["reject_reason"] == "follows the shop pages"
+    r = actions.dispatch("source_plan.reject", HUMAN, domain="climb.example", research_id=RID, reason="follows the shop pages")
+    assert r["source_plan"]["status"] == "rejected" and r["source_plan"]["rejected_by"] == HUMAN
+    assert r["source_plan"]["reject_reason"] == "follows the shop pages"
     assert engine.approved("climb.example") is None
     write_leads(RID, [lead(1, "https://climb.example/crags")])
     actions.dispatch("capture.run", AGENT, research_id=RID)
     assert site.page_requests() == ["https://climb.example/crags"]   # the single page only
     with pytest.raises(LookupError):
-        actions.dispatch("recipe.reject", HUMAN, domain="nowhere.example")
+        actions.dispatch("source_plan.reject", HUMAN, domain="nowhere.example")
 
 
 def test_propose_writes_draft_and_preview(site):
@@ -93,11 +93,11 @@ def test_propose_writes_draft_and_preview(site):
                           | {"start_urls": ["https://climb.example/crags"], "image_selector": None, "notes": "crag list then crag pages"})
     capture.AGENT_CALL = fake_model
     try:
-        r = actions.dispatch("recipe.propose", AGENT, research_id=RID, url="https://climb.example/")
+        r = actions.dispatch("source_plan.propose", AGENT, research_id=RID, url="https://climb.example/")
     finally:
         capture.AGENT_CALL = None
     assert "The classic line" not in sent[0] and "Alpha Wall" in sent[0]   # outlines, never page text
-    assert r["recipe"]["status"] == "draft" and engine.load("climb.example")["status"] == "draft"
+    assert r["source_plan"]["status"] == "draft" and engine.load("climb.example")["status"] == "draft"
     prev = store.read_json(r["preview_key"])
     assert [p["url"] for p in prev["pages"]] == ["https://climb.example/crag/alpha", "https://climb.example/crag/beta"]
     assert "left arete" in prev["pages"][0]["text"] and prev["pages"][0]["images"][0]["status"] == "ok"
@@ -105,7 +105,7 @@ def test_propose_writes_draft_and_preview(site):
 
 
 def test_scorer_and_no_gold():
-    # the scorer itself is tested on hand-made gold in test_recipe_plan.py
+    # the scorer itself is tested on hand-made gold in test_source_plan_plan.py
     assert scorer.evaluate()["status"] == "no gold yet"
 
 

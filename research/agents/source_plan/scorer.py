@@ -1,12 +1,12 @@
-"""Recipe agent scorer and eval.
+"""Source plan agent scorer and eval.
 
-Gold (research/agents/recipe/gold.py, git-ignored research-data/_gold/recipe/): one item per
-site sample set: {"id", "source", "kind", "domain", "input": <recipe agent input: outlines of
+Gold (research/agents/source_plan/gold.py, git-ignored research-data/_gold/source_plan/): one item per
+site sample set: {"id", "source", "kind", "domain", "input": <source plan agent input: outlines of
 3 to 5 sample pages>, "expected": {"held": [OTHER pages of the site with known values:
 {"id", "url", "cache", "group", "probes": [[field, kind, needle], ...]}], "samples": [...],
 "needs_browser": bool, "needs_browser_reason"}}.
 
-A recipe is a fetching plan, so the eval asks one thing: would the plan fetch the pages
+A source plan is a fetching plan, so the eval asks one thing: would the plan fetch the pages
 that are known to hold route content? The held pages are such pages, and the agent never saw
 them (only outlines of other pages of the same site).
 
@@ -15,18 +15,18 @@ them (only outlines of other pages of the same site).
                           A plan that says needs_browser on a site whose samples are tagged
                           so scores 1.0 (nothing can be fetched yet); a pattern that does
                           not compile scores 0.
-    needs_browser_right   1 when the recipe says needs_browser exactly when the mechanical tag
+    needs_browser_right   1 when the source plan says needs_browser exactly when the mechanical tag
                           on its sample pages does (information).
     junk_kept             share of typical non-content addresses (login, search, cart, tag,
                           account) the content patterns would also select: a sign of a
                           pattern that is too broad (information).
 
 evaluate(split) first runs every item through the agent with replies cached on disk by a hash
-of model + prompt (research-data/_gold/recipe/cache/); if the usage limit is hit it stops,
+of model + prompt (research-data/_gold/source_plan/cache/); if the usage limit is hit it stops,
 writes progress.json and NO report (no partial verdict). Then the harness (evalkit.run_eval)
 scores from the cache only.
 
-    agent/.venv/bin/python -m research.agents.recipe.scorer --split dev
+    agent/.venv/bin/python -m research.agents.source_plan.scorer --split dev
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from urllib.parse import urljoin
 
 from research.core import agents, evalkit, store
 
-OUT = "_gold/recipe"
+OUT = "_gold/source_plan"
 JUNK_PATHS = ("/login", "/account/settings", "/search?q=climbing", "/cart", "/tag/news", "/wp-login.php")
 
 
@@ -81,20 +81,20 @@ def explain(expected: dict, output: dict) -> list[dict]:
 
 
 def evaluate(split: str = "test", *, call=None, model: str | None = None, workers: int = 1) -> dict:
-    """Run the recipe agent on one gold split and gate it. With call=None the real agent runs
+    """Run the source plan agent on one gold split and gate it. With call=None the real agent runs
     (claude -p, cached); a usage-limit stop returns {"status": "stopped"} and writes no report."""
     from research.loops.cleanmodes import Caller, UsageLimit
-    cfg = agents.load("recipe")["config"]
+    cfg = agents.load("source_plan")["config"]
     model = model or cfg.get("model")
-    items = evalkit._load("recipe", split, None)   # the harness: the only reader of the test split
+    items = evalkit._load("source_plan", split, None)   # the harness: the only reader of the test split
     if not items or call is not None:
-        return evalkit.run_eval("recipe", score, split=split, model=model, call=call)
+        return evalkit.run_eval("source_plan", score, split=split, model=model, call=call)
     caller = Caller(prefix=OUT)
     done, stopped = 0, None
 
     def warm(it):
         try:
-            agents.run_agent("recipe", it["input"], model=model, call=caller)
+            agents.run_agent("source_plan", it["input"], model=model, call=caller)
         except agents.AgentError:
             pass   # scored as an error by the harness, from the same cached replies
     if workers > 1:
@@ -120,13 +120,13 @@ def evaluate(split: str = "test", *, call=None, model: str | None = None, worker
         store.write_json(f"{OUT}/progress-{split}.json", prog)
         return {"status": "stopped", "passed": False, **prog}
     caller.dry_run = True   # every reply is on disk now: the harness scores from the cache
-    r = evalkit.run_eval("recipe", score, split=split, model=model, call=caller)
+    r = evalkit.run_eval("source_plan", score, split=split, model=model, call=caller)
     r["calls"], r["cached"] = caller.calls, caller.cached
     return r
 
 
 def main(argv=None) -> dict:
-    ap = argparse.ArgumentParser(prog="python -m research.agents.recipe.scorer")
+    ap = argparse.ArgumentParser(prog="python -m research.agents.source_plan.scorer")
     ap.add_argument("--split", default="test", choices=["dev", "test"])
     ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args(argv)

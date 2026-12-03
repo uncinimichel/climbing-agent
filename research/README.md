@@ -126,7 +126,7 @@ placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the
 latest TEST-split report in `_evals/<agent>/` for the model in `agent.json`. Stages that use
-an agent (`survey.run`, `recipe.propose`, `recipe.run`, `extract.run`, `match.run` via
+an agent (`survey.run`, `source_plan.propose`, `source_plan.run`, `extract.run`, `match.run` via
 `stages/match.py`, `normalise.run` when it must translate) refuse with `GateClosed`
 unless called with `ungated=true`; then every artefact they write carries `gate: "ungated"`,
 `review.get` shows it, and `publish.route` refuses unless a human passes `accept_ungated=true`.
@@ -433,42 +433,42 @@ need a browser" (blocks nothing) and `activity.pages_needing_browser`; `capture.
 lists the pages and the roll-up per domain (`capture.browser_domains`), which capture.run
 also stores on every lead of that domain (`needs_browser`, `needs_browser_reason`).
 The web app shows a "needs a browser" chip (title: why) on the captures-per-source table
-and list (Roster screen), on leads, on recipes and in the capture text pane. Fetching with a
+and list (Roster screen), on leads, on source plans and in the capture text pane. Fetching with a
 headless browser is not built.
 
-## Site recipes: a fetching plan per site, once per site, the eval
+## Site source plans: a fetching plan per site, once per site, the eval
 
-A site recipe (`research/recipes/saved/<domain>.json`, `recipe.schema.json`) is a **fetching
+A site source plan (`research/source_plans/saved/<domain>.json`, `source_plan.schema.json`) is a **fetching
 plan and nothing else**: given a site, which links under it are captured (`start_urls`,
 `follow`, `content`, `max_depth`, `max_pages`, pictures). The pages it selects are what the
-later stages get. A recipe never changes how a page is read: every page of every site is read
-as the plain visible page (`clean_html(mode="minimal")`), so a recipe cannot lose content.
+later stages get. A source plan never changes how a page is read: every page of every site is read
+as the plain visible page (`clean_html(mode="minimal")`), so a source plan cannot lose content.
 Optional fields: `needs_browser`, `needs_browser_reason`, `agent_needs_browser`, `written_by`
 (`agent`/`code`). (Owner's decision 2026-12-03: the earlier reading instructions, their safety
-rule and `recipe.check` were removed to keep this simple.)
+rule and `source_plan.check` were removed to keep this simple.)
 
 - **Every non-database site once.** `capture.run` queues each site with a captured page in
-  `research/<id>/recipes/queue.json` (idempotent per domain per research; result
-  `recipes_queued`). Sites of the database scrapers (`site_permissions.json`
-  `default_databases`, any lead of kind `database`) are never queued. `recipe.run` (agents
-  allowed; gated, `ungated=true` stamps the preview) runs the recipe agent once per queued site on
+  `research/<id>/source_plans/queue.json` (idempotent per domain per research; result
+  `source_plans_queued`). Sites of the database scrapers (`site_permissions.json`
+  `default_databases`, any lead of kind `database`) are never queued. `source_plan.run` (agents
+  allowed; gated, `ungated=true` stamps the preview) runs the source plan agent once per queued site on
   outlines of up to 5 pages already captured (no fetching). A site whose samples are at least
-  half tagged `needs_browser` gets a recipe written by code that says so (no agent). A site
-  that already has an approved recipe is not analysed again. Inbox: "Sites waiting for the
-  recipe agent" (`recipes_queued`, blocks nothing).
-- **What a human approves.** The preview (`recipes/<domain>.preview.json`) lists the links the
+  half tagged `needs_browser` gets a source plan written by code that says so (no agent). A site
+  that already has an approved source plan is not analysed again. Inbox: "Sites waiting for the
+  source plan agent" (`source_plans_queued`, blocks nothing).
+- **What a human approves.** The preview (`source_plans/<domain>.preview.json`) lists the links the
   plan would fetch among those on the sample pages (`engine.planned_links`: content pages,
   index pages followed, how many are left alone), beside each sample as the app reads it. The
-  web Recipes screen shows that list. Approval (`recipe.approve`) is human only; capture never
+  web Source plans screen shows that list. Approval (`source_plan.approve`) is human only; capture never
   follows an unapproved plan.
-- **The eval.** `python -m research.agents.recipe.gold` builds git-ignored
-  `_gold/recipe/{items.jsonl,split.json,skipped.json}` from the saved extraction-gold pages:
+- **The eval.** `python -m research.agents.source_plan.gold` builds git-ignored
+  `_gold/source_plan/{items.jsonl,split.json,skipped.json}` from the saved extraction-gold pages:
   per site up to three items of {3-5 sample pages as outlines; expected = OTHER pages of the
   site known to hold route content} (UKC/theCrag DEV items and prose drafts only; never an
   extraction test item, never multi-pitch). Split by stable hash of the domain. `python -m
-  research.agents.recipe.scorer --split dev|test` caches replies by prompt hash in
-  `_gold/recipe/cache/`, stops at the usage limit with `progress-<split>.json` and no report.
+  research.agents.source_plan.scorer --split dev|test` caches replies by prompt hash in
+  `_gold/source_plan/cache/`, stops at the usage limit with `progress-<split>.json` and no report.
   Metrics: `pages_found` (share of the held pages the plan's content patterns select; pass
   mark 0.9, provisional until the owner sets it), `needs_browser_right`, `junk_kept`
   (information).
-  Tests: `research/tests/test_recipe_plan.py`.
+  Tests: `research/tests/test_source_plan_plan.py`.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "recipe: the fetching plan for one site (which links under it are captured), or an upload type",
+  "title": "source_plan: the fetching plan for one site (which links under it are captured), or an upload type",
   "type": "object", "additionalProperties": false,
   "required": ["domain", "kind", "status"],
   "properties": {
@@ -15,7 +15,7 @@
     "max_pages": {"type": "integer", "minimum": 1, "maximum": 500},
     "max_images": {"type": "integer", "minimum": 0, "maximum": 50},
     "image_selector": {"type": ["string", "null"]},
-    "text": {"type": "string", "description": "upload recipes: how text is derived"},
+    "text": {"type": "string", "description": "upload source plans: how text is derived"},
     "notes": {"type": "string"},
     "proposed_by": {"type": ["object", "null"]},
     "proposed_at": {"type": ["string", "null"]},
@@ -27,8 +27,8 @@
     "reject_reason": {"type": ["string", "null"]},
     "needs_browser": {"type": ["boolean", "null"], "description": "true: the site is drawn by script; nothing is fetched by the plan until a browser is available"},
     "needs_browser_reason": {"type": ["string", "null"], "maxLength": 500},
-    "agent_needs_browser": {"type": ["boolean", "null"], "description": "what the recipe agent said about needing a browser (information; the mechanical tag decides)"},
-    "written_by": {"enum": ["agent", "code", null], "description": "code: written without the recipe agent (a site that needs a browser)"}
+    "agent_needs_browser": {"type": ["boolean", "null"], "description": "what the source plan agent said about needing a browser (information; the mechanical tag decides)"},
+    "written_by": {"enum": ["agent", "code", null], "description": "code: written without the source plan agent (a site that needs a browser)"}
   },
   "if": {"properties": {"kind": {"const": "site"}}},
   "then": {"required": ["start_urls", "follow", "content", "max_depth", "max_pages"]}

@@ -30,7 +30,7 @@
 | 1 | **Brief** | Research file: place, point, radius, id | Human | no |
 | 2 | **Survey** | Leads, grouped by kind | Survey agent + default databases + human | yes |
 | 3 | **Roster** | List of every known crag and route name | Database scrapers (code) | no |
-| 4 | **Capture** | Raw pages, pictures, files, verbatim | Scrapers, recipes, uploads | recipe agent writes recipes |
+| 4 | **Capture** | Raw pages, pictures, files, verbatim | Scrapers, source plans, uploads | source plan agent writes source plans |
 | 5 | **Extract** | Native record per route per source | Extraction + picture agents | yes |
 | 6 | **Match** | Scored groups of records that are one route | Matching agent, human confirms | yes |
 | 7 | **Normalise** | Draft: English, metres, ladder position | Code + a translation call | translation only |
@@ -82,14 +82,14 @@
   - Two search backends behind one interface: the recorded search service (exact lineage,
     used for the per-route queue) and the agent's own web search (used in Survey). Free
     channels already tested (Reddit archive, theCrag feed) are used where they apply.
-- **Every other source gets its own scraper, as a recipe.** The recipe agent studies a
-  site and writes a small JSON recipe: where to start, which links to follow, which pages
-  and images belong. One shared engine runs all recipes. A recipe decides *which* pages to
+- **Every other source gets its own scraper, as a source plan.** The source plan agent studies a
+  site and writes a small JSON source plan: where to start, which links to follow, which pages
+  and images belong. One shared engine runs all source plans. A source plan decides *which* pages to
   fetch; it never discards content.
-  - A recipe is tried on three sample pages and approved by a human before use.
-  - Recipes are saved per domain and reused. A run that returns nothing, or far less than
-    before, marks the recipe broken for regeneration.
-  - Books and uploads get a recipe per input type (PDF, photo of a page, sketch).
+  - A source plan is tried on three sample pages and approved by a human before use.
+  - Source plans are saved per domain and reused. A run that returns nothing, or far less than
+    before, marks the source plan broken for regeneration.
+  - Books and uploads get a source plan per input type (PDF, photo of a page, sketch).
   - No logins, no workarounds for blocks. A page that cannot be fetched is marked failed
     with the reason.
 - **Storage:** raw HTML, images and files exactly as fetched. A cleaned text copy is
@@ -198,7 +198,7 @@ through the `claude` command and saves to disk.
 | Agent | Input | Output | First gold set |
 |-------|-------|--------|----------------|
 | Survey | Brief | Leads | The 124 evaluated Costa Blanca sites (`ingest/research/costa-blanca/`) |
-| Recipe | A site or input type | JSON recipe | To build |
+| Source plan | A site or input type | JSON source plan | To build |
 | Extraction | Cleaned capture | Native records | 40 Costa Blanca pages + leftovers check |
 | Picture | Image | Kind, legibility | 300 Costa Blanca images |
 | Matching | Records from several sources | Scored groups | 500 Costa Blanca match labels |
@@ -212,7 +212,7 @@ needs its own gold set and score, and each can be re-run without the others.
 - Any change to prompt, model or schema re-runs the eval. An agent that fails cannot feed
   drafts.
 - Human review corrections flow back into the gold sets.
-- Code parts (database scrapers, recipe engine, unit and grade conversion) have ordinary
+- Code parts (database scrapers, source plan engine, unit and grade conversion) have ordinary
   tests.
 - End-to-end gold: the five Dolomites climbs hand-written on multi-pitch.com (Vajolet
   Towers, Grande Fermeda, Sella Towers, two on Sass Pordoi). The integration agent runs
@@ -330,6 +330,6 @@ Every input carries a rights label: **own**, **open licence**, **permission held
 
 - Costa Blanca: port the evals, gold sets, blog extraction and picture labelling from the
   private `costa-blanca-climbing` repo. Its data stays private.
-- Gold sets for the survey and recipe agents.
+- Gold sets for the survey and source plan agents.
 - The matching threshold and each agent's pass mark.
 - Where long-running queues run in the cloud (step 3).

@@ -10,7 +10,7 @@
     "source": {"type": "string", "minLength": 1},
     "url": {"type": "string", "minLength": 1, "description": "page address, or upload:<name> for uploads"},
     "lead_id": {"type": ["string", "null"]},
-    "recipe": {"type": ["string", "null"], "description": "recipe key, or null for a database scraper"},
+    "source_plan": {"type": ["string", "null"], "description": "source plan key, or null for a database scraper"},
     "status": {"enum": ["ok", "failed"]},
     "reason": {"type": ["string", "null"], "description": "why it failed; required when failed"},
     "fetched_at": {"type": "string"},

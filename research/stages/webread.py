@@ -9,7 +9,7 @@ Actions:
     web.picture    one picture's bytes (raster types only, inside the data root, base64)
     web.gates      eval gate status of every agent, and which stage runs behind which agent
     web.stage_plan what starting a stage would do and cost, with its gate (nothing runs)
-    web.recipes    site recipes with their three-page preview, for a human to approve
+    web.source_plans    site source plans with their three-page preview, for a human to approve
     web.geocode    the brief's geocoder on a place name, without minting a research
     web.overview   drafts and published routes, for the stage strip
     web.audit      open citation-audit findings, each placed on the draft field it concerns
@@ -203,7 +203,7 @@ def published(actor, research_id, crag, route):
             "fields": fields, "map_features": len(rec.get("map_features", [])), "versions": versions}
 
 
-# == second pass: pictures, gates, stage plans, recipes, geocode preview, overview ==========
+# == second pass: pictures, gates, stage plans, source plans, geocode preview, overview ==========
 
 # Raster types only: an SVG can carry script, so it is listed but never served.
 IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",),
@@ -211,7 +211,7 @@ IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a
 IMAGE_EXT = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 PICTURE_CAP = 12_000_000  # bytes served at most
 PUBLISHABLE_RIGHTS = ("own", "open_licence", "permission_held")
-AGENTS = ("survey", "recipe", "extraction", "picture", "matching", "translation")
+AGENTS = ("survey", "source_plan", "extraction", "picture", "matching", "translation")
 # which agent(s) each startable stage runs behind; extract adds "picture" only with label_pictures
 STAGE_AGENTS = {"survey.run": ["survey"], "roster.build": [], "capture.run": [],
                 "extract.run": ["extraction"], "match.run": ["matching"], "normalise.run": ["translation"]}
@@ -403,18 +403,18 @@ def stage_plan(actor, research_id, stage):
             "gates": gs, "gated": all(g["open"] for g in gs), "needs_ungated": any(not g["open"] for g in gs)}
 
 
-# -- recipes awaiting approval ---------------------------------------------------------
+# -- source plans awaiting approval ---------------------------------------------------------
 
 PREVIEW_TEXT_CAP = 20_000
 
 
-@action("web.recipes", stage="web",
-        summary="Site recipes of a research with their three-page preview: captured text beside the address, picture list, status (read only)",
+@action("web.source_plans", stage="web",
+        summary="Site source plans of a research with their three-page preview: captured text beside the address, picture list, status (read only)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
-def recipes(actor, research_id):
-    from research.recipes import engine
+def source_plans(actor, research_id):
+    from research.source_plans import engine
     from research.stages import capture
-    base = f"{ids.research_prefix(research_id)}/recipes/"
+    base = f"{ids.research_prefix(research_id)}/source_plans/"
     browser = capture.browser_domains(research_id)   # the needs-browser roll-up per domain
     by_cid = {}  # a picture's manifest sits in its PAGE's source folder, so find it by capture id
     for k in store.list_keys(f"{ids.research_prefix(research_id)}/capture"):
@@ -442,21 +442,21 @@ def recipes(actor, research_id):
                           "needs_browser": pm.get("needs_browser"), "needs_browser_reason": pm.get("needs_browser_reason"),
                           "capture_id": pg.get("capture_id"), "text": text[:PREVIEW_TEXT_CAP],
                           "text_chars": len(text), "truncated": len(text) > PREVIEW_TEXT_CAP, "images": imgs})
-        status = live.get("status") or (pv.get("recipe") or {}).get("status")
-        rec = live or pv.get("recipe") or {}
+        status = live.get("status") or (pv.get("source_plan") or {}).get("status")
+        rec = live or pv.get("source_plan") or {}
         out.append({"domain": domain, "preview_key": k, "status": status,
                     "waiting": live.get("kind") == "site" and status in ("draft", "broken") and not live.get("needs_browser"),
-                    "recipe": live or pv.get("recipe"), "gate": (pv.get("lineage") or {}).get("gate"),
-                    "proposed_at": (pv.get("recipe") or {}).get("proposed_at"), "pages": pages,
+                    "source_plan": live or pv.get("source_plan"), "gate": (pv.get("lineage") or {}).get("gate"),
+                    "proposed_at": (pv.get("source_plan") or {}).get("proposed_at"), "pages": pages,
                     "needs_browser": browser.get(domain),
                     "site_needs_browser": bool(rec.get("needs_browser")),
                     "needs_browser_reason": rec.get("needs_browser_reason"),
                     "links": pv.get("links")})   # what the plan would fetch, judged on the sample pages
     out.sort(key=lambda r: (not r["waiting"], r["domain"]))
-    q = capture.recipe_queue(research_id)["domains"]
+    q = capture.source_plan_queue(research_id)["domains"]
     queued = [{"domain": d, **{k: e.get(k) for k in ("state", "note", "queued_at", "result")}}
               for d, e in sorted(q.items()) if e.get("state") != "done"]
-    return {"research_id": research_id, "recipes": out, "queued": queued}
+    return {"research_id": research_id, "source_plans": out, "queued": queued}
 
 
 # -- geocode preview (no research is minted) ---------------------------------------------
