@@ -408,7 +408,7 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
         why.append("two height rows with the same label (site label clash)")
 
     url = page_url(doc["document_id"], lang)
-    text = clean_html(page_html(doc, lang).encode(), url)
+    text = clean_html(page_html(doc, lang).encode(), url, mode="minimal")
     wtext = ws(text)
     tags = []
 

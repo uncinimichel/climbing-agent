@@ -1,4 +1,5 @@
 import json
+import json
 from pathlib import Path
 
 import pytest
@@ -149,3 +150,18 @@ def test_only_harness_reads_test_split(agent_dir):
     assert [i["id"] for i in evalkit.load_gold("echo", agents_dir=agent_dir)] == ["a"]
     with pytest.raises(PermissionError):
         evalkit.load_gold("echo", "test", agents_dir=agent_dir)
+
+
+def test_usage_limit_is_not_scored_and_writes_no_report(tmp_path, monkeypatch):
+    """A usage-limit reply must stop the eval: no report, so the gate keeps its last verdict."""
+    from research.core import agents as _agents
+    assert _agents._limit_message("You've hit your 5-hour limit · resets 10:40pm")
+    assert _agents._limit_message('{"routes": []}') is None
+    assert _agents._limit_message("The route has a 30 m pitch; the guidebook resets nothing.") is None
+
+    class P:
+        returncode, stderr = 0, ""
+        stdout = json.dumps({"is_error": False, "result": "You have hit your 5-hour limit, resets 10:40pm (Europe/London)"})
+    monkeypatch.setattr(_agents.subprocess, "run", lambda *a, **k: P())
+    with pytest.raises(_agents.UsageLimitError):
+        _agents.claude_call("x", "sonnet", [])

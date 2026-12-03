@@ -164,6 +164,10 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
         try:
             output = fn(it["input"])
             scores = scorer(it["expected"], output)
+        except agents.UsageLimitError as e:
+            # the usage limit is not a wrong answer: stop, write no report, leave the gate as it was
+            raise agents.UsageLimitError(
+                f"{agent} eval stopped at item {len(rows) + 1} of {len(items)}; no report written. {e}") from e
         except Exception as e:  # a crash scores zero on every mark
             error = f"{type(e).__name__}: {e}"
             result["errors"].append(f"{it['id']}: {error}")

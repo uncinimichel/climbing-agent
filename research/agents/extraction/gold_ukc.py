@@ -158,7 +158,7 @@ def build_item(crag_slug: str, row: dict, raw: bytes) -> tuple[dict | None, list
     """One route page -> (item, []) or (None, [reasons])."""
     url = f"{BASE}{crag_slug}/{row['slug']}"
     why: list[str] = []
-    text = clean_html(raw, url, "body")
+    text = clean_html(raw, url, mode="minimal")
     soup = BeautifulSoup(raw, "html.parser")
     name, grade = route_header(soup)
     if not name:

@@ -15,6 +15,7 @@ Strands/Bedrock call later): call(prompt, model, tools) -> the model's text.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Callable
@@ -26,6 +27,22 @@ AGENTS_DIR = Path(__file__).resolve().parents[1] / "agents"
 
 class AgentError(RuntimeError):
     pass
+
+
+class UsageLimitError(AgentError):
+    """The subscription's usage limit stopped the call. Not the agent's fault: callers
+    must stop the batch and try later, never score or record it as a wrong answer."""
+
+
+_LIMIT = re.compile(r"usage limit|hit your (?:\S+ )?limit|rate[ _-]?limit|limit reached|resets? (?:at )?\d", re.I)
+
+
+def _limit_message(*texts) -> str | None:
+    for t in texts:
+        t = (t or "").strip()
+        if t and len(t) < 600 and not t.startswith(("{", "[", "```")) and _LIMIT.search(t):
+            return t[:300]
+    return None
 
 
 DATA_PREFIX = "data:"
@@ -81,11 +98,23 @@ def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     if tools:
         argv += ["--allowedTools", ",".join(tools)]
     proc = subprocess.run(argv, capture_output=True, text=True, timeout=900)
+    payload = None
+    try:
+        payload = json.loads(proc.stdout)
+    except (json.JSONDecodeError, TypeError):
+        pass
+    result = payload.get("result") if isinstance(payload, dict) else None
+    limit = _limit_message(result if isinstance(result, str) else None,
+                           proc.stderr, None if payload is not None else proc.stdout)
+    if limit:
+        raise UsageLimitError(f"usage limit: {limit}")
     if proc.returncode != 0:
-        raise AgentError(f"claude exited {proc.returncode}: {proc.stderr.strip()[:400]}")
-    payload = json.loads(proc.stdout)
+        said = (proc.stderr.strip() or (str(result) if result else proc.stdout.strip()))[:400]
+        raise AgentError(f"claude exited {proc.returncode}: {said}")
+    if payload is None:
+        raise AgentError(f"claude returned no JSON: {proc.stdout.strip()[:400]}")
     if payload.get("is_error"):
-        raise AgentError(f"claude error: {str(payload.get('result'))[:400]}")
+        raise AgentError(f"claude error: {str(result)[:400]}")
     return payload["result"]
 
 

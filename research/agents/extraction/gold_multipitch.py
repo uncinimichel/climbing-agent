@@ -121,7 +121,7 @@ def build_item(url: str, raw: bytes, rec: dict, by_label: dict[str, dict]) -> tu
         return None, ["excluded area (integration check)"]
     if cd.get("status") != "publish":
         return None, [f"status {cd.get('status')}"]
-    text = clean_html(raw, url)
+    text = clean_html(raw, url, mode="minimal")
     soup = BeautifulSoup(raw, "html.parser")
     why, tags = [], []
 

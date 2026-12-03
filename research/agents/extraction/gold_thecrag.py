@@ -90,7 +90,7 @@ def page_text(raw: bytes, url: str) -> str:
     soup = BeautifulSoup(raw, "html.parser")
     for f in soup.select("form.logascentflow"):
         f.name = "div"  # the route list lives in theCrag's tick form, which cleaning drops
-    return clean_html(str(soup).encode(), url, "body")
+    return clean_html(str(soup).encode(), url, "body", mode="trimmed")
 
 
 def grade_of(el) -> str | None:
