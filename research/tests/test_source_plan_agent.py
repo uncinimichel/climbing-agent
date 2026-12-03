@@ -194,7 +194,7 @@ def _save_site(pages: dict, start="/"):
 def deep_site():
     grades = ("5a", "5b", "5c", "6a", "6b", "6c")
     routes = {f"/route/r{i}": (route_page(f"Via R{i}", f"{g}+", f"{200 + 10 * i} m").replace(
-        b"</article>", f"<p>Pitch 1 of route {i}: {g}. Pitch 2 of route {i}: {g}+. Climb the crag {i}.</p></article>".encode()), 2)
+        b"</article>", f"<p>Pitch 1 of route {i}: {g}. Pitch 2 of route {i}: {g}+. Abseil from the top of crag {i}.</p></article>".encode()), 2)
               for i, g in enumerate(grades)}
     return {"/": (index_page(["/area/north", "/about"]), 0), "/about": (ABOUT, 1),
             "/area/north": (index_page(list(routes)), 1), **routes}
@@ -211,6 +211,11 @@ def test_gold_item_is_one_site_with_code_labels_and_a_style():
     assert [x["id"] for x in got["items"]] == [f"plan-{D}"] and it["source"] == "deep" and it["domain"] == D
     labels = {urlpath(p["url"]): p["label"] for p in it["expected"]["pages"]}
     assert labels["/about"] == "other" and labels["/route/r0"] == "climbing"
+    pages = _pages([("/", 0, "climbing", []), ("/area", 1, "climbing", [f"https://{D}/r{i}" for i in range(4)]),
+                    ("/r0?m=1", 1, "climbing", []), ("/tag/x", 1, "climbing", [])]
+                   + [(f"/r{i}", 2, "climbing", []) for i in range(4)])
+    rgold.mark_indexes(pages)
+    assert [p["label"] for p in pages] == ["index", "climbing", "index", "index"] + ["climbing"] * 4
     assert it["expected"]["has_search"] and "has_search" in it["tags"]
     assert sum(p["sample"] for p in it["expected"]["pages"]) == 1 + rgold.MAX_SAMPLES
     assert "Seven pitches" not in json.dumps(it["input"])                      # outlines only
@@ -262,6 +267,7 @@ def test_scorer_replays_the_plan_on_the_saved_copy():
     assert rscorer.explain(it["expected"], {**PLAN, "follow": []})[0]["why"] == "content pattern matches but the crawl never gets there"
     wrong = rscorer.score(it["expected"], {**PLAN, "content": ["/topo/"]})
     assert wrong["reached"] == 0.0 and wrong["pages_found"] == 0.0
+    assert rscorer.score(it["expected"], {**PLAN, "follow": [r"/area/", r"/route/"], "content": ["/topo/"]})["reached"] == 1.0
     broad = rscorer.score(it["expected"], {**PLAN, "follow": [".*"], "content": [".*"]})
     assert broad["reached"] == 1.0 and broad["junk_fetched"] > 0
     assert rscorer.score(it["expected"], {**PLAN, "max_pages": 2})["reached"] == 0.0     # the page limit counts

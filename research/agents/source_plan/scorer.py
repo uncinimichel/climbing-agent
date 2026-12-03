@@ -11,7 +11,8 @@ links as the plan says, within its depth and page limits. Pages outside the copy
 and never counted.
 
     reached               share of the copy's climbing pages (other than the samples the agent
-                          saw) that the replay arrives at AND keeps as content. This is the
+                          saw) that the replay fetches, as content or as an index page it
+                          follows (a crag page that lists routes can fairly be either). This is the
                           mark: it fails when the patterns are wrong and also when the plan
                           cannot get there (wrong start, index pages not followed, too shallow).
                           Pass mark in agent.json. A plan that says needs_browser on a site
@@ -85,9 +86,9 @@ def score(expected: dict, output: dict) -> dict:
     if is_nb:
         return {**m, "reached": 1.0 if says_nb else 0.0}
     got = replay(out, pages, expected["start"])
-    kept = set(got["content"])
+    fetched = set(got["fetched"])
     if target:
-        m["reached"] = sum(u in kept for u in target) / len(target)
+        m["reached"] = sum(u in fetched for u in target) / len(target)
         m["pages_found"] = sum(_selects(patterns, u) for u in target) / len(target)
     if got["fetched"]:
         m["junk_fetched"] = sum(u in other for u in got["fetched"]) / len(got["fetched"])
@@ -102,13 +103,12 @@ def explain(expected: dict, output: dict) -> list[dict]:
         got = replay(out, expected.get("pages") or [], expected["start"])
     except re.error as e:
         return [{"error": f"pattern does not compile: {e}", "content": patterns}]
-    kept, fetched = set(got["content"]), set(got["fetched"])
+    fetched = set(got["fetched"])
     rows = []
     for p in expected.get("pages") or []:
-        if p["label"] == "climbing" and not p.get("sample") and p["url"] not in kept:
-            why = ("fetched but not kept as content" if p["url"] in fetched else
-                   "content pattern matches but the crawl never gets there" if _selects(patterns, p["url"]) else
-                   "no content pattern matches")
+        if p["label"] == "climbing" and not p.get("sample") and p["url"] not in fetched:
+            why = ("content pattern matches but the crawl never gets there" if _selects(patterns, p["url"]) else
+                   "no content or follow pattern gets it")
             rows.append({"url": p["url"], "depth": p["depth"], "why": why})
     return rows
 

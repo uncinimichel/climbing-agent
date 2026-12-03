@@ -29,8 +29,15 @@ most MAX_PAGES pages and MAX_DEPTH link steps, at most one request per second pe
 
 Page labels, by code, from the page's visible text (clean_html minimal) after leaving out the lines that
 repeat on most of the site's pages (menus, sidebars, footers): "climbing" (at least MIN_GRADES
-grade tokens and MIN_WORDS climbing words), "other" (no grade token and no climbing word),
-else "unclear" (never counted either way).
+strict grade tokens and MIN_WORDS route words such as pitch, abseil, approach, first ascent), "other" (no grade token and no climbing word),
+else "unclear" (never counted either way). The site's root and address variants (query strings, tag
+and category listings, feeds) become "index" (mark_indexes): never a target.
+
+KNOWN LIMIT (2026-12-03): these code-made labels are not reliable enough for a gate. On the
+dev sites about half of the "climbing" targets are really list pages, rankings, a blog index
+or a grades explainer, and telling a route page from a list page by counting links fails
+both ways (route pages link to each other). The replay and the styles are sound; the truth
+labels need a reader (a person, or a separate labelling agent that reads each page).
 
 An item: {"id", "source": style, "kind", "domain", "tags",
           "input": the agent's input (outlines of the entry page and up to 4 sample pages),
@@ -50,7 +57,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from research.agents.extraction import gold_web as W
-from research.agents.extraction.gold_prose import GRADE_TOKEN
 from research.core import evalkit, store
 from research.source_plans import engine
 from research.stages import capture
@@ -60,14 +66,26 @@ SURVEY = Path(__file__).resolve().parents[3] / "ingest" / "research" / "costa-bl
 READABLE = ("prose-only", "build-adapter", "metadata-only")
 NEVER = {"multi-pitch.com"}
 MAX_PAGES, MAX_DEPTH, MAX_SAMPLES = 24, 2, 4
-MIN_GRADES, MIN_WORDS, MIN_CLIMBING_PAGES = 2, 2, 2
+MIN_GRADES, MIN_WORDS, MIN_CLIMBING_PAGES = 3, 2, 2
 BOILERPLATE_SHARE = 0.6
 STYLES = ("single", "list", "deep", "paged", "needs_browser")
+# Strict grade tokens for labelling: a bare digit or a lone "I"/"V" is not evidence of climbing.
+GRADE_TOKEN = re.compile(
+    r"(?<![\w.])(?:[3-9][abc][+-]?(?:/[3-9]?[abc][+-]?)?|5\.\d{1,2}[abcd]?(?![\d])|(?:IX|VIII|VII|VI|IV|III)[+-]?|V[+-]"
+    r"|(?:TD|ED|MD|BD)[+-]?|A[0-4](?![\w])|(?:HVS|VS|E[1-9]))(?![\w])")
+# Any climbing word (a page with none, and no grade, is "other") ...
 WORDS = re.compile(
     r"\b(?:pitch(?:es)?|multi-?pitch|largos?|longueurs?|seill[aä]ngen?|tiros?|v[ií]as?|routes?|voies?|climb(?:ing|s)?|"
     r"escalada|escalade|arrampicata|klettern|kletterroute|rappel|r[aá]pel|abseil|reuni[oó]n(?:es)?|relais|soste|"
     r"crag|sector|topo|croquis|rese[ñn]a|friends|fisureros|parabolts?|spits?)\b", re.I)
-PAGED = re.compile(r"(?:[?&](?:page|paged|p|start|offset|updated-max)=|/page/\d+|/p/\d+/?$|[?&]max-results=)", re.I)
+# ... and the words that describe a route or a crag, which a "climbing" page must have: the
+# general ones (climbing, route, via, escalada, klettern) also fill shops, menus and tag clouds.
+ROUTE_WORDS = re.compile(
+    r"\b(?:pitch(?:es)?|multi-?pitch|largos?|longueurs?|seill[aä]ngen?|tiros? de cuerda|rappel(?:s|er)?|r[aá]pel(?:es)?|"
+    r"abseil\w*|reuni[oó]n(?:es)?|relais|soste|croquis|rese[ñn]as?|fisureros|friends|parabolts?|spits?|"
+    r"erstbegeh\w*|first ascent|primera ascensi[oó]n|aperturistas?|apritori|ouvreurs?|"
+    r"approach|aproximaci[oó]n|zustieg|avvicinamento|descenso|abstieg|discesa)\b", re.I)
+PAGED = re.compile(r"(?:[?&](?:page|paged|start|offset|updated-max)=|/page/\d+/?(?:$|\?)|[?&]max-results=)", re.I)
 FEED = re.compile(r"/feeds?/|alt=json|\.json(?:\?|$)|/wp-json/|/api/", re.I)
 SKIP_EXT = re.compile(r"\.(?:jpe?g|png|gif|webp|svg|pdf|zip|gpx|kml|mp4|css|js|xml|rss)(?:\?|$)", re.I)
 
@@ -177,10 +195,26 @@ def site_boilerplate(pages_lines: list[list[str]]) -> set[str]:
 
 def page_label(lines: list[str], boilerplate: set[str] = frozenset()) -> str:
     text = "\n".join(ln for ln in lines if ln not in boilerplate)
-    grades, words = len(GRADE_TOKEN.findall(text)), len(WORDS.findall(text))
-    if grades >= MIN_GRADES and words >= MIN_WORDS:
+    grades = len(GRADE_TOKEN.findall(text))
+    if grades >= MIN_GRADES and len(ROUTE_WORDS.findall(text)) >= MIN_WORDS:
         return "climbing"
-    return "other" if grades == 0 and words == 0 else "unclear"
+    return "other" if grades == 0 and not WORDS.search(text) else "unclear"
+
+
+VARIANT = re.compile(r"[?#]|/feeds?/|/author/|/tag/|/category/|/search/|/label/", re.I)
+
+
+def mark_indexes(pages: list[dict]) -> None:
+    """Relabel as "index" the climbing pages that are not one piece of content: the site's
+    root and address variants (query strings, fragments, feeds, tag/category/label/
+    author listings). An index page is never a target: whether a plan follows it or keeps it,
+    what counts is that the pages under it are reached."""
+    for p in pages:
+        if p["label"] != "climbing":
+            continue
+        path = urlsplit(p["url"]).path.strip("/")
+        if not path or VARIANT.search(p["url"]):
+            p["label"] = "index"
 
 
 def has_search(raw: bytes) -> bool:
@@ -218,6 +252,7 @@ def item_of(snap: dict) -> tuple[dict | None, str | None]:
                       "needs_browser": nb["needs_browser"], "reason": nb["reason"]})
     if len(pages) < 3:
         return None, f"only {len(pages)} pages saved"
+    mark_indexes(pages)
     style = style_of(pages, flags)
     climbing = [p for p in pages if p["label"] == "climbing"]
     if style != "needs_browser" and not climbing:
