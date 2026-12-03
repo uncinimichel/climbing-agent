@@ -145,3 +145,38 @@ def test_picture_cap_is_respected_including_zero():
     assert capture.images(FORUM, URL, cap=0) == []
     assert len(capture.images(FORUM, URL, cap=1)) == 1
     assert len(capture.images(FORUM, URL, cap=2)) == 2
+
+
+# -- content that sits where the cleaner used to lose it (hand-made pages) -----------
+
+def test_empty_main_is_passed_over_for_the_real_content():
+    page = (b"<html><head><title>Via X</title></head><body><main>Loading</main>"
+            b"<div class='scheda'><h1>Via X</h1><p>" + b"Bella via di sei tiri su roccia ottima. " * 12 +
+            b"</p></div></body></html>")
+    text = capture.clean_html(page, URL)
+    assert "Bella via di sei tiri" in text and "# Via X" in text
+
+
+def test_real_main_is_still_preferred_over_the_whole_page():
+    page = (b"<html><body><div class='altro'><p>" + b"Altre notizie del sito. " * 20 + b"</p></div>"
+            b"<main><h1>Via Y</h1><p>" + b"Relazione della via, tiro per tiro. " * 20 + b"</p></main></body></html>")
+    text = capture.clean_html(page, URL)
+    assert "Relazione della via" in text and "Altre notizie" not in text
+
+
+def test_title_and_grade_above_the_content_block_are_kept():
+    page = (b"<html><body><div id='top'><a href='/'><h1>SITE</h1></a></div>"
+            b"<div class='hdr'><h1>Slab Route <small>HVS 4c</small></h1></div>"
+            b"<div id='main'><p>" + b"A fine climb up the slab on good holds. " * 10 + b"</p></div></body></html>")
+    text = capture.clean_html(page, URL)
+    assert "# Slab Route" in text and "HVS 4c" in text and "# SITE" not in text
+
+
+def test_route_list_inside_a_form_is_kept_but_a_comment_form_is_dropped():
+    routes = b"".join(b"<tr><td><input type='checkbox'>Route %d</td><td>VI+</td><td>30 m</td></tr>" % i
+                      for i in range(1, 40))
+    page = (b"<html><body><main><h1>Crag</h1><form action='/tick'><table>" + routes + b"</table></form>"
+            b"<form class='comment-form'><label>Your name</label><input><button>Send</button></form>"
+            b"</main></body></html>")
+    text = capture.clean_html(page, URL)
+    assert "Route 17" in text and "VI+" in text and "Your name" not in text

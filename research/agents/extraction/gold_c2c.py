@@ -224,7 +224,8 @@ PITCH_REF = re.compile(
 GRADE_LIST = re.compile(rf"(?<![\w/+-]){_FR}(?:\s*[,;–-]\s*{_FR}){{2,}}(?![\w+])")
 _NUM_WORDS = {w: n for n, ws_ in NUMBER_WORDS.items() for w in ws_.split() if n >= 2}
 _N = r"(\d{1,2}|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True)) + r")"
-_PITCHES = r"\s*(?:lunghezze|tiri|longueurs|seillängen|sl|pitches|largos|tiradas)\b"
+# a number WORD needs a space before the unit ("sei SL"), so the name "Seisl" is not a count
+_PITCHES = r"(?:(?<=\d)\s*|\s+)(?:lunghezze|tiri|longueurs|seillängen|sl|pitches|largos|tiradas)\b"
 COUNT = re.compile(r"(?<![\w.,])" + _N + _PITCHES, re.I)  # any "N pitches" phrase
 # ... and the ones that state the route's total: at the start of a line or list item
 # ("- 5 lunghezze", "6 Seillängen:"), after "route of / voie en / via di" or after

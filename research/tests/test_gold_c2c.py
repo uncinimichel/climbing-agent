@@ -231,3 +231,10 @@ def test_grade_inside_the_title_is_left_out():
     d = doc()
     d["cooked"]["title"] = "Chimney Route (VI/6)"
     assert any("title carries" in w for w in g.build_item(d, "fr")[1])
+
+
+def test_a_name_ending_in_sl_is_not_a_pitch_count():
+    from research.agents.extraction import gold_c2c
+    assert not gold_c2c.COUNT.search("Erstbegeher: Seisl und Gefährten")
+    assert gold_c2c.COUNT.search("sei SL im festen Fels")
+    assert gold_c2c.COUNT.search("6SL") and gold_c2c.COUNT.search("6 Seillängen")

@@ -119,16 +119,68 @@ def find_fresh(cid: str, days: float = FRESH_DAYS) -> tuple[str, dict] | None:
 
 # -- cleaned text (derived, regenerable) --------------------------------------------
 
+MAIN_MIN_SHARE, MAIN_MIN_CHARS = 0.25, 1500
+
+
+def _visible_len(el) -> int:
+    """Length of the text a reader sees: scripts, styles and templates do not count."""
+    return len(_squash(" ".join(s for s in el.find_all(string=True)
+                                if s.parent.name not in ("script", "style", "noscript", "template"))))
+
+
 def main_element(soup: BeautifulSoup, selector: str | None = None):
+    """The element holding the page's content. A <main>, <article> or #content is only
+    trusted when it really holds the content: some sites leave an almost empty <main>
+    ("Loading") and put the text elsewhere, so a candidate with under a quarter of the
+    page's visible text (and under 1500 characters) is passed over, down to <body>."""
     if selector:
         el = soup.select_one(selector)
         if el is not None:
             return el
+    body = soup.body or soup
+    total = _visible_len(body)
     for el in (soup.select_one("#mw-content-text"), soup.find("main"), soup.find(attrs={"role": "main"}),
                soup.find("article"), soup.select_one("#content, #main, .content")):
-        if el is not None:
+        if el is None:
+            continue
+        n = _visible_len(el)
+        if n >= MAIN_MIN_CHARS or n >= MAIN_MIN_SHARE * total:
             return el
-    return soup.body or soup
+    return body
+
+
+def _title_block(soup: BeautifulSoup, root):
+    """The page's own title when it sits outside the content element (a route's name and
+    grade in a header above <div id="main">): the single <h1>, with its parent when that
+    parent is a short heading block. None when the title is already inside root."""
+    if root.find("h1") is not None or root.name == "h1":
+        return None
+    # a site logo is often an <h1> too: one that is, or only holds, a link
+    h1s = [h for h in soup.find_all("h1")
+           if h.find_parent("a") is None
+           and not (h.find("a") is not None and _squash(h.get_text(" ")) == _squash(h.find("a").get_text(" ")))]
+    if len(h1s) != 1 or root in h1s[0].parents:
+        return None
+    h1, parent = h1s[0], h1s[0].parent
+    if parent is not None and parent.name not in ("body", "html") and root not in parent.find_all(True) \
+            and parent is not root and _visible_len(parent) <= 300:
+        return parent
+    return h1
+
+
+FORM_KEEP_SHARE, FORM_KEEP_CHARS = 0.3, 1500
+
+
+def _keep_content_forms(root) -> None:
+    """A <form> is normally a comment or search form and is dropped. Some sites wrap the
+    content itself in one (a route list with tick boxes, a whole ASP.NET page): a form
+    holding a large part of the text is turned into a plain block so its content stays.
+    Its inputs and buttons are still dropped with the other controls."""
+    total = _visible_len(root) or 1
+    for f in root.find_all("form"):
+        n = _visible_len(f)
+        if n >= FORM_KEEP_CHARS or n >= FORM_KEEP_SHARE * total:
+            f.name = "div"
 
 
 # Page furniture that is never climbing content, found by its class or id. Class and id
@@ -280,6 +332,14 @@ def clean_html(raw: bytes, base_url: str, selector: str | None = None) -> str:
     soup = BeautifulSoup(raw, "html.parser")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
     root = main_element(soup, selector)
+    head = None if selector else _title_block(soup, root)
+    if head is not None:                      # title outside the content element: keep it
+        wrap = soup.new_tag("div")
+        root.insert_before(wrap)
+        wrap.append(head.extract())
+        wrap.append(root.extract())
+        root = wrap
+    _keep_content_forms(root)
     for t in root.find_all(DROP_TAGS):
         t.decompose()
     for t in root.select('[role="navigation"], [aria-hidden="true"], .mw-editsection'):
