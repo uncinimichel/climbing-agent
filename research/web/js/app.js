@@ -13,7 +13,6 @@ const VIEWS = {
   match: () => import('./views/match.js'),
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
-  source_plans: () => import('./views/source_plans.js'),
   audit: () => import('./views/audit.js'),
 };
 
@@ -32,11 +31,10 @@ export const STAGES = [
 // where an inbox item is decided
 export const INBOX_LINK = {
   leads_to_approve: 'leads?state=found', permission_to_record: 'leads?perm=ask_first',
-  books_to_buy: 'leads?kind=book_to_buy', source_plans_to_approve: 'source_plans', search_budget: 'roster',
+  books_to_buy: 'leads?kind=book_to_buy', search_budget: 'roster',
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
   drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
-  source_plans_queued: 'source_plans',
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
@@ -111,7 +109,7 @@ function stageStates() {
   return out;
 }
 
-const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', source_plans: 'capture', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
+const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
 
 export function renderTop(view) {
   const box = $('#rid-box');

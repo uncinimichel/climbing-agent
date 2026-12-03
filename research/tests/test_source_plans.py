@@ -1,112 +1,144 @@
-"""Source plan engine, source plan agent, approval, broken detection, search queue and budget plan.
-No network: the fake site from test_capture, a fake search service, a fake model."""
+"""The site crawl (code, no agent), search queue and budget plan.
+No network: the fake site from test_capture, a fake search service."""
 import json
 
 import pytest
 
-from research.agents.source_plan import scorer
+from research import climbwords
 from research.core import actions, store
-from research.core.actions import PermissionDenied
 from research.source_plans import engine
-from research.stages import capture
+from research.stages import capture, extract
 from research.tests.conftest import AGENT, HUMAN
 from research.tests.test_capture import RID, ctx, lead, site, write_leads  # noqa: F401  (site is a fixture)
 
-RECIPE = {"domain": "climb.example", "kind": "site", "status": "draft",
-          "start_urls": ["https://climb.example/crags"], "follow": [r"/crags$"],
-          "content": [r"/crag/[a-z]+$"], "max_depth": 1, "max_pages": 20}
+D = "climb.example"
 
 
-def test_engine_on_fake_site(site):
-    c = ctx()
-    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, source_plan=RECIPE, content=is_content))
-    assert res["complete"]
-    assert sorted(m["url"] for m in res["content"]) == ["https://climb.example/crag/alpha",
-                                                        "https://climb.example/crag/beta"]
-    fetched = site.page_requests()
-    assert "https://climb.example/login" not in fetched and not any("elsewhere" in u for u in fetched)
-    assert "https://climb.example/img/beta.jpg" in fetched          # content pages bring their pictures
-    assert all(m["source_plan"] == "climb.example" for m in res["pages"])
-    # the index page is stored whole too: a source plan never discards content
-    assert len(res["pages"]) == 3
+def page(title, body, links=()):
+    return (200, "text/html", (f"<html><head><title>{title}</title></head><body><h1>{title}</h1><p>{body}</p>"
+                               + "".join(f'<a href="{u}">{t}</a>' for u, t in links) + "</body></html>").encode())
 
 
-def test_engine_stops_cleanly_at_cap(site):
-    c = ctx(max_requests=2)
-    res = engine.run(RECIPE, lambda u, is_content: capture.capture_url(c, u, source_plan=RECIPE, content=is_content))
-    assert not res["complete"] and "cap" in res["stopped"]
+ROUTE = "Pitch 1: 5c. Pitch 2: 6a+. Pitch 3: 6b. Abseil the route from the top."
+SITE = {
+    "/robots.txt": (200, "text/plain", b"User-agent: *\n"),
+    "/blog/trip": page("A week in Spain", "We climbed the Espolon Central, 6a.", [
+        ("/zona/puig-campana", "Puig Campana"), ("/shop", "Our shop"), ("/contact", "Contact"),
+        ("/routes", "All climbing routes"), ("/login", "Log in")]),
+    "/zona/puig-campana": page("Puig Campana", "The big wall. " + ROUTE, [
+        ("/via/diamante", "Diamante"), ("/via/julia", "Julia"), ("/about", "About")]),
+    "/via/diamante": page("Diamante", ROUTE),
+    "/via/julia": page("Julia", ROUTE),
+    "/routes": page("All climbing routes", "Routes by area.", [("/routes/more", "More climbing routes")]),
+    "/routes/more": page("More climbing routes", "Routes by area, page 2.", [("/via/far", "Far away route")]),
+    "/via/far": page("Far", ROUTE),
+    "/shop": page("Shop", "Buy a mug."),
+    "/contact": page("Contact", "Write to us."),
+    "/about": page("About", "Who we are."),
+    "/sitemap-only": page("Puig Campana north face", ROUTE),
+}
 
 
-def test_broken_source_plan_detection(site):
-    engine.save({**RECIPE, "status": "approved"})
-    kw = dict(research_id=RID, run_id="capture-1")
-    assert engine.record_run("climb.example", "https://climb.example/crags", 9, **kw) is None
-    assert engine.load("climb.example")["status"] == "approved"
-    assert engine.record_run("climb.example", "https://climb.example/crags", 4, **kw) is None   # not under a third
-    assert "returned 1 pages" in engine.record_run("climb.example", "https://climb.example/crags", 1, **kw)
-    assert engine.load("climb.example")["status"] == "broken"
-    engine.save({**RECIPE, "status": "approved"})
-    assert "no pages" in engine.record_run("climb.example", "https://climb.example/other", 0, **kw)
-    assert engine.approved("climb.example") is None
+def use_site(site, pages=SITE, roster=("Puig Campana",)):
+    site.pages = dict(pages)
+    store.write_json(f"research/{RID}/roster.json", {"crags": [{"name": n, "routes": []} for n in roster]})
+    write_leads(RID, [lead(1, f"https://{D}/blog/trip")])
 
 
-def test_unapproved_source_plan_never_runs_and_approval_is_human_only(site):
-    engine.save(RECIPE)  # draft
-    write_leads(RID, [lead(1, "https://climb.example/crags")])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    assert site.page_requests() == ["https://climb.example/crags"]   # the single page only
-    with pytest.raises(PermissionDenied):
-        actions.dispatch("source_plan.approve", AGENT, domain="climb.example")
-    with pytest.raises(PermissionDenied):   # the in-function check holds even without the table
-        capture.approve(AGENT, domain="climb.example")
-    r = actions.dispatch("source_plan.approve", HUMAN, domain="climb.example", research_id=RID)
-    assert r["source_plan"]["status"] == "approved" and r["source_plan"]["approved_by"] == HUMAN
-    write_leads(RID, [lead(1, "https://climb.example/crags", state="captured"),
-                      lead(2, "https://climb.example/crags?x=1")])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    assert "https://climb.example/crag/beta" in site.page_requests()
+def fetched(site):
+    return sorted(u.replace(f"https://{D}", "") for u in site.page_requests() if "sitemap" not in u)
 
 
-def test_reject_is_human_only_and_a_rejected_source_plan_never_runs(site):
-    engine.save(RECIPE)  # draft
-    with pytest.raises(PermissionDenied):
-        actions.dispatch("source_plan.reject", AGENT, domain="climb.example")
-    with pytest.raises(PermissionDenied):
-        capture.reject(AGENT, domain="climb.example")
-    r = actions.dispatch("source_plan.reject", HUMAN, domain="climb.example", research_id=RID, reason="follows the shop pages")
-    assert r["source_plan"]["status"] == "rejected" and r["source_plan"]["rejected_by"] == HUMAN
-    assert r["source_plan"]["reject_reason"] == "follows the shop pages"
-    assert engine.approved("climb.example") is None
-    write_leads(RID, [lead(1, "https://climb.example/crags")])
-    actions.dispatch("capture.run", AGENT, research_id=RID)
-    assert site.page_requests() == ["https://climb.example/crags"]   # the single page only
-    with pytest.raises(LookupError):
-        actions.dispatch("source_plan.reject", HUMAN, domain="nowhere.example")
+def test_site_crawl_follows_roster_names_and_climbing_words_only(site):
+    use_site(site)
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200)
+    got = fetched(site)
+    assert {"/blog/trip", "/zona/puig-campana", "/routes", "/routes/more", "/via/diamante", "/via/julia"} <= set(got)
+    assert not {"/shop", "/contact", "/login"} & set(got)          # no roster name, no climbing word
+    assert "/about" in got                                           # linked from a route page: followed, then left unread
+    assert "/via/far" not in got                                     # three link steps away: over site_depth 2
+    crawl = capture.site_crawls(RID)["sites"][D]
+    assert crawl["state"] == "done" and crawl["pages"] == len(got) and r["site_pages"] == 500
+    waiting = {e["url"] for e in extract.waiting(RID, extract.manifest(RID))}
+    assert f"https://{D}/about" not in waiting and f"https://{D}/via/julia" in waiting
+    assert len(crawl["unread"]) == 1
 
 
-def test_propose_writes_draft_and_preview(site):
-    sent = []
-
-    def fake_model(prompt, model, tools):
-        sent.append(prompt)
-        return json.dumps({k: RECIPE[k] for k in ("follow", "content", "max_depth", "max_pages")}
-                          | {"start_urls": ["https://climb.example/crags"], "image_selector": None, "notes": "crag list then crag pages"})
-    capture.AGENT_CALL = fake_model
-    try:
-        r = actions.dispatch("source_plan.propose", AGENT, research_id=RID, url="https://climb.example/")
-    finally:
-        capture.AGENT_CALL = None
-    assert "The classic line" not in sent[0] and "Alpha Wall" in sent[0]   # outlines, never page text
-    assert r["source_plan"]["status"] == "draft" and engine.load("climb.example")["status"] == "draft"
-    prev = store.read_json(r["preview_key"])
-    assert [p["url"] for p in prev["pages"]] == ["https://climb.example/crag/alpha", "https://climb.example/crag/beta"]
-    assert "left arete" in prev["pages"][0]["text"] and prev["pages"][0]["images"][0]["status"] == "ok"
-    assert engine.approved("climb.example") is None
+def test_site_crawl_limits_are_parameters(site):
+    use_site(site)
+    actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200, site_pages=2, site_depth=1)
+    assert fetched(site) == ["/blog/trip", "/zona/puig-campana"]     # best link first, then the page limit
+    assert "more links were waiting" in capture.site_crawls(RID)["sites"][D]["note"]
 
 
-def test_scorer_and_no_gold():
-    # the scorer itself is tested on hand-made gold in test_source_plan_plan.py
-    assert scorer.evaluate()["status"] == "no gold yet"
+def test_site_pages_one_means_the_lead_page_only(site):
+    use_site(site)
+    actions.dispatch("capture.run", AGENT, research_id=RID, site_pages=1)
+    assert fetched(site) == ["/blog/trip"] and capture.site_crawls(RID)["sites"] == {}
+
+
+def test_sitemap_addresses_with_a_roster_name_are_seeds(site):
+    pages = dict(SITE)
+    pages["/sitemap.xml"] = (200, "application/xml", (
+        f"<urlset><url><loc>https://{D}/sitemap-only</loc></url><url><loc>https://{D}/puig-campana-north</loc></url>"
+        f"<url><loc>https://{D}/shop</loc></url></urlset>").encode())
+    pages["/puig-campana-north"] = SITE["/sitemap-only"]
+    use_site(site, pages)
+    actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200)
+    got = fetched(site)
+    assert "/puig-campana-north" in got and "/sitemap-only" not in got and "/shop" not in got
+    assert capture.site_crawls(RID)["sites"][D]["seeds"] == 1
+
+
+def test_a_site_is_crawled_once_per_research(site):
+    use_site(site)
+    actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200)
+    n = len(site.requests)
+    write_leads(RID, [lead(1, f"https://{D}/blog/trip", state="captured"), lead(2, f"https://{D}/via/far")])
+    actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200)
+    assert [u for u in site.requests[n:] if not u.endswith("robots.txt")] == [f"https://{D}/via/far"]
+
+
+def test_crawl_stops_cleanly_at_the_fetch_cap_and_resumes(site):
+    use_site(site)
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=3)
+    assert "cap" in r["stopped"] and r["pending"] == 1
+    assert capture.site_crawls(RID)["sites"].get(D, {}).get("state") in (None, "stopped")
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=200)
+    assert r["pending"] == 0 and capture.site_crawls(RID)["sites"][D]["state"] == "done"
+
+
+def test_site_restricted_search_when_the_sitemap_gives_nothing(site, monkeypatch):
+    use_site(site)
+
+    class Api:
+        queries = []
+
+        def search(self, query, **kw):
+            self.queries.append((query, kw.get("template")))
+            return [{"url": f"https://{D}/via/far", "title": "far"}, {"url": "https://other.example/x", "title": "x"}]
+    stats = {"site_searches": 0}
+    seeds = capture._site_search_seeds(ctx(), Api(), "agent", D, ["Puig Campana", "Toix"], stats, limit=1)
+    assert seeds == [f"https://{D}/via/far"] and stats["site_searches"] == 1       # the limit holds
+    assert Api.queries == [(f'site:{D} "Puig Campana"', "site+crag")]
+
+
+def test_climbing_signal_and_link_relevance():
+    assert climbwords.signal("Pitch 1: 5c. Pitch 2: 6a+. Then 6b. Abseil.") == "route"
+    assert climbwords.signal("Our jackets: Alpine III and VS 7c model") == "some"
+    assert climbwords.signal("Opening hours and prices") == "none"
+    keys = climbwords.name_keys(["Peñón d'Ifach", "Toix"])
+    assert keys == ["penon d ifach"]                                  # short names say too little
+    assert climbwords.relevance("https://x.example/penon-d-ifach/", "", keys) >= 3
+    assert climbwords.relevance("https://x.example/a", "Escalada en el Peñón d’Ifach", keys) >= 3
+    assert climbwords.relevance("https://x.example/contacto", "Contacto", keys) == 0
+
+
+def test_sitemap_index_is_followed_a_little():
+    docs = {"https://x.example/sitemap.xml": b"<sitemapindex><sitemap><loc>https://x.example/s1.xml</loc></sitemap></sitemapindex>",
+            "https://x.example/s1.xml": b"<urlset><url><loc>https://x.example/a</loc></url></urlset>"}
+    assert engine.sitemap_locs(docs.get, "https://x.example/blog/1") == ["https://x.example/a"]
+    assert engine.sitemap_locs(lambda u: None, "https://x.example/") == []
 
 
 # -- search queue and budget ------------------------------------------------------------

@@ -1,18 +1,21 @@
-"""The source plan engine: one engine runs every site source plan.
+"""The site crawl and the built-in upload plans.
 
-A source plan is a FETCHING PLAN for one site and nothing else: given the site, which links
-under it are fetched. (saved/<domain>.json, schema source_plan.schema.json) It says where to
-start, which links to follow (`follow` regexes: index pages), which pages are content
-(`content` regexes: their images are downloaded too), how deep and how many pages. Every
-fetched page is stored whole and read as the plain visible page, the same way for every
-site: a source plan never changes how a page is read, so it can never lose content.
+Site crawl (crawl): given one page of a site that a search found, code finds the other pages
+of that site worth capturing. No agent and no per-site plan:
 
-Status: draft (proposed, not usable) -> approved (by a human, source_plan.approve) ->
-broken (a run returned nothing or under a third of the previous run's pages).
-Only approved source plans run in capture.run. Upload source plans have status "builtin".
+  1. seeds: addresses from the site's own page list (sitemap.xml) and from site-restricted
+     searches that carry a roster name (a crag or route of this research);
+  2. a guided walk from the found page: links are visited best first (roster name in the
+     address or link text, then climbing words), a link with no such sign is followed only
+     from a page that is itself about a route;
+  3. it stops at max_pages pages or max_depth link steps (both set by the caller).
 
-Run history (page counts, for broken detection) lives in the store at
-_source_plans/<domain>/runs.jsonl, not in the tracked source plan file.
+Every fetched page is stored whole by the capture function the caller passes in, and read
+the same way as any other page. Pictures are downloaded only for pages with a climbing
+signal (research.climbwords.signal).
+
+Upload plans (saved/upload-<type>.json, status "builtin") say how a PDF, a photo of a page
+or a sketch is taken in. They are fixed files, not written by an agent.
 """
 from __future__ import annotations
 
@@ -64,42 +67,11 @@ def save(source_plan: dict) -> dict:
     return source_plan
 
 
-def approved(domain: str) -> dict | None:
-    r = load(domain)
-    return r if r and r.get("kind") == "site" and r.get("status") == "approved" else None
-
-
-def single_page(url: str) -> dict:
-    """The implicit source plan for one plain page: fetch it and its images, nothing else."""
-    return {"domain": domain_of(url), "kind": "site", "status": "approved", "single": True, "start_urls": [url],
-            "follow": [], "content": [""], "max_depth": 0, "max_pages": 1}
-
-
 def site_needs_browser(flags: list) -> bool:
     """The site-level needs-browser tag from its pages' mechanical tags (capture.browser_check):
     at least half of the pages looked at are drawn by script. Used by the pipeline and the eval."""
     flags = [bool(f) for f in flags]
     return bool(flags) and sum(flags) * 2 >= len(flags)
-
-
-def planned_links(source_plan: dict, pages: list[tuple[bytes, str]], cap: int = 200) -> dict:
-    """What the plan would fetch, judged on pages already saved (no fetching): the same-site
-    links on those pages it keeps as content, follows as index pages, or leaves alone.
-    {"content": [url], "follow": [url], "ignored": int}. For a human to check the plan."""
-    content, follow, ignored, seen = [], [], 0, set()
-    for raw, url in pages:
-        for link in [url] + links(raw, url):
-            if link in seen or not same_site(link, source_plan["domain"]):
-                continue
-            seen.add(link)
-            if _match(source_plan.get("content") or [], link):
-                content.append(link)
-            elif _match(source_plan.get("follow") or [], link):
-                follow.append(link)
-            else:
-                ignored += 1
-    return {"content": content[:cap], "follow": follow[:cap], "ignored": ignored,
-            "content_total": len(content), "follow_total": len(follow)}
 
 
 def links(raw: bytes, base_url: str) -> list[str]:
@@ -112,27 +84,68 @@ def links(raw: bytes, base_url: str) -> list[str]:
     return out
 
 
-def _match(patterns, url) -> bool:
-    return any(re.search(p, url) for p in patterns)
+def links_with_text(raw: bytes, base_url: str) -> list[tuple[str, str]]:
+    soup = BeautifulSoup(raw, "html.parser")
+    out, seen = [], set()
+    for a in soup.find_all("a", href=True):
+        u = urldefrag(urljoin(base_url, a["href"]))[0]
+        if urlsplit(u).scheme in ("http", "https") and u not in seen:
+            seen.add(u)
+            out.append((u, a.get_text(" ", strip=True)[:120]))
+    return out
 
 
-def run(source_plan: dict, capture, *, start_urls=None, max_pages=None) -> dict:
-    """Breadth first from the start URLs. capture(url, content: bool) ->
-    {"manifest", "raw", "images"}. Returns {"pages", "content", "failed", "complete", "stopped"}."""
-    domain = source_plan["domain"]
-    limit = max_pages or source_plan["max_pages"]
-    queue = deque((u, 0) for u in (start_urls or source_plan["start_urls"]))
-    seen, pages, content, failed = set(), [], [], []
-    stopped = None
-    while queue and len(pages) < limit:
-        url, depth = queue.popleft()
-        cid = ids.capture_id(url)
-        if cid in seen:
+SKIP = re.compile(r"\.(?:jpe?g|png|gif|webp|svg|pdf|zip|gpx|kml|mp4|mp3|css|js|xml|rss|ics)(?:\?|$)|"
+                  r"/(?:login|logout|signin|register|cart|checkout|account|wp-admin|wp-login|feeds?)(?:[/?.]|$)|"
+                  r"[?&](?:replytocom|share|showComment|action=edit)=", re.I)
+SITEMAP_CHILDREN, SITEMAP_LOCS, SEED_CAP = 5, 50000, 200
+
+
+def sitemap_locs(fetch, start_url: str) -> list[str]:
+    """Addresses the site lists in /sitemap.xml (and up to SITEMAP_CHILDREN nested lists).
+    fetch(url) -> bytes or None. An absent or odd sitemap gives []."""
+    root = "{0.scheme}://{0.netloc}/sitemap.xml".format(urlsplit(start_url))
+    out, todo, done = [], [root], 0
+    while todo and done <= SITEMAP_CHILDREN and len(out) < SITEMAP_LOCS:
+        raw = fetch(todo.pop(0))
+        done += 1
+        if not raw:
             continue
+        locs = [m.strip() for m in re.findall(r"<loc>\s*(?:<!\[CDATA\[)?([^<\]]+)", raw.decode("utf-8", "replace"))]
+        if b"<sitemapindex" in raw[:2000]:
+            todo += [u for u in locs if u not in todo]
+        else:
+            out += locs
+    return out[:SITEMAP_LOCS]
+
+
+def crawl(start: str, capture, *, keys: list[str], max_pages: int, max_depth: int, seeds=(), signal=None,
+          never=()) -> dict:
+    """Best-first walk of one site from `start`. capture(url, content: bool) ->
+    {"manifest", "raw", "images"}; signal(manifest) -> "none" | "some" | "route" for a captured
+    page. Returns {"pages", "content", "failed", "complete", "stopped", "skipped_links", "left",
+    "unread": capture ids of pages with no climbing signal (never the start page)}."""
+    import heapq
+    from research import climbwords
+    domain = domain_of(start)
+    heap, order, seen = [], 0, {ids.capture_id(u) for u in never}   # never: addresses a person turned down
+
+    def push(url, depth, score):
+        nonlocal order
+        cid = ids.capture_id(url)
+        if cid in seen or not same_site(url, domain) or (SKIP.search(url) and url != start):
+            return
         seen.add(cid)
-        is_content = _match(source_plan["content"], url)
+        order += 1
+        heapq.heappush(heap, (-score, depth, order, url))
+    push(start, 0, 1000)
+    for u in list(seeds)[:SEED_CAP]:
+        push(u, 0, 100 + climbwords.relevance(u, "", keys))
+    pages, content, failed, stopped, skipped, n_ok, unread = [], [], [], None, 0, 0, []
+    while heap and n_ok < max_pages:
+        _, depth, _, url = heapq.heappop(heap)
         try:
-            got = capture(url, is_content)
+            got = capture(url, False)
         except FetchCapReached as e:
             stopped = str(e)
             break
@@ -141,53 +154,23 @@ def run(source_plan: dict, capture, *, start_urls=None, max_pages=None) -> dict:
         if m["status"] != "ok":
             failed.append(m)
             continue
-        if is_content:
-            content.append(m)
-        if depth < source_plan["max_depth"] and (m.get("content_type") or "").endswith("html") and got.get("raw"):
-            for link in links(got["raw"], url):
-                if same_site(link, domain) and (_match(source_plan["content"], link) or _match(source_plan["follow"], link)):
-                    queue.append((link, depth + 1))
-    return {"pages": pages, "content": content, "failed": failed,
-            "complete": stopped is None, "stopped": stopped}
-
-
-def preview(source_plan: dict, capture, *, n: int = 3) -> list[dict]:
-    """Fetch the start pages, then the first n content pages they link to (or the
-    start pages themselves if they are content). For a human to check the source_plan."""
-    found = []
-    for url in source_plan["start_urls"]:
-        if len(found) >= n:
-            break
-        got = capture(url, False)
-        if _match(source_plan["content"], url):
-            found.append(url)
-        if got["manifest"]["status"] == "ok" and got.get("raw"):
-            for link in links(got["raw"], url):
-                if same_site(link, source_plan["domain"]) and _match(source_plan["content"], link) and link not in found:
-                    found.append(link)
-    return [capture(u, True) for u in found[:n]]
-
-
-def record_run(domain: str, start_url: str, pages_ok: int, *, research_id: str, run_id: str) -> str | None:
-    """Log a complete run of an approved source plan. If it returned nothing, or under a
-    third of the previous run's pages from the same start, mark the source plan broken and
-    return the reason."""
-    key = f"_source_plans/{domain}/runs.jsonl"
-    prev = [r for r in store.read_jsonl(key) if r["start_url"] == start_url]
-    store.append_jsonl(key, {"at": now(), "start_url": start_url, "pages": pages_ok,
-                             "research_id": research_id, "run": run_id})
-    reason = None
-    if pages_ok == 0:
-        reason = f"run {run_id} from {start_url} returned no pages"
-    elif prev and pages_ok < prev[-1]["pages"] * BROKEN_RATIO:
-        reason = f"run {run_id} from {start_url} returned {pages_ok} pages, previous run {prev[-1]['pages']}"
-    if reason:
-        mark_broken(domain, reason)
-    return reason
-
-
-def mark_broken(domain: str, reason: str) -> None:
-    r = load(domain)
-    if r and r.get("kind") == "site":
-        r["status"], r["broken_reason"] = "broken", reason
-        save(r)
+        n_ok += 1
+        sig = signal(m) if signal else "some"
+        if sig == "none" and url != start:
+            unread.append(m["capture_id"])
+        if sig != "none" or url == start:
+            try:
+                got = capture(url, True)       # the page is reused; this brings its pictures
+            except FetchCapReached as e:
+                stopped = str(e)
+                break
+            content.append(got["manifest"])
+        if depth < max_depth and (m.get("content_type") or "").endswith("html") and got.get("raw"):
+            for link, text in links_with_text(got["raw"], url):
+                score = climbwords.relevance(link, text, keys) + (1 if sig == "route" else 0)
+                if score > 0:
+                    push(link, depth + 1, score)
+                else:
+                    skipped += 1
+    return {"pages": pages, "content": content, "failed": failed, "complete": stopped is None,
+            "stopped": stopped, "skipped_links": skipped, "left": len(heap), "unread": unread}

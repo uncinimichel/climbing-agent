@@ -120,17 +120,16 @@ export async function render({ rid, main, isCurrent }) {
 function decisionTitle(i) {
   const t = {
     leads_to_approve: `Approve ${i.count} leads`, permission_to_record: `Record permission for ${i.count} ask-first sites`,
-    books_to_buy: `${i.count} guidebooks to buy`, source_plans_to_approve: `Check ${i.count} site source plan${i.count === 1 ? '' : 's'}`,
+    books_to_buy: `${i.count} guidebooks to buy`,
     search_budget: `Confirm the search budget`, matches_to_confirm: `Confirm ${i.count} proposed matches`,
     records_to_map: `Map ${i.count} groups by hand`, matches_to_recheck: `Recheck ${i.count} confirmed match${i.count === 1 ? '' : 'es'} whose page changed`,
     audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,
     routes_to_publish: `Publish ${i.count} routes`,
     label_request: i.title,
     needs_browser: `${i.count} page${i.count === 1 ? ' needs' : 's need'} a browser`,
-    source_plans_queued: `${i.count} site${i.count === 1 ? '' : 's'} waiting for the source plan agent`,
   }[i.kind];
   return t || i.title;
 }
 function unit(i) {
-  return { source_plans_queued: 'sites', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', source_plans_to_approve: 'source_plans', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+  return { needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
 }

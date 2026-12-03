@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.source_plans import engine
 from research.stages import capture, extract, match, normalise, publish, review
 
 SHOW = 20  # ids listed per item
@@ -30,23 +29,6 @@ def _item(stage, kind, title, ids_, unblocks, act, extra=None):
 def _leads(rid):
     k = f"{ids.research_prefix(rid)}/leads.json"
     return store.read_json(k)["leads"] if store.exists(k) else []
-
-
-def _source_plans(rid) -> list[tuple[str, dict]]:
-    """(domain, live source plan) for every site source plan previewed in this research."""
-    out = []
-    for k in store.list_keys(f"{ids.research_prefix(rid)}/source_plans"):
-        if k.endswith(".preview.json"):
-            domain = k.rsplit("/", 1)[1][:-len(".preview.json")]
-            r = engine.load(domain)
-            if r and r.get("kind") == "site":
-                out.append((domain, r))
-    return out
-
-
-def _source_plans_waiting(rid) -> list[str]:
-    """Source plans a human should read (a needs-browser source plan has nothing to approve)."""
-    return [d for d, r in _source_plans(rid) if r.get("status") in ("draft", "broken") and not r.get("needs_browser")]
 
 
 def _drafts(rid, actor):
@@ -74,7 +56,7 @@ def _drafts(rid, actor):
 
 
 @action("inbox.list", stage="inbox",
-        summary="Everything waiting for a human in one research (leads, permissions, source plans, search budget, matches, drafts, publishing) and what is running or paused",
+        summary="Everything waiting for a human in one research (leads, permissions, search budget, matches, drafts, publishing) and what is running or paused",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"}}})
 def inbox(actor, research_id):
@@ -100,16 +82,6 @@ def inbox(actor, research_id):
     if books:
         items.append(_item("survey", "books_to_buy", "Guidebooks to buy", books,
                            "checking the climbing against a guidebook", "input.add (once you have it)"))
-
-    source_plans = _source_plans_waiting(rid)
-    if source_plans:
-        items.append(_item("capture", "source_plans_to_approve", "Site source plans waiting for approval (preview fetched)", source_plans,
-                           "capture of more than the landing page of those sites", "source_plan.approve"))
-    queued = [d for d, e in capture.source_plan_queue(rid)["domains"].items() if e.get("state") == "pending"]
-    if queued:
-        items.append(_item("capture", "source_plans_queued", "Sites waiting for their one source plan run", queued,
-                           "capture of more than the pages already found on those sites", "source_plan.run",
-                           {"blocks": False}))
 
     browser = capture.browser_pages(rid)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser
@@ -176,7 +148,7 @@ def inbox(actor, research_id):
         jobs.setdefault(j["kind"], {}).setdefault(j["state"], 0)
         jobs[j["kind"]][j["state"]] += 1
     entries = extract.manifest(rid)
-    waiting = [e["capture_id"] for e in entries.values() if extract._text_key(e) and not extract._done(rid, e)]
+    waiting = [e["capture_id"] for e in extract.waiting(rid, entries)]
     last = {}
     for k in store.list_keys(f"{p}/runs"):
         r = store.read_json(k)

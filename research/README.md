@@ -126,7 +126,7 @@ placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the
 latest TEST-split report in `_evals/<agent>/` for the model in `agent.json`. Stages that use
-an agent (`survey.run`, `source_plan.propose`, `source_plan.run`, `extract.run`, `match.run` via
+an agent (`survey.run`, `extract.run`, `match.run` via
 `stages/match.py`, `normalise.run` when it must translate) refuse with `GateClosed`
 unless called with `ungated=true`; then every artefact they write carries `gate: "ungated"`,
 `review.get` shows it, and `publish.route` refuses unless a human passes `accept_ungated=true`.
@@ -433,49 +433,39 @@ need a browser" (blocks nothing) and `activity.pages_needing_browser`; `capture.
 lists the pages and the roll-up per domain (`capture.browser_domains`), which capture.run
 also stores on every lead of that domain (`needs_browser`, `needs_browser_reason`).
 The web app shows a "needs a browser" chip (title: why) on the captures-per-source table
-and list (Roster screen), on leads, on source plans and in the capture text pane. Fetching with a
+and list (Roster screen), on leads and in the capture text pane. Fetching with a
 headless browser is not built.
 
-## Site source plans: a fetching plan per site, once per site, the eval
+## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 
-A site source plan (`research/source_plans/saved/<domain>.json`, `source_plan.schema.json`) is a **fetching
-plan and nothing else**: given a site, which links under it are captured (`start_urls`,
-`follow`, `content`, `max_depth`, `max_pages`, pictures). The pages it selects are what the
-later stages get. A source plan never changes how a page is read: every page of every site is read
-as the plain visible page (`clean_html(mode="minimal")`), so a source plan cannot lose content.
-Optional fields: `needs_browser`, `needs_browser_reason`, `agent_needs_browser`, `written_by`
-(`agent`/`code`). (Owner's decision 2026-12-03: the earlier reading instructions, their safety
-rule and `source_plan.check` were removed to keep this simple.)
+Owner's decision 2026-12-03: the recipe / source plan agent, its eval, its approval screen and
+the `source_plan.*` actions are removed. When `capture.run` fetches a lead of a non-database
+site, code looks for the other pages of that site worth capturing (`capture.crawl_site`,
+`research/source_plans/engine.py` `crawl`), once per site per research
+(`research/<id>/capture/site-crawls.json`):
 
-- **Every non-database site once.** `capture.run` queues each site with a captured page in
-  `research/<id>/source_plans/queue.json` (idempotent per domain per research; result
-  `source_plans_queued`). Sites of the database scrapers (`site_permissions.json`
-  `default_databases`, any lead of kind `database`) are never queued. `source_plan.run` (agents
-  allowed; gated, `ungated=true` stamps the preview) runs the source plan agent once per queued site on
-  outlines of up to 5 pages already captured (no fetching). A site whose samples are at least
-  half tagged `needs_browser` gets a source plan written by code that says so (no agent). A site
-  that already has an approved source plan is not analysed again. Inbox: "Sites waiting for the
-  source plan agent" (`source_plans_queued`, blocks nothing).
-- **What a human approves.** The preview (`source_plans/<domain>.preview.json`) lists the links the
-  plan would fetch among those on the sample pages (`engine.planned_links`: content pages,
-  index pages followed, how many are left alone), beside each sample as the app reads it. The
-  web Source plans screen shows that list. Approval (`source_plan.approve`) is human only; capture never
-  follows an unapproved plan.
-- **The eval: one item per site, judged by navigation style.** Sites differ, but the ways of
-  getting to their climbing pages are few, so that is what is measured. `python -m
-  research.agents.source_plan.gold fetch` saves a small copy of each candidate site (breadth
-  first from an entry page, at most 24 pages, 2 link steps, one request per second per site;
-  candidates: the earlier survey in `ingest/research/costa-blanca/evals.json` and the prose
-  draft sites; never a database site, never multi-pitch.com, never a site that refuses).
-  `... gold build` (offline) labels every saved page by code (`climbing` / `other` /
-  `unclear`, after leaving out lines that repeat across the site) and the site by style, which
-  is the item's `source`: `single`, `list`, `deep`, `paged`, `needs_browser` (`has_search` is a
-  tag). Split by stable hash of the domain. `python -m research.agents.source_plan.scorer
-  --split dev|test` replays each plan on the saved copy with the app's own crawler
-  (`engine.run`). Metrics: `reached` (share of the copy's climbing pages the replay arrives at
-  and keeps; pass mark 0.9, provisional until the owner sets it), `pages_found`,
-  `junk_fetched`, `needs_browser_right` (information). A style is judged at 5+ sites
-  (`min_source_items`); the site-kind coverage rule is off for this agent. Replies are cached
-  by prompt hash in `_gold/source_plan/cache/`; a usage-limit stop writes
-  `progress-<split>.json` and no report.
-  Tests: `research/tests/test_source_plan_agent.py`.
+1. **Seeds.** Addresses in the site's `/sitemap.xml` (and up to 5 nested lists) that carry a
+   crag or route name of this research's roster. If there are none and the run has
+   `search=true`, searches restricted to the site (`site:<domain> "<crag>"`, up to 5 crags per
+   site, `max_site_searches` per run, same backend and quota rules as other searches).
+2. **Guided walk** from the lead's page, best link first (`research/climbwords.py`
+   `relevance`: 3 per roster name in the link's address or text, 1 for a climbing word; only
+   the part of the address after the site name counts). A link with no such sign is followed
+   only from a page that is itself about a route. Login, cart, feed, file and comment-variant
+   addresses are never followed, nor a page a person rejected or parked as a lead.
+3. **Limits**, parameters of `capture.run` (API, web app, MCP): `site_pages` (default 500;
+   1 = the lead's own page only), `site_depth` (default 2 link steps), `max_site_searches`
+   (default 500). `max_fetches` still caps a run; a crawl stopped by it resumes on the next run
+   (fresh captures are reused, not fetched again).
+4. **What Extract reads.** Every fetched page is stored whole and read the same way
+   (`clean_html(mode="minimal")`). A crawled page with no grade token and no climbing word
+   (`climbwords.signal` = `none`) is listed under `unread` in `site-crawls.json` and left out
+   of `extract.waiting` (asking for it by capture id still extracts it). The lead's own page is
+   always read. Pictures are downloaded only for pages with a climbing signal.
+
+Database sites (`site_permissions.json` `default_databases`, leads of kind `database`) are never
+crawled. Uploads keep their fixed handling (`research/source_plans/saved/upload-*.json`).
+Tests: `research/tests/test_source_plans.py`.
+
+Left on disk, unused: the 32 site copies and labels made on 2026-12-03 for the removed agent's
+eval (`research-data/_gold/source_plan/`, git-ignored).

@@ -208,25 +208,6 @@ def test_gates_and_stage_plan():
         call("web.stage_plan", research_id=RID, stage="publish.route")
 
 
-def test_source_plans_preview(monkeypatch, tmp_path):
-    from research.source_plans import engine
-    monkeypatch.setenv("RESEARCH_SOURCE_PLANS_DIR", str(tmp_path / "source_plans"))
-    _seed_pics()
-    engine.save({"domain": "example.org", "kind": "site", "status": "draft", "start_urls": ["https://example.org/"],
-                 "follow": [], "content": [], "max_depth": 1, "max_pages": 5})
-    store.write_json(f"{P}/source_plans/example.org.preview.json",
-                     {"domain": "example.org", "source_plan": {"proposed_at": "t"},
-                      "pages": [{"url": "https://example.org/x", "capture_id": "aaaaaaaaaaaaaaaa", "status": "ok",
-                                 "text": "Abseil 4 x 25 m",
-                                 "images": [{"url": "https://example.org/cccccccccccccccc", "capture_id": "cccccccccccccccc", "status": "ok"}]}]})
-    got = call("web.source_plans", research_id=RID)["source_plans"]
-    assert got[0]["domain"] == "example.org" and got[0]["waiting"]
-    pg = got[0]["pages"][0]
-    assert pg["text"] == "Abseil 4 x 25 m"
-    im = pg["images"][0]
-    assert im["key"] == PIC.replace(".jpg", ".capture.json") and im["private"] and im["servable"]
-
-
 def test_geocode_uses_the_brief_geocoder_and_mints_nothing(monkeypatch):
     from research.stages import brief
     seen = []
@@ -253,7 +234,7 @@ def test_overview_counts_published():
 def test_second_pass_actions_write_nothing():
     _seed_pics()
     before = set(store.list_keys("research")) - {f"{P}/log.jsonl"}
-    for name, kw in [("web.pictures", {"key": CAP}), ("web.picture", {"key": PIC}), ("web.source_plans", {}),
+    for name, kw in [("web.pictures", {"key": CAP}), ("web.picture", {"key": PIC}), 
                      ("web.overview", {}), ("web.stage_plan", {"stage": "match.run"})]:
         call(name, research_id=RID, **kw)
     assert set(store.list_keys("research")) - {f"{P}/log.jsonl"} == before

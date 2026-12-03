@@ -9,7 +9,6 @@ Actions:
     web.picture    one picture's bytes (raster types only, inside the data root, base64)
     web.gates      eval gate status of every agent, and which stage runs behind which agent
     web.stage_plan what starting a stage would do and cost, with its gate (nothing runs)
-    web.source_plans    site source plans with their three-page preview, for a human to approve
     web.geocode    the brief's geocoder on a place name, without minting a research
     web.overview   drafts and published routes, for the stage strip
     web.audit      open citation-audit findings, each placed on the draft field it concerns
@@ -203,7 +202,7 @@ def published(actor, research_id, crag, route):
             "fields": fields, "map_features": len(rec.get("map_features", [])), "versions": versions}
 
 
-# == second pass: pictures, gates, stage plans, source plans, geocode preview, overview ==========
+# == second pass: pictures, gates, stage plans, geocode preview, overview ==========
 
 # Raster types only: an SVG can carry script, so it is listed but never served.
 IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",),
@@ -211,7 +210,7 @@ IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a
 IMAGE_EXT = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 PICTURE_CAP = 12_000_000  # bytes served at most
 PUBLISHABLE_RIGHTS = ("own", "open_licence", "permission_held")
-AGENTS = ("survey", "source_plan", "extraction", "picture", "matching", "translation")
+AGENTS = ("survey", "extraction", "picture", "matching", "translation")
 # which agent(s) each startable stage runs behind; extract adds "picture" only with label_pictures
 STAGE_AGENTS = {"survey.run": ["survey"], "roster.build": [], "capture.run": [],
                 "extract.run": ["extraction"], "match.run": ["matching"], "normalise.run": ["translation"]}
@@ -368,7 +367,7 @@ def _stage_plan(research_id: str, stage: str) -> dict:
                 "todo": pl["fetch_jobs"] + pl["searches"], "plan": pl}
     if stage == "extract.run":
         entries = extract.manifest(research_id)
-        waiting = [e for e in entries.values() if extract._text_key(e) and not extract._done(research_id, e)]
+        waiting = extract.waiting(research_id, entries)
         return {"does": "The extraction agent reads each captured page that has not been extracted yet and writes native records, every value with its quote.",
                 "cost": [f"{len(waiting)} pages waiting", f"about {2 * len(waiting)} extraction-agent calls (records and the leftovers check)"],
                 "todo": len(waiting)}
@@ -401,62 +400,6 @@ def stage_plan(actor, research_id, stage):
     gs = [_gate(a) for a in need]
     return {"research_id": research_id, "stage": stage, **plan,
             "gates": gs, "gated": all(g["open"] for g in gs), "needs_ungated": any(not g["open"] for g in gs)}
-
-
-# -- source plans awaiting approval ---------------------------------------------------------
-
-PREVIEW_TEXT_CAP = 20_000
-
-
-@action("web.source_plans", stage="web",
-        summary="Site source plans of a research with their three-page preview: captured text beside the address, picture list, status (read only)",
-        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
-def source_plans(actor, research_id):
-    from research.source_plans import engine
-    from research.stages import capture
-    base = f"{ids.research_prefix(research_id)}/source_plans/"
-    browser = capture.browser_domains(research_id)   # the needs-browser roll-up per domain
-    by_cid = {}  # a picture's manifest sits in its PAGE's source folder, so find it by capture id
-    for k in store.list_keys(f"{ids.research_prefix(research_id)}/capture"):
-        if k.endswith(".capture.json"):
-            by_cid.setdefault(posixpath.basename(k)[:-len(".capture.json")], k)
-    out = []
-    for k in store.list_keys(base):
-        if not k.endswith(".preview.json") or posixpath.dirname(k) + "/" != base:
-            continue
-        pv = store.read_json(k)
-        domain = posixpath.basename(k)[:-len(".preview.json")]
-        live = engine.load(domain) or {}
-        pages = []
-        for pg in pv.get("pages", []):
-            text = pg.get("text") or ""
-            imgs = []
-            for im in pg.get("images", []):
-                mk = by_cid.get(im.get("capture_id") or "")
-                m = store.read_json(mk) if mk and store.exists(mk) else {}
-                imgs.append({**picture_row({**m, "url": im.get("url"), "status": im.get("status"),
-                                            "capture_id": im.get("capture_id")}, mk, {}),
-                             "key": mk if m else None})
-            pm = store.read_json(by_cid[pg["capture_id"]]) if by_cid.get(pg.get("capture_id") or "") else {}
-            pages.append({"url": pg.get("url"), "status": pg.get("status"), "reason": pg.get("reason"),
-                          "needs_browser": pm.get("needs_browser"), "needs_browser_reason": pm.get("needs_browser_reason"),
-                          "capture_id": pg.get("capture_id"), "text": text[:PREVIEW_TEXT_CAP],
-                          "text_chars": len(text), "truncated": len(text) > PREVIEW_TEXT_CAP, "images": imgs})
-        status = live.get("status") or (pv.get("source_plan") or {}).get("status")
-        rec = live or pv.get("source_plan") or {}
-        out.append({"domain": domain, "preview_key": k, "status": status,
-                    "waiting": live.get("kind") == "site" and status in ("draft", "broken") and not live.get("needs_browser"),
-                    "source_plan": live or pv.get("source_plan"), "gate": (pv.get("lineage") or {}).get("gate"),
-                    "proposed_at": (pv.get("source_plan") or {}).get("proposed_at"), "pages": pages,
-                    "needs_browser": browser.get(domain),
-                    "site_needs_browser": bool(rec.get("needs_browser")),
-                    "needs_browser_reason": rec.get("needs_browser_reason"),
-                    "links": pv.get("links")})   # what the plan would fetch, judged on the sample pages
-    out.sort(key=lambda r: (not r["waiting"], r["domain"]))
-    q = capture.source_plan_queue(research_id)["domains"]
-    queued = [{"domain": d, **{k: e.get(k) for k in ("state", "note", "queued_at", "result")}}
-              for d, e in sorted(q.items()) if e.get("state") != "done"]
-    return {"research_id": research_id, "source_plans": out, "queued": queued}
 
 
 # -- geocode preview (no research is minted) ---------------------------------------------

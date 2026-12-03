@@ -245,7 +245,7 @@ def test_run_fetches_only_approved_allowed_leads(site):
                       lead(2, "https://climb.example/crag/beta", state="found"),
                       lead(3, "https://ask.example/page", perm="ask_first"),
                       lead(4, "https://climb.example/forbidden")])
-    r = actions.dispatch("capture.run", AGENT, research_id=RID)
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, site_pages=1)   # the lead pages only
     assert r["fetched_leads"] == 1 and r["failed_leads"] == 1 and r["stopped"] == "queue empty"
     states = {x["id"]: x["state"] for x in store.read_json(f"research/{RID}/leads.json")["leads"]}
     assert states == {"lead-1": "captured", "lead-2": "found", "lead-3": "approved", "lead-4": "failed"}

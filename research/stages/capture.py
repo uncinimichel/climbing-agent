@@ -1,7 +1,6 @@
 """Stage 4, Capture: raw pages, pictures and files, verbatim, plus the search queue.
 
-Actions: capture.plan, capture.run, capture.status, capture.reclean, source_plan.propose, source_plan.run,
-source_plan.approve, source_plan.reject.
+Actions: capture.plan, capture.run, capture.status, capture.reclean.
 
 Storage, per research (raw is private, never published):
 
@@ -9,8 +8,7 @@ Storage, per research (raw is private, never published):
     capture/<source>/<capture_id>.clean.txt         cleaned text DERIVED from the raw (regenerate_text)
     capture/<source>/<capture_id>.capture.json     manifest entry, schema "capture"
     capture-queue.json                              persistent queue of search and fetch jobs
-    source_plans/<domain>.preview.json                   source plan preview for a human (source_plan.propose / source_plan.run)
-    source_plans/queue.json                              sites queued for one source plan run each (source_plan.run)
+    capture/site-crawls.json                             the site crawl per site: pages, limits, pages Extract skips
 
 <source> is the page's host as a slug ("it-wikipedia-org"); a picture sits in its page's
 source folder with `parent` = the page's capture id. Uploads use source "upload".
@@ -22,7 +20,6 @@ Hooks for tests and for other stages (module attributes):
     CLIENT       httpx.Client for the fetcher (None: a real one)
     PERMISSION   fn(url) -> {"status", "reason"} (None: survey's site_permission, else ask_first)
     SEARCH_API   module/object with search(), quota(), SearchBudgetError (None: research.search)
-    AGENT_CALL   call(prompt, model, tools) for the source plan agent (None: the claude command)
 """
 from __future__ import annotations
 
@@ -51,7 +48,6 @@ DEFAULT_RIGHTS = "copyrighted"
 CLIENT = None
 PERMISSION = None
 SEARCH_API = None
-AGENT_CALL = None
 
 EXT = {"text/html": "html", "application/xhtml+xml": "html", "image/jpeg": "jpg", "image/png": "png",
        "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "application/pdf": "pdf",
@@ -571,8 +567,7 @@ def derive(raw: bytes, content_type: str | None, url: str, selector: str | None 
     """The cleaned text of one capture and what is recorded with it:
     {"text", "text_status", "text_mode", "needs_browser", "needs_browser_reason"}.
     text_status "needs_browser": the text is kept (for a person to look at) but is not
-    trustworthy and Extract does not read it. Every site is read the same way: a site's
-    source plan only decides which pages are fetched, never how a page is read."""
+    trustworthy and Extract does not read it. Every site is read the same way."""
     ct = content_type or ""
     out = {"text": None, "text_status": "none", "text_mode": None, "needs_browser": None, "needs_browser_reason": None}
     if ct in ("text/html", "application/xhtml+xml"):
@@ -868,7 +863,7 @@ def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, source_plan: di
             "rights": (lead or {}).get("rights") or DEFAULT_RIGHTS, "parent": parent}
     if context:  # a picture: alt, caption and nearby text from its page
         base.update({k: context.get(k) for k in ("alt", "caption", "nearby")})
-    selector = None   # every page is read the same way; a source plan only says which pages to fetch
+    selector = None   # every page is read the same way
 
     m = None
     if store.exists(own_k):
@@ -1190,19 +1185,32 @@ def plan(actor, research_id, backend=None, max_agent_searches=MAX_AGENT_SEARCHES
                                "search": {"type": "boolean", "description": "run the search jobs (confirm capture.plan first)"},
                                "max_fetches": {"type": "integer", "minimum": 0, "maximum": 2000},
                                "max_searches": {"type": "integer", "minimum": 0},
-                               "auto_fetch_allowed": {"type": "boolean"}, **BACKEND_PARAMS}})
+                               "auto_fetch_allowed": {"type": "boolean"},
+                               "site_pages": {"type": "integer", "minimum": 1, "maximum": 5000,
+                                              "description": "most pages captured from one site by the site crawl (default 500); 1 = only the lead's own page"},
+                               "site_depth": {"type": "integer", "minimum": 0, "maximum": 6,
+                                              "description": "most link steps from the lead's page (default 2)"},
+                               "max_site_searches": {"type": "integer", "minimum": 0, "maximum": 5000,
+                                                     "description": "most site-restricted searches in this run (default 500; used only with search=true, when a site's sitemap gives nothing)"},
+                               **BACKEND_PARAMS}})
 def run(actor, research_id, search=False, max_fetches=50, max_searches=None, auto_fetch_allowed=False,
-        backend=None, max_agent_searches=MAX_AGENT_SEARCHES):
+        backend=None, max_agent_searches=MAX_AGENT_SEARCHES, site_pages=None, site_depth=None,
+        max_site_searches=None):
     rid = research_id
     backend = search_backend(rid, backend) if search else None
     run_id = lineage.start_run(rid, STAGE, actor, {"search": search, "max_fetches": max_fetches,
                                                    "auto_fetch_allowed": auto_fetch_allowed, "backend": backend,
-                                                   "max_agent_searches": max_agent_searches})
+                                                   "max_agent_searches": max_agent_searches, "site_pages": site_pages,
+                                                   "site_depth": site_depth, "max_site_searches": max_site_searches})
     ctx = Ctx(rid, run_id, actor, make_fetcher(max_fetches))
     q = _load_queue(rid)
     added = _merge(q, _wanted_jobs(rid, searches=search))
     api = _search_api() if search else None
-    stats = {"fetched_leads": 0, "failed_leads": 0, "searches": 0, "new_leads": 0, "pages": 0}
+    stats = {"fetched_leads": 0, "failed_leads": 0, "searches": 0, "new_leads": 0, "pages": 0, "site_searches": 0}
+    opts = {"site_pages": SITE_PAGES if site_pages is None else site_pages,
+            "site_depth": SITE_DEPTH if site_depth is None else site_depth,
+            "max_site_searches": MAX_SITE_SEARCHES if max_site_searches is None else max_site_searches,
+            "api": api, "backend": backend}
     stop = None
     i = 0
     while i < len(q["jobs"]) and stop is None:
@@ -1211,7 +1219,7 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
         if job["state"] != "pending":
             continue
         if job["kind"] == "fetch":
-            stop = _do_fetch(ctx, job, stats)
+            stop = _do_fetch(ctx, job, stats, opts)
         elif search:
             if max_searches is not None and stats["searches"] >= max_searches:
                 stop = f"max_searches {max_searches} reached"
@@ -1222,17 +1230,16 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
             stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
         _save_queue(rid, q, run_id, actor)
     _tag_leads(rid, run_id, actor)   # the needs-browser roll-up per domain, onto the leads
-    source_plans_queued = queue_source_plans(rid, run_id, actor)   # every new non-database site, once (source_plan.run)
     pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
     q["stopped"] = {"at": lineage.now(), "run": run_id,
                     "reason": stop or ("queue empty" if not pending else "nothing runnable")}
     _save_queue(rid, q, run_id, actor)
     return {"research_id": rid, "run": run_id, "jobs_added": added, "stopped": q["stopped"]["reason"],
             "requests": ctx.fetcher.requests, "pending": sum(1 for j in q["jobs"] if j["state"] == "pending"),
-            "backend": backend, "source_plans_queued": source_plans_queued, **stats}
+            "backend": backend, "site_pages": opts["site_pages"], "site_depth": opts["site_depth"], **stats}
 
 
-def _do_fetch(ctx: Ctx, job: dict, stats: dict) -> str | None:
+def _do_fetch(ctx: Ctx, job: dict, stats: dict, opts: dict) -> str | None:
     rid, actor = ctx.research_id, ctx.actor
     lead = next((x for x in _leads(rid)["leads"] if x["id"] == job["lead_id"]), None)
     ok_states = ("approved", "found") if job.get("auto") else ("approved",)
@@ -1245,20 +1252,13 @@ def _do_fetch(ctx: Ctx, job: dict, stats: dict) -> str | None:
     if lead["permission"]["status"] != "allowed":
         job.update(state="skipped", note=f"lead permission is {lead['permission']['status']}")
         return None
-    source_plan = engine.approved(engine.domain_of(lead["url"]))
-    rec = source_plan or engine.single_page(lead["url"])
-
-    def cap(url, is_content):
-        return capture_url(ctx, url, lead=lead, source_plan=rec, content=is_content)
-    res = engine.run(rec, cap, start_urls=[lead["url"]])
+    res = crawl_site(ctx, lead, stats, opts)
     stats["pages"] += sum(1 for m in res["pages"] if m["status"] == "ok")
     if not res["complete"]:
         return res["stopped"]  # job stays pending; the next run resumes it (fresh captures are reused)
     ok = [m for m in res["pages"] if m["status"] == "ok"]
-    if source_plan:
-        broken = engine.record_run(source_plan["domain"], lead["url"], len(ok), research_id=rid, run_id=ctx.run)
-        if broken:
-            job["note"] = f"source plan marked broken: {broken}"
+    if res.get("crawled"):
+        job["note"] = f"site crawl: {len(ok)} pages, {len(res['content'])} with a climbing signal"
     if ok:
         _set_lead_state(rid, lead["id"], "captured", None, ctx.run, actor)
         job.update(state="done", captures=[m["capture_id"] for m in res["pages"]])
@@ -1316,7 +1316,7 @@ def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowe
         doc["leads"].append(lead)
         new_ids.append(lead["id"])
         single = urlsplit(url).path not in ("", "/")
-        if auto_fetch_allowed and perm["status"] == "allowed" and (engine.approved(engine.domain_of(url)) or single):
+        if auto_fetch_allowed and perm["status"] == "allowed" and single:
             q["jobs"].append({"id": f"fetch:{lead['id']}", "kind": "fetch", "lead_id": lead["id"],
                               "state": "pending", "auto": True})
     _save_leads(ctx.research_id, doc, ctx.run, ctx.actor)
@@ -1363,88 +1363,20 @@ def reclean(actor, research_id, mode=None, write=False):
                       | {"lost": len(p["lost"]), "action": p.get("action")} for p in r["pages"]]}
 
 
-# -- source plans -----------------------------------------------------------------------
+# -- the site crawl ---------------------------------------------------------------------
 #
-# Every non-database site is analysed ONCE per research, when it first appears: capture.run
-# queues the site (source_plans/queue.json, idempotent per domain) after its first page is
-# captured; source_plan.run then gives the source plan agent outlines of up to SOURCE_PLAN_SAMPLES pages
-# already captured (no fetching). A site whose sample pages are drawn by script gets a source plan
-# written by code that says "needs a browser" (no agent). Sites the database scrapers cover
-# (site_permissions.json default_databases, and any lead of kind database) are never queued.
-# A source plan is a fetching plan only (which links under the site are captured); every page is
-# read the same way whatever its site. A plan runs only after a human's approval (source_plan.approve).
+# When a lead of a non-database site is fetched, code looks for the other pages of that site
+# worth capturing (engine.crawl): the site's own page list (sitemap.xml) and, when searches
+# are on, searches restricted to the site, both filtered by this research's crag and route
+# names; then a guided walk from the lead's page. Once per site per research
+# (capture/site-crawls.json); later leads of the same site capture their own page only.
+# Limits come from capture.run: site_pages, site_depth, max_site_searches.
 
-SOURCE_PLAN_SAMPLES = 5
-HTML_TYPES = ("text/html", "application/xhtml+xml")
-BLOCK_TAGS = ["main", "article", "section", "div", "nav", "aside", "header", "footer", "ul", "table", "form"]
-USAGE_LIMIT = re.compile(r"usage limit|hit your limit|limit reached|rate limit|5-hour limit|weekly limit", re.I)
-
-
-def transient(err: Exception) -> bool:
-    """A usage limit, or `claude` exiting with no detail (agents.claude_call keeps only
-    stderr, and the limit message is on stdout): not the agent's answer, try again later."""
-    msg = str(err)
-    return bool(USAGE_LIMIT.search(msg) or re.fullmatch(r"claude exited \d+:\s*", msg))
-
-
-def _selector_of(el) -> str:
-    return el.name + (f"#{el['id']}" if el.get("id") else "") + "".join(f".{c}" for c in (el.get("class") or [])[:2])
-
-
-def outline(raw: bytes, url: str, domain: str) -> dict:
-    """Title, headings, same-site links, candidate containers and their sizes: never the
-    page text (only whether the whole visible text is a loading or enable-JavaScript message)."""
-    soup = BeautifulSoup(raw, "html.parser")
-    heads = [f"{h.name}: {h.get_text(' ', strip=True)[:120]}" for h in soup.find_all(["h1", "h2", "h3"])][:40]
-    links = []
-    for a in soup.find_all("a", href=True):
-        u = urljoin(url, a["href"]).split("#")[0]
-        if engine.same_site(u, domain) and all(x["url"] != u for x in links):
-            links.append({"text": a.get_text(" ", strip=True)[:80], "url": u})
-    boxes = []
-    for el in soup.find_all(["main", "article", "section", "div"]):
-        if el.get("id") or el.name in ("main", "article"):
-            boxes.append(_selector_of(el))
-    scripts = [s.get_text() or "" for s in soup.find_all("script")]
-    records = 0
-    for code in scripts:
-        acc: list = []
-        for doc in _data_tables(code):
-            _record_lists(doc, acc)
-        records = max([records] + [len(rows) for rows, _ in acc])
-    body = soup.body or soup
-    for t in body.find_all(["script", "style", "noscript", "template"]):
-        t.decompose()
-    visible = re.sub(r"\s+", " ", body.get_text(" ", strip=True))
-    blocks = []
-    for el in body.find_all(BLOCK_TAGS):
-        if not (el.get("id") or el.get("class") or el.name in ("main", "article", "nav", "aside", "header", "footer", "table")):
-            continue
-        chars = len(el.get_text(" ", strip=True))
-        if chars < 40:
-            continue
-        blocks.append({"selector": _selector_of(el), "chars": chars, "links": len(el.find_all("a")),
-                       "headings": len(el.find_all(["h1", "h2", "h3", "h4"]))})
-    out = {"url": url, "title": soup.title.get_text(" ", strip=True)[:200] if soup.title else "",
-           "headings": heads, "links": links[:150], "containers": list(dict.fromkeys(boxes))[:30],
-           "images": len(soup.find_all("img")), "visible_chars": len(visible),
-           "script_share": round(sum(len(s) for s in scripts) / max(len(raw), 1), 2),
-           "data_records": records, "blocks": blocks[:40]}
-    if len(visible) <= NB_LOADING_TEXT and (LOADING.match(visible) or JS_NOTICE.search(visible)):
-        out["loading_message"] = True
-    return out
-
-
-def _pick_samples(links: list[dict], landing: str, n: int = 3) -> list[str]:
-    cands = [x["url"] for x in links if ids.normalise_url(x["url"]) != ids.normalise_url(landing)
-             and urlsplit(x["url"]).path.strip("/")]
-    cands.sort(key=lambda u: -urlsplit(u).path.count("/"))
-    step = max(len(cands) // n, 1)
-    return cands[::step][:n]
+SITE_PAGES, SITE_DEPTH, MAX_SITE_SEARCHES, SITE_SEARCH_NAMES = 500, 2, 500, 5
 
 
 def scraper_domains(rid: str | None = None) -> set[str]:
-    """Sites the hand-written database scrapers cover: never given a source_plan."""
+    """Sites the hand-written database scrapers cover: never crawled."""
     from research import search
     import json
     doms = {engine.domain_of(d["url"]) for d in json.loads(search.PERMISSIONS_FILE.read_text())["default_databases"]
@@ -1454,253 +1386,109 @@ def scraper_domains(rid: str | None = None) -> set[str]:
     return doms
 
 
-def _source_plan_queue_key(rid: str) -> str:
-    return f"{_p(rid)}/source_plans/queue.json"
+def _crawls_key(rid: str) -> str:
+    return f"{_p(rid)}/capture/site-crawls.json"
 
 
-def source_plan_queue(rid: str) -> dict:
-    """{"research_id", "domains": {domain: {"state": pending|done|failed, "queued_at",
-    "queued_run", "first_url", "note", "result"}}}."""
-    k = _source_plan_queue_key(rid)
-    return store.read_json(k) if store.exists(k) else {"research_id": rid, "domains": {}}
+def site_crawls(rid: str) -> dict:
+    """{"research_id", "sites": {domain: {"state": done|stopped, "start", "pages", "content",
+    "seeds", "site_pages", "site_depth", "run", "at", "note",
+    "unread": [capture ids of crawled pages with no grade and no climbing word: Extract skips them]}}}."""
+    k = _crawls_key(rid)
+    return store.read_json(k) if store.exists(k) else {"research_id": rid, "sites": {}}
 
 
-def _save_source_plan_queue(rid: str, q: dict, run: str, actor: dict) -> None:
-    q = {k: v for k, v in q.items() if k != "lineage"}
-    lineage.write_json(_source_plan_queue_key(rid), q, research_id=rid, run=run, stage=STAGE, actor=actor)
+def unread_ids(rid: str) -> set[str]:
+    """Capture ids the site crawl found with no climbing signal at all: Extract does not read them
+    unless asked for by id."""
+    return {c for s in site_crawls(rid)["sites"].values() for c in s.get("unread") or []}
 
 
-def _site_page(m: dict) -> bool:
-    return (m.get("status") == "ok" and m.get("source") != "upload" and not m.get("parent")
-            and (m.get("content_type") or "").split(";")[0].strip() in HTML_TYPES and bool(m.get("raw_key")))
-
-
-def queue_source_plans(rid: str, run: str, actor: dict) -> list[str]:
-    """Queue every non-database site with a captured page in this research for one source plan
-    run. Idempotent: a domain already in the queue (in any state) is never queued again."""
-    q = source_plan_queue(rid)
-    skip = scraper_domains(rid)
-    kinds = {x["id"]: x.get("kind") for x in _leads(rid)["leads"]}
-    added = []
-    for m in sorted(manifests(rid), key=lambda m: (m.get("fetched_at") or "", m["url"])):
-        if not _site_page(m) or kinds.get(m.get("lead_id")) == "database":
-            continue
-        d = engine.domain_of(m["url"])
-        if not d or d in skip or d in q["domains"]:
-            continue
-        q["domains"][d] = {"state": "pending", "queued_at": lineage.now(), "queued_run": run,
-                           "first_url": m["url"], "note": None, "result": None}
-        added.append(d)
-    if added:
-        _save_source_plan_queue(rid, q, run, actor)
-    return added
-
-
-def site_pages(rid: str, domain: str) -> list[dict]:
-    """This research's captured HTML pages of one site, once each, in a stable order."""
-    seen, out = set(), []
-    for m in sorted(manifests(rid), key=lambda m: m["url"]):
-        if _site_page(m) and engine.domain_of(m["url"]) == domain and m["capture_id"] not in seen:
-            seen.add(m["capture_id"])
-            out.append(m)
+def roster_names(rid: str) -> dict:
+    """{"crags": [name], "routes": [name]} of this research's roster ({} lists when there is none)."""
+    k = f"{_p(rid)}/roster.json"
+    out = {"crags": [], "routes": []}
+    if not store.exists(k):
+        return out
+    for crag in store.read_json(k).get("crags") or []:
+        if crag.get("name"):
+            out["crags"].append(crag["name"])
+        out["routes"] += [r["name"] for r in crag.get("routes") or [] if r.get("name")]
     return out
 
 
-def _spread(items: list, n: int) -> list:
-    if len(items) <= n:
-        return list(items)
-    step = len(items) / n
-    return [items[int(i * step)] for i in range(n)]
+def _signal_of(m: dict) -> str:
+    """The climbing signal of a captured page from its cleaned text ("some" when it has none)."""
+    from research import climbwords
+    if m.get("status") != "ok" or not m.get("text_key") or not store.exists(m["text_key"]):
+        return "some"
+    text = store.read_bytes(m["text_key"]).decode("utf-8", "replace")
+    return climbwords.signal("\n".join(ln for ln in text.split("\n") if not ln.startswith(("Title: ", "URL: "))))
 
 
-def _source_plan_from(out: dict, domain: str, actor: dict, fallback_url: str) -> dict:
-    r = {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
-         "start_urls": out["start_urls"] or [fallback_url], "follow": out["follow"], "content": out["content"],
-         "max_depth": out["max_depth"], "max_pages": out["max_pages"],
-         "max_images": out.get("max_images", MAX_IMAGES),
-         "image_selector": out.get("image_selector"), "notes": out.get("notes", ""),
-         "agent_needs_browser": out.get("needs_browser"), "written_by": "agent",
-         "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
-         "broken_reason": None}
-    if out.get("needs_browser"):
-        r["notes"] = (r["notes"] + f" The source plan agent says the site needs a browser: "
-                      f"{out.get('needs_browser_reason') or 'no reason given'}.").strip()
-    return r
-
-
-def _browser_source_plan(domain: str, samples: list[dict], actor: dict) -> dict:
-    flagged = [m for m in samples if m.get("needs_browser")]
-    why = (f"{len(flagged)} of {len(samples)} sample pages are drawn by script "
-           f"({flagged[0].get('needs_browser_reason') or 'tagged at capture'})")[:500]
-    return {"domain": domain, "kind": "site", "input_type": None, "status": "draft",
-            "start_urls": [samples[0]["url"]], "follow": [], "content": [], "max_depth": 0, "max_pages": 1, "max_images": 0,
-            "image_selector": None,
-            "needs_browser": True, "needs_browser_reason": why, "written_by": "code",
-            "notes": "Written by code, not the source plan agent: the site's pages need a real browser, so there is "
-                     "nothing to fetch yet. Its pages are kept and listed under 'Pages that need a browser'.",
-            "proposed_by": actor, "proposed_at": lineage.now(), "approved_by": None, "approved_at": None,
-            "broken_reason": None}
-
-
-def _write_preview(rid: str, run: str, actor: dict, source_plan: dict, samples: list[dict], g) -> str:
-    """source_plans/<domain>.preview.json: the links the plan would fetch (judged on the sample
-    pages already saved) and each sample as the app reads it, with its pictures."""
-    every = manifests(rid)
-    shown, raws = [], []
-    for m in samples:
-        text = store.read_bytes(m["text_key"]).decode("utf-8", "replace") if m.get("text_key") and store.exists(m["text_key"]) else None
-        if m.get("status") == "ok" and m.get("raw_key") and _site_page(m):
-            raws.append((store.read_bytes(m["raw_key"]), m["url"]))
-        shown.append({"url": m["url"], "capture_id": m["capture_id"], "status": m["status"], "reason": m.get("reason"),
-                      "text": text,
-                      "images": [{"url": p["url"], "capture_id": p["capture_id"], "status": p["status"]}
-                                 for p in every if p.get("parent") == m["capture_id"]]})
-    pkey = f"{_p(rid)}/source_plans/{source_plan['domain']}.preview.json"
-    lineage.write_json(pkey, {"domain": source_plan["domain"], "source_plan": source_plan, "pages": shown,
-                              "links": engine.planned_links(source_plan, raws)}, research_id=rid,
-                       run=run, stage=STAGE, actor=actor, gate=g,
-                       derived_from=[manifest_key(rid, m["source"], m["capture_id"]) for m in samples])
-    return pkey
-
-
-def analyse_site(rid: str, domain: str, run: str, actor: dict, *, ungated: bool = False) -> dict:
-    """One queued site: {"result", "note", "source_plan"?, "gate"?}. Raises gate.GateClosed when the
-    agent is needed and its gate is closed, AgentError when the agent fails.
-    result: "needs_browser" | "approved" (a plan a human already approved) | "proposed"."""
-    pages = site_pages(rid, domain)
-    if not pages:
-        return {"result": None, "note": "no captured page of this site yet", "pending": True}
-    roots = [m for m in pages if urlsplit(m["url"]).path.strip("/") == ""]
-    samples = (roots[:1] + _spread([m for m in pages if m not in roots[:1]], SOURCE_PLAN_SAMPLES - len(roots[:1])))
-    existing = engine.load(domain)
-    g = None
-    if existing and existing.get("kind") == "site" and existing.get("status") == "approved":
-        rec, result = dict(existing), "approved"
-        note = "an approved source plan already exists: the agent was not asked"
-    elif engine.site_needs_browser([m.get("needs_browser") for m in samples]):
-        rec, result = _browser_source_plan(domain, samples, actor), "needs_browser"
-        note = "needs a browser: source plan written by code, the source plan agent was not asked"
-    else:
-        g = gate.check("source_plan", ungated)
-        usable = [m for m in samples if not m.get("needs_browser")] or samples
-        outs = [outline(store.read_bytes(m["raw_key"]), m["url"], domain) for m in usable]
-        inp = {"domain": domain, "landing": outs[0], "samples": outs[1:] or outs[:1]}
-        out = agents.run_agent("source_plan", inp, call=AGENT_CALL)
-        rec, result, note = _source_plan_from(out, domain, actor, usable[0]["url"]), "proposed", None
-    engine.save(rec)
-    pkey = _write_preview(rid, run, actor, rec, samples, g)
-    return {"result": result, "note": note, "source_plan": rec, "preview_key": pkey, "gate": g,
-            "samples": [m["capture_id"] for m in samples]}
-
-
-@action("source_plan.run", stage="capture",
-        summary="Run the source plan agent once for each site queued in this research (every non-database site, once, on "
-                "pages already captured; no fetching). The source plan is a fetching plan: which links under the site to "
-                "capture. A site whose pages need a browser gets a source plan saying so, without the agent. "
-                "Approval stays with a human",
-        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
-                "properties": {**RID, "domains": {"type": "array", "items": {"type": "string"}},
-                               "max_sites": {"type": "integer", "minimum": 1, "maximum": 200},
-                               "ungated": {"type": "boolean", "description": "run although the source plan agent has not passed its test-split eval; previews are stamped gate=ungated"}}})
-def run_source_plans(actor, research_id, domains=None, max_sites=20, ungated=False):
-    rid = research_id
-    run_id = lineage.start_run(rid, STAGE, actor, {"source_plan.run": domains or "queued", "ungated": ungated})
-    queue_source_plans(rid, run_id, actor)   # sites captured before the queue existed
-    q = source_plan_queue(rid)
-    todo = [d for d, e in q["domains"].items() if e["state"] == "pending" and (not domains or d in domains)][:max_sites]
-    done, stopped = [], None
-    for d in todo:
-        e = q["domains"][d]
-        try:
-            got = analyse_site(rid, d, run_id, actor, ungated=ungated)
-        except gate.GateClosed as err:
-            stopped = str(err)
+def _site_search_seeds(ctx: Ctx, api, backend, domain: str, crags: list[str], stats: dict, limit: int) -> list[str]:
+    """Addresses on `domain` that a search restricted to it returns for the roster's crag names."""
+    out = []
+    budget_error = getattr(api, "SearchBudgetError", None) or type("NoSuchError", (Exception,), {})
+    for name in crags[:SITE_SEARCH_NAMES]:
+        if stats["site_searches"] >= limit:
             break
-        except agents.AgentError as err:
-            if transient(err):   # the site stays queued; the next source_plan.run picks it up
-                stopped = f"source plan agent unavailable (usage limit or claude error with no detail): {str(err)[:200]}"
+        if backend == "serpapi":
+            quota = _quota(api)
+            if quota and (quota["left"] <= quota.get("reserve", 0) or quota["spent_today"] >= quota["daily_limit"]):
                 break
-            e.update(state="failed", note=f"source plan agent failed: {str(err)[:300]}", run=run_id)
-            done.append({"domain": d, "result": "failed", "note": e["note"]})
+        try:
+            results = api.search(f'site:{domain} "{name}"', lang="en", num=10, backend=backend,
+                                 research_id=ctx.research_id, run=ctx.run, actor=ctx.actor, template="site+crag")
+        except budget_error:
+            break
+        except Exception:
             continue
-        if got.get("pending"):
-            e["note"] = got["note"]
-            continue
-        e.update(state="done", result=got["result"], note=got["note"], run=run_id, samples=got["samples"])
-        done.append({"domain": d, "result": got["result"], "note": got["note"],
-                     "preview_key": got["preview_key"], "gate": got["gate"]})
-    _save_source_plan_queue(rid, q, run_id, actor)
-    return {"research_id": rid, "run": run_id, "sites": done, "stopped": stopped,
-            "pending": sorted(d for d, e in q["domains"].items() if e["state"] == "pending"),
-            "next": "a human reads each preview on the Source plans screen, then calls source_plan.approve or source_plan.reject"}
+        stats["site_searches"] += 1
+        out += [r["url"] for r in results if r.get("url") and engine.same_site(r["url"], domain)]
+    return list(dict.fromkeys(out))
 
 
-@action("source_plan.propose", stage="capture",
-        summary="Source plan agent proposes a source plan for a site; three sample pages are fetched as a preview for a human",
-        params={"type": "object", "additionalProperties": False, "required": ["research_id", "url"],
-                "properties": {**RID, "url": {"type": "string", "minLength": 8},
-                               "samples": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
-                               "max_fetches": {"type": "integer", "minimum": 1, "maximum": 100},
-                               "ungated": {"type": "boolean", "description": "run although the source plan agent has not passed its test-split eval; the preview is stamped gate=ungated"}}})
-def propose(actor, research_id, url, samples=None, max_fetches=40, ungated=False):
-    g = gate.check("source_plan", ungated)
+def crawl_site(ctx: Ctx, lead: dict, stats: dict, opts: dict) -> dict:
+    """The site crawl for one lead: engine.crawl's result plus {"seeds", "crawled": bool}."""
+    from research import climbwords
+    rid, url = ctx.research_id, lead["url"]
     domain = engine.domain_of(url)
-    run_id = lineage.start_run(research_id, STAGE, actor, {"source_plan.propose": url, "gate": g})
-    ctx = Ctx(research_id, run_id, actor, make_fetcher(max_fetches))
-    landing = capture_url(ctx, url, content=False)
-    if landing["manifest"]["status"] != "ok":
-        raise RuntimeError(f"landing page not captured: {landing['manifest']['reason']}")
-    lo = outline(landing["raw"], url, domain)
-    outlines = []
-    for s in samples or _pick_samples(lo["links"], url):
-        got = capture_url(ctx, s, content=False)
-        if got["manifest"]["status"] == "ok":
-            outlines.append(outline(got["raw"], s, domain))
-    out = agents.run_agent("source_plan", {"domain": domain, "landing": lo, "samples": outlines}, call=AGENT_CALL)
-    source_plan = _source_plan_from(out, domain, actor, url)
-    engine.save(source_plan)
 
     def cap(u, is_content):
-        return capture_url(ctx, u, source_plan=source_plan, content=is_content)
-    previewed = [got["manifest"] for got in engine.preview(source_plan, cap)]
-    pkey = _write_preview(research_id, run_id, actor, source_plan, previewed, g)
-    shown = store.read_json(pkey)["pages"]
-    return {"research_id": research_id, "run": run_id, "gate": g, "source_plan": source_plan, "preview_key": pkey,
-            "preview": [{"url": p["url"], "status": p["status"], "text_chars": len(p["text"] or ""),
-                         "images": len(p["images"])} for p in shown],
-            "next": "a human reads the preview, then calls source_plan.approve"}
+        return capture_url(ctx, u, lead=lead, content=is_content)
+    doc = site_crawls(rid)
+    done = (doc["sites"].get(domain) or {}).get("state") == "done"
+    if opts["site_pages"] <= 1 or done or lead.get("kind") == "database" or domain in scraper_domains(rid):
+        got = cap(url, True)   # this page (and its pictures) only
+        m = got["manifest"]
+        return {"pages": [m], "content": [m] if m["status"] == "ok" else [], "failed": [] if m["status"] == "ok" else [m],
+                "complete": True, "stopped": None, "crawled": False}
+    names = roster_names(rid)
+    keys = climbwords.name_keys(names["crags"] + names["routes"])
 
-
-@action("source_plan.approve", stage="capture", summary="Approve a proposed source plan so capture.run may use it (human only)",
-        params={"type": "object", "additionalProperties": False, "required": ["domain"],
-                "properties": {**RID, "domain": {"type": "string", "minLength": 1}}})
-def approve(actor, domain, research_id=None):
-    require_human(actor, "approving a source plan")
-    r = engine.load(domain)
-    if not r or r.get("kind") != "site":
-        raise LookupError(f"no site source plan for {domain!r}")
-    r.update(status="approved", approved_by=actor, approved_at=lineage.now(), broken_reason=None)
-    engine.save(r)
-    out = {"domain": domain, "source_plan": r}
-    if research_id:
-        out["research_id"] = research_id
-    return out
-
-
-@action("source_plan.reject", stage="capture",
-        summary="Reject a proposed source plan after reading its preview, with a reason; capture.run never uses it (human only)",
-        params={"type": "object", "additionalProperties": False, "required": ["domain"],
-                "properties": {**RID, "domain": {"type": "string", "minLength": 1},
-                               "reason": {"type": "string", "maxLength": 1000}}})
-def reject(actor, domain, research_id=None, reason=None):
-    require_human(actor, "rejecting a source plan")
-    r = engine.load(domain)
-    if not r or r.get("kind") != "site":
-        raise LookupError(f"no site source plan for {domain!r}")
-    r.update(status="rejected", rejected_by=actor, rejected_at=lineage.now(), reject_reason=reason,
-             approved_by=None, approved_at=None)
-    engine.save(r)
-    out = {"domain": domain, "source_plan": r}
-    if research_id:
-        out["research_id"] = research_id
-    return out
+    def raw_fetch(u):
+        try:
+            r = ctx.fetcher.fetch(u)
+        except fetchmod.FetchCapReached:
+            return None
+        return r["content"] if r.get("ok") else None
+    seeds = [u for u in engine.sitemap_locs(raw_fetch, url) if climbwords.relevance(u, "", keys) >= 3]
+    if not seeds and opts.get("api") is not None:
+        seeds = _site_search_seeds(ctx, opts["api"], opts["backend"], domain, names["crags"], stats,
+                                   opts["max_site_searches"])
+    res = engine.crawl(url, cap, keys=keys, max_pages=opts["site_pages"], max_depth=opts["site_depth"],
+                       seeds=seeds, signal=_signal_of,
+                       never=[x["url"] for x in _leads(rid)["leads"]
+                              if x.get("url") and x.get("state") in ("rejected", "parked") and x["id"] != lead["id"]])
+    ok = [m for m in res["pages"] if m["status"] == "ok"]
+    doc = site_crawls(rid)
+    doc["sites"][domain] = {"state": "done" if res["complete"] else "stopped", "start": url, "pages": len(ok),
+                            "content": len(res["content"]), "seeds": len(seeds), "site_pages": opts["site_pages"],
+                            "site_depth": opts["site_depth"], "run": ctx.run, "at": lineage.now(),
+                            "unread": sorted(set(res["unread"]) | set((doc["sites"].get(domain) or {}).get("unread") or [])),
+                            "note": res["stopped"] or (f"{res['left']} more links were waiting at the page limit"
+                                                       if res.get("left") and len(ok) >= opts["site_pages"] else None)}
+    lineage.write_json(_crawls_key(rid), {k: v for k, v in doc.items() if k != "lineage"}, research_id=rid,
+                       run=ctx.run, stage=STAGE, actor=ctx.actor)
+    return {**res, "seeds": len(seeds), "crawled": True}

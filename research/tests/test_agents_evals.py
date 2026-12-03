@@ -70,7 +70,7 @@ def test_run_agent_rejects_bad_input(agent_dir):
 
 
 def test_real_agent_folders_load():
-    for name in ("survey", "source_plan", "extraction", "picture", "matching"):
+    for name in ("survey", "extraction", "picture", "matching"):
         a = agents.load(name)
         assert a["config"]["model"] and "pass_marks" in a["config"]
 

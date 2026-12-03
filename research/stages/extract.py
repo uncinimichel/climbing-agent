@@ -553,6 +553,14 @@ def _is_image(e: dict) -> bool:
     return (e.get("content_type") or "").startswith("image/")
 
 
+def waiting(research_id: str, entries: dict) -> list[dict]:
+    """Pages Extract has still to read: they have text, are not extracted yet, and are not
+    pages the site crawl found with no climbing signal at all (capture.unread_ids)."""
+    from research.stages import capture
+    unread = capture.unread_ids(research_id)
+    return [e for e in entries.values() if _text_key(e) and not _done(research_id, e) and e["capture_id"] not in unread]
+
+
 def _text_key(e: dict) -> str | None:
     if e.get("status") != "ok" or _is_image(e) or e.get("text_status") in ("not_extracted", "none", "needs_browser"):
         return None
@@ -601,7 +609,7 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
             raise LookupError(f"unknown capture ids: {', '.join(missing)}")
         todo = [entries[c] for c in captures]
     else:
-        todo = [e for e in entries.values() if _text_key(e) and not _done(research_id, e)]
+        todo = waiting(research_id, entries)
     todo = [e for e in todo if _text_key(e)]
     skipped = len(todo) - len(todo[:limit]) if limit else 0
     todo = todo[:limit] if limit else todo
