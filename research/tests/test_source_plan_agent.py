@@ -169,69 +169,107 @@ def test_site_browser_tag_is_half_the_pages():
     assert not engine.site_needs_browser([])
 
 
-# -- 3. the eval: gold builder and scorer ---------------------------------------------------------
+# -- 3. the eval: saved site copies, navigation styles, replaying the plan ---------------------------
 
-def _cache(site, url, raw):
-    k = W.url_key(url)
-    store.write_bytes(f"{W.OUT}/{site}-cache/{k}.html", raw)
-    store.write_json(f"{W.OUT}/{site}-cache/{k}.json", {"url": url, "ok": True, "content_type": "text/html"})
-    return f"{W.OUT}/{site}-cache/{k}.html"
+def index_page(links):
+    return ("<html><head><title>Routes</title></head><body><h1>All areas</h1><form><input type='search' name='q'></form>"
+            + "".join(f'<a href="{u}">{u}</a>' for u in links) + "</body></html>").encode()
 
 
-def _draft(i, url, name, grade):
-    return {"id": f"prose-{i}", "status": "draft", "source": f"prose-{D}", "url": url, "language": "en",
-            "routes": [{"fields": {"name": {"value": name, "quote": name}, "grade": {"value": grade, "quote": grade}},
-                        "pitch_grades": []}]}
+ABOUT = b"<html><head><title>About</title></head><body><h1>About us</h1><p>We are a small team. Write to us.</p></body></html>"
 
 
-def test_gold_builder_holds_other_pages_and_never_uses_test_items():
-    urls = [f"https://{D}/route/{n}" for n in ("a", "b", "c", "d", "e")]
-    for u, g in zip(urls, ("6a+", "5c", "7a", "6b", "4c")):
-        _cache("prose", u, route_page(u.rsplit("/", 1)[1], g))
-    store.write_bytes(f"{W.OUT}/prose-drafts.jsonl", "".join(
-        json.dumps(_draft(i, u, u.rsplit("/", 1)[1], g)) + "\n" for i, (u, g) in enumerate(zip(urls[:2], ("6a+", "5c")))).encode())
-    test_url = "https://www.ukclimbing.com/logbook/c/r1"     # an extraction TEST item: never used
-    _cache("ukc", test_url, route_page("Secret"))
-    store.write_bytes(f"{W.OUT}/ukc-items.jsonl", (json.dumps({"id": "u1", "input": {"url": test_url},
-                                                                  "expected": {"routes": []}}) + "\n").encode())
-    store.write_json(f"{W.OUT}/ukc-split.json", {"dev": [], "test": ["u1"]})
+def _save_site(pages: dict, start="/"):
+    """pages: {path: (raw, depth)} -> a snapshot and its cached pages, as gold.fetch leaves them."""
+    snap = {"domain": D, "start": f"https://{D}{start}", "pages": []}
+    for path, (raw, depth) in pages.items():
+        url = f"https://{D}{path}"
+        store.write_bytes(f"{rgold.OUT}/site-cache/{W.url_key(url)}.html", raw)
+        snap["pages"].append({"url": url, "depth": depth,
+                              "links": [u for u in engine.links(raw, url) if engine.same_site(u, D)]})
+    store.write_json(rgold.snap_key(D), snap)
+    return snap
+
+
+def deep_site():
+    grades = ("5a", "5b", "5c", "6a", "6b", "6c")
+    routes = {f"/route/r{i}": (route_page(f"Via R{i}", f"{g}+", f"{200 + 10 * i} m").replace(
+        b"</article>", f"<p>Pitch 1 of route {i}: {g}. Pitch 2 of route {i}: {g}+. Climb the crag {i}.</p></article>".encode()), 2)
+              for i, g in enumerate(grades)}
+    return {"/": (index_page(["/area/north", "/about"]), 0), "/about": (ABOUT, 1),
+            "/area/north": (index_page(list(routes)), 1), **routes}
+
+
+PLAN = {"start_urls": [f"https://{D}/"], "follow": [r"/area/"], "content": [r"/route/r\d+$"], "max_depth": 2,
+        "max_pages": 50, "notes": "areas then routes"}
+
+
+def test_gold_item_is_one_site_with_code_labels_and_a_style():
+    _save_site(deep_site())
     got = rgold.build()
-    assert [it["id"] for it in got["items"]] == [f"source_plan-{D}-1", f"source_plan-{D}-2"]
-    for it in got["items"]:
-        held = {h["url"] for h in it["expected"]["held"]}
-        samples = {s["url"] for s in it["expected"]["samples"]}
-        assert len(held) == 1 and not held & samples and 3 <= len(samples) <= 5
-        assert it["source"] == f"prose-{D}" and it["domain"] == D and it["kind"] == "unknown"
-        assert "ukclimbing" not in json.dumps(it)
-    side = rgold.split_of(D)
-    assert got["split"][side] == [it["id"] for it in got["items"]]   # a site is wholly on one side
-    assert "Seven pitches" not in json.dumps([it["input"] for it in got["items"]])   # outlines only
+    it = got["items"][0]
+    assert [x["id"] for x in got["items"]] == [f"plan-{D}"] and it["source"] == "deep" and it["domain"] == D
+    labels = {urlpath(p["url"]): p["label"] for p in it["expected"]["pages"]}
+    assert labels["/about"] == "other" and labels["/route/r0"] == "climbing"
+    assert it["expected"]["has_search"] and "has_search" in it["tags"]
+    assert sum(p["sample"] for p in it["expected"]["pages"]) == 1 + rgold.MAX_SAMPLES
+    assert "Seven pitches" not in json.dumps(it["input"])                      # outlines only
+    assert got["split"][rgold.split_of(D)] == [it["id"]]                       # a site is wholly on one side
 
 
-def _gold_item(raw_url="https://climb.example/route/alpha"):
-    k = _cache("prose", raw_url, route_page("Via Alpha"))
-    s = [_cache("prose", f"https://{D}/route/s{i}", route_page(f"S{i}")) for i in range(3)]
-    return {"id": "source_plan-x-1", "source": f"prose-{D}", "kind": "blog", "domain": D,
-            "input": {"domain": D, "landing": capture.outline(route_page("S0"), f"https://{D}/route/s0", D), "samples": []},
-            "expected": {"held": [{"id": "p", "url": raw_url, "cache": k, "group": "prose",
-                                   "probes": [["grade", "quote", "6a+"], ["name", "quote", "Via Alpha"],
-                                              ["length", "metres", 250]]}],
-                         "samples": [{"url": f"https://{D}/route/s{i}", "cache": c, "needs_browser": False}
-                                     for i, c in enumerate(s)],
-                         "needs_browser": False, "needs_browser_reason": None}}
+def urlpath(u):
+    return "/" + u.split("/", 3)[3]
 
 
-def test_scorer_asks_whether_the_plan_fetches_the_known_route_pages():
+def _pages(spec):
+    return [{"url": f"https://{D}{p}", "depth": d, "label": lab, "links": links} for p, d, lab, links in spec]
+
+
+def test_navigation_styles_are_worked_out_in_code():
+    two = [(f"/r{i}", 1, "climbing", []) for i in range(3)]
+    assert rgold.style_of(_pages([("/", 0, "climbing", [])]), [False]) == "single"
+    assert rgold.style_of(_pages([("/", 0, "other", [])] + two), [False] * 4) == "list"
+    assert rgold.style_of(_pages([("/", 0, "other", [f"https://{D}/page/2"])] + two), [False] * 4) == "paged"
+    assert rgold.style_of(_pages([("/", 0, "other", [])] + [(f"/a/r{i}", 2, "climbing", []) for i in range(3)]),
+                          [False] * 4) == "deep"
+    assert rgold.style_of(_pages([("/", 0, "other", [])] + two), [True, True, False, False]) == "needs_browser"
+
+
+def test_candidates_never_include_database_or_held_out_sites():
+    doms = {c["domain"] for c in rgold.candidates()}
+    assert not doms & {"ukclimbing.com", "thecrag.com", "camptocamp.org", "multi-pitch.com"}
+    assert all("/feeds/" not in c["start"] and "alt=json" not in c["start"] for c in rgold.candidates())
+
+
+def test_a_refused_site_is_skipped_with_the_reason():
+    store.write_json(rgold.snap_key(D), {"domain": D, "start": f"https://{D}/", "pages": [], "refused": "robots"})
+    got = rgold.build()
+    assert got["items"] == [] and got["skipped"] == [{"domain": D, "why": "refused: robots"}]
+
+
+def _gold_item():
+    _save_site(deep_site())
+    return rgold.build()["items"][0]
+
+
+def test_scorer_replays_the_plan_on_the_saved_copy():
     it = _gold_item()
-    assert rscorer.score(it["expected"], GOOD) == {"pages_found": 1.0, "needs_browser_right": 1.0, "junk_kept": 0.0}
-    bad = rscorer.score(it["expected"], BAD)
-    assert bad["pages_found"] == 0.0 and rscorer.explain(it["expected"], BAD)[0]["url"].endswith("/route/alpha")
-    broad = rscorer.score(it["expected"], {**GOOD, "content": [".*"]})
-    assert broad["pages_found"] == 1.0 and broad["junk_kept"] == 1.0
-    assert rscorer.score(it["expected"], {**GOOD, "content": ["("]})["pages_found"] == 0.0     # does not compile
-    assert rscorer.score(it["expected"], {**GOOD, "needs_browser": True})["needs_browser_right"] == 0.0
+    good = rscorer.score(it["expected"], PLAN)
+    assert good["reached"] == 1.0 and good["pages_found"] == 1.0 and good["needs_browser_right"] == 1.0
+    assert good["junk_fetched"] == 0.0
+    shallow = rscorer.score(it["expected"], {**PLAN, "follow": []})         # right patterns, cannot get there
+    assert shallow["pages_found"] == 1.0 and shallow["reached"] == 0.0
+    assert rscorer.explain(it["expected"], {**PLAN, "follow": []})[0]["why"] == "content pattern matches but the crawl never gets there"
+    wrong = rscorer.score(it["expected"], {**PLAN, "content": ["/topo/"]})
+    assert wrong["reached"] == 0.0 and wrong["pages_found"] == 0.0
+    broad = rscorer.score(it["expected"], {**PLAN, "follow": [".*"], "content": [".*"]})
+    assert broad["reached"] == 1.0 and broad["junk_fetched"] > 0
+    assert rscorer.score(it["expected"], {**PLAN, "max_pages": 2})["reached"] == 0.0     # the page limit counts
+    assert rscorer.score(it["expected"], {**PLAN, "content": ["("]})["reached"] == 0.0   # does not compile
+    assert rscorer.score(it["expected"], {**PLAN, "needs_browser": True})["needs_browser_right"] == 0.0
     shell = {**it["expected"], "needs_browser": True}
-    assert rscorer.score(shell, {**BAD, "needs_browser": True})["pages_found"] == 1.0
+    assert rscorer.score(shell, {**PLAN, "needs_browser": True})["reached"] == 1.0
+    assert rscorer.score(shell, PLAN)["reached"] == 0.0
 
 
 def _write_gold(items, side="dev"):
@@ -242,10 +280,10 @@ def _write_gold(items, side="dev"):
 
 def test_eval_runs_through_the_harness_and_fails_on_missed_pages():
     _write_gold([_gold_item()])
-    r = rscorer.evaluate("dev", call=lambda p, m, t: json.dumps(BAD))
-    assert r["metrics"]["pages_found"] < 1 and not r["passed"]
+    r = rscorer.evaluate("dev", call=lambda p, m, t: json.dumps({**PLAN, "content": ["/topo/"]}))
+    assert r["metrics"]["reached"] < 1 and not r["passed"]
     rows = store.read_jsonl(r["items_file"])
-    assert rows[0]["source"] == f"prose-{D}" and rows[0]["kind"] == "blog" and rows[0]["domain"] == D
+    assert rows[0]["source"] == "deep" and rows[0]["domain"] == D
 
 
 def test_eval_stops_cleanly_at_the_usage_limit(monkeypatch):
@@ -273,14 +311,14 @@ def test_eval_caches_agent_replies_by_input(monkeypatch):
         if self.dry_run:
             raise cleanmodes.UsageLimit("dry run")
         calls.append(1)
-        store.write_json(k, {"result": json.dumps(GOOD)})
-        return json.dumps(GOOD)
+        store.write_json(k, {"result": json.dumps(PLAN)})
+        return json.dumps(PLAN)
     monkeypatch.setattr(cleanmodes.Caller, "__call__", fake_claude)
     r = rscorer.evaluate("dev")
-    assert r["metrics"]["pages_found"] == 1.0 and len(calls) == 1
+    assert r["metrics"]["reached"] == 1.0 and len(calls) == 1
     rscorer.evaluate("dev")
     assert len(calls) == 1                                          # second run: all from the cache
-    assert evalkit.load_gold("source_plan")[0]["id"] == "source_plan-x-1"
+    assert evalkit.load_gold("source_plan")[0]["id"] == f"plan-{D}"
 
 
 def test_usage_limit_leaves_the_site_queued(fake_site, monkeypatch):
