@@ -26,7 +26,9 @@
     "isbn": {"type": ["string", "null"]},
     "notes": {"type": "string"},
     "source_kind": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/source_kind"}],
-                    "description": "database, blog, guidebook, forum or scan: set by a person in Survey (leads.set_kind); unknown is null"}
+                    "description": "database, blog, guidebook, forum or scan: set by a person in Survey (leads.set_kind); unknown is null"},
+    "needs_browser": {"type": ["boolean", "null"], "description": "pages captured from this lead's domain in this research were tagged needs_browser (rolled up by capture; null or absent: none)"},
+    "needs_browser_reason": {"type": ["string", "null"], "maxLength": 700, "description": "the roll-up: how many of the domain's captured pages need a browser, and why"}
   },
   "allOf": [
     {"if": {"properties": {"kind": {"enum": ["database", "website", "social", "search_result"]}}},

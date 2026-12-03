@@ -1,7 +1,7 @@
 // Survey: leads grouped by kind. Approve, park or reject; add a link, book or note;
 // attach a local file with a rights label. Nothing is captured until a human approves.
 import { call, upload } from '../api.js';
-import { h, clear, chip, domain, toast, ext, actorName, short } from '../dom.js';
+import { h, clear, chip, browserChip, domain, toast, ext, actorName, short } from '../dom.js';
 import { state, rail, setKeys, refresh, go, href } from '../app.js';
 import { startButton } from '../runs.js';
 
@@ -50,7 +50,8 @@ export async function render(ctx) {
           h('span', { class: 'tick ' + ({ approved: 'y', captured: 'c', parked: 'p', rejected: 'x', failed: 'f' }[l.state] || '') }),
           h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, l.title), h('div', { class: 'dm' }, l.url ? domain(l.url) : (l.isbn ? `ISBN ${l.isbn}` : short(l.notes, 80)))),
           h('div', { class: 'chips' }, chip(l.language || '?', 'lang'), chip(PERM_LABEL[l.permission.status] || l.permission.status, l.permission.status),
-            chip((l.rights || 'no rights label').replace(/_/g, ' ')), chip(l.state, 's-' + l.state))))));
+            chip((l.rights || 'no rights label').replace(/_/g, ' ')), chip(l.state, 's-' + l.state),
+            l.needs_browser ? browserChip(l.needs_browser_reason) : null)))));
     }
     if (!vis.length) center.append(h('div', { class: 'empty' }, h('b', {}, 'No leads match this filter.'), 'Pick another filter, or add a lead on the right.'));
     center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' });
@@ -87,6 +88,7 @@ export async function render(ctx) {
             h('dd', {}, h('select', { class: 'inp', style: { padding: '1px 4px' }, onchange: e => act('leads.set_kind', { kind: e.target.value || null }) },
               h('option', { value: '' }, 'unknown'), ['database', 'blog', 'guidebook', 'forum', 'scan'].map(k => h('option', { value: k, selected: l.source_kind === k }, k)))),
             h('dt', {}, 'State'), h('dd', {}, chip(l.state, 's-' + l.state), l.state_reason ? ` ${l.state_reason}` : ''),
+            l.needs_browser ? [h('dt', {}, 'Pages'), h('dd', {}, browserChip(l.needs_browser_reason), ' ', l.needs_browser_reason || '')] : null,
             h('dt', {}, 'Found by'), h('dd', {}, actorName(l.found_by), l.found_in_run ? ` · ${l.found_in_run}` : '', l.found_via?.query ? ` · “${l.found_via.query}”` : ''),
             l.isbn ? [h('dt', {}, 'ISBN'), h('dd', {}, l.isbn)] : null,
             l.notes ? [h('dt', {}, 'Notes'), h('dd', { style: { whiteSpace: 'pre-wrap' } }, l.notes)] : null),

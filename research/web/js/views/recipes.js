@@ -2,7 +2,7 @@
 // was tried on three sample pages. Here a person reads each sample (captured text beside its
 // address, the pictures it would keep) and approves the recipe. Text is shown escaped.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, ext, ago, short, domain } from '../dom.js';
+import { h, clear, chip, toast, confirmDlg, ext, ago, short, domain, browserChip } from '../dom.js';
 import { rail, setKeys, refresh, href } from '../app.js';
 import { thumb } from '../evidence.js';
 
@@ -30,6 +30,7 @@ export async function render({ rid, main, rest }) {
         h('div', { class: 'row wrap', style: { fontSize: '13px' } },
           chip(r.status || '?', r.waiting ? 's-found' : r.status === 'approved' ? 's-captured' : 's-failed'),
           r.gate === 'ungated' ? chip('ungated', 'gate') : null,
+          r.needs_browser ? browserChip(`${r.needs_browser.needs_browser} of ${r.needs_browser.pages} captured pages from ${r.domain}: ${r.needs_browser.reason}`) : null,
           h('span', { class: 'muted' }, `${ok} of ${r.pages.length} sample pages captured${r.proposed_at ? ` · proposed ${ago(r.proposed_at)}` : ''}`))),
       h('div', { class: 'pane-b' },
         h('p', { class: 'note', style: { marginTop: 0 } }, 'Read each sample as the extraction agent would: is it the climbing content, are the right pictures kept? The recipe only chooses which pages to fetch; it never cuts content out of a page.'),
@@ -37,6 +38,7 @@ export async function render({ rid, main, rest }) {
           h('div', { class: 'rs-addr' }, h('span', { class: 'eyebrow' }, `Sample ${i + 1}`),
             h('div', { class: 'rs-url' }, ext(p.url, short(p.url, 90))),
             h('div', { class: 'row wrap' }, chip(p.status, p.status === 'ok' ? 's-captured' : 's-failed'),
+              p.needs_browser ? browserChip(p.needs_browser_reason) : null,
               p.text_chars ? h('span', { class: 'muted' }, `${p.text_chars.toLocaleString()} characters`) : null,
               h('span', { class: 'muted' }, `${p.images.length} picture${p.images.length === 1 ? '' : 's'}`)),
             p.reason ? h('div', { class: 'warnbox', style: { marginTop: '6px' } }, p.reason) : null),

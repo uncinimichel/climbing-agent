@@ -165,3 +165,25 @@ def test_lead_source_kind_optional_and_closed():
         validate("lead", {**lead, "source_kind": k})
     with pytest.raises(SchemaError):
         validate("lead", {**lead, "source_kind": "guessed"})
+
+
+def test_capture_cleaning_mode_and_needs_browser_optional():
+    cap = copy.deepcopy(VALID["capture"])
+    validate("capture", cap)   # older captures have none of the new fields
+    for mode in ("minimal", "trimmed", "fallback", None):
+        validate("capture", {**cap, "text_mode": mode})
+    validate("capture", {**cap, "text_status": "needs_browser", "needs_browser": True,
+                         "needs_browser_reason": "an empty app root (#app)"})
+    validate("capture", {**cap, "needs_browser": False, "needs_browser_reason": None})
+    for bad in ({"text_mode": "everything"}, {"needs_browser": "yes"}, {"text_status": "browser"},
+                {"needs_browser_reason": "x" * 501}):
+        with pytest.raises(SchemaError):
+            validate("capture", {**cap, **bad})
+
+
+def test_lead_needs_browser_roll_up_optional():
+    lead = copy.deepcopy(VALID["lead"])
+    validate("lead", {**lead, "needs_browser": True, "needs_browser_reason": "1 of 3 captured pages ..."})
+    validate("lead", {**lead, "needs_browser": None})
+    with pytest.raises(SchemaError):
+        validate("lead", {**lead, "needs_browser": "maybe"})

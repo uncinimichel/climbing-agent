@@ -360,3 +360,78 @@ element). `--offline` builds from the cache.
   `prose-items.jsonl` + `prose-split.json`. Drafts are never gold until approved.
 - Shared plumbing: `gold_web.py`. Merging these files into `items.jsonl` is left to
   `build_gold.py`. Tests: `research/tests/test_gold_sites.py` (hand-made fixtures only).
+
+## Page cleaning modes
+
+`capture.clean_html(raw, url, selector=None, mode="trimmed")` has three modes (`capture.CLEAN_MODES`);
+every mode keeps the same output conventions ("Title:"/"URL:" lines, `[text](url)` links,
+`[image: alt](url)` pictures, `#` headings, `- ` list items, ` | ` after table cells).
+
+- `trimmed`: the main element only, page furniture removed (the cleaner described above).
+- `minimal`: the whole `<body>` (a selector is ignored); removed are only script, style,
+  noscript, template, svg and iframe, elements hidden from a reader (`hidden`,
+  `aria-hidden="true"`, inline `display:none` / `visibility:hidden`), inline `data:` images,
+  form CONTROLS (input, select, button, textarea; the form's own text stays) and exact
+  repeated blocks. Navigation, headers, footers, sidebars and comments stay.
+- `fallback`: trimmed, unless it keeps under `FALLBACK_SHARE` (0.8) of minimal's text; then minimal.
+
+Capture and Extract use `capture.DEFAULT_CLEAN_MODE` (now `minimal`: the owner chose to trim
+the least; `fallback` picked minimal on 60 of 64 measured pages anyway) through
+`capture.derive()` / `derive_text()`; the mode is recorded on the capture (`text_mode`,
+optional; absent = an older capture, made with trimmed). Gold builders call `clean_html`
+without a mode and keep `trimmed`. Old captures are never rewritten automatically:
+`capture.reclean` (agents allowed, no fetching; `mode=`, `write=true`) and
+`python -m research.loops.cleantext <rid> --mode M [--write]` re-clean a research from its
+saved raw pages, report the evidence quotes the new text would lose and rewrite only pages
+that lose none.
+
+Measured loop (dev only): `python -m research.loops.cleanmodes [--workers 3] [--limit N]`
+runs the real extraction agent (extract.process + the extraction scorer) on the UKC and
+theCrag DEV gold pages and the prose DRAFTS (unapproved; never multi-pitch, never test) with
+each mode's text. Replies are cached by prompt hash in `_loops/cleanmodes/cache/` (a rerun
+costs nothing); a usage-limit reply stops the run with `progress.json` and no report.
+Report in `_loops/cleanmodes/<date>/report.{md,json}` + `rows.jsonl`: scorer metrics per
+mode and group, expected values absent from the input, characters and tokens per page,
+quotes found only in minimal's extra text, seconds per page.
+
+Result 2026-12-03 (64 pages, sonnet, one sample per mode): no mode lost an expected value
+(0 of 752 absent: the gold was written from trimmed text, so this cannot show what trimmed
+drops). Minimal: name 0.63 vs 0.76, grade 0.73 vs 0.80, invented 0 vs 4. Where minimal is
+worse: UKC "Route of Interest" side cards not extracted (6 pages), route names taken with
+their crag from the page title ("Im Reich der Sonne - Stafflacher Wand", "Brento (Monte) –
+Speranza"; 5 pages), three sidebar routes extracted on one ukclimbing.com article. Where minimal is
+better: the facts boxes trimmed drops (multilargo: pitch count, gear, first ascent, access;
+gulliver: "Grado massimo", "Sviluppo"), quoted on 14 pages but not in the drafts. Fallback
+at 0.8 chose minimal on 60 of 64 pages (minimal carries ~4x the text: navigation), so it
+scores like minimal; the ratio does not separate "trimmed lost content" (gulliver 0.20) from
+"minimal adds a menu" (UKC route pages 0.07-0.13). Page text 2.7k -> 11k characters
+(median); input tokens per call 31k -> 35k median (+12% over the run, the claude -p fixed
+part included); wall time 10 s median either way.
+
+## Pages that need a browser
+
+`capture.browser_check(raw, content_type)` decides at capture time, mechanically, whether a
+saved HTML page is drawn by script. Tagged when:
+
+- the visible text (outside script/style/noscript/template) is at most 200 characters and only
+  a loading message ("Loading...", "Caricamento in corso", ...); or
+- under 1000 visible characters AND a script-app mark: an empty app root (`#app`, `#root`,
+  `#__next`, `#__nuxt`, ...), an "enable JavaScript" notice, inline script at least half the
+  page's bytes, or a large inline JSON state (`application/json` >= 20 kB, `__NEXT_DATA__`,
+  `__NUXT__`, `__INITIAL_STATE__`...); or
+- an inline data table (a JSON array of >= 10 records with >= 3 shared keys, e.g. UKC's
+  `table_data = [...]`) whose most readable column (names) is >= 60% absent from the visible
+  text: the list is drawn by script.
+
+A low visible-text share alone does not decide (ordinary magazine pages here run at 1-3%).
+On the saved pages it tags all 26 UKC crag pages and nothing else (0 of 18 real captures,
+119 UKC route pages, 20 theCrag pages, 53 prose pages). The capture records
+`needs_browser`, `needs_browser_reason` and `text_status: "needs_browser"` (the text is
+kept for a person to look at, not trusted); Extract never runs the agent on it (listed
+under `needs_browser` in the extract.run result); `inbox.list` shows one item "Pages that
+need a browser" (blocks nothing) and `activity.pages_needing_browser`; `capture.status`
+lists the pages and the roll-up per domain (`capture.browser_domains`), which capture.run
+also stores on every lead of that domain (`needs_browser`, `needs_browser_reason`).
+The web app shows a "needs a browser" chip (title: why) on the captures-per-source table
+and list (Roster screen), on leads, on recipes and in the capture text pane. Fetching with a
+headless browser is not built.

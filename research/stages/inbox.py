@@ -100,6 +100,15 @@ def inbox(actor, research_id):
         items.append(_item("capture", "recipes_to_approve", "Site recipes waiting for approval (preview fetched)", recipes,
                            "capture of more than the landing page of those sites", "recipe.approve"))
 
+    browser = capture.browser_pages(rid)
+    if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser
+        items.append(_item("capture", "needs_browser", "Pages that need a browser (drawn by script: text not trusted, not extracted)",
+                           [b["capture_id"] for b in browser],
+                           "nothing now: a later deployment can fetch these with a headless browser",
+                           "capture.status (no action yet)",
+                           {"blocks": False, "domains": capture.browser_domains(rid),
+                            "pages": [{k: b[k] for k in ("capture_id", "url", "reason")} for b in browser[:SHOW]]}))
+
     q = capture._load_queue(rid)
     done = {j["id"] for j in q["jobs"] if j["state"] != "pending"}
     searches = [j["id"] for j in capture._wanted_jobs(rid, searches=True)
@@ -168,6 +177,8 @@ def inbox(actor, research_id):
                                   "paused": bool(any(s.get("pending") for s in jobs.values()))},
                 "pages_waiting_for_extraction": {"count": len(waiting), "items": waiting[:SHOW],
                                                  "action": "extract.run", "who": _who("extract.run")},
+                "pages_needing_browser": {"count": len(browser), "items": [b["capture_id"] for b in browser][:SHOW],
+                                          "note": "not extracted: their saved HTML is drawn by script"},
                 "last_runs": last}
     return {"research_id": rid, "waiting_for_human": items,
             "total": sum(i["count"] for i in items), "activity": activity}

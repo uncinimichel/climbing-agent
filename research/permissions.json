@@ -17,6 +17,7 @@
   "capture.plan":     ["human", "agent"],
   "capture.run":      ["human", "agent"],
   "capture.status":   ["human", "agent"],
+  "capture.reclean":  ["human", "agent"],
   "recipe.propose":   ["human", "agent"],
   "recipe.approve":   ["human"],
   "recipe.reject":    ["human"],

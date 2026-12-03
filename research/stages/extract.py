@@ -554,7 +554,7 @@ def _is_image(e: dict) -> bool:
 
 
 def _text_key(e: dict) -> str | None:
-    if e.get("status") != "ok" or _is_image(e) or e.get("text_status") in ("not_extracted", "none"):
+    if e.get("status") != "ok" or _is_image(e) or e.get("text_status") in ("not_extracted", "none", "needs_browser"):
         return None
     for k in (e.get("text_key"), e["raw_key"].rsplit(".", 1)[0] + TEXT_SUFFIX if e.get("raw_key") else None):
         if k and store.exists(k):
@@ -594,6 +594,7 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
     g = gate.check_all(["extraction"] + (["picture"] if label_pictures else []), ungated)
     p = ids.research_prefix(research_id)
     entries = manifest(research_id)
+    browser = sorted(c for c, e in entries.items() if e.get("status") == "ok" and e.get("text_status") == "needs_browser")
     if captures:
         missing = [c for c in captures if c not in entries]
         if missing:
@@ -605,7 +606,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
     skipped = len(todo) - len(todo[:limit]) if limit else 0
     todo = todo[:limit] if limit else todo
     result = {"research_id": research_id, "run": None, "pages": 0, "records": [], "names_only": 0,
-              "repairs": 0, "descent_rejected": [], "leftovers": 0, "failed": [], "left_for_later": skipped}
+              "repairs": 0, "descent_rejected": [], "leftovers": 0, "failed": [], "left_for_later": skipped,
+              "needs_browser": [c for c in browser if not captures or c in captures]}
     if not todo:
         return result
     run_id = lineage.start_run(research_id, STAGE, actor, {"captures": [e["capture_id"] for e in todo], "gate": g})

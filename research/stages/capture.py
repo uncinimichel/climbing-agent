@@ -1,6 +1,6 @@
 """Stage 4, Capture: raw pages, pictures and files, verbatim, plus the search queue.
 
-Actions: capture.plan, capture.run, capture.status, recipe.propose, recipe.approve, recipe.reject.
+Actions: capture.plan, capture.run, capture.status, capture.reclean, recipe.propose, recipe.approve, recipe.reject.
 
 Storage, per research (raw is private, never published):
 
@@ -69,7 +69,8 @@ ICON_WORDS = re.compile(r"icon|logo|sprite|avatar|emoji|smil(?:e|ey|ies)|emotico
 DROP_TAGS = ["script", "style", "noscript", "template", "iframe", "svg", "form", "button", "nav",
              "footer", "aside", "input", "select"]
 BLOCKS = ["p", "div", "section", "article", "ul", "ol", "table", "tr", "dl", "dt", "dd", "pre",
-          "blockquote", "figure", "figcaption", "caption", "header", "main"]
+          "blockquote", "figure", "figcaption", "caption", "header", "main",
+         "nav", "footer", "aside", "form", "fieldset", "details", "summary", "address"]
 
 
 # -- small helpers ---------------------------------------------------------------
@@ -213,6 +214,7 @@ BBCODE = re.compile(r"\[/?(?:url|img|youtube|video|quote|b|i|u|s|size|color|cent
 LAZY_SRC = ("data-src", "data-lazy-src", "data-original", "data-lazy", "data-srcset", "srcset")
 JUNK_LINES = re.compile(r"^(?:[-–•·*]|&nbsp;|werbung|anzeige|advertisement|pubblicità|publicité|publicidad|"
                         r"\[permission to view this media is denied\])$", re.I)
+EMPTY_BULLET = re.compile(r"^(?:[-–•·*]|&nbsp;)$")   # a list item left empty (our own "- " with nothing after)
 MODIFIER = re.compile(r"^(?:[Hh]as|[Ww]ith|[Ww]ithout|[Nn]o|[Ii]s|[Ss]how|[Hh]ide|[Cc]an)(?:[-_]|(?=[A-Z]))")
 LINK_DENSE = 0.8     # share of a block's text inside links above which a link list is navigation
 LINK_LIST_SHARE = 0.3  # a link list holding more of the page's text than this is content
@@ -320,17 +322,59 @@ def _dedupe(paragraphs: list[str]) -> list[str]:
     return out
 
 
-def clean_html(raw: bytes, base_url: str, selector: str | None = None) -> str:
-    """Main content as plain text: boilerplate removed, links kept as [text](url),
-    images as [image: alt](url), headings as #.
+CLEAN_MODES = ("minimal", "trimmed", "fallback")
+# The mode Capture and Extract use (derive_text, regenerate_text). See README "Page cleaning modes".
+# Owner's decision 2026-12-03: trim the least and keep it simple. Measured the same day
+# (research.loops.cleanmodes, README "Page cleaning modes"): minimal lost no expected value,
+# invented nothing, and "fallback" chose minimal on 60 of 64 pages anyway.
+DEFAULT_CLEAN_MODE = "minimal"
+FALLBACK_SHARE = 0.8   # fallback: trimmed unless it keeps under this share of minimal's text
+MINIMAL_DROP = ["script", "style", "noscript", "template", "svg", "iframe", "input", "select", "button", "textarea"]
+HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 
-    Removed: scripts, forms (comment forms), navigation, footers, cookie banners, share
-    buttons, ratings, ads, link-dense lists, repeated read-more teasers, inline data:
-    images (emoji and lazy-load placeholders), forum BBCode remnants, empty bullets and
-    repeated paragraphs. Kept: every paragraph, list, table, caption and heading of the
-    content itself."""
+
+def _hidden(el) -> bool:
+    """Hidden from a reader: the hidden attribute, aria-hidden=true, inline display:none
+    or visibility:hidden."""
+    if el.attrs is None:
+        return False
+    return (el.has_attr("hidden") or str(el.get("aria-hidden", "")).strip().lower() == "true"
+            or bool(HIDDEN_STYLE.search(el.get("style") or "")))
+
+
+def clean_html(raw: bytes, base_url: str, selector: str | None = None, mode: str = "trimmed") -> str:
+    """A page as plain text, in one of three modes (CLEAN_MODES). Every mode keeps the same
+    output conventions: "Title:" and "URL:" lines, links as [text](url), images as
+    [image: alt](url), headings as #, list items as "- ", table cells ending " | ".
+
+    trimmed   the main content only: scripts, forms (comment forms), navigation, footers,
+              cookie banners, share buttons, ratings, ads, link-dense lists, repeated
+              read-more teasers, inline data: images, forum BBCode remnants, empty bullets
+              and repeated paragraphs removed.
+    minimal   the whole <body> (a selector is ignored): only scripts, styles, noscript,
+              templates, svg, iframes, elements hidden from a reader (hidden, aria-hidden,
+              inline display:none / visibility:hidden), inline data: images, form CONTROLS
+              (the form's own content stays) and exact repeated blocks are removed.
+              Navigation, headers, footers, sidebars and comments stay: the extraction
+              model ignores them.
+    fallback  trimmed, unless trimmed keeps under FALLBACK_SHARE of minimal's text; then
+              minimal."""
+    if mode == "fallback":
+        trimmed = clean_html(raw, base_url, selector, "trimmed")
+        minimal = clean_html(raw, base_url, selector, "minimal")
+        return trimmed if len(trimmed) >= FALLBACK_SHARE * len(minimal) else minimal
+    if mode not in CLEAN_MODES:
+        raise ValueError(f"unknown cleaning mode {mode!r} (have: {', '.join(CLEAN_MODES)})")
     soup = BeautifulSoup(raw, "html.parser")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    if mode == "minimal":
+        root = soup.body or soup
+        for t in root.find_all(MINIMAL_DROP):
+            t.decompose()
+        for t in list(root.find_all(True)):
+            if not _gone(t) and _hidden(t):
+                t.decompose()
+        return _to_text(root, base_url, title, minimal=True)
     root = main_element(soup, selector)
     head = None if selector else _title_block(soup, root)
     if head is not None:                      # title outside the content element: keep it
@@ -345,8 +389,16 @@ def clean_html(raw: bytes, base_url: str, selector: str | None = None) -> str:
     for t in root.select('[role="navigation"], [aria-hidden="true"], .mw-editsection'):
         t.decompose()
     _drop_junk(root)
+    return _to_text(root, base_url, title, minimal=False)
+
+
+def _to_text(root, base_url: str, title: str, *, minimal: bool) -> str:
+    """The shared conversion of a cleaned element to text (links, images, headings, lists,
+    table cells). minimal keeps BBCode and "advertisement" lines as they are; both drop
+    empty bullets and exact repeated blocks."""
+    bb = (lambda s: s) if minimal else (lambda s: BBCODE.sub("", s))
     for a in root.find_all("a"):
-        text, href = BBCODE.sub("", a.get_text(" ", strip=True)).strip(), a.get("href")
+        text, href = bb(a.get_text(" ", strip=True)).strip(), a.get("href")
         if href and not href.startswith(("#", "javascript:", "data:")):
             a.replace_with(f"[{text}]({urljoin(base_url, href)})" if text else "")
         else:
@@ -365,8 +417,9 @@ def clean_html(raw: bytes, base_url: str, selector: str | None = None) -> str:
         br.replace_with("\n")
     for b in root.find_all(BLOCKS):
         b.append("\n")
-    lines = [re.sub(r"[ \t ]+", " ", BBCODE.sub("", ln)).strip() for ln in root.get_text().splitlines()]
-    lines = ["" if JUNK_LINES.match(ln) else ln for ln in lines]
+    lines = [re.sub(r"[ \t ]+", " ", bb(ln)).strip() for ln in root.get_text().splitlines()]
+    junk = EMPTY_BULLET if minimal else JUNK_LINES
+    lines = ["" if junk.match(ln) else ln for ln in lines]
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     text = "\n\n".join(_dedupe(text.split("\n\n")))
     return f"Title: {title}\nURL: {base_url}\n\n{text}\n"
@@ -381,31 +434,187 @@ def pdf_text(raw: bytes) -> str | None:
     return text or None
 
 
-def derive_text(raw: bytes, content_type: str | None, url: str, selector: str | None = None):
-    """(text or None, text_status)."""
+# -- pages that need a real browser ------------------------------------------------------
+#
+# Some pages are drawn by script: the saved HTML holds an empty shell, a loading message or
+# the content as an inline data table the browser turns into the visible list (UKC crag
+# pages: `table_data = [...]`, the route list is not in the HTML text). Their cleaned text
+# is not trustworthy, so Extract skips them and they are listed as "needs a browser" for a
+# later deployment with a headless browser. Mechanical, no agent. Tuned on the saved pages
+# (README "Pages that need a browser"): a low visible-text share alone does not separate
+# them (ordinary magazine pages run under 2%), so every rule needs a mark of a script app.
+
+NB_LOW_TEXT = 1000        # visible characters under which a page with an app mark is an empty shell
+NB_LOADING_TEXT = 200     # visible characters under which a loading message is all there is
+NB_SCRIPT_SHARE = 0.5     # inline script bytes / page bytes: "a body that is mostly script"
+NB_STATE_BYTES = 20_000   # an inline JSON state blob at least this large
+NB_TABLE_ROWS = 10        # an inline data table: at least this many records with shared keys...
+NB_TABLE_UNSEEN = 0.6     # ...whose names are mostly (this share) absent from the visible text
+APP_ROOT_IDS = re.compile(r"^(?:app|root|__next|__nuxt|___gatsby|svelte|q-app|main-app|react-root)$", re.I)
+JS_NOTICE = re.compile(r"enable javascript|javascript (?:is )?(?:required|disabled|turned off)|requires javascript|"
+                       r"turn on javascript|javascript aktivieren|javascript einschalten|"
+                       r"attiva(?:re)? (?:il )?javascript|abilita(?:re)? (?:il )?javascript|"
+                       r"activer (?:le )?javascript|activa(?:r)? (?:el )?javascript|habilita(?:r)? (?:el )?javascript", re.I)
+LOADING = re.compile(r"^\W*(?:loading|lädt|wird geladen|laden|caricamento(?: in corso)?|chargement(?: en cours)?|"
+                     r"cargando|carregando|please wait|bitte warten|attendere)\W*$", re.I)
+STATE_NAMES = re.compile(r"__NEXT_DATA__|__NUXT__|__INITIAL_STATE__|__APOLLO_STATE__|__PRELOADED_STATE__|"
+                         r"__remixContext|__sveltekit")
+_DECODER = None
+
+
+def _data_tables(code: str, limit: int = 200):
+    """JSON arrays of objects found in one inline script (`x = [{...}, ...]`)."""
+    import json
+    global _DECODER
+    _DECODER = _DECODER or json.JSONDecoder()
+    out, upto = [], 0
+    for n, m in enumerate(re.finditer(r"\[\s*\{", code)):
+        if n >= limit:
+            break
+        if m.start() < upto:
+            continue
+        try:
+            doc, end = _DECODER.raw_decode(code[m.start():])
+        except ValueError:
+            continue
+        upto = m.start() + end
+        out.append(doc)
+    return out
+
+
+def _record_lists(doc, acc: list, depth: int = 0) -> None:
+    if depth > 6:
+        return
+    if isinstance(doc, list):
+        rows = [d for d in doc if isinstance(d, dict)]
+        if len(rows) >= NB_TABLE_ROWS:
+            common = set(rows[0]).intersection(*[set(d) for d in rows[1:]])
+            if len(common) >= 3:
+                acc.append((rows, common))
+        for d in doc:
+            _record_lists(d, acc, depth + 1)
+    elif isinstance(doc, dict):
+        for v in doc.values():
+            _record_lists(v, acc, depth + 1)
+
+
+def _label_values(rows: list[dict], key: str) -> list[str]:
+    """Readable names in one column: letters, at most 200 characters, not an identifier."""
+    return [r[key] for r in rows if isinstance(r.get(key), str) and len(r[key]) <= 200
+            and re.search(r"[^\W\d_]{2}", r[key]) and not re.fullmatch(r"[a-z0-9_.:/#-]+", r[key])]
+
+
+def browser_check(raw: bytes, content_type: str | None = "text/html") -> dict:
+    """{"needs_browser": bool, "reason": str | None} for one saved page (HTML only)."""
+    import json
+    if (content_type or "") not in ("text/html", "application/xhtml+xml"):
+        return {"needs_browser": False, "reason": None}
+    soup = BeautifulSoup(raw, "html.parser")
+    body = soup.body or soup
+    visible = _squash(" ".join(s for s in body.find_all(string=True)
+                               if s.parent.name not in ("script", "style", "noscript", "template")))
+    size = max(len(raw), 1)
+    if len(visible) <= NB_LOADING_TEXT and LOADING.match(visible or "x"):
+        return {"needs_browser": True, "reason": f"the visible text is only a loading message ({visible[:60]!r})"}
+    scripts = [s for s in soup.find_all("script") if not s.get("src")]
+    inline = [s for s in scripts if (s.get("type") or "").lower() != "application/ld+json"]
+    script_bytes = sum(len(s.string or "") for s in inline)
+    marks = []
+    roots = [el.get("id") for el in soup.find_all(id=APP_ROOT_IDS) if _visible_len(el) < NB_LOADING_TEXT]
+    if roots:
+        marks.append(f"an empty app root (#{roots[0]})")
+    notice = " ".join(n.get_text(" ") for n in soup.find_all("noscript")) + " " + visible[:2000]
+    if JS_NOTICE.search(notice):
+        marks.append("an 'enable JavaScript' notice")
+    if script_bytes >= NB_SCRIPT_SHARE * size:
+        marks.append(f"a body that is mostly script ({script_bytes * 100 // size}% of the page)")
+    states = [s for s in inline if (s.get("type") or "").lower() == "application/json"
+              and len(s.string or "") >= NB_STATE_BYTES] or [s for s in inline if STATE_NAMES.search(s.string or "")]
+    if states:
+        marks.append("a large inline JSON state")
+    if marks and len(visible) < NB_LOW_TEXT:
+        return {"needs_browser": True,
+                "reason": f"little visible text ({len(visible)} characters in {size} bytes) and " + ", ".join(marks)}
+    # content shipped as an inline data table the browser draws (the visible text lacks its names)
+    vis_ws = _squash(visible)
+    for s in inline:
+        code = s.string or ""
+        if len(code) < 500:
+            continue
+        docs = []
+        if (s.get("type") or "").lower() == "application/json":
+            try:
+                docs.append(json.loads(code))
+            except ValueError:
+                pass
+        docs += _data_tables(code)
+        acc: list = []
+        for d in docs:
+            _record_lists(d, acc)
+        for rows, common in acc:
+            key = max(sorted(common), key=lambda k: len(_label_values(rows, k)))
+            names = _label_values(rows, key)
+            if len(names) < NB_TABLE_ROWS:
+                continue
+            unseen = sum(1 for v in names if _squash(v) not in vis_ws)
+            if unseen >= NB_TABLE_UNSEEN * len(names):
+                return {"needs_browser": True,
+                        "reason": f"an inline data table of {len(rows)} records whose '{key}' values are not in the "
+                                  f"visible text ({unseen} of {len(names)} missing): the list is drawn by script"}
+    return {"needs_browser": False, "reason": None}
+
+
+def derive(raw: bytes, content_type: str | None, url: str, selector: str | None = None,
+           mode: str | None = None) -> dict:
+    """The cleaned text of one capture and what is recorded with it:
+    {"text", "text_status", "text_mode", "needs_browser", "needs_browser_reason"}.
+    text_status "needs_browser": the text is kept (for a person to look at) but is not
+    trustworthy and Extract does not read it."""
     ct = content_type or ""
+    out = {"text": None, "text_status": "none", "text_mode": None, "needs_browser": None, "needs_browser_reason": None}
     if ct in ("text/html", "application/xhtml+xml"):
-        return clean_html(raw, url, selector), "extracted"
-    if ct == "application/pdf":
+        mode = mode or DEFAULT_CLEAN_MODE
+        nb = browser_check(raw, ct)
+        out.update(text=clean_html(raw, url, selector, mode), text_mode=mode,
+                   text_status="needs_browser" if nb["needs_browser"] else "extracted",
+                   needs_browser=nb["needs_browser"], needs_browser_reason=nb["reason"])
+    elif ct == "application/pdf":
         t = pdf_text(raw)
-        return (t, "extracted") if t else (None, "not_extracted")
-    if ct.startswith("text/"):
-        return raw.decode("utf-8", "replace"), "extracted"
-    return None, "none"
+        out.update(text=t, text_status="extracted" if t else "not_extracted")
+    elif ct.startswith("text/"):
+        out.update(text=raw.decode("utf-8", "replace"), text_status="extracted")
+    return out
 
 
-def regenerate_text(manifest_k: str, selector: str | None = None) -> str | None:
-    """Rebuild the cleaned text of one capture from its raw bytes. Returns the text key."""
+def derive_text(raw: bytes, content_type: str | None, url: str, selector: str | None = None,
+                mode: str | None = None):
+    """(text or None, text_status). See derive()."""
+    d = derive(raw, content_type, url, selector, mode)
+    return d["text"], d["text_status"]
+
+
+def _record_fields(d: dict) -> dict:
+    """The optional manifest fields derive() decides (only those it set)."""
+    return {k: d[k] for k in ("text_mode", "needs_browser", "needs_browser_reason") if d[k] is not None}
+
+
+def regenerate_text(manifest_k: str, selector: str | None = None, mode: str | None = None) -> str | None:
+    """Rebuild the cleaned text of one capture from its raw bytes (no fetching) and record
+    the mode, text status and needs-browser tag in its manifest. Returns the text key."""
     m = store.read_json(manifest_k)
     if m.get("status") != "ok":
         return None
-    text, status = derive_text(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], selector)
-    if text is None:
+    d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], selector, mode)
+    if d["text"] is None:
         return None
     key = m.get("text_key") or (m["raw_key"].rsplit(".", 1)[0] + ".clean.txt")
     env = lineage.read(m["raw_key"])  # the raw's own lineage: same research, run and actor
-    lineage.write_bytes(key, text.encode(), research_id=env["research_id"], run=env["run"], stage=STAGE,
+    lineage.write_bytes(key, d["text"].encode(), research_id=env["research_id"], run=env["run"], stage=STAGE,
                         actor=env["actor"], derived_from=[m["raw_key"]])
+    new = {**m, "text_key": key, "text_status": d["text_status"], **_record_fields(d)}
+    if new != m:
+        validate("capture", new)
+        store.write_json(manifest_k, new)   # keeps its lineage object
     return key
 
 
@@ -439,7 +648,7 @@ def evidence_quotes(research_id: str) -> dict[str, list[dict]]:
     return out
 
 
-def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=()) -> dict:
+def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=(), mode: str | None = None) -> dict:
     """Regenerate the cleaned text of every page of a research IN MEMORY and report, per
     page, which existing evidence quotes no longer occur in the new text (whitespace and
     punctuation normalised, as extraction checks them). Raw captures are never touched.
@@ -448,6 +657,7 @@ def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=()) ->
     would lose quotes keeps its old text and is reported. `keep`: capture ids never
     rewritten. `junk_ok`: capture ids whose lost quotes were checked one by one and shown to
     be junk (the report keeps them listed); those pages are rewritten too.
+    `mode`: the cleaning mode (CLEAN_MODES; default DEFAULT_CLEAN_MODE).
     Returns {"pages": [...], "lost_total", "written", "kept_old"}."""
     from research.stages import extract
     quotes = evidence_quotes(research_id)
@@ -459,7 +669,8 @@ def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=()) ->
         old_k = m.get("text_key")
         if not old_k or not store.exists(old_k):
             continue
-        new, _ = derive_text(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"])
+        d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"], mode=mode)
+        new = d["text"]
         if new is None:
             continue
         old = store.read_bytes(old_k).decode("utf-8", "replace")
@@ -469,18 +680,20 @@ def text_check(research_id: str, *, write: bool = False, keep=(), junk_ok=()) ->
         row = {"capture_id": m["capture_id"], "source": m["source"], "url": m["url"], "text_key": old_k,
                "old_chars": len(old), "new_chars": len(new), "changed": new != old,
                "quotes": len(qs), "lost": lost,
-               "already_missing": sum(1 for q in qs if extract.ws(q["quote"]) not in old_ws)}
+               "already_missing": sum(1 for q in qs if extract.ws(q["quote"]) not in old_ws),
+               "old_mode": m.get("text_mode"), "mode": d["text_mode"], "needs_browser": d["needs_browser"],
+               "needs_browser_reason": d["needs_browser_reason"]}
         if write and row["changed"]:
             if (lost and m["capture_id"] not in junk_ok) or m["capture_id"] in keep:
                 kept.append(m["capture_id"])
                 row["action"] = "kept old text"
             else:
-                regenerate_text(mk)
+                regenerate_text(mk, mode=mode)
                 written.append(m["capture_id"])
                 row["action"] = "rewritten" + (" (lost quotes accepted as junk)" if lost else "")
         pages.append(row)
-    return {"research_id": research_id, "pages": pages, "lost_total": sum(len(p["lost"]) for p in pages),
-            "written": written, "kept_old": kept}
+    return {"research_id": research_id, "mode": mode or DEFAULT_CLEAN_MODE, "pages": pages,
+            "lost_total": sum(len(p["lost"]) for p in pages), "written": written, "kept_old": kept}
 
 
 # Not content: boxes beside the article (infoboxes, navigation boxes, notices, location maps,
@@ -662,6 +875,7 @@ def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, recipe: dict | 
             sk, sm = shared
             m = ctx.write_manifest({**base, **{k: sm.get(k) for k in (
                 "fetched_at", "http_status", "content_type", "bytes", "sha256", "raw_key", "text_key", "text_status")},
+                **{k: sm[k] for k in ("text_mode", "needs_browser", "needs_browser_reason") if k in sm},
                 "status": "ok"}, derived_from=[sk])
     if m is None:
         m = _fetch_and_store(ctx, url, base, own_k, selector)
@@ -701,13 +915,14 @@ def _fetch_and_store(ctx: Ctx, url: str, base: dict, own_k: str, selector) -> di
         raw_k = f"{folder}/{base['capture_id']}-{n}.{ext}"
     kw = dict(research_id=ctx.research_id, run=ctx.run, stage=STAGE, actor=ctx.actor)
     lineage.write_bytes(raw_k, data, **kw)
-    text, text_status = derive_text(data, ct, res["final_url"], selector)
+    d = derive(data, ct, res["final_url"], selector)
     text_k = None
-    if text is not None:
-        text_k = lineage.write_bytes(raw_k.rsplit(".", 1)[0] + ".clean.txt", text.encode(), derived_from=[raw_k], **kw)
+    if d["text"] is not None:
+        text_k = lineage.write_bytes(raw_k.rsplit(".", 1)[0] + ".clean.txt", d["text"].encode(), derived_from=[raw_k], **kw)
     return ctx.write_manifest({**base, "status": "ok", "reason": None, "fetched_at": fetched_at,
                                "http_status": res["http_status"], "content_type": ct, "bytes": len(data),
-                               "sha256": sha, "raw_key": raw_k, "text_key": text_k, "text_status": text_status})
+                               "sha256": sha, "raw_key": raw_k, "text_key": text_k, "text_status": d["text_status"],
+                               **_record_fields(d)})
 
 
 def upload_input_type(name: str, content_type: str | None = None) -> str:
@@ -773,6 +988,56 @@ def _set_lead_state(rid: str, lead_id: str, state: str, reason: str | None, run:
             lead["state"] = state
             lead["state_reason"] = reason
     _save_leads(rid, doc, run, actor)
+
+
+def browser_pages(rid: str) -> list[dict]:
+    """Captured pages of a research tagged needs_browser: [{capture_id, source, url, domain, reason}]."""
+    out = []
+    for m in manifests(rid):
+        if m.get("status") == "ok" and m.get("needs_browser"):
+            out.append({"capture_id": m["capture_id"], "source": m["source"], "url": m["url"],
+                        "domain": engine.domain_of(m["url"]), "reason": m.get("needs_browser_reason"),
+                        "lead_id": m.get("lead_id")})
+    return out
+
+
+def browser_domains(rid: str) -> dict[str, dict]:
+    """The needs-browser tag rolled up per domain: {domain: {"pages", "needs_browser",
+    "reason"}} over the research's ok HTML captures (domains with no tagged page left out)."""
+    pages: dict[str, int] = {}
+    for m in manifests(rid):
+        if m.get("status") == "ok" and (m.get("content_type") or "") in ("text/html", "application/xhtml+xml"):
+            d = engine.domain_of(m["url"])
+            pages[d] = pages.get(d, 0) + 1
+    out: dict[str, dict] = {}
+    for b in browser_pages(rid):
+        o = out.setdefault(b["domain"], {"pages": pages.get(b["domain"], 0), "needs_browser": 0, "reason": b["reason"]})
+        o["needs_browser"] += 1
+    return out
+
+
+def _tag_leads(rid: str, run: str, actor: dict) -> None:
+    """Store the per-domain roll-up on every lead of a tagged domain (optional lead fields
+    needs_browser / needs_browser_reason), so the lead shows it. Never untags by hand-set
+    values: a domain with no tagged page clears the tag."""
+    doms = browser_domains(rid)
+    doc, changed = _leads(rid), False
+    for lead in doc["leads"]:
+        if not lead.get("url"):
+            continue
+        d = doms.get(engine.domain_of(lead["url"]))
+        want = (True, f"{d['needs_browser']} of {d['pages']} captured pages from {engine.domain_of(lead['url'])} "
+                      f"need a browser: {d['reason']}") if d else (None, None)
+        have = (lead.get("needs_browser"), lead.get("needs_browser_reason"))
+        if want != have and (d or "needs_browser" in lead):
+            if d:
+                lead["needs_browser"], lead["needs_browser_reason"] = want
+            else:
+                lead.pop("needs_browser", None)
+                lead.pop("needs_browser_reason", None)
+            changed = True
+    if changed:
+        _save_leads(rid, doc, run, actor)
 
 
 def _queue_key(rid: str) -> str:
@@ -950,6 +1215,7 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
                 break
             stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
         _save_queue(rid, q, run_id, actor)
+    _tag_leads(rid, run_id, actor)   # the needs-browser roll-up per domain, onto the leads
     pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
     q["stopped"] = {"at": lineage.now(), "run": run_id,
                     "reason": stop or ("queue empty" if not pending else "nothing runnable")}
@@ -1064,9 +1330,30 @@ def status(actor, research_id):
     for m in manifests(research_id):
         per.setdefault(m["source"], {}).setdefault(m["status"], 0)
         per[m["source"]][m["status"]] += 1
+    nb = browser_pages(research_id)
+    for b in nb:
+        per[b["source"]]["needs_browser"] = per[b["source"]].get("needs_browser", 0) + 1
     uses_serpapi = search_backend(research_id) == "serpapi"   # SerpAPI quota read only when it is in use
     return {"research_id": research_id, "jobs": jobs, "stopped": q.get("stopped"), "captures": per,
+            "needs_browser": nb, "browser_domains": browser_domains(research_id),
             "quota": _quota(_search_api()) if uses_serpapi else None}
+
+
+@action("capture.reclean", stage="capture",
+        summary="Re-clean a research's captured pages from their saved raw HTML in one cleaning mode (no fetching); "
+                "lists quotes the new text would lose; write=true rewrites only pages that lose none",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, "mode": {"enum": list(CLEAN_MODES)},
+                               "write": {"type": "boolean", "description": "rewrite the cleaned text (default false: report only)"}}})
+def reclean(actor, research_id, mode=None, write=False):
+    r = text_check(research_id, write=write, mode=mode)
+    if write:
+        _tag_leads(research_id, lineage.start_run(research_id, STAGE, actor, {"reclean": r["mode"]}), actor)
+    return {"research_id": research_id, "mode": r["mode"], "lost_total": r["lost_total"], "written": r["written"],
+            "kept_old": r["kept_old"],
+            "pages": [{k: p[k] for k in ("capture_id", "source", "url", "old_chars", "new_chars", "changed",
+                                          "old_mode", "mode", "needs_browser", "needs_browser_reason")}
+                      | {"lost": len(p["lost"]), "action": p.get("action")} for p in r["pages"]]}
 
 
 # -- recipes -----------------------------------------------------------------------

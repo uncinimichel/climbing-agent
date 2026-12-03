@@ -181,7 +181,10 @@ def test_raw_verbatim_cleaned_derived_and_regenerated(site):
     text = store.read_bytes(m["text_key"]).decode()
     assert "# Alpha" in text and "## Routes" in text and "- Route One, 4 pitches" in text
     assert "[left arete](https://climb.example/crag/beta)" in text
-    assert "NAVTEXT" not in text and "FOOTERTEXT" not in text and "var x" not in text
+    assert "var x" not in text                      # scripts never reach the text
+    assert "NAVTEXT" in text and "FOOTERTEXT" in text   # default cleaning is minimal: menus stay
+    trimmed = capture.clean_html(PAGES["/crag/alpha"][2], m["url"], mode="trimmed")
+    assert "NAVTEXT" not in trimmed and "FOOTERTEXT" not in trimmed and "# Alpha" in trimmed
     assert lineage.read(m["text_key"])["derived_from"] == [m["raw_key"]]
     assert lineage.read(m["raw_key"])["stage"] == "capture"
     # pictures in the main content, icons skipped, each its own capture linked to the page

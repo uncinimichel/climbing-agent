@@ -35,7 +35,7 @@ export const INBOX_LINK = {
   books_to_buy: 'leads?kind=book_to_buy', recipes_to_approve: 'recipes', search_budget: 'roster',
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
-  drafts_to_review: 'review', routes_to_publish: 'review?show=ready',
+  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };

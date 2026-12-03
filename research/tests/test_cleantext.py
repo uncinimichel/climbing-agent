@@ -123,11 +123,11 @@ def test_text_check_reports_lost_quotes_and_keeps_old_text():
     m = _capture(old)
     _quote(m, "L1: 35 m, IV+, crack to a ledge")       # survives
     _quote(m, "We use cookies.")                       # junk: lost
-    r = capture.text_check(RID, write=True)
+    r = capture.text_check(RID, write=True, mode="trimmed")   # trimmed drops the cookie banner
     assert r["lost_total"] == 1 and [q["quote"] for q in r["pages"][0]["lost"]] == ["We use cookies."]
     assert r["kept_old"] == ["aaaaaaaaaaaaaaaa"] and store.read_bytes(m["text_key"]).decode() == old
     assert store.read_bytes(m["raw_key"]) == FORUM                       # raw never touched
-    r = capture.text_check(RID, write=True, junk_ok=["aaaaaaaaaaaaaaaa"])  # checked by hand: junk
+    r = capture.text_check(RID, write=True, junk_ok=["aaaaaaaaaaaaaaaa"], mode="trimmed")  # checked by hand: junk
     assert r["written"] == ["aaaaaaaaaaaaaaaa"]
     assert "cookies" not in store.read_bytes(m["text_key"]).decode()
     assert lineage.read(m["text_key"])["derived_from"] == [m["raw_key"]]

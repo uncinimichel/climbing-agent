@@ -1,7 +1,7 @@
 // Roster and capture: crags and routes on the map and in a list, the search flag and the
 // hand ticks; the budget plan is shown before anything runs, then the queue status.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, ago, fmtVal } from '../dom.js';
+import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short } from '../dom.js';
 import { state, rail, setKeys, refresh } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
 import { startStage, startButton, backendCosts } from '../runs.js';
@@ -120,7 +120,13 @@ export async function render({ rid, main }) {
         h('h2', { style: { margin: '18px 0 6px' } }, 'Captures per source'),
         h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
           h('tbody', {}, Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0)).map(([s, v]) => h('tr', {},
-            h('td', {}, s), h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0))))))));
+            h('td', {}, s, v.needs_browser ? [' ', browserChip(`${v.needs_browser} of ${v.ok ?? 0} pages from this source`)] : null),
+            h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0)))))),
+        (cstat.needs_browser || []).length ? [
+          h('h2', { style: { margin: '18px 0 6px' } }, 'Pages that need a browser'),
+          h('p', { class: 'note' }, 'Kept, but not extracted: their saved HTML is drawn by script. Nothing else waits on them.'),
+          h('ul', { class: 'nb-list' }, cstat.needs_browser.map(b => h('li', {}, browserChip(b.reason), ' ', ext(b.url, short(b.url, 70)),
+            h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))] : null));
   }
 
   async function runCapture() {

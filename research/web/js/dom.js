@@ -150,6 +150,10 @@ export function confirmDlg(title, body, okLabel = 'OK', { ready = null, wide = f
 
 export function kbd(k) { return h('span', { class: 'k' }, k); }
 export function chip(text, cls = '') { return h('span', { class: 'chip ' + cls }, text); }
+export const NEEDS_BROWSER_HELP = 'This page is drawn by script: the saved HTML does not hold its content, so its cleaned text is not trusted and Extract does not read it. A later deployment can fetch it with a headless browser.';
+export function browserChip(reason) {
+  return h('span', { class: 'chip needs-browser', title: NEEDS_BROWSER_HELP + (reason ? `\n\nWhy: ${reason}` : '') }, 'needs a browser');
+}
 export function srcTag(text) { return h('span', { class: 'src-tag', title: 'from a source' }, text); }
 export function curTag(text) { return h('span', { class: 'cur-tag', title: 'placed or entered by a curator' }, text); }
 export function ext(href, text) {

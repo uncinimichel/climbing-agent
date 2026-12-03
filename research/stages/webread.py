@@ -170,7 +170,8 @@ def capture(actor, research_id, key):
     is_picture = (m.get("content_type") or "").startswith("image/") or \
         key.rsplit(".", 1)[-1].lower() in ("jpg", "jpeg", "png", "webp", "gif")
     keep = ("capture_id", "source", "url", "lead_id", "rights", "status", "reason", "fetched_at",
-            "content_type", "bytes", "raw_key", "text_key", "text_status", "alt", "caption", "nearby", "parent")
+            "content_type", "bytes", "raw_key", "text_key", "text_status", "alt", "caption", "nearby", "parent",
+            "text_mode", "needs_browser", "needs_browser_reason")
     return {"research_id": research_id, "key": key, "manifest_key": mk,
             "manifest": {k: m.get(k) for k in keep if k in m},
             "picture": is_picture, "text": text[:TEXT_CAP] if text else None,
@@ -412,7 +413,9 @@ PREVIEW_TEXT_CAP = 20_000
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
 def recipes(actor, research_id):
     from research.recipes import engine
+    from research.stages import capture
     base = f"{ids.research_prefix(research_id)}/recipes/"
+    browser = capture.browser_domains(research_id)   # the needs-browser roll-up per domain
     by_cid = {}  # a picture's manifest sits in its PAGE's source folder, so find it by capture id
     for k in store.list_keys(f"{ids.research_prefix(research_id)}/capture"):
         if k.endswith(".capture.json"):
@@ -434,14 +437,17 @@ def recipes(actor, research_id):
                 imgs.append({**picture_row({**m, "url": im.get("url"), "status": im.get("status"),
                                             "capture_id": im.get("capture_id")}, mk, {}),
                              "key": mk if m else None})
+            pm = store.read_json(by_cid[pg["capture_id"]]) if by_cid.get(pg.get("capture_id") or "") else {}
             pages.append({"url": pg.get("url"), "status": pg.get("status"), "reason": pg.get("reason"),
+                          "needs_browser": pm.get("needs_browser"), "needs_browser_reason": pm.get("needs_browser_reason"),
                           "capture_id": pg.get("capture_id"), "text": text[:PREVIEW_TEXT_CAP],
                           "text_chars": len(text), "truncated": len(text) > PREVIEW_TEXT_CAP, "images": imgs})
         status = live.get("status") or (pv.get("recipe") or {}).get("status")
         out.append({"domain": domain, "preview_key": k, "status": status,
                     "waiting": live.get("kind") == "site" and status in ("draft", "broken"),
                     "recipe": live or pv.get("recipe"), "gate": (pv.get("lineage") or {}).get("gate"),
-                    "proposed_at": (pv.get("recipe") or {}).get("proposed_at"), "pages": pages})
+                    "proposed_at": (pv.get("recipe") or {}).get("proposed_at"), "pages": pages,
+                    "needs_browser": browser.get(domain)})
     out.sort(key=lambda r: (not r["waiting"], r["domain"]))
     return {"research_id": research_id, "recipes": out}
 

@@ -44,7 +44,7 @@ export async function render({ rid, main, isCurrent }) {
   let sel = 0;
   const rows = items.map((i, n) => h('a', { class: 'ibr', href: href(rid, INBOX_LINK[i.kind] || ''), dataset: { n } },
     h('span', { class: 'stage' }, i.stage),
-    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : `Unblocks ${i.unblocks}`)),
+    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : `Unblocks ${i.unblocks}`)),
     h('div', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } }))),
     h('div', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, '')))));
   const mark = () => rows.forEach((r, n) => r.classList.toggle('on', n === sel));
@@ -126,9 +126,10 @@ function decisionTitle(i) {
     audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,
     routes_to_publish: `Publish ${i.count} routes`,
     label_request: i.title,
+    needs_browser: `${i.count} page${i.count === 1 ? ' needs' : 's need'} a browser`,
   }[i.kind];
   return t || i.title;
 }
 function unit(i) {
-  return { label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', recipes_to_approve: 'recipes', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+  return { needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', recipes_to_approve: 'recipes', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
 }

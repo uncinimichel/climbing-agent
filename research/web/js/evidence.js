@@ -4,7 +4,7 @@
 // each with its caption or alt text, the picture agent's label and its rights label.
 // Database captures (JSON) are shown as a key/value outline with the quoted path marked.
 import { call } from './api.js';
-import { h, clear, chip, highlight, ext, ago, short } from './dom.js';
+import { h, clear, chip, highlight, ext, ago, short, browserChip } from './dom.js';
 
 const cache = new Map();
 export async function captureText(rid, key) {
@@ -181,7 +181,9 @@ export function evidencePane(rid, { emptyText = 'Pick a value to see the page it
     body.append(h('div', { class: 'ev-meta' },
       chip(m.source || '?'), m.rights ? chip(rightsText(m.rights)) : null,
       m.fetched_at ? h('span', {}, `captured ${ago(m.fetched_at)}`) : null,
-      m.url ? ext(m.url, m.url.length > 70 ? m.url.slice(0, 69) + '…' : m.url) : null));
+      m.url ? ext(m.url, m.url.length > 70 ? m.url.slice(0, 69) + '…' : m.url) : null,
+      m.needs_browser ? browserChip(m.needs_browser_reason) : null));
+    if (m.needs_browser) body.append(h('p', { class: 'warnbox' }, 'This page needs a browser: the text below is only what the saved HTML shows, not the page as a reader sees it. Extract does not read it.'));
     const list = pics.pictures || [];
     if (c.picture) {
       const self = list.find(p => p.key === c.manifest_key) || { ...m, key: c.manifest_key, servable: true, private: !['own', 'open_licence', 'permission_held'].includes(m.rights) };
