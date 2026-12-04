@@ -7,7 +7,9 @@
     "in_section": 0.9,
     "nothing_when_none": 1.0,
     "numbers": 1.0,
-    "no_invented": 1.0
+    "no_invented": 1.0,
+    "coordinates_backed": 1.0,
+    "coordinates_found": 0.9
   },
   "gold": {
     "items": "data:_gold/descent/items.jsonl",

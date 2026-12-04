@@ -39,7 +39,8 @@ button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-w
 <details class="help" open><summary>What to check, and why it matters</summary><ul>
 <li><b>Descent.</b> A wrong abseil or rope length can kill, so only write a number the page states for <b>this</b> route's descent. <b>Abseils</b>: how many the page says. <b>Rope</b>: the rope length the page says is needed, in metres. <b>Each abseil</b>: the lengths in order, separated by commas (<code>25, 30, 30</code>). Leave a field blank when the page does not say it: never work it out (do not count a list to get the number of abseils, do not take the longest abseil as the rope). If the page gives a choice ("2 abseils, or one of 50 m"), leave the numbers blank and say so in the note.</li>
 <li><b>Is it stated?</b> "yes" when the page tells you how to get down (or how to approach); "no" when it says nothing at all; "not judged" when it is only hinted at.</li>
-<li><b>Approach.</b> Only confirm that the yellow box really is the approach (and the parking) of this route.</li>
+<li><b>Approach.</b> Confirm that the yellow box really is the approach (and the parking) of this route.</li>
+<li><b>Coordinates.</b> Only a latitude and longitude the page itself states, for the parking or the start of the route (under Approach) or for an abseil anchor or the way down (under Descent). Write them as <code>46.6189, 12.3027</code>. Leave blank when the page states none. Topos are pictures and are not labelled here.</li>
 <li><b>Protection.</b> One statement per line, copied from the page: <b>style</b> is how the route as a whole is protected ("fully bolted", "partly equipped", "no fixed gear"); <b>fixed gear</b> is gear in place on the pitches ("2 pegs on pitch 3"); <b>belays</b> is what the belays are ("belays on two bolts with a chain", "build your own"). Delete lines that are not about this route's protection; add what is missing. Nothing stated means leave it empty: never write "trad" yourself.</li>
 <li><b>English.</b> Pages in French, German or Spanish show a green English box under each yellow one, and the page text has an "English" tab. It is a machine translation to help you read: copy statements from the <b>original</b>, and when a red line says the translation lost a number, trust the original.</li>
 <li>Pages marked <b>held back</b> are the test half: you may read them, the agents and I may not.</li></ul></details>
@@ -82,6 +83,7 @@ function card(c) {
   const enLines = (o, k) => c.english ? $('div', { class: 'enl' }, (o[k] || []).filter(s => c.english.statements[s]).map(s => $('div', {}, '→ ' + c.english.statements[s]))) : null;
   const inp = (o, k, cls, ph, changed) => $('input', { type: 'text', class: cls, value: o[k] ?? '', placeholder: ph, 'aria-label': k, on: { change: e => { o[k] = e.target.value; changed(); } } });
   const lines = (o, k, changed) => $('textarea', { 'aria-label': k, placeholder: 'one statement per line, copied from the page', on: { change: e => { o[k] = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); changed(); } } }, (o[k] || []).join('\n'));
+  const ptsInput = (o, ch) => $('input', { type: 'text', class: 'm', value: (o.points || []).join('; '), placeholder: 'none stated', 'aria-label': 'coordinates', on: { change: e => { o.points = e.target.value.split(';').map(x => x.trim()).filter(Boolean); ch(); } } });
   const abs = o => Object.keys(o.abseils || {}).sort((a, b) => a - b).map(k => o.abseils[k]).join(', ');
   return $('div', { class: 'card' },
     $('div', { class: 'top' }, $('b', {}, c.route), $('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'open the page ↗'), $('span', { class: 'tag' }, c.source), $('span', { class: 'tag' }, c.half), $('span', { class: 'hint' }, c.id)),
@@ -90,9 +92,11 @@ function card(c) {
         block(c, 'descent', 'Descent', c.sections.descent, (o, ch) => [
           $('div', { class: 'row' }, $('label', {}, 'Is a descent stated?'), statedSel(o, ch)),
           $('div', { class: 'row' }, $('label', {}, 'Abseils (how many)'), inp(o, 'abseil_count', 's', 'not stated', ch), $('label', { style: 'min-width:auto' }, 'Rope needed (m)'), inp(o, 'rope_length_m', 's', 'not stated', ch)),
+          $('div', { class: 'row' }, $('label', {}, 'Coordinates stated'), ptsInput(o, ch), $('span', { class: 'hint' }, 'of an abseil anchor or the way down; "lat, lng", several separated by ;')),
           $('div', { class: 'row' }, $('label', {}, 'Each abseil (m), in order'), $('input', { type: 'text', class: 'm', value: abs(o), placeholder: 'not stated, or 25, 30, 30', 'aria-label': 'abseil lengths', on: { change: e => { o.abseils = {}; e.target.value.split(/[,;\s]+/).filter(Boolean).forEach((v, i) => { o.abseils[i + 1] = v; }); ch(); } } }))]),
         block(c, 'approach', 'Approach and parking', c.sections.approach, (o, ch) => [
-          $('div', { class: 'row' }, $('label', {}, 'Is an approach stated?'), statedSel(o, ch), c.approach_time ? $('span', { class: 'hint' }, `the page's box shows ${c.approach_time}`) : null)]),
+          $('div', { class: 'row' }, $('label', {}, 'Is an approach stated?'), statedSel(o, ch), c.approach_time ? $('span', { class: 'hint' }, `the page's box shows ${c.approach_time}`) : null),
+          $('div', { class: 'row' }, $('label', {}, 'Coordinates stated'), ptsInput(o, ch), $('span', { class: 'hint' }, `parking or start of the route; "lat, lng". ${c.coordinates_on_page ? 'This page shows coordinate numbers.' : 'No coordinate numbers found on this page.'}`))]),
         block(c, 'protection', 'Protection and gear', c.sections.gear, (o, ch) => [
           $('div', { class: 'row' }, $('label', {}, 'Style (whole route)')), lines(o, 'style', ch), enLines(o, 'style'),
           $('div', { class: 'row' }, $('label', {}, 'Fixed gear on the pitches')), lines(o, 'fixed_gear', ch), enLines(o, 'fixed_gear'),

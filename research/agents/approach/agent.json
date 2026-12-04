@@ -6,7 +6,9 @@
     "found": 0.9,
     "in_section": 0.9,
     "nothing_when_none": 0.95,
-    "time": 0.9
+    "time": 0.9,
+    "coordinates_backed": 1.0,
+    "coordinates_found": 0.9
   },
   "gold": {
     "items": "data:_gold/approach/items.jsonl",

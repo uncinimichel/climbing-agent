@@ -12,6 +12,9 @@ nothing_when_none  the page never mentions a descent: the agent returned none
 numbers            validated gold only: abseil count, rope length and each abseil length
                    that the gold states are returned exactly
 no_invented        validated gold only: no descent number where the gold has none
+coordinates_backed every coordinate returned for the descent (an abseil anchor, the
+                   descent line) is a number the page shows; an invented one is a hard fail
+coordinates_found  a person listed the points the page states: the agent returned them
 hard_fail          a descent fact without its quote (the descent rule), or, on validated
                    gold, a descent number that differs from the gold's
 """
@@ -55,6 +58,42 @@ def metres(field) -> float | None:
     return _base.length_m({"length": field}) if field else None
 
 
+def coordinates(node) -> list[float]:
+    """Every coordinate number the agent returned in a map feature of this section."""
+    out = []
+    if isinstance(node, dict):
+        g = node.get("geometry")
+        if isinstance(g, dict):
+            def flat(x):
+                return [y for v in x for y in flat(v)] if isinstance(x, list) else [x]
+            out += [float(v) for v in flat(g.get("coordinates") or []) if isinstance(v, (int, float))]
+        for k, v in node.items():
+            if k != "geometry":
+                out += coordinates(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += coordinates(v)
+    return out
+
+
+def coordinate_marks(expected: dict, got: list[float]) -> tuple[dict, bool]:
+    """coordinates_backed: every coordinate the agent returned is a number the page shows
+    (an invented coordinate is a hard fail). coordinates_found: when the gold knows the
+    page's point, the agent returned it."""
+    m, hard = {}, False
+    shown = expected.get("numbers_in_text") or []
+    if got:
+        ok = all(any(abs(v - n) < 1e-6 for n in shown) for v in got)
+        m["coordinates_backed"] = 1.0 if ok else 0.0
+        hard = not ok
+    pts = expected.get("points")
+    if pts:
+        m["coordinates_found"] = 1.0 if all(all(any(abs(x - v) < 1e-6 for v in got) for x in p) for p in pts) else 0.0
+    elif pts == [] and got:          # a person said the page states none
+        m["coordinates_backed"], hard = 0.0, True
+    return m, hard
+
+
 def score(expected: dict, output) -> dict:
     rec = record_for(expected, output)
     d = (rec or {}).get("descent")
@@ -79,5 +118,7 @@ def score(expected: dict, output) -> dict:
         invented = [k for k, v in got.items() if v is not None and gold.get(k) is None]
         m["no_invented"] = 0.0 if invented else 1.0
         hard = hard or any(got.get(k) is not None and got[k] != gold[k] for k in stated_n) or bool(invented)
-    m["hard_fail"] = hard
+    cm, chard = coordinate_marks(expected, coordinates(d))
+    m.update(cm)
+    m["hard_fail"] = hard or chard
     return m

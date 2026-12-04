@@ -262,8 +262,14 @@ everything").
   labels go to `_gold/topics-labels.json`. Only confirmed values are scored: `numbers`
   and `no_invented` for descent (a wrong or invented descent number is a hard fail),
   `statements` for protection (a belay the page does not describe is a hard fail).
-- Pass marks are first proposals (descent: found 0.9, in_section 0.9, nothing_when_none
-  1.0, numbers 1.0, no_invented 1.0), to be confirmed.
+- **Coordinates** belong with approach and parking, and with the descent (Michel,
+  2026-12-04), not in an agent of their own. A coordinate an agent returns must be a
+  number the page shows (`coordinates_backed`, pass mark 1.0, an invented one is a hard
+  fail). The gold knows the page's point from the site's own data where the page shows
+  it (multi-pitch.com) or from a person on the sheet (`coordinates_found`). Topos are
+  pictures: they are the picture agent's job, not labelled here.
+- Pass marks accepted by Michel on 2026-12-04 (descent: found 0.9, in_section 0.9,
+  nothing_when_none 1.0, numbers 1.0, no_invented 1.0).
 
 ### Settings a person changes on the Rules screen (`research/settings.py`)
 

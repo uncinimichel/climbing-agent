@@ -9,6 +9,10 @@ found              gold has an approach section: the agent returned an approach 
 in_section         share of the agent's approach and parking quotes inside that section
 nothing_when_none  the page never mentions an approach: the agent returned none
 time               gold knows the time the page shows: the agent's approach time holds it
+coordinates_backed every coordinate returned for the approach or the parking is a number
+                   the page shows; an invented coordinate is a hard fail
+coordinates_found  gold knows the point the page states (the site's own data, or a
+                   person's): the agent returned it
 """
 from __future__ import annotations
 
@@ -40,6 +44,42 @@ def quotes(node) -> list[str]:
     return out
 
 
+def coordinates(node) -> list[float]:
+    """Every coordinate number the agent returned in a map feature of this section."""
+    out = []
+    if isinstance(node, dict):
+        g = node.get("geometry")
+        if isinstance(g, dict):
+            def flat(x):
+                return [y for v in x for y in flat(v)] if isinstance(x, list) else [x]
+            out += [float(v) for v in flat(g.get("coordinates") or []) if isinstance(v, (int, float))]
+        for k, v in node.items():
+            if k != "geometry":
+                out += coordinates(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += coordinates(v)
+    return out
+
+
+def coordinate_marks(expected: dict, got: list[float]) -> tuple[dict, bool]:
+    """coordinates_backed: every coordinate the agent returned is a number the page shows
+    (an invented coordinate is a hard fail). coordinates_found: when the gold knows the
+    page's point, the agent returned it."""
+    m, hard = {}, False
+    shown = expected.get("numbers_in_text") or []
+    if got:
+        ok = all(any(abs(v - n) < 1e-6 for n in shown) for v in got)
+        m["coordinates_backed"] = 1.0 if ok else 0.0
+        hard = not ok
+    pts = expected.get("points")
+    if pts:
+        m["coordinates_found"] = 1.0 if all(all(any(abs(x - v) < 1e-6 for v in got) for x in p) for p in pts) else 0.0
+    elif pts == [] and got:          # a person said the page states none
+        m["coordinates_backed"], hard = 0.0, True
+    return m, hard
+
+
 def score(expected: dict, output) -> dict:
     recs = output.get("records", []) if isinstance(output, dict) else []
     want = _base.norm(expected.get("route"))
@@ -57,5 +97,7 @@ def score(expected: dict, output) -> dict:
         t = _base._val((rec.get("approach") or {}).get("time"))
         digits = re.sub(r"\D", "", expected["time"])
         m["time"] = 1.0 if t and digits and digits in re.sub(r"\D", " ", str(t)).split() else 0.0
-    m["hard_fail"] = False
+    cm, hard = coordinate_marks(expected, coordinates(rec.get("approach")) + coordinates(rec.get("parking")))
+    m.update(cm)
+    m["hard_fail"] = hard
     return m

@@ -61,8 +61,10 @@ def test_sheet_saves_clean_labels(tmp_path, monkeypatch):
     G.save({"id": "c2c-1-fr", "descent": {"stated": True, "abseil_count": "3", "rope_length_m": "", "abseils": {"1": "30", "2": "x"}, "confirmed": True},
             "approach": {"stated": "maybe", "confirmed": True}, "protection": {"belays": [" relais sur spits ", ""], "confirmed": False}, "note": "ok"})
     lab = store.read_json(G.LABELS)["c2c-1-fr"]
-    assert lab["descent"] == {"stated": True, "abseil_count": 3, "rope_length_m": None, "abseils": {"1": 30}, "confirmed": True}
-    assert lab["approach"] == {"stated": None, "confirmed": True} and lab["protection"]["belays"] == ["relais sur spits"]
+    assert lab["descent"] == {"stated": True, "abseil_count": 3, "rope_length_m": None, "abseils": {"1": 30}, "points": [], "confirmed": True}
+    assert lab["approach"] == {"stated": None, "points": [], "confirmed": True} and lab["protection"]["belays"] == ["relais sur spits"]
+    G.save({"id": "c2c-2-fr", "approach": {"points": ["46.6189, 12.3027", "north of the hut"], "confirmed": True}})
+    assert store.read_json(G.LABELS)["c2c-2-fr"]["approach"]["points"] == ["46.6189, 12.3027"]
     with pytest.raises(ValueError):
         G.save({"descent": {}})
 
@@ -137,3 +139,28 @@ def test_only_a_person_can_say_a_page_has_no_approach():
     assert G.expected("approach", f, text, None)["stated"] is None               # not judged
     assert G.expected("approach", f, text, {"approach": {"confirmed": True, "stated": False}})["stated"] is False
     assert G.expected("descent", f, "Belle voie en dalle.", None)["stated"] is False
+
+
+def test_coordinates_belong_to_approach_and_descent_and_an_invented_one_is_a_hard_fail():
+    text = "Park at the tin mine. [map](https://x.example/map/?loc=50.175784,-5.620379) Descent: walk off."
+    assert G.numbers_in_text(text) == [-5.620379, 50.175784] and G.numbers_in_text("pitch 4 is 45.5 m") == []
+    assert G.point_of("50.175784, -5.620379") == [50.175784, -5.620379] and G.point_of("north of the hut") is None
+    feature = lambda lat, lng: {"map_features": [{"kind": "parking", "label": "p", "geometry": {"type": "Point", "coordinates": [lng, lat]},  # noqa: E731
+                                                  "evidence": [{"capture": "c", "quote": "loc=50.175784,-5.620379"}]}]}
+    a = scorer("approach")
+    gold = {"route": "Voie Test", "stated": None, "section": None, "time": None, "validated": False,
+            "numbers_in_text": G.numbers_in_text(text), "points": [[50.175784, -5.620379]]}
+    m = a(gold, rec(approach=feature(50.175784, -5.620379)))
+    assert m["coordinates_backed"] == 1.0 and m["coordinates_found"] == 1.0 and not m["hard_fail"]
+    m = a(gold, rec(approach=feature(50.2, -5.6)))
+    assert m["coordinates_backed"] == 0.0 and m["coordinates_found"] == 0.0 and m["hard_fail"]        # not a number the page shows
+    assert a(gold, rec(approach=None))["coordinates_found"] == 0.0
+    d = scorer("descent")
+    desc = dict(DESC, map_features=[feature(46.0, 12.0)["map_features"][0]])
+    m = d({"route": "Voie Test", "stated": True, "section": SEC, "validated": False, "numbers_in_text": []}, rec(descent=desc))
+    assert m["coordinates_backed"] == 0.0 and m["hard_fail"]
+    f = {"route": "Voie", "sections": {"approach": None, "descent": None, "gear": None}, "approach_time": None, "proposed": {},
+         "site_point": [50.175784, -5.620379], "numbers_in_text": G.numbers_in_text(text)}
+    assert G.expected("approach", f, text, None)["points"] == [[50.175784, -5.620379]]                 # the site's own point
+    assert G.expected("approach", f, text, {"approach": {"confirmed": True, "points": []}})["points"] == []   # a person: none stated
+    assert G.expected("descent", f, text, None)["points"] is None

@@ -123,6 +123,33 @@ def stated(topic: str, section: str | None, text: str) -> bool | None:
     return None if MENTIONS[topic].search(text) else False
 
 
+# --- coordinates (they belong with approach and parking, and with the descent) ------------
+COORD = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{4,}(?!\d)")
+
+
+def numbers_in_text(text: str) -> list[float]:
+    """Every coordinate-like number the page shows (decimal degrees). An agent that returns
+    a coordinate not among them invented it."""
+    return sorted({float(x) for x in COORD.findall(text or "")})
+
+
+def point_of(value) -> list[float] | None:
+    """"46.6189, 12.3027" or [46.6189, 12.3027] -> [lat, lng]; None when it is not a pair."""
+    nums = [float(x) for x in re.findall(r"-?\d{1,3}(?:\.\d+)?", value)] if isinstance(value, str) else list(value or [])
+    return [float(nums[0]), float(nums[1])] if len(nums) == 2 else None
+
+
+def site_point(item: dict, text: str) -> list[float] | None:
+    """The route's position from the site's own data, only when the page shows it
+    (multi-pitch.com's records; its pages link the position on a map)."""
+    if item.get("source") != "multi-pitch":
+        return None
+    rec = _mp_record(item) or {}
+    pt = point_of(str((rec.get("climbData") or {}).get("geoLocation") or ""))
+    shown = numbers_in_text(text)
+    return pt if pt and all(any(abs(x - n) < 1e-6 for n in shown) for x in pt) else None
+
+
 # --- proposals for a person (never gold until confirmed) ----------------------------------
 
 def _n(word: str) -> int | None:
@@ -193,6 +220,7 @@ def facts_of(item: dict) -> dict | None:
     else:
         return None
     return {"route": name, "sections": {k: sec.get(k) for k in ("approach", "descent", "gear")}, "approach_time": time,
+            "site_point": site_point(item, text), "numbers_in_text": numbers_in_text(text),
             "proposed": {"descent": propose_descent(sec.get("descent")), "protection": propose_protection(text)}}
 
 
@@ -203,7 +231,9 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
     if topic == "descent":
         sec = f["sections"]["descent"]
         e = {"route": f["route"], "stated": stated("descent", sec, text), "section": sec, "validated": ok,
-             "abseil_count": None, "rope_length_m": None, "abseils": {}}
+             "abseil_count": None, "rope_length_m": None, "abseils": {},
+             "numbers_in_text": f.get("numbers_in_text") or [],
+             "points": [p for p in (point_of(x) for x in lab.get("points") or []) if p] if ok else None}
         if ok:
             e.update({k: lab.get(k) for k in ("abseil_count", "rope_length_m")}, abseils=lab.get("abseils") or {})
             if lab.get("stated") is not None:
@@ -215,8 +245,11 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
         # "the page says nothing about an approach" cannot be told by pattern: an approach is
         # often plain prose with none of the usual words (found 2026-12-04: on 12 of 22 such
         # tuning pages the agent was right and the gold wrong). Only a person can say no.
+        # coordinates: the site's own point when the page shows it; else only a person's
+        pts = [p for p in (point_of(x) for x in lab.get("points") or []) if p] if ok else \
+            ([f["site_point"]] if f.get("site_point") else None)
         e = {"route": f["route"], "stated": None if st is False else st, "section": sec, "time": f["approach_time"],
-             "validated": ok}
+             "validated": ok, "numbers_in_text": f.get("numbers_in_text") or [], "points": pts}
         if ok and lab.get("stated") is not None:
             e["stated"] = lab["stated"]
         return e
@@ -312,7 +345,9 @@ def cards(english: bool = True) -> list[dict]:
                                               "abseil_count": d["abseil_count"], "rope_length_m": d["rope_length_m"],
                                               "abseils": d["abseils"], "confirmed": False},
             "approach": lab.get("approach") or {"stated": stated("approach", f["sections"]["approach"], it["input"]["text"]),
+                                                "points": [f"{f['site_point'][0]}, {f['site_point'][1]}"] if f.get("site_point") else [],
                                                 "confirmed": False},
+            "coordinates_on_page": len(f.get("numbers_in_text") or []),
             "protection": lab.get("protection") or {**p, "confirmed": False},
             "note": lab.get("note") or ""})
     if english:
@@ -387,13 +422,18 @@ def save(entry: dict) -> None:
 
     def tri(v):
         return v if v in (True, False) else None
+
+    def pts(v):
+        """Coordinates a person typed, kept as "lat, lng" strings; anything else is dropped."""
+        rows = re.split(r"[;\n]+", v) if isinstance(v, str) else list(v or [])
+        return [f"{p[0]}, {p[1]}" for p in (point_of(str(x)) for x in rows) if p]
     labels = read_labels()
     labels[iid] = {
         "descent": {"stated": tri(d.get("stated")), "abseil_count": _int(d.get("abseil_count")),
                     "rope_length_m": _int(d.get("rope_length_m")),
                     "abseils": {str(_int(k)): _int(v) for k, v in (d.get("abseils") or {}).items() if _int(k) and _int(v)},
-                    "confirmed": bool(d.get("confirmed"))},
-        "approach": {"stated": tri(a.get("stated")), "confirmed": bool(a.get("confirmed"))},
+                    "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed"))},
+        "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed"))},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
                        "confirmed": bool(p.get("confirmed"))},
         "note": str(entry.get("note") or "")}
