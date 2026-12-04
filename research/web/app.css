@@ -620,3 +620,15 @@ button.av{border:0;cursor:pointer}
 /* source plan list: a site that needs a browser */
 .chip.reading{cursor:help}
 .qi .m .rd-needs_browser{color:var(--warn)}
+
+/* rules and settings */
+.rules-link{font-size:12.5px;padding:4px 10px;text-decoration:none}
+.rules-sec{margin:0 0 26px;scroll-margin-top:12px}
+.rules-sec h2{margin:0 0 4px}
+.rules-about{margin:0 0 8px;font-size:12.5px;max-width:92ch}
+.rules-tbl td{font-size:12.5px;line-height:1.45}
+.rules-tbl td:first-child{white-space:nowrap}
+.rules-val{font-size:11.5px;overflow-wrap:anywhere}
+.rules-where{font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
+.rules-nav .note div{margin-top:6px}
+.rules-tbl td:nth-child(2){min-width:84px;max-width:300px}

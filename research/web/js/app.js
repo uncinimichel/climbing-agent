@@ -14,6 +14,7 @@ const VIEWS = {
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
   audit: () => import('./views/audit.js'),
+  rules: () => import('./views/rules.js'),
 };
 
 export const STAGES = [
@@ -48,6 +49,7 @@ function parse() {
   const parts = path.split('/').filter(Boolean);
   const query = Object.fromEntries(new URLSearchParams(qs || ''));
   if (parts[0] === 'new') return { view: 'new', query };
+  if (parts[0] === 'rules') return { view: 'rules', query };
   if (parts[0] === 'r' && parts[1]) {
     const rid = decodeURIComponent(parts[1]);
     const view = parts[2] || 'home';

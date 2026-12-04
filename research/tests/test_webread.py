@@ -276,3 +276,24 @@ def test_stage_runs_lists_finished_starts_only():
     store.append_jsonl(f"{P}/log.jsonl", {"at": "t3", "action": "match.run", "outcome": "error", "error": "GateClosed", "actor": HUMAN})
     got = call("web.stage_runs", research_id=RID)["finished"]
     assert [g["action"] for g in got] == ["match.run", "extract.run"] and got[0]["error"] == "GateClosed"
+
+
+def test_rules_screen_lists_every_setting_with_its_live_value(monkeypatch):
+    from research import rulebook
+    from research.stages import capture
+    r = call("web.rules")
+    rows = {x["name"]: x for s in r["sections"] for x in s["items"]}
+    assert rows["SITE_PAGES"]["value"] == capture.SITE_PAGES and rows["SITE_PAGES"]["set"].startswith("per run")
+    assert rows["MAX_IMAGES"]["value"] == capture.MAX_IMAGES and "pictures are very important" in rows["MAX_IMAGES"]["meaning"]
+    monkeypatch.setattr(capture, "SITE_DEPTH", 4)                      # read live, never copied
+    assert {x["name"]: x for s in call("web.rules")["sections"] for x in s["items"]}["SITE_DEPTH"]["value"] == 4
+    for _section, module, name, _how, meaning in rulebook.SETTINGS:    # no entry points at a constant that is gone
+        assert hasattr(__import__(module, fromlist=[name]), name) and len(meaning) > 20
+    other = [x["name"] for s in r["sections"] if s["id"] == "other" for x in s["items"]]
+    assert "LINK_DENSE" in other                                        # constants without an entry are still shown
+    assert any("Descent" in x["name"] for x in r["hard_rules"])
+    assert {"match.confirm", "review.decide", "publish.route"} <= set(r["permissions"]["human_only"])
+    assert {a["agent"] for a in r["agents"]} >= {"extraction", "matching", "translation", "picture", "survey"}
+    assert all("pass_marks" in a and "gate_open" in a for a in r["agents"])
+    assert any(s["site"] == "ukclimbing.com" and s["status"] == "allowed" for s in r["sites"]["sites"])
+    assert any(t["id"] == "route+crag" for t in r["searches"]["templates"])

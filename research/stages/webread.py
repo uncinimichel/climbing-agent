@@ -8,6 +8,7 @@ Actions:
     web.pictures   the pictures captured with a page: caption, alt, rights, private flag, agent label
     web.picture    one picture's bytes (raster types only, inside the data root, base64)
     web.gates      eval gate status of every agent, and which stage runs behind which agent
+    web.rules           every rule and setting with its current value (the Rules screen)
     web.stage_plan what starting a stage would do and cost, with its gate (nothing runs)
     web.geocode    the brief's geocoder on a place name, without minting a research
     web.overview   drafts and published routes, for the stage strip
@@ -341,6 +342,16 @@ def _gate(agent: str) -> dict:
         params={"type": "object", "additionalProperties": False, "properties": {}})
 def gates(actor):
     return {"agents": {a: _gate(a) for a in AGENTS}, "stages": STAGE_AGENTS}
+
+
+@action("web.rules", stage="web",
+        summary="Every rule and setting of the app in one place: the rules that never bend, each setting with its "
+                "current value and how it is changed, each agent's pass marks and gate, who may call which action, "
+                "site permissions and search templates (read only)",
+        params={"type": "object", "additionalProperties": False, "properties": {}})
+def rules(actor):
+    from research import rulebook
+    return rulebook.build()
 
 
 def _stage_plan(research_id: str, stage: str) -> dict:

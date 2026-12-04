@@ -43,6 +43,7 @@
   "web.published":    ["human", "agent"],
   "web.pictures":     ["human", "agent"],
   "web.picture":      ["human", "agent"],
+  "web.rules":        ["human", "agent"],
   "web.gates":        ["human", "agent"],
   "web.stage_plan":   ["human", "agent"],
   "web.geocode":      ["human", "agent"],

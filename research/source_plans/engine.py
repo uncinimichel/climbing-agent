@@ -35,7 +35,6 @@ from research.fetch import FetchCapReached
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = json.loads((HERE / "source_plan.schema.json").read_text())
-BROKEN_RATIO = 1 / 3
 
 
 def source_plans_dir() -> Path:

@@ -436,6 +436,18 @@ The web app shows a "needs a browser" chip (title: why) on the captures-per-sour
 and list (Roster screen), on leads and in the capture text pane. Fetching with a
 headless browser is not built.
 
+## The Rules screen: every rule and setting in one place
+
+`#/rules` in the web app (the "Rules" button in the top bar; action `web.rules`, read only)
+lists everything that decides how the app behaves: the rules that never bend, every setting
+with its CURRENT value, what it means, and how it is changed (per run, config file, or code),
+each agent's model, pass marks and gate, who may call which action, the site permissions and
+the search templates. `research/rulebook.py` holds only the plain-language meanings; values
+are read live from the code and config files, and any setting-like constant without an entry
+still appears under "Other values in the code". **When you add a setting or a rule, add its
+entry to `rulebook.SETTINGS` or `HARD_RULES`** (a test checks no entry points at a constant
+that is gone).
+
 ## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 
 Owner's decision 2026-12-03: the recipe / source plan agent, its eval, its approval screen and
