@@ -186,9 +186,9 @@ side by side on the same cleaned page text and joins their answers by route name
 | `description` | which routes the page describes, crag, sector, description, first ascent, access, link-ups, names only listed | extraction gold (route names) |
 | `grades` | route and pitch grades with their parts | extraction gold |
 | `sizes` | length, heights, pitch count, pitch lengths | extraction gold |
-| `descent` | ways down, abseils, rope length, stations | none yet: gate closed |
-| `approach` | approach and parking | none yet: gate closed |
-| `protection` | how the route is protected, belays, fixed gear, gear to carry | none yet: gate closed |
+| `descent` | ways down, abseils, rope length, stations | sections from site structure; numbers once a person confirms them |
+| `approach` | approach and parking | sections from site structure |
+| `protection` | how the route is protected, belays, fixed gear, gear to carry | gear section from site structure; statements once a person confirms them |
 
 Each folder under `research/agents/` holds its own prompt, schemas, `scorer.py` (the
 extraction scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
@@ -234,6 +234,34 @@ of 2026-12-04 are the pattern), tuning the topic agents per site from the profil
 carrying the "unproven" mark per topic into Review and Verify (today Review shows the
 older per-site mark of `research/sources.py`, which follows the single extraction agent).
 The source-study agent has no gold of its own, so `study.run` needs `ungated=true`.
+
+### Gold for descent, approach and protection (`research/agents/gold_topics.py`)
+
+Built from sites whose own structure marks those sections, then validated by a person
+(Michel, 2026-12-04: "produce gold from known sources ... then I will manually validate
+everything").
+
+- **Mechanical truth: the section.** Camptocamp route pages have headed sections
+  ("Approche", "Descente", "Zustieg", "Abstieg", "Avvicinamento", "Discesa" ...) and a
+  gear section; multi-pitch.com's owner's records mark the "Approach" and "Descent" parts
+  of their text and give the approach time shown on the page. `build` writes, per topic,
+  `_gold/<topic>/items.jsonl` (246 pages: 200 Camptocamp, 46 multi-pitch.com, the latter
+  always held back) with `stated` (True with a section; False when the page never
+  mentions the topic; None, not judged, when it is only mentioned outside a section) and
+  the section's exact text.
+- **What the scorers check with that alone:** the agent found the section (`found`),
+  quoted from inside it (`in_section`), and returned nothing where the page never
+  mentions it (`nothing_when_none`); for approach also the time shown, for protection the
+  gear passage.
+- **A person's part: the facts inside.** Abseil count, each abseil's length, the rope
+  length; the protection statements (style, fixed gear, belays). The builder only
+  proposes them (numbers found by pattern, sentences with protection words). `serve`
+  (port 8767) is the sheet where a person corrects and confirms each page and topic;
+  labels go to `_gold/topics-labels.json`. Only confirmed values are scored: `numbers`
+  and `no_invented` for descent (a wrong or invented descent number is a hard fail),
+  `statements` for protection (a belay the page does not describe is a hard fail).
+- Pass marks are first proposals (descent: found 0.9, in_section 0.9, nothing_when_none
+  1.0, numbers 1.0, no_invented 1.0), to be confirmed.
 
 ### Verify: the safety check before publishing
 

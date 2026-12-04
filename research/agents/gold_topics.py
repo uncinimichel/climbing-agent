@@ -220,9 +220,44 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
             "statements": {k: lab.get(k) or [] for k in ("style", "fixed_gear", "belays")} if ok else None}
 
 
+def more_multipitch(have: set[str]) -> list[dict]:
+    """multi-pitch.com pages the extraction gold left out for reasons that do not touch
+    these topics (a pitch numbering it could not use, a grade shown in another system).
+    Read from the builder's page cache, never fetched here; all held back."""
+    from research.agents.extraction import gold_multipitch as M
+    from research.agents.extraction import gold_web as W
+    from research.stages.capture import clean_html
+    out = []
+    try:
+        recs, cache = M.local_records(), W.PageCache(M.SITE, max_requests=0, offline=True)
+        slugs = M.local_slugs()
+    except (OSError, ValueError):
+        return out
+    for slug in slugs:
+        url = f"{M.BASE}{slug}/"
+        raw = cache.get(url)
+        cid = M.climb_id(raw) if raw else None
+        rec = recs.get(cid) if cid else None
+        if not rec or f"mp-{cid}" in have or cid in M.INTEGRATION_IDS:
+            continue
+        cd = rec["climbData"]
+        if cd.get("status") != "publish" or W.excluded_text(cd.get("routeName"), cd.get("cliff")):
+            continue
+        text = clean_html(raw, url, mode="minimal")
+        name = ws(cd["routeName"])
+        if name not in ws(text):
+            continue
+        out.append({"id": f"mp-{cid}", "source": "multi-pitch", "kind": "database", "domain": "multi-pitch.com",
+                    "meta": {"climb_id": cid}, "expected": {"routes": [{"name": name}]},
+                    "input": {"capture": f"{GOLD}/topics/mp-{cid}", "url": url, "language_hint": None, "text": text, "pictures": []}})
+    return out
+
+
 def source_items() -> tuple[list[dict], dict]:
     items = [json.loads(x) for x in store.read_bytes(SOURCE_ITEMS).decode().splitlines() if x.strip()]
-    return items, store.read_json(SOURCE_SPLIT)
+    split = store.read_json(SOURCE_SPLIT)
+    extra = more_multipitch({i["id"] for i in items})
+    return items + extra, {"dev": list(split.get("dev", [])), "test": list(split.get("test", [])) + [i["id"] for i in extra]}
 
 
 def build() -> dict:
