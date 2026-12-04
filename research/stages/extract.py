@@ -52,6 +52,11 @@ def loose(s) -> str:
     return re.sub(r"[^a-z0-9+]+", " ", s.replace("º", "").replace("°", "").replace("ª", "")).strip()
 
 
+# Heights and altitudes a page states, each under its own name. None is the route length.
+HEIGHT_KEYS = ("elevation_gain", "elevation_loss", "climbing_height", "approach_height",
+               "elevation_min", "elevation_max", "climbing_start_elevation")
+
+
 def grade_token_in(value, passage) -> bool:
     """`value` stands in `passage` as a whole grade token: "5b" is not found in "5b+",
     "D" not in "TD", "E1" not in "E11"."""
@@ -299,10 +304,14 @@ class Checker:
         given, parts = f.get("parts") or {}, grades.empty_parts()
 
         def ok(v, key):
-            if grade_token_in(v, original):
-                return True
-            self.fail(what, f"grade part {key} {v!r} not in the printed grade {original[:60]!r}")
-            return False
+            if not grade_token_in(v, original):
+                self.fail(what, f"grade part {key} {v!r} not in the printed grade {original[:60]!r}")
+                return False
+            if not grades.part_allowed(key, v):   # the catalogue rules this scale out for the symbol
+                self.fail(what, f"grade part {key} {v!r} cannot be on that scale "
+                                f"(the catalogue reads it as {sorted(grades.scales_of(v))})")
+                return False
+            return True
 
         for g in given.get("free") or []:
             if ok(g["value"], "free"):
@@ -447,6 +456,8 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "sector": ck.named(route.get("sector"), f"{rn} sector"),
            "grade": ck.grade(route.get("grade"), f"{rn} grade"),
            "length": ck.quantity(route.get("length"), f"{rn} length"),
+           "heights": {k: ck.quantity(v, f"{rn} {k}") for k, v in (route.get("heights") or {}).items()
+                       if k in HEIGHT_KEYS and v is not None},
            "pitch_count": ck.count(route.get("pitch_count"), f"{rn} pitch count"),
            "pitches": pitches,
            "gear": ck.verbatim(route.get("gear"), f"{rn} gear"),

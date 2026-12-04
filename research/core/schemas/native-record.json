@@ -25,6 +25,7 @@
     "sector": {"$ref": "common.json#/$defs/text_field"},
     "grade": {"$ref": "common.json#/$defs/grade_field"},
     "length": {"$ref": "common.json#/$defs/length_field"},
+    "heights": {"$ref": "common.json#/$defs/heights"},
     "pitch_count": {"$ref": "common.json#/$defs/int_field"},
     "pitches": {"type": "array", "items": {"$ref": "common.json#/$defs/pitch"}},
     "gear": {"$ref": "common.json#/$defs/text_field"},

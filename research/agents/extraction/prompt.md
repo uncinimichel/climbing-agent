@@ -53,7 +53,18 @@ against the page text afterwards; anything whose quote is not found is thrown aw
 - `grade.system`: the system of `value`, only when the page names it (UIAA, French,
   British, YDS...) or the notation can belong to one system only (for example "E2 5b",
   "5.10a"); else null.
-- `length`: the number and the unit as the page writes it ("155 m" gives 155 and "m").
+- `length`: the climbing length of the route, the number and the unit as the page writes
+  it ("155 m" gives 155 and "m"). **Only a length**: "300 m of climbing", "250 m, 8
+  pitches", "Length: 120 m", "sviluppo 400 m". A height difference or an altitude is
+  never the length, even when it is the only number on the page.
+- `heights`: every height or altitude the page states, each under its own name, with its
+  quote. Leave out what is not stated; never work one out from another.
+  - `climbing_height`: vertical height of the climbing section ("Difficulties height
+    difference", "Dénivelé des difficultés", "Dislivello delle difficoltà", "Wandhöhe").
+  - `elevation_gain` / `elevation_loss`: height gain or loss of the whole outing.
+  - `approach_height`: height gain of the approach.
+  - `elevation_min` / `elevation_max`: lowest and highest altitude.
+  - `climbing_start_elevation`: altitude where the climbing starts.
 - `pitch_count`: only a count the page states ("4 largos", "6 pitches"). A pitch list
   alone is not a count; leave the count null and fill `pitches`.
 - Per pitch: its number, length, grade and description, only as stated. A grade given for

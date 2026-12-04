@@ -555,3 +555,18 @@ def test_scorer_counts_grade_parts_and_invented_parts():
     m = scorer.score(gold, {"records": [rec]})
     assert m["grade"] == 1.0 and abs(m["grade_parts"] - 2 / 3) < 1e-9   # alpine TD != TD+
     assert m["invented"] == 1.0                                        # exposure, which gold does not print
+
+
+def test_heights_are_kept_under_their_own_names_with_their_quotes():
+    text = "Voie Test Dénivelé des difficultés: 200 m Dénivelé positif: 1072 m Altitude maximale: 2923 m"
+    r = route("Voie Test", "Voie Test", heights={
+        "climbing_height": {"value": 200, "unit": "m", "quote": "Dénivelé des difficultés: 200 m"},
+        "elevation_gain": {"value": 1072, "unit": "m", "quote": "Dénivelé positif: 1072 m"},
+        "elevation_max": {"value": 999, "unit": "m", "quote": "Altitude maximale: 2923 m"}})   # number not in its quote
+    got = extract.process(inp(text, pics=()), source="ex", call=fake(reply([r])))
+    rec = got["records"][0]
+    validate("native-record", rec)
+    assert rec["length"] is None                                  # never filled from a height
+    assert rec["heights"]["climbing_height"]["value"] == {"value": 200, "unit": "m"}
+    assert rec["heights"]["elevation_gain"]["value"]["value"] == 1072
+    assert rec["heights"]["elevation_max"] is None                # dropped: 999 is not in its quote

@@ -297,3 +297,6 @@ def test_rules_screen_lists_every_setting_with_its_live_value(monkeypatch):
     assert all("pass_marks" in a and "gate_open" in a for a in r["agents"])
     assert any(s["site"] == "ukclimbing.com" and s["status"] == "allowed" for s in r["sites"]["sites"])
     assert any(t["id"] == "route+crag" for t in r["searches"]["templates"])
+    assert {"alpine", "british_adjectival", "yds", "aid"} <= {x["id"] for x in r["grades"]["scales"]}
+    assert "climbing_height" in {x["id"] for x in r["grades"]["heights"]}
+    assert "obligatory" in {x["id"] for x in r["grades"]["parts"]}

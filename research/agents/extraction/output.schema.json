@@ -582,6 +582,41 @@
         },
         "pictures": {
           "$ref": "#/$defs/pictures"
+        },
+        "heights": {
+          "description": "heights and altitudes the page states, each under its own name; none of them is the route length",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "elevation_gain": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "elevation_loss": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "climbing_height": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "approach_height": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "elevation_min": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "elevation_max": {
+                  "$ref": "#/$defs/quantity"
+                },
+                "climbing_start_elevation": {
+                  "$ref": "#/$defs/quantity"
+                }
+              }
+            }
+          ]
         }
       }
     },

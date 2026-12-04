@@ -138,6 +138,8 @@ HARD_RULES = [
      "research/stages/extract.py"),
     ("A grade keeps its original, then its parts", "The passage a source prints for a grade is always stored as it is. Its parts are stored beside it, each under the name of its own scale (free with its system, obligatory, aid, overall alpine, British adjectival, commitment, objective danger, gear quality, exposure, other), so two systems on one page never collide. A part is kept only when it is a whole token of the printed passage. Nothing is converted and no part is filled in from another.",
      "research/stages/extract.py (Checker.grade), research/grades.py, research/core/schemas/common.json"),
+    ("A height is never the route length", "Heights and altitudes a source states (height of the climbing section, height gain, approach height, lowest and highest altitude) are stored each under its own name. The route length is filled only from a climbing length the source states, never from a height.",
+     "research/stages/extract.py (HEIGHT_KEYS), research/stages/roster.py, research/core/schemas/common.json"),
     ("No logins, no workarounds", "A site that refuses (robots.txt, 401, 403, 429, or its recorded permission) is left alone. At most one request per second per site.",
      "research/fetch.py, research/search.py"),
     ("Raw pages stay private", "Captured pages and pictures are stored privately and attributed; they are never written to the public repo or the public site.",
@@ -258,10 +260,23 @@ def searches() -> dict:
             "site_search": 'site:<site> "<crag name>"', "where": "research/query_templates.json"}
 
 
+def grade_scales() -> dict:
+    """The grade catalogue (research/grades.py) and the named heights, read live."""
+    from research import grades
+    from research.stages.extract import HEIGHT_KEYS
+    schema = json.loads((HERE / "core" / "schemas" / "common.json").read_text())["$defs"]["heights"]["properties"]
+    holders = {sc: sorted(p for p, allowed in grades.PART_SCALES.items() if sc in allowed) for sc in grades.SCALES}
+    return {"scales": [{"id": k, "example": note, "pattern": rx, "parts": holders[k] or ["other"]}
+                       for k, (rx, note) in grades.SCALES.items()],
+            "parts": [{"id": k, "meaning": v} for k, v in grades.PART_NOTES.items()],
+            "heights": [{"id": k, "meaning": schema[k]["description"]} for k in HEIGHT_KEYS],
+            "where": "research/grades.py (SCALES, PART_SCALES), research/core/schemas/common.json"}
+
+
 def build() -> dict:
     return {"hard_rules": [{"name": n, "meaning": m, "where": w} for n, m, w in HARD_RULES],
             "sections": settings(), "agents": agents_table(), "permissions": permissions(),
-            "sites": sites(), "searches": searches(),
+            "sites": sites(), "searches": searches(), "grades": grade_scales(),
             "how_to_change": {"per run": "Set when starting the stage: the web app's start dialog, the API or MCP.",
                               "file": "Edit the named config file in the repo.",
                               "code": "A constant in the named file; changing it is a code change with tests.",

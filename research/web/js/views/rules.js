@@ -81,6 +81,14 @@ export async function render({ main }) {
       text: `${x.id} ${x.query} ${x.notes}` })).concat([{ cells: [h('span', { class: 'mono' }, 'site+crag'), h('span', { class: 'mono rules-val' }, q.site_search), 'the site crawl, when a site\'s own page list gives nothing'], text: `site crag ${q.site_search}` }]));
     block('searches', 'Search templates', `One search per template per route. Climbing words per language: ${Object.entries(q.languages).map(([k, v]) => `${k}: ${(v || []).join(', ')}`).join(' · ')}. Switched off: ${q.disabled.join(', ') || 'none'}. (${q.where})`, t.node, t.rows); }
 
+  // 7. grades and heights: what the record can hold and which symbols the code recognises
+  { const g = r.grades;
+    const rows = g.parts.map(x => ({ cells: [chip('grade part', 'lang'), h('span', { class: 'mono' }, x.id), x.meaning, ''], text: `grade part ${x.id} ${x.meaning}` }))
+      .concat(g.heights.map(x => ({ cells: [chip('height', 'lang'), h('span', { class: 'mono' }, x.id), x.meaning, ''], text: `height ${x.id} ${x.meaning}` })))
+      .concat(g.scales.map(x => ({ cells: [chip('scale', 'lang'), h('span', { class: 'mono' }, x.id), x.example, h('span', { class: 'mono' }, x.parts.join(', '))], text: `scale ${x.id} ${x.example} ${x.parts.join(' ')}` })));
+    const t = table(['Kind', 'Name', 'Meaning or example', 'Stored as part'], rows);
+    block('grades', 'Grades and heights', `A grade keeps the passage as printed, then its parts; a height keeps its own name and is never the route length. The scales are the symbols the code recognises: a symbol can belong to several, and the code only refuses a part the catalogue rules out. (${g.where})`, t.node, t.rows); }
+
   // how values are changed
   const how = h('div', { class: 'note' }, h('b', {}, 'How a value is changed. '),
     Object.entries(r.how_to_change).map(([k, v]) => h('div', {}, setChip(k), ' ', v)));

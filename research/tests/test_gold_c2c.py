@@ -68,7 +68,8 @@ def test_expected_values_come_from_data_and_are_in_the_text():
     item, why = g.build_item(d, "fr")
     assert why == []
     r = route(item)
-    assert r == {"name": "La Voie Test", "grade": "6a", "grade_parts": {"free": "6a"}, "length_m": 200, "pitches": 2,
+    assert r == {"name": "La Voie Test", "grade": "6a", "grade_parts": {"free": "6a"}, "length_m": None,
+                 "heights_m": {"climbing_height": 200}, "pitches": 2,
                  "pitch_grades": {"1": "5c", "2": "6a"}}
     text = item["input"]["text"]
     assert "La Voie Test" in text and "Cotation libre: 6a" in text and "200 m" in text and "L2" in text
@@ -91,8 +92,17 @@ def test_present_in_input_rule_rejects_what_the_text_lacks():
     d["cooked"]["title"] = "  "
     _, why = g.build_item(d, "fr")
     assert why
-    _, why = g.build_item(doc(height_diff_difficulties=None, height_diff_up=300), "fr")
-    assert any("elevation gain" in w for w in why)
+
+
+def test_heights_keep_their_own_names_and_are_never_the_length():
+    item, why = g.build_item(doc(height_diff_difficulties=None, height_diff_up=300, elevation_max=2450), "fr")
+    assert why == []
+    assert route(item)["heights_m"] == {"elevation_gain": 300, "elevation_max": 2450}
+    assert route(item)["length_m"] is None                      # a height is not a climbing length
+    # a climbing length the prose states in so many words is the length; the height stays a height
+    item, why = g.build_item(doc(remarks="<p>Développement : 350 m.</p>"), "fr")
+    assert why == [] and route(item)["length_m"] == 350 and route(item)["heights_m"] == {"climbing_height": 200}
+    assert g.build_item(doc(remarks="<p>Développement : 350 m. Longueur totale 400 m.</p>"), "fr")[1]
 
 
 def test_stated_count_used_only_when_it_agrees():
@@ -115,7 +125,6 @@ def test_lengths_without_grades_and_two_grades_tags():
 
 def test_conflicts_in_the_prose_leave_the_page_out():
     assert g.build_item(doc(remarks="<p>Difficulté max : 6c obligatoire.</p>"), "fr")[1]
-    assert g.build_item(doc(remarks="<p>Développement : 350 m.</p>"), "fr")[1]
     assert g.build_item(doc(remarks="<p>L1 en 5c puis L2 en 6a.</p>"), "fr")[1]     # pitch grades, no table
     assert g.build_item(doc(remarks="<p>Cotations : 5c, 6a, 6a+, 5c.</p>"), "fr")[1]  # grade list, no table
 

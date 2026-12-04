@@ -111,6 +111,14 @@
   exposure, and anything else printed. Two scales that share a symbol (E1, D, II) never
   collide, so a page that prints two systems keeps both. Nothing is converted at this
   stage. This holds for the route and for every pitch.
+- **Heights keep their own names** (decided 2026-12-04). A height or altitude the source
+  states (height of the climbing section, height gain, approach height, lowest and
+  highest altitude) is stored under its own name. The route length is filled only from a
+  climbing length the source states, never from a height.
+- **The schema grows during discovery.** When a source prints a kind of value there is
+  no field for, a named field is added (with a human's yes) instead of forcing the value
+  into an existing field. The aim is one schema that can hold every site's way of
+  describing a climb, so normalising later is a mapping between named things.
 - The record starts from the Costa Blanca route record (name, crag, sector, grade, length,
   pitch count, per-pitch list, gear, approach, descent, access and restriction text, first
   ascent, language, source address, evidence) and gains:

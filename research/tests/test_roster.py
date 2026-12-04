@@ -145,7 +145,8 @@ def test_build_writes_captures_natives_and_roster(offline):
     assert _every_artefact_valid(rid) >= 2 + 3
 
     sg = routes["cima-grande-di-lavaredo/spigolo-giallo"]
-    assert sg["grade"] == {"value": "6a", "system": "french"} and sg["length_m"] is None and sg["search"]
+    assert (sg["grade"]["value"], sg["grade"]["system"]) == ("6a", "french") and sg["length_m"] is None and sg["search"]
+    assert sg["grade"]["parts"]["free"] == [{"value": "6a", "system": "french"}]   # parts under their own names
     assert sg["search_reason"] == "source states multi-pitch"
     src = sg["sources"][0]
     rec = store.read_json(src["record"])

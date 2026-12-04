@@ -139,6 +139,34 @@ never an alpine, commitment or aid grade. Records written before this date have 
 `original` or `parts` and are still valid. The eval scores the parts as `grade_parts`
 (pass mark 0.9) on gold that knows them (Camptocamp, from the site's own rating fields).
 
+### The grade catalogue: mechanics, not an agent
+
+`research/grades.py` holds `SCALES`, one pattern per grading scale (French, UIAA in roman
+and in figures, Yosemite, British technical and adjectival, Ewbank, Saxon, Nordic,
+Brazilian, Fontainebleau, Hueco, alpine overall in French and German letters, aid, ice,
+mixed, via ferrata, alpine hiking, and Camptocamp's commitment, danger, gear and exposure
+ratings). `scales_of(symbol)` answers which scales a printed symbol **could** belong to,
+never which one it is: `E1`, `D`, `S`, `II`, `6+` and `5b` each fit several. The split of
+work is:
+
+- **Code** knows the symbols. `identify(passage)` lists the grade symbols in a passage;
+  `part_allowed(part, symbol)` refuses a part the catalogue rules out (alpine `6a`, aid
+  `TD`). A symbol the catalogue does not know is kept, so new notations surface.
+- **The agent** reads the context (the label, the position on the line) and picks among
+  the scales the symbol could be.
+
+`tests/test_grade_catalogue.py` runs it over notations as sites print them, system by
+system. Add a sample there whenever a new site shows a notation.
+
+### Heights: each under its own name, never the length
+
+Decided by Michel on 2026-12-04. `heights` on a native record holds what the source
+states, each as written with its quote: `climbing_height` (vertical height of the climbing
+section), `elevation_gain`, `elevation_loss`, `approach_height`, `elevation_min`,
+`elevation_max`, `climbing_start_elevation`. `length` is filled only from a climbing
+length the source states ("300 m of climbing", "sviluppo 400 m"), never from a height.
+The eval scores them as `heights` (pass mark 0.9) on gold that knows them.
+
 ## Agents (`research.core.agents`)
 
 Folder `research/agents/<name>/`: `prompt.md` (`{{input}}`, `{{output_schema}}`

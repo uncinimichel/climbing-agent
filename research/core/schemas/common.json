@@ -97,6 +97,19 @@
       "anyOf": [{"type": "null"},
                 {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"$ref": "#/$defs/quantity"}}}]}]
     },
+    "heights": {
+      "description": "Heights and altitudes the source states, each under its own name, as written. None of them is the route length: a vertical height is not a climbing length, and `length` is never filled from one. Absent on records written before 2026-12-04.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "elevation_gain": {"$ref": "#/$defs/length_field", "description": "height gain of the whole outing, approach included"},
+        "elevation_loss": {"$ref": "#/$defs/length_field", "description": "height loss of the whole outing"},
+        "climbing_height": {"$ref": "#/$defs/length_field", "description": "vertical height of the climbing section (the difficulties)"},
+        "approach_height": {"$ref": "#/$defs/length_field", "description": "height gain of the approach"},
+        "elevation_min": {"$ref": "#/$defs/length_field", "description": "lowest altitude"},
+        "elevation_max": {"$ref": "#/$defs/length_field", "description": "highest altitude"},
+        "climbing_start_elevation": {"$ref": "#/$defs/length_field", "description": "altitude where the climbing starts"}
+      }
+    },
     "picture_ref": {
       "type": "object", "additionalProperties": false, "required": ["picture", "capture"],
       "properties": {

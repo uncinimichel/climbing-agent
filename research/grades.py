@@ -154,3 +154,87 @@ def position_of(grade: dict | None) -> float | None:
     if parts.get("british_adjectival"):
         return position(parts["british_adjectival"], "uk_adjectival")
     return None
+
+
+# --- the catalogue: which scales can a printed symbol belong to --------------------------
+# Mechanics, no model. A symbol alone is often ambiguous ("E1", "D", "S", "II", "6+"), so
+# the catalogue answers "which scales COULD this be", never "which one it is": the reader
+# of the page (the agent, from the label or the position on the line) picks among them,
+# and the code refuses a pick the catalogue rules out. A symbol the catalogue does not
+# know is kept and counted, so new notations surface instead of vanishing.
+_R = r"(?:XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)"
+SCALES: dict[str, tuple[str, str]] = {
+    # free climbing
+    "french": (r"[Ff]?[1-9](?:[abcABC]\+?|\+)?", "French sport: 4, 5+, 6a, 7b+"),
+    "uiaa": (_R + r"[+-]?", "UIAA roman: IV+, VI-, VIII"),
+    "uiaa_arabic": (r"(?:1[0-2]|[1-9])[+-]?", "UIAA in figures: 6+, 7-"),
+    "yds": (r"5\.(?:1[0-5]|\d)(?:[abcd](?:/[abcd])?|[+-])?", "Yosemite Decimal: 5.9, 5.10a, 5.11+"),
+    "uk_technical": (r"[1-7][abc]", "British technical: 4c, 5b, 6a"),
+    "ewbank": (r"(?:[1-3]\d|[1-9])", "Ewbank (Australia, New Zealand, South Africa): 14, 22"),
+    "saxon": (r"(?:XII|XI|X|IX|VIII|VII)[abc]", "Saxon: VIIb, IXa"),
+    "nordic": (r"[3-9][+-]", "Norwegian and Swedish: 5-, 6+"),
+    "brazilian": (r"(?:" + _R + r"sup|(?:[1-9]|1[0-3])[abc])", "Brazilian: VIsup, 7a"),
+    "font": (r"[Ff]?[3-9][ABC]\+?", "Fontainebleau boulder: 6A, 7C+"),
+    "v_scale": (r"V(?:B|1[0-7]|\d)[+-]?", "Hueco boulder: V4, V10"),
+    # overall and seriousness
+    "alpine": (r"(?:F|PD|AD|D|TD|ED|ABO|EX)[+-]?|ED[1-7]", "Alpine overall (IFAS): PD+, AD, TD-, ED2"),
+    "alpine_german": (r"(?:L|WS|ZS|S|SS|AS)[+-]?|AS[1-7]", "Alpine overall, German letters: WS+, ZS, SS-"),
+    "british_adjectival": (r"(?:M|D|HD|VD|HVD|MS|S|HS|MVS|VS|HVS|XS|E(?:1[0-2]|[1-9]))[+-]?",
+                           "British adjectival: VD, HS, VS, HVS, E3"),
+    "commitment": (r"(?:VII|VI|V|IV|III|II|I)", "Commitment or engagement: I to VII"),
+    "objective_danger": (r"X[1-5]", "Objective danger (Camptocamp): X1 to X5"),
+    "equipment": (r"P[1-4]\+?", "Gear in place (Camptocamp): P1, P1+, P2"),
+    "exposure": (r"E[1-6]", "Exposure (Camptocamp): E1 to E6"),
+    "yds_protection": (r"(?:G|PG|PG-?13|R|X|R/X)", "Protection (North America): PG13, R, X"),
+    # other media
+    "aid": (r"[AC][0-6][+-]?", "Aid: A0, A2+, C1"),
+    "ice": (r"(?:WI|AI)\d{1,2}[+-]?", "Ice: WI4, AI3"),
+    "mixed": (r"(?:M|D)\d{1,2}[+-]?", "Mixed and dry tooling: M6, D8"),
+    "via_ferrata": (r"K[1-6]", "Via ferrata (Hüsler): K1 to K6"),
+    "hiking": (r"T[1-6][+-]?", "Alpine hiking (SAC): T4"),
+}
+_SCALE_RX = {k: re.compile(rx) for k, (rx, _) in SCALES.items()}
+FREE_SCALES = {"french", "uiaa", "uiaa_arabic", "yds", "uk_technical", "ewbank", "saxon", "nordic",
+               "brazilian", "font", "v_scale"}
+# which scales each grade part may hold; `other` may hold anything
+PART_SCALES = {
+    "free": FREE_SCALES, "obligatory": FREE_SCALES, "aid": {"aid"},
+    "alpine": {"alpine", "alpine_german"}, "british_adjectival": {"british_adjectival"},
+    "commitment": {"commitment"}, "objective_danger": {"objective_danger"},
+    "equipment": {"equipment"}, "exposure": {"exposure"},
+}
+
+
+def scales_of(symbol: str) -> set[str]:
+    """Every scale one printed symbol could belong to; empty when the catalogue does not
+    know it. A range or pair ("6a/6a+", "V+/VI-") is known by its ends."""
+    s = re.sub("[°ºª]", "", (symbol or "").strip().strip(".,;:()[]"))   # Spanish "5º+", Italian "4°"
+    if not s:
+        return set()
+    hit = {k for k, rx in _SCALE_RX.items() if rx.fullmatch(s)}
+    if not hit and re.search(r"[/-]", s):
+        ends = [e for e in re.split(r"[/-]", s) if e]
+        sets = [scales_of(e) for e in ends] if len(ends) == 2 else []
+        if sets and all(sets):
+            hit = sets[0] & sets[1]      # both ends on one scale; "II/X2" is two symbols, not a range
+    return hit
+
+
+def part_allowed(part: str, symbol: str) -> bool:
+    """False only when the catalogue knows the symbol and rules this part out
+    (alpine "6a", aid "TD", exposure "P2"). An unknown symbol is allowed."""
+    known = scales_of(symbol)
+    return part not in PART_SCALES or not known or bool(known & PART_SCALES[part])
+
+
+def identify(passage: str) -> list[dict]:
+    """The grade symbols in a printed passage, each with the scales it could belong to:
+    [{"symbol", "scales": [...]}]. Words that are no grade are left out."""
+    out = []
+    for word in re.split(r"[\s,;>()\[\]]+", passage or ""):
+        word = word.strip().strip(".:")
+        for t in ([word] if scales_of(word) else re.split(r"[/-]", word)):
+            sc = scales_of(t)
+            if sc:
+                out.append({"symbol": t.strip(".:"), "scales": sorted(sc)})
+    return out

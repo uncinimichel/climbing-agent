@@ -34,6 +34,7 @@ import re
 import sys
 from pathlib import Path
 
+from research import grades
 from research.core import ids, lineage, store
 from research.core.actions import action
 from research.core.schemas import validate
@@ -277,6 +278,15 @@ C2C_OTHER = ("global_rating", "rock_required_rating", "aid_rating", "engagement_
              "rock_types", "glacier_gear", "lift_access")
 
 
+C2C_HEIGHTS = {"height_diff_up": "elevation_gain", "height_diff_down": "elevation_loss",
+               "height_diff_difficulties": "climbing_height", "height_diff_access": "approach_height",
+               "elevation_min": "elevation_min", "elevation_max": "elevation_max",
+               "difficulties_height": "climbing_start_elevation"}
+C2C_PARTS = {"global_rating": "alpine", "rock_required_rating": "obligatory", "aid_rating": "aid",
+             "engagement_rating": "commitment", "risk_rating": "objective_danger",
+             "equipment_rating": "equipment", "exposition_rock_rating": "exposure"}
+
+
 def _c2c(raw, capture, crag, route):
     pay = raw.get("payload") or {}
     sid = str(route["source_id"])
@@ -326,6 +336,18 @@ def _c2c(raw, capture, crag, route):
                        "document_id", int(sid) if sid.isdigit() else sid)
             link["note"] = "route-to-summit link: the summit's associated routes list this route"
             rec["crag"]["evidence"].append(link)
+    # the same facts under their universal names (heights; grade parts), beside other_stated
+    rec["heights"] = {name: _fld(capture, base, k, obj[k], {"value": obj[k], "unit": "m"})
+                      for k, name in C2C_HEIGHTS.items() if isinstance(obj.get(k), (int, float))}
+    if rec["grade"]:
+        parts = grades.empty_parts()
+        if obj.get("rock_free_rating"):
+            parts["free"] = [{"value": obj["rock_free_rating"], "system": "french"}]
+        for k, name in C2C_PARTS.items():
+            if obj.get(k):
+                parts[name] = str(obj[k])
+        g = rec["grade"]["value"]
+        g["original"], g["parts"] = g["value"], parts   # a data field, not a printed line
     rec["other_stated"] = other
     rec["alternate_names"] = alts
     return rec

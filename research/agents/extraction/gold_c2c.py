@@ -11,7 +11,9 @@ for one row covering two pitches). So the expected values are mechanical truth:
               through capture.clean_html, the cleaning every captured page goes through.
     expected  name = the title; grade = the free-climbing rating, else the global
               rating; grade_parts = every rating row the page prints, under the key
-              of its own scale (alpine, free, obligatory, aid, commitment ...); length_m = the "difficulties height difference"; pitches and
+              of its own scale (alpine, free, obligatory, aid, commitment ...); heights_m = every height row, under its own name; length_m =
+              only a climbing length the prose states in so many words (a height is
+              never the length); pitches and
               pitch grades = the rows of the cooked pitch table, or a count the prose
               states in so many words. A value goes in only when it is verifiably in the
               input text; otherwise it is null. Nothing about descent is ever expected.
@@ -391,6 +393,13 @@ PART_OF = {"global_rating": "alpine", "rock_free_rating": "free", "rock_required
            "equipment_rating": "equipment", "exposition_rock_rating": "exposure"}
 
 
+# the site's height fields -> the height each one is (research/stages/extract.py HEIGHT_KEYS)
+HEIGHT_OF = {"height_diff_up": "elevation_gain", "height_diff_down": "elevation_loss",
+             "height_diff_difficulties": "climbing_height", "height_diff_access": "approach_height",
+             "elevation_min": "elevation_min", "elevation_max": "elevation_max",
+             "difficulties_height": "climbing_start_elevation"}
+
+
 def grade_parts(doc: dict) -> dict:
     """The rating rows the page prints, each under the key of its own scale."""
     return {PART_OF[r]: str(doc[r]) for r in RATINGS if r in PART_OF and doc.get(r)}
@@ -448,18 +457,20 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
     if not free and glob:
         tags.append("alpine_grade_only")
 
-    # length: the difficulties height difference
-    length = doc.get("height_diff_difficulties")
-    if length is not None and not _number_m_in(length, wtext):
-        why.append("length not in text")
-    if length is None and doc.get("height_diff_up") is not None:
-        why.append("only an elevation gain, no difficulties height")
-    if length is not None and doc.get("height_diff_up") not in (None, length):
+    # heights: each row the page prints, under its own name. None of them is the route
+    # length (decided 2026-12-04): a vertical height is not a climbing length.
+    heights = {HEIGHT_OF[h]: doc[h] for h in HEIGHTS if h in HEIGHT_OF and doc.get(h) is not None}
+    for k, v in heights.items():
+        if not _number_m_in(v, wtext):
+            why.append(f"{k} not in text")
+    if len(heights) > 1:
         tags.append("two_heights")
-    for m in LENGTH_WORD.finditer(prose):
-        if length is None or int(m.group(1)) != length:
-            why.append(f"prose states a length {m.group(0)!r} != {length}")
-            break
+    # length: only a climbing length the prose states in so many words; two different
+    # ones are arguable
+    stated_len = {int(m.group(1)) for m in LENGTH_WORD.finditer(prose)}
+    if len(stated_len) > 1:
+        why.append(f"prose states two lengths {sorted(stated_len)}")
+    length = next(iter(stated_len)) if len(stated_len) == 1 else None
 
     # pitches
     table = parse_pitch_table(prose_html)
@@ -533,6 +544,7 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
         return None, why
     item_id = f"c2c-{doc['document_id']}-{lang}"
     route = {"name": name, "grade": grade, "grade_parts": grade_parts(doc), "length_m": length,
+             "heights_m": heights,
              "pitches": pitches, "pitch_grades": pitch_grades}
     return {"id": item_id,
             "input": {"capture": f"{OUT}/{item_id}", "url": url, "language_hint": None,

@@ -58,6 +58,16 @@ def length_m(rec):
     return q["value"] if unit in METRES else None
 
 
+def heights_m(rec) -> dict:
+    """A record's stated heights in metres, {name: number}."""
+    out = {}
+    for k, f in ((rec or {}).get("heights") or {}).items():
+        m = length_m({"length": f})
+        if m is not None:
+            out[k] = m
+    return out
+
+
 def pitch_count(rec):
     """The stated count, else the count worked out in code from a complete 1..n pitch list
     (the same rule normalise uses); a partial list gives None."""
@@ -115,7 +125,7 @@ def descent_problems(rec) -> list[str]:
 def score(expected: dict, output) -> dict:
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
     by_name = {norm(_val(r["name"])): r for r in records}
-    c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "pitches", "pitch_grade")}
+    c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
     invented, gold_names, hard = 0, set(), []
     for g in expected["routes"]:
         gold_names.add(norm(g["name"]))
@@ -138,6 +148,15 @@ def score(expected: dict, output) -> dict:
                 if gv is not None:
                     c["grade_parts"][1] += 1
                     c["grade_parts"][0] += qv == gv
+                elif qv is not None:
+                    invented += 1
+        if g.get("heights_m") is not None:    # gold that knows every printed height
+            qh = heights_m(q)
+            for k in set(g["heights_m"]) | set(qh):
+                gv, qv = g["heights_m"].get(k), qh.get(k)
+                if gv is not None:
+                    c["heights"][1] += 1
+                    c["heights"][0] += qv == gv
                 elif qv is not None:
                     invented += 1
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
