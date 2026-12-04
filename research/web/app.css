@@ -643,3 +643,7 @@ button.av{border:0;cursor:pointer}
 .vf-src{border:1px solid var(--line);border-radius:4px;padding:8px 10px;background:var(--bg)}.vf-alarm{margin:0;font-weight:600}
 .vf-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vf-in{flex:1;min-width:200px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line-2);border-radius:3px;padding:5px 8px}.vf-in.short{flex:0 0 130px;min-width:0}
 .verdict.v-ok{color:var(--ok,#2f6f4f)}
+
+/* Rules: editing a value */
+.rules-edit{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rules-edit .inp{min-width:120px;flex:1}.rules-edit .btn.link{font-size:11.5px}
+.rules-mark{display:flex;gap:4px;align-items:center;margin:1px 0}

@@ -53,6 +53,11 @@ def status(agent: str) -> dict:
     if r["model"] != model:
         return {"agent": agent, "open": False, "report": r["key"],
                 "reason": f"latest test-split eval is for model {r['model']}, agent now uses {model}"}
+    from research import settings
+    changed = settings.agent_changed_at(agent)
+    if changed is not None and (store.root() / r["key"]).stat().st_mtime < changed:
+        return {"agent": agent, "open": False, "report": r["key"],
+                "reason": "its model or pass marks were changed on the Rules screen after the latest eval: run the eval again"}
     if r["status"] != "pass":
         return {"agent": agent, "open": False, "report": r["key"],
                 "reason": f"latest test-split eval status is {r['status']}"}

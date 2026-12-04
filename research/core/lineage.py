@@ -33,6 +33,14 @@ def envelope(*, research_id: str, run: str, stage: str, actor: dict,
     return env
 
 
+def _settings_in_force() -> dict:
+    """The overrides a person set on the Rules screen that are active as this run starts:
+    kept with the run so an experiment's output can be traced to its settings."""
+    from research import settings
+    on = settings.active()
+    return {"settings_overridden": on} if on else {}
+
+
 def start_run(research_id: str, stage: str, actor: dict, params: dict | None = None) -> str:
     """Mint the next run id for stage (e.g. "extract-2") and record it under
     research/<id>/runs/<run>.json. Never reuses a number."""
@@ -43,7 +51,8 @@ def start_run(research_id: str, stage: str, actor: dict, params: dict | None = N
         try:
             store.write_json(f"{prefix}/{run}.json",
                              {"research_id": research_id, "run": run, "stage": stage,
-                              "started_at": now(), "actor": dict(actor), "params": params or {}},
+                              "started_at": now(), "actor": dict(actor), "params": params or {},
+                              **_settings_in_force()},
                              overwrite=False)
             return run
         except FileExistsError:

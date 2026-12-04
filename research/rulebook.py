@@ -152,6 +152,8 @@ HARD_RULES = [
      "research/stages/extract.py"),
     ("A grade keeps its original, then its parts", "The passage a source prints for a grade is always stored as it is. Its parts are stored beside it, each under the name of its own scale (free with its system, obligatory, aid, overall alpine, British adjectival, commitment, objective danger, gear quality, exposure, other), so two systems on one page never collide. A part is kept only when it is a whole token of the printed passage. Nothing is converted and no part is filled in from another.",
      "research/stages/extract.py (Checker.grade), research/grades.py, research/core/schemas/common.json"),
+    ("A changed setting is always on the record", "A person can change any setting, and any agent's model or pass marks, on this screen for an experiment. Every change needs a note, is kept in a history with who and when, and is written into the log of every run started while it is active. Changing an agent's model or pass marks closes its gate until its eval is run again. Agents cannot change a setting. The rules in this list are code, not settings, and cannot be changed here.",
+     "research/settings.py, research/stages/rules.py"),
     ("A site profile never holds a route's facts", "Source study lets a frontier model describe how a site writes things: where each fact sits, its labels, its grading systems, its clutter. Every example quote is checked against the page it cites, and a profile whose descriptions carry a route's length or height is rejected and not stored. A site is 'proven' per topic agent, only from that agent's held-back score on the site's own pages.",
      "research/stages/study.py, research/agents/source-study/"),
     ("Safety facts are checked before publishing", "Descent facts (ways down, abseils, anchors, rope length) and every pitch length go through the Verify stage: the quote must be in the stored page, a second model shown only the page and the claim must find it there, the sources are compared, and code raises alarms (an abseil longer than half the stated rope). Sources that disagree are never resolved by the app. A red row blocks publishing until a person clears it with a written reason. A report from the rock outranks every web source. How each fact was checked is written into the published route.",
@@ -217,13 +219,29 @@ def _comment(module, name: str) -> str:
     return ""
 
 
+def _edit(module: str, name: str) -> dict:
+    """What the screen needs to change this value: its key, the value in the code, and
+    whether a person has overridden it."""
+    from research import settings as st
+    key = f"{module}.{name}"
+    try:
+        default = st.default_of(key)
+    except st.SettingError:
+        return {"key": None}
+    if not st._simple(default):
+        return {"key": None}
+    return {"key": key, "default": _show(default), "overridden": key in st.values()}
+
+
 def settings() -> list[dict]:
+    from research import settings as st
+    st.apply()
     known, by = set(), {k: [] for k, _, _ in SECTIONS}
     for section, module, name, how, meaning in SETTINGS:
         mod = importlib.import_module(module)
         known.add((module, name))
         by[section].append({"name": name, "value": _show(getattr(mod, name)), "meaning": meaning,
-                            "where": f"{_where(module)}  {name}", "set": how})
+                            "where": f"{_where(module)}  {name}", "set": how, **_edit(module, name)})
     other = []
     for mn in _modules():
         mod = importlib.import_module(mn)
@@ -232,7 +250,7 @@ def settings() -> list[dict]:
                     or not _simple(v) or getattr(mod, "__name__", "") != mn):
                 continue
             other.append({"name": name, "value": _show(v), "meaning": _comment(mod, name),
-                          "where": f"{_where(mn)}  {name}", "set": "code"})
+                          "where": f"{_where(mn)}  {name}", "set": "code", **_edit(mn, name)})
     out = [{"id": k, "title": t, "about": a, "items": by[k]} for k, t, a in SECTIONS if k != "hard"]
     out.append({"id": "other", "title": "Other values in the code",
                 "about": "Every remaining constant the code holds, with the code's own comment where it has one. Listed so nothing is hidden.",
@@ -247,7 +265,8 @@ def agents_table() -> list[dict]:
     for d in sorted((HERE / "agents").iterdir()):
         if not (d / "agent.json").exists():
             continue
-        cfg = json.loads((d / "agent.json").read_text())
+        code = json.loads((d / "agent.json").read_text())
+        cfg = agents.load(d.name)["config"]        # with a person's overrides of model and pass marks
         try:
             st = gate.status(d.name)
         except Exception as e:
@@ -256,6 +275,7 @@ def agents_table() -> list[dict]:
                     "pass_marks": cfg.get("pass_marks") or {},
                     "overrides": {k: cfg[k] for k in ("min_source_items", "max_source_share", "min_kind_sources",
                                                       "holdout_sources") if k in cfg},
+                    "code_model": code.get("model"), "code_pass_marks": code.get("pass_marks") or {},
                     "gate_open": bool(st.get("open")), "gate_reason": st.get("reason"), "report": st.get("report"),
                     "where": f"research/agents/{d.name}/agent.json"})
     return out
@@ -297,11 +317,19 @@ def grade_scales() -> dict:
             "where": "research/grades.py (SCALES, PART_SCALES), research/core/schemas/common.json"}
 
 
+def _overrides() -> dict:
+    from research import settings as st
+    doc = st.load()
+    return {"active": doc["values"], "history": list(reversed(doc["history"]))[:50], "where": f"research-data/{st.FILE}"}
+
+
 def build() -> dict:
     return {"hard_rules": [{"name": n, "meaning": m, "where": w} for n, m, w in HARD_RULES],
             "sections": settings(), "agents": agents_table(), "permissions": permissions(),
             "sites": sites(), "searches": searches(), "grades": grade_scales(),
-            "how_to_change": {"per run": "Set when starting the stage: the web app's start dialog, the API or MCP.",
+            "overrides": _overrides(),
+            "how_to_change": {"here": "A person can change any setting, and any agent's model or pass marks, on this screen, with a note. It takes effect at once, is kept in the history below and is written into the log of every run started while it is active. Changing an agent's model or pass marks closes its gate until its eval is run again.",
+                              "per run": "Set when starting the stage: the web app's start dialog, the API or MCP.",
                               "file": "Edit the named config file in the repo.",
                               "code": "A constant in the named file; changing it is a code change with tests.",
                               "fixed": "A rule, not a setting."}}

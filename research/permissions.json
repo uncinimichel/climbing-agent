@@ -227,5 +227,15 @@
   "capture.pictures": [
     "human",
     "agent"
+  ],
+  "rules.set": [
+    "human"
+  ],
+  "rules.reset": [
+    "human"
+  ],
+  "rules.history": [
+    "human",
+    "agent"
   ]
 }

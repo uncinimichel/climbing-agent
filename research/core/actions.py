@@ -124,6 +124,8 @@ def _log(research_id: str | None, entry: dict) -> None:
 def dispatch(name: str, actor: dict, /, **params) -> dict:
     # positional-only: a param called "name" or "actor" can never replace these two
     load_stages()
+    from research import settings
+    settings.apply()          # a person's overrides from the Rules screen, before anything runs
     actor = check_actor(actor)
     rid = params.get("research_id")
     entry = {"at": now(), "actor": actor, "action": name, "params": params}

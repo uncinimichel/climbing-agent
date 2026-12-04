@@ -265,6 +265,22 @@ everything").
 - Pass marks are first proposals (descent: found 0.9, in_section 0.9, nothing_when_none
   1.0, numbers 1.0, no_invented 1.0), to be confirmed.
 
+### Settings a person changes on the Rules screen (`research/settings.py`)
+
+Decided by Michel on 2026-12-04 ("I want everything to be configurable so we can do
+multiple experiments in prod"). Every plain constant the Rules screen lists, and every
+agent's model and pass marks, has an "edit" control. `rules.set key value note` (human
+only) stores the override in `_settings/overrides.json` under the data root; the tracked
+code and `agent.json` files are never written.
+
+- The value must have the type of the value in the code; a note is required.
+- It takes effect before the next action, and is written into the log of every run
+  started while it is active (`settings_overridden` in `research/<id>/runs/<run>.json`).
+- `rules.reset key` puts the code's value back; `rules.history` lists every change.
+- Changing an agent's model or pass marks closes its gate until its eval is run again.
+- Not changeable there: the hard rules (code), who may call which action
+  (`permissions.json`), and the fetcher's one-request-per-second floor (not a constant).
+
 ### Verify: the safety check before publishing
 
 Decided by Michel on 2026-12-04: a wrong abseil, rope or pitch length can kill, so safety

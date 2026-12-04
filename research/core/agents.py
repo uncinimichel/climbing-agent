@@ -74,6 +74,9 @@ def load(name: str, agents_dir: Path | None = None) -> dict:
     if not (d / "agent.json").exists():
         raise AgentError(f"no agent folder {d}")
     cfg = json.loads((d / "agent.json").read_text())
+    if agents_dir is None:    # a person's overrides of model and pass marks (the Rules screen)
+        from research import settings
+        cfg = settings.agent_cfg(name, cfg)
     if isinstance(cfg.get("gold"), dict):
         cfg["gold"] = {k: (gold_path(v, d) if k in ("items", "split") else v) for k, v in cfg["gold"].items()}
     return {"dir": d, "config": cfg,
