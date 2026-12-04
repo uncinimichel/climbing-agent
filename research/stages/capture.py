@@ -707,6 +707,7 @@ NON_CONTENT_NAMES = re.compile(r"location[_ ]?map|locator|relief[_ ]location|fla
                                r"disambig|question_book|edit-clear|ambox|padlock|"
                                r"sitepress|wpml|/flags?/|/decorations?/|/social[-_/]|\.svg(\?|$)", re.I)
 MIN_CONTENT_PX = 100   # a declared width or height under this is an icon, not a topo
+PAGE_BOX_SHARE = 0.5   # a box holding this share of the page's text is the page, not furniture
 NEARBY_CHARS = 240
 
 
@@ -718,7 +719,17 @@ def _skip_img(img, src: str) -> bool:
         return True
     # pictures in infoboxes and navigation, and in page furniture (share bars, cookie
     # banners, ads, teaser cards, menus: the same boxes the cleaned text drops)
-    return any(_non_content(a) or _is_junk_box(a, pictures=True) for a in img.parents if a.name)
+    # ... unless the "junk" box holds a large share of the whole page: a page-wide wrapper
+    # that happens to be called nav_wrapper or sidebar-layout is not furniture (climber.co.uk
+    # lost every article picture, topo included, to that, 2026-12-04).
+    parents = [a for a in img.parents if a.name]
+    total = _visible_len(parents[-1]) if parents else 0
+    for a in parents:
+        if _non_content(a):
+            return True
+        if _is_junk_box(a, pictures=True) and not (total and _visible_len(a) >= PAGE_BOX_SHARE * total):
+            return True
+    return False
 
 
 def _non_content(el) -> bool:

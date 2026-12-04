@@ -262,3 +262,11 @@ def test_run_stops_at_fetch_cap_and_resumes(site):
     r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=10)
     assert r["stopped"] == "queue empty" and r["fetched_leads"] == 2
     assert site.page_requests().count("https://climb.example/crag/alpha") == 1   # resumed, not refetched
+
+
+def test_pictures_in_a_page_wide_wrapper_named_like_navigation_are_kept():
+    """climber.co.uk wraps the whole page in div.nav_wrapper: its article pictures, topo included, were all dropped."""
+    body = "<p>" + "A long article about the route, pitch by pitch. " * 40 + "</p>"
+    raw = (f'<html><body><div class="wrapper nav_wrapper"><div class="menu"><a href="/">Home</a><img src="/m/menu-photo.jpg"></div>'
+           f'<main><h1>Joy Division</h1>{body}<p><img src="/images/Topo2-WEB.jpg" alt="topo"></p></main></div></body></html>').encode()
+    assert capture.image_urls(raw, "https://mag.example/a") == ["https://mag.example/images/Topo2-WEB.jpg"]
