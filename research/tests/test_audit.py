@@ -177,3 +177,27 @@ def test_unknown_fields_are_never_sent(monkeypatch):
     assert not any(s["field"].startswith("other_stated") for s in audit.CALL.seen)
     doc = store.read_json(r["key"])
     assert doc["no_meaning_fields"] == ["other_stated[] key=mystery_key"]
+
+
+def test_planted_wrong_safety_numbers_are_in_the_gold_and_a_miss_is_a_hard_fail():
+    import importlib.util
+    from pathlib import Path
+    d = Path(audit.__file__).resolve().parents[1] / "agents" / "audit"
+    spec = importlib.util.spec_from_file_location("planted", d / "planted.py")
+    planted = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(planted)
+    items = planted.build()
+    assert len(items) == 50 and sum(i["expected"]["planted"] for i in items) == 30
+    assert all(i["input"]["quote"] in i["input"]["window"] and i["input"]["meaning"] for i in items)
+    # every planted value is a number that really is in its quote: code's own check cannot catch it
+    assert all(i["input"]["value"].split()[0] in i["input"]["quote"] for i in items)
+    gold = {json.loads(x)["id"] for x in (d / "gold" / "items.jsonl").read_text().splitlines() if x.strip()}
+    assert {i["id"] for i in items} <= gold
+    spec = importlib.util.spec_from_file_location("audit_scorer", d / "scorer.py")
+    sc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sc)
+    miss = sc.score(items[4]["expected"], {"verdict": "supported", "reason": "x"})
+    assert miss["planted_caught"] == 0.0 and miss["hard_fail"]
+    caught = sc.score(items[4]["expected"], {"verdict": "not_supported", "reason": "x"})
+    assert caught["planted_caught"] == 1.0 and not caught["hard_fail"] and caught["accuracy"] == 0.0
+    assert "planted_caught" not in sc.score(items[0]["expected"], {"verdict": "supported", "reason": "x"})

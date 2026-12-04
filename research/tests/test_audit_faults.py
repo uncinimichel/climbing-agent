@@ -83,7 +83,7 @@ def test_faulted_descent_called_supported_is_a_hard_fail():
 
 def test_tracked_gold_keeps_hand_written_items_and_has_the_synthetic_ones():
     items = [json.loads(x) for x in (_D / "gold" / "items.jsonl").read_text().splitlines() if x.strip()]
-    hand = [i for i in items if not i["id"].startswith(F.PREFIX)]
+    hand = [i for i in items if not i["id"].startswith((F.PREFIX, "planted-"))]
     syn = {i["id"] for i in items if i["id"].startswith(F.PREFIX)}
     assert len(hand) == 42
     assert syn == {r["id"] for r in F.build()[0]}

@@ -4,7 +4,8 @@
   "tools": [],
   "pass_marks": {
     "accuracy": 0.85,
-    "flag_recall": 0.9
+    "flag_recall": 0.9,
+    "planted_caught": 1.0
   },
   "pass_marks_status": "provisional: proposed 2026-12-02 from a 42-item invented gold set (other_stated, descent stations and methods added), to be confirmed by a human",
   "gold": {
