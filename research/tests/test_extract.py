@@ -589,7 +589,8 @@ def test_hand_labelled_grade_parts_apply_only_when_confirmed():
     assert [P.propose(s)["part"] for s in P.symbols("III, PD")] == ["free", "alpine"]
     assert P.propose("A2") == {"symbol": "A2", "part": "aid", "system": None}
     assert P.propose("6b")["system"] == "french" and P.propose("V+")["system"] == "uiaa" and P.propose("obl")["part"] == "not_a_grade"
-    items = [{"source": "costa-blanca", "expected": {"routes": [{"name": "A", "grade": "6b/A2"}, {"name": "B", "grade": "V"},
+    items = [{"source": "costa-blanca", "id": "x", "input": {"text": ""},
+              "expected": {"routes": [{"name": "A", "grade": "6b/A2"}, {"name": "B", "grade": "V"},
                                                                 {"name": "C", "grade": None}]}},
              {"source": "ukc", "expected": {"routes": [{"name": "D", "grade": "6b/A2"}]}}]
     labels = {"6b/A2": {"confirmed": True, "symbols": [{"symbol": "6b", "part": "free", "system": "french"},
@@ -601,3 +602,20 @@ def test_hand_labelled_grade_parts_apply_only_when_confirmed():
     assert "grade_parts" not in b and "grade_parts" not in c            # unconfirmed or no grade: not scored
     assert "grade_parts" not in items[1]["expected"]["routes"][0]        # another source is never touched
     assert P.parts_of({"symbols": [{"symbol": "6a", "part": "obligatory"}, {"symbol": "obl", "part": "not_a_grade"}]}) == {"obligatory": "6a"}
+
+
+def test_a_route_whose_page_prints_more_than_the_gold_grade_gets_its_own_label():
+    from research.agents.extraction import gold_parts as P
+    page = "Vía Arad\nFicha\nGrado (guía)\n6b+ (6a obl.)\nLibre\n6b+\nObligado\n6a\nLongitud 200 m"
+    plain = "Diables\nGrado\n6b+\nLongitud 150 m"
+    assert "obl" in P.says_more(page, "Vía Arad", "6b+") and P.says_more(plain, "Diables", "6b+") == []
+    items = [{"source": "costa-blanca", "id": "ext-a", "input": {"text": page}, "expected": {"routes": [{"name": "Vía Arad", "grade": "6b+"}]}},
+             {"source": "costa-blanca", "id": "ext-b", "input": {"text": plain}, "expected": {"routes": [{"name": "Diables", "grade": "6b+"}]}}]
+    shared = {"6b+": {"confirmed": True, "symbols": [{"symbol": "6b+", "part": "free", "system": "french"}]}}
+    assert P.apply(items, shared) == 1                                   # the shared label never reaches the richer page
+    assert "grade_parts" not in items[0]["expected"]["routes"][0]
+    assert items[1]["expected"]["routes"][0]["grade_parts"] == {"free": "6b+"}
+    own = dict(shared, **{P.route_key("ext-a", "Vía Arad"): {"confirmed": True, "symbols": [
+        {"symbol": "6b+", "part": "free", "system": "french"}, {"symbol": "6a", "part": "obligatory", "system": None}]}})
+    assert P.apply(items, own) == 2
+    assert items[0]["expected"]["routes"][0]["grade_parts"] == {"free": "6b+", "obligatory": "6a"}

@@ -3,9 +3,12 @@
 The Costa Blanca items are hand-made gold whose grade is one string ("6b/A2", "V+, A0",
 "III, PD"); no site data says which symbol is which, so a person does. This script
 
-    serve   opens a local page (127.0.0.1 only) listing every distinct grade string of
-            that gold with a proposed split, the routes that carry it, the passage of the
-            page around the grade and a link to the page. Every change is saved at once
+    serve   opens a local page (127.0.0.1 only). A grade string whose pages print nothing
+            more about the grade is one card for all its routes. A route whose page prints
+            MORE than the gold's string (the gold says "6b+", the page "6b+ (6a obl.)
+            Libre 6b+ Obligado 6a") gets a card of its own, where symbols can be added.
+            Each card shows a proposed split, the passage of the page around the grade
+            and a link to the page. Every change is saved at once
             to research-data/_gold/extraction/costa-blanca-parts.json (git-ignored).
     apply   is called by build_gold.py: a CONFIRMED label becomes the route's
             expected "grade_parts"; an unconfirmed one is ignored (not scored).
@@ -72,15 +75,20 @@ def parts_of(label: dict) -> dict:
 
 
 def apply(items: list[dict], labels: dict | None = None) -> int:
-    """Set expected grade_parts on Costa Blanca routes whose grade string has a confirmed
-    label; returns how many routes got one. Routes without one are left unscored."""
+    """Set expected grade_parts on Costa Blanca routes from confirmed labels; returns how
+    many routes got one. A route whose page prints more than the gold's grade string
+    takes only its own label, never the one shared by its grade string. Routes without
+    a confirmed label are left unscored."""
     labels = read_labels() if labels is None else labels
     n = 0
     for it in items:
         if it.get("source") != SOURCE:
             continue
+        text = (it.get("input") or {}).get("text") or ""
         for r in (it.get("expected") or {}).get("routes") or []:
-            lab = labels.get(r.get("grade") or "")
+            g = r.get("grade") or ""
+            own = bool(g) and bool(says_more(text, r.get("name") or "", g))
+            lab = labels.get(route_key(it.get("id"), r.get("name") or "")) if own else labels.get(g)
             r.pop("grade_parts", None)
             if lab and lab.get("confirmed"):
                 r["grade_parts"] = parts_of(lab)
@@ -109,8 +117,28 @@ def _passage(text: str, name: str, grade: str) -> dict:
             "after": ("  ·  " if "\n" in text[i + len(grade):i + len(grade) + 2] else " ") + _flat(text[i + len(grade):b]) + (" …" if b < len(text) else "")}
 
 
+# words beside a grade that say the page prints more than one grade for the route
+MORE = re.compile(r"obl\b|obl\.|oblig|libre\b|\bA[0-5]\+?\b|\bC[0-5]\b|\b(?:artif|aid)\w*|\b(?:BD|MD|ED|TD|AD|PD)[+-]?(?![\w])", re.I)
+NEAR = 140
+
+
+def says_more(text: str, name: str, grade: str) -> list[str]:
+    """Grade words printed near the route's grade that the gold's string does not hold."""
+    at = text.find(name) if name else -1
+    i = text.find(grade, at if at >= 0 else 0)
+    if i < 0:
+        return []
+    near = text[max(0, i - NEAR):i] + " " + text[i + len(grade):i + len(grade) + NEAR]
+    return sorted({m.group(0) for m in MORE.finditer(near) if m.group(0).lower() not in grade.lower()})
+
+
+def route_key(item_id: str, name: str) -> str:
+    return f"route::{item_id}::{name}"
+
+
 def rows(dev_only: bool = False) -> list[dict]:
-    """One row per distinct grade string, most common first."""
+    """Cards: one per route whose page prints more than the gold's grade string (first),
+    then one per remaining distinct grade string, most common first."""
     items = [json.loads(x) for x in store.read_bytes(f"{OUT}/items.jsonl").decode().splitlines() if x.strip()]
     dev = set(store.read_json(f"{OUT}/split.json")["dev"])
     labels = read_labels()
@@ -123,29 +151,34 @@ def rows(dev_only: bool = False) -> list[dict]:
             g = r.get("grade")
             if not g:
                 continue
-            row = by.setdefault(g, {"grade": g, "count": 0, "examples": []})
+            ex = {"route": r["name"], "url": it["input"]["url"], "passage": _passage(text, r["name"], g)}
+            more = says_more(text, r["name"], g)
+            if more:
+                k = route_key(it["id"], r["name"])
+                by[k] = {"key": k, "grade": g, "count": 1, "examples": [ex], "own": True, "more": more}
+                continue
+            row = by.setdefault(g, {"key": g, "grade": g, "count": 0, "examples": [], "own": False, "more": []})
             row["count"] += 1
-            if len(row["examples"]) < EXAMPLES and not any(e["url"] == it["input"]["url"] for e in row["examples"]):
-                row["examples"].append({"route": r["name"], "url": it["input"]["url"],
-                                        "passage": _passage(text, r["name"], g)})
+            if len(row["examples"]) < EXAMPLES and not any(e["url"] == ex["url"] for e in row["examples"]):
+                row["examples"].append(ex)
     out = []
-    for g, row in by.items():
-        lab = labels.get(g) or {}
-        row["symbols"] = lab.get("symbols") or [propose(s) for s in symbols(g)]
+    for k, row in by.items():
+        lab = labels.get(k) or {}
+        row["symbols"] = lab.get("symbols") or [propose(s) for s in symbols(row["grade"])]
         row["confirmed"] = bool(lab.get("confirmed"))
         row["note"] = lab.get("note") or ""
         out.append(row)
-    return sorted(out, key=lambda r: (-r["count"], r["grade"]))
+    return sorted(out, key=lambda r: (not r["own"], -r["count"], r["grade"]))
 
 
 def save(entry: dict) -> None:
-    g = entry.get("grade")
-    if not isinstance(g, str) or not g:
-        raise ValueError("no grade")
-    syms = [{"symbol": str(s["symbol"]), "part": s["part"], "system": s.get("system") if s["part"] == "free" else None}
-            for s in entry.get("symbols") or [] if s.get("part") in PARTS]
+    k = entry.get("key")
+    if not isinstance(k, str) or not k:
+        raise ValueError("no key")
+    syms = [{"symbol": str(s["symbol"]).strip(), "part": s["part"], "system": s.get("system") if s["part"] == "free" else None}
+            for s in entry.get("symbols") or [] if s.get("part") in PARTS and str(s.get("symbol") or "").strip()]
     labels = read_labels()
-    labels[g] = {"symbols": syms, "confirmed": bool(entry.get("confirmed")), "note": str(entry.get("note") or "")}
+    labels[k] = {"symbols": syms, "confirmed": bool(entry.get("confirmed")), "note": str(entry.get("note") or "")}
     store.write_json(LABELS, labels)
 
 
@@ -180,13 +213,15 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13.5p
 .ex p{margin:6px 0 0;font-size:13.5px;color:var(--mute)}.ex .rn{color:var(--ink)}mark{background:var(--hl);color:var(--ink);border-radius:3px;padding:1px 4px;font-weight:600}
 .note{margin-top:10px}.help{font-size:13.5px;color:var(--mute);margin:0 0 16px}.help code{color:var(--ink)}
 .saved{color:var(--acc);font-size:13px;min-width:70px}
+.more{background:var(--hl);color:var(--ink);border-radius:7px;padding:8px 12px;margin:0 0 12px;font-size:13.5px}
+.addrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px;color:var(--mute);margin:8px 0 2px}.addrow .addin{width:110px}
 .legend{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:0 0 18px}.legend summary{font-weight:600;color:var(--ink);font-size:15px}
 .legend table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:13.5px}.legend th{text-align:left;color:var(--mute);font-weight:600;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
 .legend td{vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.legend td:first-child{width:17%}.legend td:last-child{width:25%;color:var(--mute)}.legend td:first-child code{display:inline-block;margin:0 0 3px}
 .legend code,.help code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--ink)}.legend .help{margin:10px 0 2px}
 </style></head><body>
 <header><h1>Grade parts for the Costa Blanca gold</h1>
-<div class="sub">Each card is one grade exactly as a page prints it. Say what each symbol is, then press Confirm. Everything is saved the moment you change it; you can close the tab and come back.</div>
+<div class="sub">Each card is one grade as the gold has it. Cards marked "this route only" come first: their page prints more than the gold's grade (an obligatory or aid grade, say), so check the passage and add what is missing. Say what each symbol is, then press Confirm. Everything is saved the moment you change it; you can close the tab and come back.</div>
 <div class="bar"><span class="prog" id="prog"></span><label><input type="checkbox" id="todo"> Show only cards still to confirm</label><span class="saved" id="saved"></span></div></header>
 <main>
 <details class="legend" open><summary>Legend: what each choice means</summary>
@@ -213,19 +248,25 @@ function bold(t, name) { const i = name ? t.lastIndexOf(name) : -1; return i < 0
 function mark(p, name) { return bold(p.before, name) + (p.grade ? '<mark>' + esc(p.grade) + '</mark>' : '') + esc(p.after); }
 function reads(r) { const p = {}; for (const s of r.symbols) if (!['other', 'not_a_grade'].includes(s.part) && !(s.part in p)) p[s.part] = s.symbol + (s.part === 'free' && s.system && s.system !== 'unknown' ? ` (${s.system})` : ''); const t = Object.entries(p).map(([k, v]) => `${k.replace(/_/g, ' ')} <b>${esc(v)}</b>`); return t.length ? 'Reads as: ' + t.join(' · ') : 'Reads as: no grade part'; }
 async function save(r) { const el = document.getElementById('saved'); el.textContent = 'saving…';
-  try { const x = await fetch('/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grade: r.grade, symbols: r.symbols, confirmed: r.confirmed, note: r.note }) }); if (!x.ok) throw new Error(await x.text()); el.textContent = 'saved'; }
+  try { const x = await fetch('/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: r.key, symbols: r.symbols, confirmed: r.confirmed, note: r.note }) }); if (!x.ok) throw new Error(await x.text()); el.textContent = 'saved'; }
   catch (e) { el.textContent = 'NOT SAVED: ' + e.message; el.style.color = 'var(--warn)'; } progress(); }
 function progress() { const d = rows.filter(r => r.confirmed).length; document.getElementById('prog').textContent = `${d} of ${rows.length} confirmed`; }
 function card(r) {
   const c = $('div', { class: 'card' + (r.confirmed ? ' done' : '') });
   const redraw = () => c.replaceWith(card(r));
   const changed = () => { r.confirmed = false; save(r); redraw(); };
-  c.append($('div', { class: 'top' }, $('span', { class: 'grade' }, r.grade), $('span', { class: 'n' }, `${r.count} route${r.count > 1 ? 's' : ''}`), $('span', { class: 'spacer' }),
+  c.append($('div', { class: 'top' }, $('span', { class: 'grade' }, r.grade), $('span', { class: 'n' }, r.own ? `${r.examples[0].route} · this route only` : `${r.count} route${r.count > 1 ? 's' : ''}`), $('span', { class: 'spacer' }),
     $('button', { class: 'ok', on: { click: () => { r.confirmed = !r.confirmed; save(r); redraw(); if (document.getElementById('todo').checked) draw(); } } }, r.confirmed ? 'Confirmed ✓ (undo)' : 'Confirm')));
   c.append($('div', { class: 'syms' }, r.symbols.map(s => {
     const part = $('select', { 'aria-label': `what ${s.symbol} is`, on: { change: e => { s.part = e.target.value; if (s.part === 'free' && !s.system) s.system = 'unknown'; changed(); } } }, PARTS.map(p => $('option', { value: p, selected: p === s.part }, p.replace(/_/g, ' '))));
     const sys = s.part === 'free' ? $('select', { 'aria-label': `system of ${s.symbol}`, on: { change: e => { s.system = e.target.value; changed(); } } }, SYSTEMS.map(p => $('option', { value: p, selected: p === (s.system || 'unknown') }, p.replace(/_/g, ' ')))) : null;
     return $('div', { class: 'sym' }, $('b', {}, s.symbol), part, sys); })));
+  if (r.own) c.prepend($('div', { class: 'more' }, $('b', {}, 'The page prints more than this grade. '), `Near it: ${r.more.join(', ')}. Read the passage below and add any symbol that is missing (for example the obligatory grade).`));
+  const inp = $('input', { type: 'text', placeholder: 'e.g. 6a', 'aria-label': 'symbol to add', class: 'addin' });
+  const add = () => { const v = inp.value.trim(); if (!v) return; r.symbols.push({ symbol: v, part: 'obligatory', system: null }); changed(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  c.append($('div', { class: 'addrow' }, $('span', {}, 'Add a symbol the page prints:'), inp, $('button', { on: { click: add } }, 'Add'),
+    r.symbols.length > 1 ? $('button', { on: { click: () => { r.symbols.pop(); changed(); } } }, `Remove “${r.symbols[r.symbols.length - 1].symbol}”`) : null));
   c.append($('p', { class: 'reads', html: reads(r) }));
   c.append($('details', { open: !r.confirmed }, $('summary', {}, `Where it is printed (${r.examples.length} page${r.examples.length > 1 ? 's' : ''})`),
     r.examples.map(e => $('div', { class: 'ex' }, $('span', { class: 'r' }, e.route), $('a', { href: e.url, target: '_blank', rel: 'noopener' }, 'open the page ↗'), $('p', { html: mark(e.passage, e.route) })))));
