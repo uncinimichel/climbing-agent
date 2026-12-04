@@ -231,7 +231,7 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
     if topic == "descent":
         sec = f["sections"]["descent"]
         e = {"route": f["route"], "stated": stated("descent", sec, text), "section": sec, "validated": ok,
-             "abseil_count": None, "rope_length_m": None, "abseils": {},
+             "abseil_count": None, "rope_length_m": None, "abseils": {}, "validated_by": lab.get("by") if ok else None,
              "numbers_in_text": f.get("numbers_in_text") or [],
              "points": [p for p in (point_of(x) for x in lab.get("points") or []) if p] if ok else None}
         if ok:
@@ -254,8 +254,9 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
             e["stated"] = lab["stated"]
         return e
     sec = f["sections"]["gear"]
-    return {"route": f["route"], "gear_stated": True if sec else None, "gear_section": sec, "validated": ok,
-            "statements": {k: lab.get(k) or [] for k in ("style", "fixed_gear", "belays")} if ok else None}
+    # the statements are NOT scored yet (see PASS_TOPICS): only the site's own gear section is
+    return {"route": f["route"], "gear_stated": True if sec else None, "gear_section": sec, "validated": False,
+            "statements": None, "statements_labelled": ok}
 
 
 def more_multipitch(have: set[str]) -> list[dict]:
@@ -407,6 +408,208 @@ def translate(log=print) -> dict:
     return {"pages": pages, "passages_translated": done, "stopped": None}
 
 
+# --- a second reader, so a person only sees what is not sure ---------------------------------
+# 246 pages are too many to check by hand (Michel, 2026-12-04, after confirming the first
+# eight: "can you validate the others? give me the ones you are not sure of"). Each page is
+# read once more by a larger model than the agents under test, with one narrow job: fill
+# the same form the person fills. A topic is ACCEPTED WITHOUT A PERSON only when this
+# reader says it is sure AND code agrees with it (every number stands in the descent
+# section, the pattern proposal does not contradict it, every statement is word for word
+# on the page). Everything else waits for the person, with the reason. One accepted page
+# in ten is also shown to the person as an audit, so the error rate of this shortcut is
+# measured and not assumed. Labels carry who made them: "human" or "second reader".
+READS = f"{GOLD}/topics-second-reader.json"
+READER_MODEL = "sonnet"
+AUDIT_SHARE = 10            # one accepted page in this many is shown to the person
+CHOICE = re.compile(r"\b(?:ou|or|oder|o|oppure|ou bien|either|alternativ\w*|soit|bzw)\b", re.I)
+READER_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["descent", "approach", "protection"],
+    "properties": {
+        "descent": {"type": "object", "additionalProperties": False,
+                    "required": ["stated", "abseil_count", "rope_length_m", "abseils", "sure", "why"],
+                    "properties": {"stated": {"enum": ["yes", "no", "unclear"]},
+                                   "abseil_count": {"type": ["integer", "null"]}, "rope_length_m": {"type": ["integer", "null"]},
+                                   "abseils": {"type": "array", "items": {"type": "integer"}},
+                                   "sure": {"type": "boolean"}, "why": {"type": "string"}}},
+        "approach": {"type": "object", "additionalProperties": False, "required": ["stated", "sure", "why"],
+                     "properties": {"stated": {"enum": ["yes", "no", "unclear"]}, "sure": {"type": "boolean"}, "why": {"type": "string"}}},
+        "protection": {"type": "object", "additionalProperties": False,
+                       "required": ["style", "fixed_gear", "belays", "sure", "why"],
+                       "properties": {**{k: {"type": "array", "items": {"type": "string"}} for k in ("style", "fixed_gear", "belays")},
+                                      "sure": {"type": "boolean"}, "why": {"type": "string"}}}}}
+READER_PROMPT = """# Fill a checking form for one climbing route page
+
+You read one page about ONE climbing route and fill a form. A wrong abseil or rope length
+can kill a climber, so you write a value only when the page states it plainly for THIS
+route. When you would have to choose, count, add up or assume, leave the value empty and
+set `sure` to false with the reason in `why`.
+
+- `descent.stated`: "yes" if the page tells how to get down from this route, "no" if it
+  says nothing about getting down, "unclear" otherwise.
+- `descent.abseil_count`: the number of abseils the page STATES. Never count a list, never
+  take it from the number of pitches. Null when not stated, or when the page gives a choice
+  ("2 abseils, or one of 50 m").
+- `descent.rope_length_m`: the rope length the page says is NEEDED, in metres. Never the
+  length of an abseil. Null when not stated.
+- `descent.abseils`: the length of each abseil in metres, in order, only when the page
+  gives them one by one. Empty otherwise.
+- `approach.stated`: "yes" if the page tells how to reach the start of this route.
+- `protection`: statements copied WORD FOR WORD from the page, each one contiguous
+  passage: `style` how the route as a whole is protected, `fixed_gear` gear in place on
+  the pitches, `belays` what the belays on the way up are. Nothing stated is an empty list.
+- `sure`: true only when you would stake a climber's safety on that part of the form.
+
+## The page
+
+```json
+{{input}}
+```
+
+## Output
+
+Reply with one JSON document only, valid against this schema:
+
+```json
+{{output_schema}}
+```
+"""
+
+
+def second_read(card: dict, call=None) -> dict | None:
+    """The second reader's form for one page (cached)."""
+    from research.core import agents
+    from research.core.schemas import errors
+    reads = store.read_json(READS) if store.exists(READS) else {}
+    if card["id"] in reads:
+        return reads[card["id"]]
+    inp = {"route": card["route"], "descent_section": card["sections"].get("descent"),
+           "approach_section": card["sections"].get("approach"), "gear_section": card["sections"].get("gear"),
+           "page_text": card["text"][:14000]}
+    text = (call or agents.claude_call)(agents.render(READER_PROMPT, inp, READER_SCHEMA), READER_MODEL, [])
+    try:
+        out = agents.parse(text)
+    except (ValueError, IndexError):
+        return None
+    if errors(READER_SCHEMA, out):
+        return None
+    reads = store.read_json(READS) if store.exists(READS) else {}
+    reads[card["id"]] = out
+    store.write_json(READS, reads)
+    return out
+
+
+def triage(card: dict, read: dict | None) -> dict:
+    """Per topic: {"sure": bool, "why": str, "label": the values to store}. Sure only when
+    the second reader is sure AND code agrees."""
+    if read is None:
+        return {t: {"sure": False, "why": "the second reader gave no usable answer", "label": None} for t in TOPICS}
+    page, out = ws(card["text"]), {}
+    tri = {"yes": True, "no": False, "unclear": None}
+    # descent
+    d, sec = read["descent"], card["sections"].get("descent") or ""
+    prop = propose_descent(sec or None)
+    nums = [d["abseil_count"], d["rope_length_m"], *d["abseils"]]
+    why = []
+    if not d["sure"]:
+        why.append(d["why"] or "the second reader is not sure")
+    if d["stated"] == "unclear":
+        why.append("it is not clear whether a descent is stated")
+    if (d["stated"] == "yes") != bool(sec) and d["stated"] != "unclear":
+        why.append("the second reader and the page's headings disagree on whether there is a descent")
+    for n in [d["rope_length_m"], *d["abseils"]]:
+        if n is not None and not re.search(rf"(?<!\d){n}\s?m\b", sec):
+            why.append(f"{n} m is not written in the descent section")
+    if d["abseil_count"] is not None and prop["abseil_count"] not in (None, d["abseil_count"]):
+        why.append(f"the pattern reads {prop['abseil_count']} abseils, the second reader {d['abseil_count']}")
+    if prop["rope_length_m"] is not None and d["rope_length_m"] not in (None, prop["rope_length_m"]):
+        why.append(f"the pattern reads a {prop['rope_length_m']} m rope, the second reader {d['rope_length_m']} m")
+    if any(n is not None for n in nums) and CHOICE.search(sec):
+        why.append("the section gives numbers and a choice (\"or\"): a person should read it")
+    out["descent"] = {"sure": not why, "why": "; ".join(why),
+                      "label": {"stated": tri[d["stated"]], "abseil_count": d["abseil_count"], "rope_length_m": d["rope_length_m"],
+                                "abseils": {str(i + 1): v for i, v in enumerate(d["abseils"])}, "points": []}}
+    # approach
+    a = read["approach"]
+    why = []
+    if not a["sure"] or a["stated"] == "unclear":
+        why.append(a["why"] or "the second reader is not sure")
+    if a["stated"] == "no" and card["sections"].get("approach"):
+        why.append("the page has an approach heading but the second reader sees no approach")
+    if card.get("coordinates_on_page") and card["source"] != "multi-pitch":
+        why.append("the page shows coordinate numbers: a person should say what they locate")
+    out["approach"] = {"sure": not why, "why": "; ".join(why),
+                       "label": {"stated": tri[a["stated"]], "points": (card.get("approach") or {}).get("points") or []}}
+    # protection
+    p = read["protection"]
+    why, label = [], {}
+    if not p["sure"]:
+        why.append(p["why"] or "the second reader is not sure")
+    for k in ("style", "fixed_gear", "belays"):
+        kept = [x.strip() for x in p[k] if ws(x) and ws(x) in page]
+        if len(kept) != len(p[k]):
+            why.append(f"{len(p[k]) - len(kept)} {k.replace('_', ' ')} statement(s) are not word for word on the page")
+        label[k] = kept
+    mine = propose_protection(card["text"])
+    if bool(mine["belays"]) != bool(label["belays"]):
+        why.append("the pattern and the second reader disagree on whether the page describes the belays")
+    out["protection"] = {"sure": not why, "why": "; ".join(why), "label": label}
+    return out
+
+
+def in_audit(item_id: str, topic: str) -> bool:
+    import hashlib
+    return int(hashlib.sha256(f"audit:{item_id}:{topic}".encode()).hexdigest(), 16) % AUDIT_SHARE == 0
+
+
+# The topics the second pass may accept. Protection is NOT one of them: on the eight pages a
+# person confirmed first (2026-12-04) the second reader agreed with the person on 7 of 8
+# descents (the eighth was a choice it rightly sent to a person) and 7 of 7 approaches, but
+# on 0 of 8 protection forms. "Which sentences are protection statements" is not yet a
+# question two readers answer alike, so those labels are neither accepted nor scored.
+PASS_TOPICS = ("descent", "approach")
+
+
+def second_pass(call=None, log=print) -> dict:
+    """Read every page a person has not confirmed, accept what is sure, queue the rest."""
+    from research.core import agents
+    TOPICS = PASS_TOPICS                                             # noqa: N806  (protection is left alone)
+    counts = {t: {"accepted": 0, "needs_you": 0, "audit": 0, "human": 0} for t in TOPICS}
+    for c in cards(english=False):
+        labels = read_labels()
+        lab = labels.get(c["id"]) or {}
+        for t in TOPICS:      # labels made before this pass have no "by": a confirmed one is the person's
+            if (lab.get(t) or {}).get("confirmed") and not (lab.get(t) or {}).get("by"):
+                lab[t]["by"] = "human"
+        if all((lab.get(t) or {}).get("by") == "human" for t in TOPICS):
+            for t in TOPICS:
+                counts[t]["human"] += 1
+            continue
+        try:
+            read = second_read(c, call)
+        except agents.UsageLimitError as e:
+            return {"counts": counts, "stopped": str(e)}
+        except agents.AgentError as e:
+            log(f"{c['id']}: second reader failed ({str(e)[:100]})")
+            read = None
+        tr = triage(c, read)
+        for t in TOPICS:
+            if (lab.get(t) or {}).get("by") == "human":
+                counts[t]["human"] += 1
+                continue
+            x = tr[t]
+            entry = {**(x["label"] or {k: v for k, v in (c[t] or {}).items() if k != "confirmed"}),
+                     "confirmed": bool(x["sure"]), "by": "second reader" if x["sure"] else None,
+                     "needs_you": None if x["sure"] else (x["why"] or "not sure"),
+                     "audit": bool(x["sure"] and in_audit(c["id"], t))}
+            lab[t] = entry
+            counts[t]["accepted" if x["sure"] else "needs_you"] += 1
+            counts[t]["audit"] += entry["audit"]
+        lab.setdefault("note", "")
+        labels[c["id"]] = lab
+        store.write_json(LABELS, labels)
+    return {"counts": counts, "stopped": None}
+
+
 def _int(v):
     try:
         return int(float(str(v).replace(",", ".")))
@@ -423,6 +626,11 @@ def save(entry: dict) -> None:
     def tri(v):
         return v if v in (True, False) else None
 
+    def who(o):
+        """A topic the person touched on the sheet is theirs from then on."""
+        return {"by": "human"} if o.get("touched") or o.get("by") == "human" else \
+            {k: o[k] for k in ("by", "needs_you", "audit") if k in o}
+
     def pts(v):
         """Coordinates a person typed, kept as "lat, lng" strings; anything else is dropped."""
         rows = re.split(r"[;\n]+", v) if isinstance(v, str) else list(v or [])
@@ -432,10 +640,10 @@ def save(entry: dict) -> None:
         "descent": {"stated": tri(d.get("stated")), "abseil_count": _int(d.get("abseil_count")),
                     "rope_length_m": _int(d.get("rope_length_m")),
                     "abseils": {str(_int(k)): _int(v) for k, v in (d.get("abseils") or {}).items() if _int(k) and _int(v)},
-                    "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed"))},
-        "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed"))},
+                    "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed")), **who(d)},
+        "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed")), **who(a)},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
-                       "confirmed": bool(p.get("confirmed"))},
+                       "confirmed": bool(p.get("confirmed")), **who(p)},
         "note": str(entry.get("note") or "")}
     store.write_json(LABELS, labels)
 
@@ -480,12 +688,14 @@ def serve(port: int = 8767) -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["build", "serve", "translate"])
+    ap.add_argument("what", choices=["build", "serve", "translate", "second-pass"])
     ap.add_argument("--port", type=int, default=8767)
     a = ap.parse_args()
     if a.what == "build":
         print(json.dumps(build(), indent=1))
     elif a.what == "translate":
         print(json.dumps(translate()))
+    elif a.what == "second-pass":
+        print(json.dumps(second_pass()))
     else:
         serve(a.port)

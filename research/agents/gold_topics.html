@@ -26,13 +26,15 @@ button{font:inherit;border-radius:7px;border:1px solid var(--line);background:va
 button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}.done button.ok{background:var(--accbg);color:var(--acc)}
 .help{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 18px;margin:0 0 16px;font-size:13.5px}.help li{margin:3px 0}.help summary{font-weight:600;cursor:pointer}
 .pager{display:flex;gap:10px;align-items:center;justify-content:center;margin:10px 0}.hint{font-size:12.5px;color:var(--mute)}
+.why{margin:0 0 8px;font-size:13px;color:var(--bad);font-weight:600}.why.audit{color:var(--warn)}
 </style></head><body>
 <header><h1>Descent, approach and protection: gold to validate</h1>
 <div class="sub">Each card is one page. The yellow boxes are the page's own sections, taken from the site's structure. The fields under them are first guesses: correct them against the page and press Confirm for that topic. Everything is saved the moment you change it.</div>
 <div class="bar"><span class="prog" id="prog"></span>
 <label>Source <select id="fsrc"><option value="">all</option></select></label>
 <label>Half <select id="fhalf"><option value="">both</option><option>tuning</option><option>held back</option></select></label>
-<label><input type="checkbox" id="fsec" checked> only pages with a descent section</label>
+<label><input type="checkbox" id="fsec"> only pages with a descent section</label>
+<label><input type="checkbox" id="fme" checked> only what needs me</label>
 <label><input type="checkbox" id="ftodo"> only pages with something still to confirm</label>
 <span class="saved" id="saved"></span></div></header>
 <main>
@@ -43,6 +45,7 @@ button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-w
 <li><b>Coordinates.</b> Only a latitude and longitude the page itself states, for the parking or the start of the route (under Approach) or for an abseil anchor or the way down (under Descent). Write them as <code>46.6189, 12.3027</code>. Leave blank when the page states none. Topos are pictures and are not labelled here.</li>
 <li><b>Protection.</b> One statement per line, copied from the page: <b>style</b> is how the route as a whole is protected ("fully bolted", "partly equipped", "no fixed gear"); <b>fixed gear</b> is gear in place on the pitches ("2 pegs on pitch 3"); <b>belays</b> is what the belays are ("belays on two bolts with a chain", "build your own"). Delete lines that are not about this route's protection; add what is missing. Nothing stated means leave it empty: never write "trad" yourself.</li>
 <li><b>English.</b> Pages in French, German or Spanish show a green English box under each yellow one, and the page text has an "English" tab. It is a machine translation to help you read: copy statements from the <b>original</b>, and when a red line says the translation lost a number, trust the original.</li>
+<li><b>What you see by default.</b> A second, larger model has filled the same form on every page. Where it was sure and the code checks agreed, the topic is accepted without you. You are shown only the topics marked <b>Needs you</b> (with the reason) and one accepted topic in ten marked <b>Audit</b>, so we can measure how often the shortcut is wrong. Untick "only what needs me" to see everything.</li>
 <li>Pages marked <b>held back</b> are the test half: you may read them, the agents and I may not.</li></ul></details>
 <div class="pager"><button id="prev">← previous</button><span id="pg"></span><button id="next">next →</button></div>
 <div id="list"></div>
@@ -55,7 +58,8 @@ const el = id => document.getElementById(id);
 async function save(c) { const s = el('saved'); s.textContent = 'saving…';
   try { const x = await fetch('/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, descent: c.descent, approach: c.approach, protection: c.protection, note: c.note }) }); if (!x.ok) throw new Error(await x.text()); s.textContent = 'saved'; s.style.color = ''; }
   catch (e) { s.textContent = 'NOT SAVED: ' + e.message; s.style.color = 'var(--bad)'; } progress(); }
-function progress() { const n = t => cards.filter(c => c[t].confirmed).length; el('prog').textContent = `confirmed: descent ${n('descent')} · approach ${n('approach')} · protection ${n('protection')} of ${cards.length} pages`; }
+function progress() { const n = t => cards.filter(c => c[t].confirmed).length; const me = cards.filter(needsMe).length;
+  el('prog').textContent = `${me} pages need you · confirmed: descent ${n('descent')} · approach ${n('approach')} · protection ${n('protection')} of ${cards.length}`; }
 const tri = v => v === true ? 'yes' : v === false ? 'no' : 'none';
 const untri = s => s === 'yes' ? true : s === 'no' ? false : null;
 function statedSel(o, changed) { return $('select', { 'aria-label': 'is it stated', on: { change: e => { o.stated = untri(e.target.value); changed(); } } },
@@ -63,8 +67,10 @@ function statedSel(o, changed) { return $('select', { 'aria-label': 'is it state
 function block(c, topic, title, section, body) {
   const o = c[topic]; const b = $('div', { class: 'blk' + (o.confirmed ? ' done' : '') });
   const redraw = () => b.replaceWith(block(c, topic, title, section, body));
-  const changed = () => { o.confirmed = false; save(c); b.classList.remove('done'); b.querySelector('button.ok').textContent = `Confirm ${topic}`; };
-  b.append($('h2', {}, title, $('span', { class: 'spacer' }), $('button', { class: 'ok', on: { click: () => { o.confirmed = !o.confirmed; save(c); redraw(); } } }, o.confirmed ? 'Confirmed ✓ (undo)' : `Confirm ${topic}`)),
+  const changed = () => { o.confirmed = false; o.touched = true; save(c); b.classList.remove('done'); b.querySelector('button.ok').textContent = `Confirm ${topic}`; };
+  b.append($('h2', {}, title, $('span', { class: 'spacer' }), $('button', { class: 'ok', on: { click: () => { o.confirmed = !o.confirmed; o.touched = true; o.by = 'human'; o.needs_you = null; o.audit = false; save(c); redraw(); progress(); } } }, o.confirmed ? (o.by === 'second reader' ? 'Accepted by the second reader ✓ (undo)' : 'Confirmed ✓ (undo)') : `Confirm ${topic}`)),
+    o.needs_you ? $('p', { class: 'why' }, 'Needs you: ' + o.needs_you) : null,
+    (o.audit && o.by === 'second reader') ? $('p', { class: 'why audit' }, 'Audit: the second reader accepted this one. Please check it; press Confirm if it is right, or correct it.') : null,
     section ? $('div', { class: 'sec' }, section) : $('p', { class: 'none' }, `The site marks no ${topic === 'protection' ? 'gear' : topic} section on this page. Look in the page text on the left.`),
     section ? english(c, topic === 'protection' ? 'gear' : topic) : null,
     ...body(o, changed));
@@ -103,11 +109,12 @@ function card(c) {
           $('div', { class: 'row' }, $('label', {}, 'Belays')), lines(o, 'belays', ch), enLines(o, 'belays')]),
         $('input', { type: 'text', style: 'width:100%', placeholder: 'Note (optional): anything unclear, or why a topic should not be used', value: c.note, on: { change: e => { c.note = e.target.value; save(c); } } }))));
 }
-function shown() { const s = el('fsrc').value, h = el('fhalf').value, sec = el('fsec').checked, todo = el('ftodo').checked;
-  return cards.filter(c => (!s || c.source === s) && (!h || c.half === h) && (!sec || c.sections.descent) && (!todo || !(c.descent.confirmed && c.approach.confirmed && c.protection.confirmed))); }
+const needsMe = c => ['descent', 'approach', 'protection'].some(t => c[t].needs_you || (c[t].audit && c[t].by === 'second reader'));
+function shown() { const s = el('fsrc').value, h = el('fhalf').value, sec = el('fsec').checked, todo = el('ftodo').checked, me = el('fme').checked;
+  return cards.filter(c => (!s || c.source === s) && (!h || c.half === h) && (!sec || c.sections.descent) && (!me || needsMe(c)) && (!todo || !(c.descent.confirmed && c.approach.confirmed && c.protection.confirmed))); }
 function draw() { const list = shown(); const pages = Math.max(1, Math.ceil(list.length / PER)); page = Math.min(page, pages - 1);
   el('list').replaceChildren(...list.slice(page * PER, page * PER + PER).map(card)); el('pg').textContent = `page ${page + 1} of ${pages} · ${list.length} pages shown`; progress(); window.scrollTo(0, 0); }
-for (const id of ['fsrc', 'fhalf', 'fsec', 'ftodo']) el(id).addEventListener('change', () => { page = 0; draw(); });
+for (const id of ['fsrc', 'fhalf', 'fsec', 'ftodo', 'fme']) el(id).addEventListener('change', () => { page = 0; draw(); });
 for (const [id, d] of [['prev', -1], ['next', 1], ['prev2', -1], ['next2', 1]]) el(id).addEventListener('click', () => { page = Math.max(0, page + d); draw(); });
 fetch('/data').then(r => r.json()).then(d => { cards = d; for (const s of [...new Set(d.map(c => c.source))]) el('fsrc').append($('option', {}, s)); draw(); });
 </script></body></html>

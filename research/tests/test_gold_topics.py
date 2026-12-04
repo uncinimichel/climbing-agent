@@ -52,7 +52,8 @@ def test_only_a_confirmed_label_puts_numbers_in_the_gold():
     e = G.expected("descent", f, TEXT, lab)
     assert e["validated"] and e["abseil_count"] == 3 and e["abseils"]["3"] == 30
     p = G.expected("protection", f, TEXT, {"protection": {"confirmed": True, "belays": ["relais sur deux spits avec chaîne"]}})
-    assert p["gear_section"] == "12 dégaines, jeu de friends." and p["statements"]["belays"] == ["relais sur deux spits avec chaîne"]
+    assert p["gear_section"] == "12 dégaines, jeu de friends." and p["statements"] is None      # statements are not scored yet
+    assert p["statements_labelled"] and not p["validated"]
     assert G.expected("protection", f, TEXT, None)["statements"] is None
 
 
@@ -164,3 +165,63 @@ def test_coordinates_belong_to_approach_and_descent_and_an_invented_one_is_a_har
     assert G.expected("approach", f, text, None)["points"] == [[50.175784, -5.620379]]                 # the site's own point
     assert G.expected("approach", f, text, {"approach": {"confirmed": True, "points": []}})["points"] == []   # a person: none stated
     assert G.expected("descent", f, text, None)["points"] is None
+
+
+def reader(**over):
+    r = {"descent": {"stated": "yes", "abseil_count": 3, "rope_length_m": 60, "abseils": [], "sure": True, "why": ""},
+         "approach": {"stated": "yes", "sure": True, "why": ""},
+         "protection": {"style": ["Voie entièrement équipée."], "fixed_gear": [], "belays": ["relais sur deux spits avec chaîne"], "sure": True, "why": ""}}
+    for k, v in over.items():
+        r[k] = {**r[k], **v}
+    return r
+
+
+def card():
+    return {"id": "c2c-9-fr", "source": "camptocamp", "route": "Voie Test", "text": TEXT, "sections": G.heading_sections(TEXT),
+            "coordinates_on_page": 0, "approach": {"points": []}}
+
+
+def test_a_topic_is_accepted_without_a_person_only_when_the_reader_is_sure_and_code_agrees():
+    t = G.triage(card(), reader())
+    assert t["descent"]["sure"] and t["descent"]["label"]["abseil_count"] == 3 and t["descent"]["label"]["rope_length_m"] == 60
+    assert t["approach"]["sure"] and t["protection"]["sure"] and t["protection"]["label"]["belays"] == ["relais sur deux spits avec chaîne"]
+    # a rope length that is not written in the descent section
+    assert "50 m is not written" in G.triage(card(), reader(descent={"rope_length_m": 50}))["descent"]["why"]
+    # the pattern and the reader read different counts
+    assert "pattern reads 3 abseils" in G.triage(card(), reader(descent={"abseil_count": 4}))["descent"]["why"]
+    # the reader itself is not sure
+    assert not G.triage(card(), reader(descent={"sure": False, "why": "two ways down are given"}))["descent"]["sure"]
+    # a protection statement that is not on the page word for word
+    t = G.triage(card(), reader(protection={"belays": ["belays on bolts"]}))
+    assert not t["protection"]["sure"] and t["protection"]["label"]["belays"] == []
+    # a choice in a section with numbers always goes to a person
+    c = card()
+    c["sections"]["descent"] = "En 2 rappels, ou en un rappel de 50 m."
+    assert "choice" in G.triage(c, reader(descent={"abseil_count": None, "rope_length_m": None, "abseils": [50]}))["descent"]["why"]
+    assert not any(v["sure"] for v in G.triage(card(), None).values())
+
+
+def test_second_pass_keeps_a_persons_labels_accepts_the_sure_and_queues_the_rest(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    a, b = card(), {**card(), "id": "c2c-10-fr"}
+    for c in (a, b):
+        c.update(descent={"confirmed": False}, approach={"confirmed": False, "points": []}, protection={"confirmed": False})
+    monkeypatch.setattr(G, "cards", lambda english=True: [dict(a), dict(b)])
+    G.save({"id": "c2c-9-fr", "descent": {"stated": True, "abseil_count": 3, "confirmed": True, "touched": True}})
+    replies = {"c2c-9-fr": reader(), "c2c-10-fr": reader(descent={"sure": False, "why": "two ways down"})}
+    seen = []
+
+    def call(prompt, model, tools):
+        seen.append(model)
+        return json.dumps(replies["c2c-10-fr" if len(seen) > 1 else "c2c-9-fr"])
+    r = G.second_pass(call=call)
+    assert seen == ["sonnet", "sonnet"] and r["counts"]["descent"] == {"accepted": 0, "needs_you": 1, "audit": 0, "human": 1}
+    labels = store.read_json(G.LABELS)
+    assert labels["c2c-9-fr"]["descent"]["by"] == "human" and labels["c2c-9-fr"]["descent"]["abseil_count"] == 3     # a person's label is never overwritten
+    assert labels["c2c-9-fr"]["approach"]["by"] == "second reader" and labels["c2c-9-fr"]["approach"]["confirmed"]
+    assert labels["c2c-10-fr"]["descent"]["confirmed"] is False and labels["c2c-10-fr"]["descent"]["needs_you"] == "two ways down"
+    assert "protection" not in labels["c2c-10-fr"]                                          # protection is never accepted by the pass
+    G.second_pass(call=lambda *x: (_ for _ in ()).throw(AssertionError("cached")))                                   # resumable
+    f = {"route": "Voie Test", "sections": G.heading_sections(TEXT), "approach_time": None, "proposed": {}, "numbers_in_text": []}
+    assert G.expected("descent", f, TEXT, labels["c2c-10-fr"])["validated"] is False                                # queued, not gold
+    assert G.expected("descent", f, TEXT, labels["c2c-9-fr"])["validated_by"] == "human"
