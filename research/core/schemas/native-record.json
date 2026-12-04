@@ -36,6 +36,9 @@
     "access_text": {"$ref": "common.json#/$defs/text_field"},
     "restriction_text": {"$ref": "common.json#/$defs/text_field"},
     "first_ascent": {"$ref": "common.json#/$defs/text_field"},
+    "history": {"description": "The source's own account of the route's history beyond the first ascent (who tried, later free ascents, how it got its name), verbatim. Absent on records written before 2026-12-04.", "$ref": "common.json#/$defs/text_field"},
+    "rock_type": {"description": "The rock the source names for the route (granite, calcaire, gneiss ...), in its own words.", "$ref": "common.json#/$defs/text_field"},
+    "climbing_type": {"description": "The kind of climbing the source names for the route, in its own words (sport, trad, deportiva, grande voie, terrain d'aventure ...). Never worked out from the grade, the gear or the area.", "$ref": "common.json#/$defs/text_field"},
     "description": {"$ref": "common.json#/$defs/text_field"},
     "pictures": {"type": "array", "items": {"$ref": "common.json#/$defs/picture_ref"}},
     "alternate_names": {

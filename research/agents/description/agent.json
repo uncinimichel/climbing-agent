@@ -3,7 +3,10 @@
   "model": "haiku",
   "tools": [],
   "pass_marks": {
-    "name": 0.9
+    "name": 0.9,
+    "rock_type": 0.9,
+    "climbing_type": 0.9,
+    "history": 0.9
   },
   "gold": {
     "items": "data:_gold/extraction/items.jsonl",

@@ -400,6 +400,24 @@ HEIGHT_OF = {"height_diff_up": "elevation_gain", "height_diff_down": "elevation_
              "difficulties_height": "climbing_start_elevation"}
 
 
+def described(doc: dict, lang: str, text: str) -> dict:
+    """The site's own fields for the rock, the kind of route and the history, each only
+    when the page text shows it: {"rock_type", "climbing_type", "history"}."""
+    L, out = LABELS[lang], {}
+    rock = ", ".join(doc.get("rock_types") or [])
+    if rock and f"{L['rock_types']}: {rock}" in text:
+        out["rock_type"] = rock
+    kind = L.get(doc.get("climbing_outdoor_type") or "")
+    if kind and f"{L['type']}: {kind}" in text:
+        out["climbing_type"] = kind
+    m = re.search(rf"(?m)^## {re.escape(L['route_history'])}\s*$", text)
+    if m:
+        body = re.split(r"(?m)^## ", text[m.end():], maxsplit=1)[0].strip()
+        if body:
+            out["history"] = body
+    return out
+
+
 def grade_parts(doc: dict) -> dict:
     """The rating rows the page prints, each under the key of its own scale."""
     return {PART_OF[r]: str(doc[r]) for r in RATINGS if r in PART_OF and doc.get(r)}
@@ -544,7 +562,7 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
         return None, why
     item_id = f"c2c-{doc['document_id']}-{lang}"
     route = {"name": name, "grade": grade, "grade_parts": grade_parts(doc), "length_m": length,
-             "heights_m": heights,
+             "heights_m": heights, **described(doc, lang, text),
              "pitches": pitches, "pitch_grades": pitch_grades}
     return {"id": item_id,
             "input": {"capture": f"{OUT}/{item_id}", "url": url, "language_hint": None,

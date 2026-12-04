@@ -68,6 +68,7 @@ def test_expected_values_come_from_data_and_are_in_the_text():
     item, why = g.build_item(d, "fr")
     assert why == []
     r = route(item)
+    assert r.pop("climbing_type") == "grande voie"                  # the site's own route type, as the page shows it
     assert r == {"name": "La Voie Test", "grade": "6a", "grade_parts": {"free": "6a"}, "length_m": None,
                  "heights_m": {"climbing_height": 200}, "pitches": 2,
                  "pitch_grades": {"1": "5c", "2": "6a"}}

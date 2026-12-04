@@ -182,6 +182,15 @@ def score(expected: dict, output, fields=None) -> dict:
                     c["heights"][0] += qv == gv
                 elif qv is not None:
                     invented += 1
+        for f in ("rock_type", "climbing_type"):       # gold from the site's own field, when the page shows it
+            if g.get(f) and on(f):
+                c.setdefault(f, [0, 0])[1] += 1
+                got = norm(_val((q or {}).get(f)))
+                c[f][0] += bool(got) and (got == norm(g[f]) or got in norm(g[f]) or norm(g[f]) in got)
+        if g.get("history") and on("history"):        # the page's history section: found, and quoted from inside it
+            c.setdefault("history", [0, 0])[1] += 1
+            got = " ".join(str(_val((q or {}).get("history")) or "").split())
+            c["history"][0] += bool(got) and got in " ".join(str(g["history"]).split())
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
         qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
         if (g.get("pitch_grades") is None and "pitch_grades" in g) or not on("pitch_grade"):

@@ -131,7 +131,8 @@
      stay inside the description; never the route's grade.
   6. **Rope and logistics rows** (rope type and length, number of abseils as a fact-box
      row): descent facts, under the descent rule.
-  7. **Sun and shade, rock type, topo number, season.**
+  7. **Sun and shade, topo number, season.** (Rock type, the kind of climbing and the
+     route's history became fields on 2026-12-04, read by the description agent.)
 - **Safety facts (decided 2026-12-04).** A wrong belay, abseil or length can kill. The
   strict rule that covers descent, abseils and rope length is widened to belays, anchors,
   pitch lengths and fixed gear: only the source's own words with a quote, never inferred,

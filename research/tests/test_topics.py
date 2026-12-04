@@ -26,9 +26,11 @@ def nq(value, quote):
 ANSWERS = {
     "description": {"language": "it", "names_only": [nq("Via Tre", "Altre vie: Via Tre")], "routes": [
         {"name": "Via Uno", "name_quote": "Via Uno 6b+", "link_up": None, "crag": nq("Torre Finta", "Torre Finta - Parete Sud"),
-         "sector": nq("Parete Sud", "Torre Finta - Parete Sud"), "first_ascent": None, "description": None, "access_text": None,
+         "sector": nq("Parete Sud", "Torre Finta - Parete Sud"), "first_ascent": None, "history": None,
+         "rock_type": nq("grigia", "placca grigia"), "climbing_type": nq("equipada", "Via equipada con parabolts"), "description": None, "access_text": None,
          "restriction_text": None, "pictures": [], "pitches": [{"number": 1, "description": "placca grigia", "pictures": []}]},
         {"name": "Via Due", "name_quote": "Via Due 6a", "link_up": None, "crag": None, "sector": None, "first_ascent": None,
+         "history": None, "rock_type": None, "climbing_type": nq("trad", "Via Due 6a 120 m"),
          "description": None, "access_text": None, "restriction_text": None, "pictures": [], "pitches": []}]},
     "grades": {"routes": [
         {"name": "Via Uno", "name_quote": "Via Uno 6b+", "grade": {**g("6b+", "Via Uno 6b+ (6a obl.)", obligatory="6a"), "original": "6b+ (6a obl.)"},
@@ -80,6 +82,7 @@ def test_answers_join_by_name_into_one_checked_record():
     validate("native-record", uno)
     assert uno["grade"]["value"]["parts"]["obligatory"] == "6a" and uno["length"]["value"]["value"] == 180
     assert uno["pitch_count"]["value"] == 5 and uno["crag"]["value"] == "Torre Finta"
+    assert uno["climbing_type"]["value"] == "equipada" and uno["rock_type"]["value"] == "grigia"
     assert [(p["number"], bool(p["grade"]), bool(p["length"]), bool(p["description"])) for p in uno["pitches"]] == \
         [(1, True, True, True), (2, True, False, False)]                          # pitch facts from three agents, by number
     assert uno["descent"]["abseil_count"]["value"] == 3 and uno["gear"]["value"] == "Material: 12 cintas."
@@ -89,6 +92,7 @@ def test_answers_join_by_name_into_one_checked_record():
     assert prot["style"][0]["tags"][0]["keyword"] == "parabolts"
     due = next(r for r in got["records"] if r["name"]["value"] == "Via Due")
     assert due["grade"]["value"]["value"] == "6a" and due["length"] is None                   # joined although spelt "via  due"
+    assert due["climbing_type"] is None                             # "trad" is not a word of the page: never a guess
     assert got["names_only"] == [{"name": "Via Tre", "quote": "Altre vie: Via Tre"}] and got["language"] == "it"
     assert got["topics"]["not_named_by_all"] == ["Via Due"] and got["topics"]["named_by"]["Via Due"] == ["description", "grades"]
 
@@ -133,3 +137,30 @@ def test_protection_tags_come_from_the_words_never_from_a_guess():
     t = extract.protection_tags
     assert {x["value"] for x in t("belays on two pegs and a sling, back them up with cams")} == {"piton", "thread", "own_gear"}
     assert t("a serious route") == [] and t("Stände selbst einzurichten")[0]["value"] == "own_gear"
+
+
+def test_description_scorer_checks_rock_type_kind_of_climbing_and_history():
+    a = agents.load("description")
+    spec = importlib.util.spec_from_file_location("description_s", a["dir"] / "scorer.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    gold = {"routes": [{"name": "Voie", "rock_type": "calcaire", "climbing_type": "grande voie",
+                        "history": "Ouverte en 1975 par deux guides. Première en libre en 1982."}]}
+    f = lambda v: {"value": v}                                                       # noqa: E731
+    good = {"records": [{"name": f("Voie"), "rock_type": f("Calcaire"), "climbing_type": f("grande voie"),
+                         "history": f("Première en libre en 1982.")}]}
+    got = m.score(gold, good)
+    assert got["rock_type"] == 1.0 and got["climbing_type"] == 1.0 and got["history"] == 1.0
+    bad = {"records": [{"name": f("Voie"), "rock_type": f("granite"), "climbing_type": None,
+                        "history": f("Une voie historique du massif.")}]}                  # not the page's history text
+    got = m.score(gold, bad)
+    assert got["rock_type"] == 0.0 and got["climbing_type"] == 0.0 and got["history"] == 0.0
+    assert "rock_type" not in m.score({"routes": [{"name": "Voie"}]}, good) or m.score({"routes": [{"name": "Voie"}]}, good)["rock_type"] == 1.0
+
+
+def test_camptocamp_gold_takes_rock_kind_and_history_only_when_the_page_shows_them():
+    from research.agents.extraction import gold_c2c as C
+    text = "# Voie\nType de voie: grande voie\nType de rocher: calcaire\n\n## Historique de l'itinéraire\n\nOuverte en 1975.\n\n## Description\n\nBelle voie."
+    doc = {"rock_types": ["calcaire"], "climbing_outdoor_type": "multi"}
+    assert C.described(doc, "fr", text) == {"rock_type": "calcaire", "climbing_type": "grande voie", "history": "Ouverte en 1975."}
+    assert C.described({"rock_types": ["granit"], "climbing_outdoor_type": None}, "fr", text) == {"history": "Ouverte en 1975."}

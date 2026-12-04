@@ -515,6 +515,9 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "access_text": ck.verbatim(route.get("access_text"), f"{rn} access"),
            "restriction_text": ck.verbatim(route.get("restriction_text"), f"{rn} restriction"),
            "first_ascent": ck.verbatim(route.get("first_ascent"), f"{rn} first ascent"),
+           "history": ck.verbatim(route.get("history"), f"{rn} history"),
+           "rock_type": ck.named(route.get("rock_type"), f"{rn} rock type"),
+           "climbing_type": ck.as_words(route.get("climbing_type"), f"{rn} climbing type"),
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
     validate("native-record", rec)

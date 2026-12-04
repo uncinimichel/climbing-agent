@@ -25,7 +25,10 @@
           "access_text",
           "restriction_text",
           "pictures",
-          "pitches"
+          "pitches",
+          "history",
+          "rock_type",
+          "climbing_type"
         ],
         "properties": {
           "name": {
@@ -110,6 +113,15 @@
                 }
               }
             }
+          },
+          "history": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "rock_type": {
+            "$ref": "#/$defs/named_or_null"
+          },
+          "climbing_type": {
+            "$ref": "#/$defs/named_or_null"
           }
         }
       }

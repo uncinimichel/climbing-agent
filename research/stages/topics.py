@@ -4,7 +4,8 @@ Instead of one extraction agent that returns everything, six small agents each r
 same cleaned page text for ONE kind of fact and name the routes themselves:
 
     description   which routes the page describes, their crag and sector, the page's own
-                  description, first ascent, access, link-ups; names only listed
+                  description, first ascent and history, rock type, kind of climbing,
+                  access, link-ups; names only listed
     grades        route and pitch grades, as printed, with their parts
     sizes         length, heights, pitch count, pitch lengths
     descent       ways down, abseils, rope length, stations (zero tolerance)
@@ -37,7 +38,8 @@ TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection")
 WORKERS = 6
 # what each agent contributes to a route (keys of the single agent's route shape)
 OWNS = {
-    "description": ("link_up", "crag", "sector", "first_ascent", "description", "access_text", "restriction_text", "pictures"),
+    "description": ("link_up", "crag", "sector", "first_ascent", "history", "rock_type", "climbing_type", "description",
+                    "access_text", "restriction_text", "pictures"),
     "grades": ("grade",),
     "sizes": ("length", "heights", "pitch_count"),
     "descent": ("descent",),
@@ -47,7 +49,8 @@ OWNS = {
 PITCH_OWNS = {"description": ("description", "pictures"), "grades": ("grade",), "sizes": ("length",)}
 EMPTY = {"link_up": None, "crag": None, "sector": None, "grade": None, "length": None, "heights": None,
          "pitch_count": None, "gear": None, "protection": None, "approach": None, "parking": None, "descent": None,
-         "access_text": None, "restriction_text": None, "first_ascent": None, "description": None, "pictures": []}
+         "access_text": None, "restriction_text": None, "first_ascent": None, "history": None, "rock_type": None,
+         "climbing_type": None, "description": None, "pictures": []}
 
 
 def norm(name) -> str:

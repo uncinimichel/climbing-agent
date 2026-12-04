@@ -102,6 +102,8 @@ def _fields(rec: dict) -> dict:
            "sector": ("name", rec.get("sector")), "grade": ("grade", rec.get("grade")),
            "length": ("length", rec.get("length")), "pitch_count": ("int", rec.get("pitch_count")),
            "gear": ("prose", rec.get("gear")), "first_ascent": ("text", rec.get("first_ascent")),
+           "history": ("prose", rec.get("history")), "rock_type": ("text", rec.get("rock_type")),
+           "climbing_type": ("text", rec.get("climbing_type")),
            "description": ("prose", rec.get("description")), "access_text": ("prose", rec.get("access_text")),
            "restriction_text": ("prose", rec.get("restriction_text"))}
     for sec in ("approach", "parking"):

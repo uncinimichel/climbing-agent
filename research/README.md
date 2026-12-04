@@ -183,7 +183,7 @@ side by side on the same cleaned page text and joins their answers by route name
 
 | Agent | Its one job | Gold today |
 |---|---|---|
-| `description` | which routes the page describes, crag, sector, description, first ascent, access, link-ups, names only listed | extraction gold (route names) |
+| `description` | which routes the page describes, crag, sector, description, first ascent and history, rock type, kind of climbing, access, link-ups, names only listed | extraction gold (route names; rock type, kind of climbing and history from Camptocamp's own fields) |
 | `grades` | route and pitch grades with their parts | extraction gold |
 | `sizes` | length, heights, pitch count, pitch lengths | extraction gold |
 | `descent` | ways down, abseils, rope length, stations | sections from site structure; numbers once a person confirms them |
@@ -206,6 +206,13 @@ first). Joined-by-name matched the single agent on Haiku and Sonnet at about the
 cost on Haiku; the other two cost more and were no better. Only three of those pages
 hold several routes, so the comparison is to be repeated on the hand-labelled
 multi-route pages (`gold_multi.py`).
+
+**History, rock type and kind of climbing** (Michel, 2026-12-04) are fields of the
+native record read by the description agent: `history` (the page's account, verbatim),
+`rock_type` and `climbing_type` (each the page's own word with its quote; the kind of
+climbing is never worked out from a grade, gear or area). Camptocamp's own fields give
+the gold where the page shows them (rock type on 125 pages, route type on 143, a history
+section on 114); pass marks 0.9 each.
 
 **Protection** is a new section of the native record (`protection`: `style`,
 `fixed_gear`, `belays`), a safety section like the descent: each statement is the page's
