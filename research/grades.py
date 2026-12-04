@@ -166,6 +166,7 @@ _R = r"(?:XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)"
 SCALES: dict[str, tuple[str, str]] = {
     # free climbing
     "french": (r"[Ff]?[1-9](?:[abcABC]\+?|\+)?", "French sport: 4, 5+, 6a, 7b+"),
+    "french_roman": (r"(?:III|II|I|IV|V)[+-]?", "French and Spanish lower grades written in roman: IV+, V-, V, V+ (then 6a)"),
     "uiaa": (_R + r"[+-]?", "UIAA roman: IV+, VI-, VIII"),
     "uiaa_arabic": (r"(?:1[0-2]|[1-9])[+-]?", "UIAA in figures: 6+, 7-"),
     "yds": (r"5\.(?:1[0-5]|\d)(?:[abcd](?:/[abcd])?|[+-])?", "Yosemite Decimal: 5.9, 5.10a, 5.11+"),
@@ -194,7 +195,7 @@ SCALES: dict[str, tuple[str, str]] = {
     "hiking": (r"T[1-6][+-]?", "Alpine hiking (SAC): T4"),
 }
 _SCALE_RX = {k: re.compile(rx) for k, (rx, _) in SCALES.items()}
-FREE_SCALES = {"french", "uiaa", "uiaa_arabic", "yds", "uk_technical", "ewbank", "saxon", "nordic",
+FREE_SCALES = {"french", "french_roman", "uiaa", "uiaa_arabic", "yds", "uk_technical", "ewbank", "saxon", "nordic",
                "brazilian", "font", "v_scale"}
 # which scales each grade part may hold; `other` may hold anything
 PART_SCALES = {

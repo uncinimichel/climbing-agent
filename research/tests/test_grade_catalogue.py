@@ -16,6 +16,9 @@ SAMPLES = [
     ("V+/6a", {"V+": "uiaa", "6a": "french"}),
     ("6a+/A0", {"6a+": "french", "A0": "aid"}),
     ("MD+ 6c", {"6c": "french"}),
+    ("V+ 6a 6b", {"V+": "french_roman", "6a": "french"}),      # a Spanish sport list: V, V+, then 6a
+    ("V-", {"V-": "french_roman"}),
+    ("V", {"V": "uiaa"}),                                       # the same symbol is also UIAA: never decided by code
     ("5º+", {"5º+": "french"}),
     ("4°, 5°+", {"4°": "french", "5°+": "french"}),
     ("IX-A0", {"IX": "uiaa", "A0": "aid"}),

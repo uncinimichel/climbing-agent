@@ -39,7 +39,9 @@ against the page text afterwards; anything whose quote is not found is thrown aw
     out what is not printed. Never convert, never fill one part from another.
     - `free`: each free-climbing grade with its system ("6a" french, "VI+" uiaa, "5.10a"
       yds, the "5b" of "E2 5b" uk_technical). Two systems printed side by side are two
-      items. System null when the page does not make it clear.
+      items. System null when the page does not make it clear. "V-", "V", "V+" are
+      free grades in either system: french on a sport list that continues "6a, 6a+",
+      uiaa beside VI and VII; null when the page does not show which.
     - `obligatory`: the hardest grade that cannot be avoided by pulling on gear ("6a obl.",
       the 5c of "6a>5c").
     - `aid`: A0 ... A5, C0 ... C5 (the A0 of "7b>A0" or "6a/A0").
