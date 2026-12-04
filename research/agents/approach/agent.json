@@ -3,11 +3,18 @@
   "model": "haiku",
   "tools": [],
   "pass_marks": {
-    "name": 0.9
+    "found": 0.9,
+    "in_section": 0.9,
+    "nothing_when_none": 0.95,
+    "time": 0.9
   },
   "gold": {
     "items": "data:_gold/approach/items.jsonl",
     "split": "data:_gold/approach/split.json"
   },
-  "notes": "One of the independent topic agents that replace the single extraction agent (decided 2026-12-04; research/stages/topics.py runs them side by side and joins their answers by route name). NO GOLD YET: its gate stays closed until a person has labelled pages for it; the pass mark listed is for route names only and more are to be set with the gold."
+  "notes": "One of the independent topic agents (research/stages/topics.py). Gold is built by research/agents/gold_topics.py into the git-ignored research-data/_gold/approach/: the section text comes from the site's own structure (camptocamp headings, multi-pitch.com's marked parts; multi-pitch is held out), and the facts inside it are scored only where a person has confirmed them on the sheet (gold_topics.py serve).",
+  "holdout_sources": [
+    "multi-pitch"
+  ],
+  "pass_marks_status": "proposed 2026-12-04 with the first gold, to be confirmed by a human"
 }
