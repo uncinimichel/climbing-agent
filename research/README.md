@@ -158,6 +158,23 @@ work is:
 `tests/test_grade_catalogue.py` runs it over notations as sites print them, system by
 system. Add a sample there whenever a new site shows a notation.
 
+Decided by Michel on 2026-12-04: the catalogue is **not** given to the agent as a hint.
+The agent recognises grades by itself and is held to its eval; the catalogue only checks
+afterwards.
+
+**Gold for grade parts and heights** (never made with the catalogue, always from the
+site's own data, so the eval is independent of the check):
+
+| Source | Parts known from | Pages with parts (tuning / held back) |
+|---|---|---|
+| Camptocamp | the site's rating fields | 101 / 99, heights too |
+| UKC | the row's grade type and system: British trad (adjectival + technical) and French sport | 19 / 24 |
+| multi-pitch (held out) | the owner's record, British grades | 0 / 18 |
+| Costa Blanca sites | none (hand gold without parts) | 0 / 0 |
+
+Pass marks: `grade_parts` 0.9 and `heights` 0.9, judged overall, per source and per kind
+like every other mark.
+
 ### Heights: each under its own name, never the length
 
 Decided by Michel on 2026-12-04. `heights` on a native record holds what the source

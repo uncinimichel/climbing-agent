@@ -570,3 +570,14 @@ def test_heights_are_kept_under_their_own_names_with_their_quotes():
     assert rec["heights"]["climbing_height"]["value"] == {"value": 200, "unit": "m"}
     assert rec["heights"]["elevation_gain"]["value"]["value"] == 1072
     assert rec["heights"]["elevation_max"] is None                # dropped: 999 is not in its quote
+
+
+def test_ukc_gold_grade_parts_come_from_the_sites_own_grade_type():
+    from research.agents.extraction import gold_ukc as U
+    trad = {"gradetype": 2, "gradesystem": 2, "techgrade": "5a"}
+    assert U.grade_parts(trad, "HVS 5a") == {"british_adjectival": "HVS", "free": "5a"}
+    assert U.grade_parts({"gradetype": 2, "gradesystem": 2, "techgrade": None}, "VD") == {"british_adjectival": "VD"}
+    assert U.grade_parts({"gradetype": 3, "gradesystem": 6, "techgrade": None}, "6b+") == {"free": "6b+"}
+    assert U.grade_parts({"gradetype": 2, "gradesystem": 4, "techgrade": None}, "V+") is None   # a UIAA route filed under trad
+    assert U.grade_parts({"gradetype": 12, "gradesystem": 17, "techgrade": None}, "AD+") is None
+    assert U.grade_parts(trad, "HVS 5b") is None                                               # heading disagrees with the row

@@ -203,6 +203,12 @@ def build_item(url: str, raw: bytes, rec: dict, by_label: dict[str, dict]) -> tu
             break
 
     routes = [W.route_expected(name, grade, length, pitches, pitch_grades)]
+    # grade parts from the owner's record, never from our catalogue: a British (BAS) grade
+    # shown as recorded is "adjectival [technical]" ("HS 4b", "VD")
+    if cd.get("gradeSys") == "BAS" and grade and grade == ws(str(cd.get("originalGrade") or "")):
+        toks = grade.split()
+        if len(toks) in (1, 2):
+            routes[0]["grade_parts"] = {"british_adjectival": toks[0], **({"free": toks[1]} if len(toks) == 2 else {})}
     for alt in topo.get("alternatives") or []:
         an = ws(alt.get("routeName") or "")
         if not an or not W.in_text(an, text):

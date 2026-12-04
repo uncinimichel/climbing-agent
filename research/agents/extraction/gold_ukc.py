@@ -75,6 +75,33 @@ PITCH_START = re.compile(r"^\s*(?:#|P|p|L|Pitch\s*|pitch\s*)?\d{1,2}\s*(?:[-–:
 GRADE_LIST = re.compile(rf"^\s*({_ANY})(?:\s*,\s*{_ANY})+\s*\.?\s*$")
 
 
+# UKC's own (`gradetype`, `gradesystem`) of a route row: British trad and French sport.
+# Trad rows in another system (UIAA, Norwegian ...) and every other type are not scored.
+BRITISH_TRAD, FRENCH_SPORT = (2, 2), (3, 6)
+
+
+def grade_parts(row: dict, grade: str | None) -> dict | None:
+    """The heading grade's parts from the site's own fields, never from our catalogue:
+    a trad row's `techgrade` is the British technical grade and the rest of the heading
+    is the adjectival grade ("HVS 5a"); a sport row's heading is one free grade. Any
+    other grade type (winter, alpine, UIAA, aid, boulder) gives None: not scored."""
+    g = ws(grade or "")
+    tech = ws(str(row.get("techgrade") or ""))
+    if not g:
+        return None
+    kind = (row.get("gradetype"), row.get("gradesystem"))
+    if kind == BRITISH_TRAD:
+        if tech and not g.endswith(tech):
+            return None
+        adj = ws(g[:-len(tech)]) if tech else g
+        if not adj or " " in adj:
+            return None
+        return {"british_adjectival": adj, **({"free": tech} if tech else {})}
+    if kind == FRENCH_SPORT and " " not in g:
+        return {"free": g}
+    return None
+
+
 def table_data(html: str) -> list[dict]:
     """The crag page's own `table_data = [...]` route array."""
     i = html.find("table_data = [")
@@ -233,6 +260,9 @@ def build_item(crag_slug: str, row: dict, raw: bytes) -> tuple[dict | None, list
             break
 
     routes = [W.route_expected(name, grade, length, pitches, pitch_grades)]
+    parts = grade_parts(row, grade)
+    if parts is not None:
+        routes[0]["grade_parts"] = parts
     roi = route_of_interest(soup)
     if roi and roi["name"] and W.in_text(roi["name"], text):
         if W.excluded_text(roi["name"]):

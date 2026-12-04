@@ -158,6 +158,7 @@ def test_multipitch_item_with_alternative_and_nearby_routes():
                               {"pegasus on chair ladder": peg})
     assert why == [], why
     main, alt, near = item["expected"]["routes"]
+    assert main.pop("grade_parts") == {"british_adjectival": "HS", "free": "4b"}   # from the record's grade system
     assert main == {"name": "Doorpost", "grade": "HS 4b", "length_m": 67, "pitches": 3,
                     "pitch_grades": {"1": "4a", "2": "4b", "3": "4a"}}
     assert (alt["name"], alt["grade"], alt["length_m"]) == ("Ledge Climb", "HVD 3c", 63)
