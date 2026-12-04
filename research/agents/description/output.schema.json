@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "description agent output: the routes on one page and how the page describes them",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes",
+    "language",
+    "names_only"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "link_up",
+          "crag",
+          "sector",
+          "first_ascent",
+          "description",
+          "access_text",
+          "restriction_text",
+          "pictures",
+          "pitches"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "link_up": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "of",
+                  "quote"
+                ],
+                "properties": {
+                  "of": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "crag": {
+            "$ref": "#/$defs/named_or_null"
+          },
+          "sector": {
+            "$ref": "#/$defs/named_or_null"
+          },
+          "first_ascent": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "description": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "access_text": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "restriction_text": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "pictures": {
+            "$ref": "#/$defs/pictures"
+          },
+          "pitches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "description",
+                "pictures"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": {
+                  "$ref": "#/$defs/verbatim"
+                },
+                "pictures": {
+                  "$ref": "#/$defs/pictures"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z]{2,3}$"
+    },
+    "names_only": {
+      "description": "route names only listed on the page, with no other fact about them",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/named"
+      }
+    }
+  },
+  "$defs": {
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "named_or_null": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/named"
+        }
+      ]
+    },
+    "verbatim": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "text copied exactly from the page, or null"
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "picture keys from the input, only when caption or nearby text ties them here"
+    }
+  }
+}

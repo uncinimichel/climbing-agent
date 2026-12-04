@@ -76,6 +76,12 @@ FIELD_MEANINGS = [
     (r"descent\.abseils\[\]\.length", "the length of that one abseil (its number is in the field name)"),
     (r"descent\.abseils\[\]\.anchor", "the anchor of that one abseil, as written"),
     (r"descent\.steps\[\]\.text|descent\.steps\[\]", "one verbatim step of the descent"),
+    (r"protection\.style\[\]", "a statement of the source, in its own words, about how this route as a whole is protected "
+                                "(bolted, partly equipped, no fixed gear ...); not a category, and not about another route"),
+    (r"protection\.fixed_gear\[\]", "a statement of the source, in its own words, about gear in place on the pitches of "
+                                     "this route (bolts, pitons, threads)"),
+    (r"protection\.belays\[\]", "a statement of the source, in its own words, about the belays or anchors on the way UP "
+                                 "this route (what they are made of, or that they must be built); not an abseil station"),
 ]
 _MEANINGS = [(re.compile(f"^(?:{rx})$"), text) for rx, text in FIELD_MEANINGS]
 

@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "grades agent output: the grade of each route and pitch on one page, as written",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "grade",
+          "pitches"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "grade": {
+            "$ref": "#/$defs/grade"
+          },
+          "pitches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "grade"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "grade": {
+                  "$ref": "#/$defs/grade"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "grade": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "system",
+            "original",
+            "parts",
+            "quote"
+          ],
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1
+            },
+            "system": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            },
+            "original": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the passage that prints the grades, copied verbatim: one line (\"TD+ II/X2 P2/E1 A1/7a>6a\", \"E2 5b\") or the adjacent rating rows"
+            },
+            "parts": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "each grade in `original`, under the key of its own scale; leave out what is not printed",
+              "properties": {
+                "free": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "system"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "system": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "obligatory": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "aid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "alpine": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "british_adjectival": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "commitment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "objective_danger": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "equipment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "exposure": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "other": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

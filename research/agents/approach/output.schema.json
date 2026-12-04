@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "approach agent output: approach and parking of each route on one page, as written",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "approach",
+          "parking"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "approach": {
+            "$ref": "#/$defs/section"
+          },
+          "parking": {
+            "$ref": "#/$defs/section"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "section": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "time",
+            "steps",
+            "pictures",
+            "map_features"
+          ],
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/verbatim"
+            },
+            "time": {
+              "$ref": "#/$defs/named_or_null"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "pictures": {
+              "$ref": "#/$defs/pictures"
+            },
+            "map_features": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/map_feature"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "verbatim": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "text copied exactly from the page, or null"
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "named_or_null": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/named"
+        }
+      ]
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "picture keys from the input, only when caption or nearby text ties them here"
+    },
+    "map_feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "geometry",
+        "quote"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "parking",
+            "route_start",
+            "belay_anchor",
+            "abseil_anchor",
+            "top_out",
+            "approach_path",
+            "descent_path",
+            "other"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "geometry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "coordinates"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "Point",
+                    "LineString"
+                  ]
+                },
+                "coordinates": {
+                  "type": "array"
+                }
+              }
+            }
+          ]
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

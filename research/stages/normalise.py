@@ -121,6 +121,9 @@ def _fields(rec: dict) -> dict:
     out.update({"descent.method": ("legacy", d.get("method")), "descent.text": ("prose", d.get("text")),
                 "descent.abseil_count": ("int", d.get("abseil_count")),
                 "descent.rope_length": ("length", d.get("rope_length"))})
+    for part, facts in (rec.get("protection") or {}).items():   # stated per source, never merged
+        for i, f in enumerate(facts or [], 1):
+            out[f"protection.{part}.{i}"] = ("stated", f)
     for st in d.get("steps", []):
         out[f"descent.step.{st['number']}"] = ("prose", st.get("text"))
     if d.get("map_features"):

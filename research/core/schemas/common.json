@@ -112,6 +112,23 @@
         "climbing_start_elevation": {"$ref": "#/$defs/length_field", "description": "altitude where the climbing starts"}
       }
     },
+    "protection_fact": {
+      "description": "One statement about how a route is protected: value = the source's own words, with its quote. `tags` are attached by code only, from keywords in those words (bolt, piton, thread, chain, own_gear); they are never a category the source states.",
+      "type": "object", "additionalProperties": false, "required": ["value", "as_written", "evidence", "tags"],
+      "properties": {"value": {"type": "string", "minLength": 1}, "as_written": {"type": "string"},
+                     "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+                     "tags": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                              "required": ["value", "by", "keyword"],
+                              "properties": {"value": {"enum": ["bolt", "piton", "thread", "chain", "own_gear"]},
+                                             "by": {"const": "keyword"}, "keyword": {"type": "string", "minLength": 1}}}}}
+    },
+    "protection": {
+      "description": "How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up. An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04.",
+      "anyOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["style", "fixed_gear", "belays"],
+        "properties": {"style": {"type": "array", "items": {"$ref": "#/$defs/protection_fact"}},
+                       "fixed_gear": {"type": "array", "items": {"$ref": "#/$defs/protection_fact"}},
+                       "belays": {"type": "array", "items": {"$ref": "#/$defs/protection_fact"}}}}]
+    },
     "picture_ref": {
       "type": "object", "additionalProperties": false, "required": ["picture", "capture"],
       "properties": {

@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sizes agent output: lengths, heights and pitch counts on one page, as written",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "length",
+          "heights",
+          "pitch_count",
+          "pitches"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "length": {
+            "$ref": "#/$defs/quantity"
+          },
+          "heights": {
+            "description": "heights and altitudes the page states, each under its own name; none of them is the route length",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "elevation_gain": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "elevation_loss": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "climbing_height": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "approach_height": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "elevation_min": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "elevation_max": {
+                    "$ref": "#/$defs/quantity"
+                  },
+                  "climbing_start_elevation": {
+                    "$ref": "#/$defs/quantity"
+                  }
+                }
+              }
+            ]
+          },
+          "pitch_count": {
+            "$ref": "#/$defs/count"
+          },
+          "pitches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "length"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "length": {
+                  "$ref": "#/$defs/quantity"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "unit",
+            "quote"
+          ],
+          "properties": {
+            "value": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "count": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "quote"
+          ],
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}

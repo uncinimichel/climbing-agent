@@ -1,0 +1,13 @@
+{
+  "name": "protection",
+  "model": "haiku",
+  "tools": [],
+  "pass_marks": {
+    "name": 0.9
+  },
+  "gold": {
+    "items": "data:_gold/protection/items.jsonl",
+    "split": "data:_gold/protection/split.json"
+  },
+  "notes": "One of the independent topic agents that replace the single extraction agent (decided 2026-12-04; research/stages/topics.py runs them side by side and joins their answers by route name). NO GOLD YET: its gate stays closed until a person has labelled pages for it; the pass mark listed is for route names only and more are to be set with the gold."
+}

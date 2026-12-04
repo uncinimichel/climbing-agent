@@ -52,6 +52,34 @@ def loose(s) -> str:
     return re.sub(r"[^a-z0-9+]+", " ", s.replace("º", "").replace("°", "").replace("ª", "")).strip()
 
 
+# How a route is protected (a safety section, decided 2026-12-04). Keywords tag a statement
+# for filtering only; a tag is never a claim, and nothing here classifies a route.
+PROTECTION_PARTS = ("style", "fixed_gear", "belays")
+PROTECTION_WORDS = {
+    "bolt": ("parabolt", "parabolts", "bolt", "bolts", "bolted", "spit", "spits", "químico", "químicos", "quimico", "quimicos",
+             "chapa", "chapas", "bohrhaken", "klebehaken", "fix", "fixe", "goujon", "goujons", "broche", "broches", "resinati"),
+    "piton": ("clavo", "clavos", "pitón", "pitones", "piton", "pitons", "peg", "pegs", "chiodo", "chiodi", "haken", "normalhaken"),
+    "thread": ("thread", "threads", "sling", "slings", "cordino", "cordinos", "cordini", "cinta", "cintas", "clessidra", "clessidre",
+               "sanduhr", "sanduhren", "lunule", "lunules", "baga", "bagas", "puente", "puentes"),
+    "chain": ("chain", "chains", "cadena", "cadenas", "catena", "catene", "kette", "ketten", "chaîne", "maillon", "maillons",
+              "anilla", "anillas", "ring", "rings", "anello", "anelli"),
+    "own_gear": ("friends", "friend", "fisureros", "nuts", "cams", "camalots", "wires", "desequipada", "desequipado", "clean",
+                 "trad", "autoprotección", "selbst", "attrezzare", "integrare", "proteggere", "équiper", "coinceurs", "keile"),
+}
+
+
+def protection_tags(words: str) -> list[dict]:
+    low = re.findall(r"[^\W\d_]+", str(words).lower())
+    out = []
+    for tag, keys in PROTECTION_WORDS.items():
+        hit = next((w for w in low if w in keys), None)
+        if hit:
+            out.append({"value": tag, "by": "keyword", "keyword": hit})
+    return out
+
+
+READER = "single"   # which reader extract.run uses unless told otherwise: "single" or "topics"
+
 # Heights and altitudes a page states, each under its own name. None is the route length.
 HEIGHT_KEYS = ("elevation_gain", "elevation_loss", "climbing_height", "approach_height",
                "elevation_min", "elevation_max", "climbing_start_elevation")
@@ -289,6 +317,21 @@ class Checker:
             return None
         return self.field(f["value"], f["value"], f["quote"])
 
+    def protection(self, p, what):
+        """How the route is protected: each statement must be the source's own words in
+        its quote. Tags are attached here by code from keywords, never by the agent."""
+        if p is None:
+            return None
+        out = {}
+        for part in PROTECTION_PARTS:
+            facts = []
+            for i, f in enumerate(p.get(part) or [], 1):
+                got = self.as_words(f, f"{what} {part} {i}")
+                if got is not None:
+                    facts.append({**got, "tags": protection_tags(got["value"])})
+            out[part] = facts
+        return out if any(out.values()) else None
+
     def grade(self, f, what):
         """The grade keeps the passage as printed (`original`), then its parts. A part is
         kept only when it is a whole token of that passage; nothing is converted."""
@@ -465,6 +508,7 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "pitch_count": ck.count(route.get("pitch_count"), f"{rn} pitch count"),
            "pitches": pitches,
            "gear": ck.verbatim(route.get("gear"), f"{rn} gear"),
+           "protection": ck.protection(route.get("protection"), f"{rn} protection"),
            "approach": ck.section(route.get("approach"), f"{rn} approach"),
            "parking": ck.section(route.get("parking"), f"{rn} parking"),
            "descent": descent,
@@ -641,10 +685,16 @@ def page_input(rid: str, e: dict, entries: dict[str, dict]) -> dict:
                                "captures": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}},
                                "limit": {"type": "integer", "minimum": 1},
                                "leftovers": {"type": "boolean"},
+                               "reader": {"enum": ["single", "topics"], "description": "single (default): the one extraction agent. topics: the independent topic agents (description, grades, sizes, descent, approach, protection), joined by route name"},
+                               "topics": {"type": "array", "items": {"enum": ["description", "grades", "sizes", "descent", "approach", "protection"]},
+                                          "description": "reader=topics only: run just these topic agents (default all six)"},
                                "label_pictures": {"type": "boolean"},
                                "ungated": {"type": "boolean", "description": "run although the extraction (or picture) agent has not passed its test-split eval; every record is stamped gate=ungated"}}})
-def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False):
-    g = gate.check_all(["extraction"] + (["picture"] if label_pictures else []), ungated)
+def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False,
+        reader=READER, topics=None):
+    from research.stages import topics as topic_agents
+    readers = list(topics or topic_agents.TOPICS) if reader == "topics" else ["extraction"]
+    g = gate.check_all(readers + (["picture"] if label_pictures else []), ungated)
     p = ids.research_prefix(research_id)
     entries = manifest(research_id)
     browser = sorted(c for c, e in entries.items() if e.get("status") == "ok" and e.get("text_status") == "needs_browser")
@@ -670,7 +720,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
     for e in todo:
         try:
             inp = page_input(research_id, e, entries)
-            got = process(inp, source=e["source"])
+            got = (topic_agents.process(inp, source=e["source"], topics=tuple(readers)) if reader == "topics"
+                   else process(inp, source=e["source"]))
         except (agents.AgentError, SchemaError) as err:
             result["failed"].append({"capture_id": e["capture_id"], "error": str(err)[:300]})
             continue

@@ -175,14 +175,50 @@ site's own data, so the eval is independent of the check):
 Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
+### Independent topic agents (the reader "topics")
+
+Decided by Michel on 2026-12-04: every topic is its own agent, on a cheaper model, so any
+one can be tuned, scored and replaced alone. `research/stages/topics.py` runs six agents
+side by side on the same cleaned page text and joins their answers by route name:
+
+| Agent | Its one job | Gold today |
+|---|---|---|
+| `description` | which routes the page describes, crag, sector, description, first ascent, access, link-ups, names only listed | extraction gold (route names) |
+| `grades` | route and pitch grades with their parts | extraction gold |
+| `sizes` | length, heights, pitch count, pitch lengths | extraction gold |
+| `descent` | ways down, abseils, rope length, stations | none yet: gate closed |
+| `approach` | approach and parking | none yet: gate closed |
+| `protection` | how the route is protected, belays, fixed gear, gear to carry | none yet: gate closed |
+
+Each folder under `research/agents/` holds its own prompt, schemas, `scorer.py` (the
+extraction scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
+another's answer. The joined route goes through the same checks as the single agent's
+(`extract.to_native`: every quote in the page, the descent rule), so the record has the
+same shape. `extract.run reader="topics"` uses them (`topics=[...]` picks some);
+`topics.evaluate(<agent>, split)` is one agent's eval gate. The single extraction agent
+stays the default reader until the topic agents pass their own gates.
+
+Why this design: `research/experiments/split_baseline.py` compared four on 37 tuning-half
+pages (single agent; topic agents joined by name; a routes list first; a page splitter
+first). Joined-by-name matched the single agent on Haiku and Sonnet at about the same
+cost on Haiku; the other two cost more and were no better. Only three of those pages
+hold several routes, so the comparison is to be repeated on the hand-labelled
+multi-route pages (`gold_multi.py`).
+
+**Protection** is a new section of the native record (`protection`: `style`,
+`fixed_gear`, `belays`), a safety section like the descent: each statement is the page's
+own words with its quote, tags (bolt, piton, thread, chain, own_gear) are attached by
+code from keywords and are never a claim, and an empty list means "the page does not
+say", never "trad". Its facts reach the drafts and the Verify sheet.
+
 ### Verify: the safety check before publishing
 
 Decided by Michel on 2026-12-04: a wrong abseil, rope or pitch length can kill, so safety
 facts get their own stage between Review and Publish (`research/stages/verify.py`).
 
 - **Safety facts**: the descent section (ways down, abseils, anchors, rope length) and
-  every pitch length. Belays, anchors on the way up and fixed gear join when the record
-  has fields for them.
+  the protection section (belays, anchors on the way up, fixed gear) and every pitch
+  length.
 - **`verify.run`** (agents and humans) builds the safety sheet of one route. For every
   source of every fact: code checks the quote is in the stored page; the verifier (the
   audit agent, shown only the claim and a window of the page) says whether the page
@@ -201,8 +237,10 @@ facts get their own stage between Review and Publish (`research/stages/verify.py
 - What it cannot catch: every source repeating the same wrong number. Only a report from
   the rock does.
 
-The verifier is held to the audit agent's eval for now; a gold of planted wrong numbers
-(50 m written as 60 m) with zero tolerance for a miss is still to be built.
+The verifier is held to the audit agent's eval, which includes planted wrong safety
+numbers (`research/agents/audit/planted.py`: a number that is on the page but belongs to
+another abseil, pitch, the rope or the neighbouring route) with pass mark 1.0 on
+`planted_caught`: one miss closes its gate.
 
 ### Every grade a page prints is listed (the Vía Arad lesson)
 

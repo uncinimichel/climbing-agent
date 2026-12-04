@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sizes agent input: one captured page",
+  "type": "object", "additionalProperties": false,
+  "required": ["capture", "url", "language_hint", "text", "pictures"],
+  "properties": {
+    "capture": {"type": "string", "minLength": 1, "description": "store key of the page capture"},
+    "url": {"type": "string", "minLength": 1},
+    "language_hint": {"type": ["string", "null"], "description": "likely page language (from the brief), may be wrong"},
+    "text": {"type": "string", "description": "cleaned text of the page"},
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["picture"],
+        "properties": {
+          "picture": {"type": "string", "minLength": 1, "description": "store key of the picture capture"},
+          "alt": {"type": ["string", "null"]},
+          "caption": {"type": ["string", "null"]},
+          "nearby": {"type": ["string", "null"], "description": "text just before and after the picture"}
+        }
+      }
+    }
+  }
+}

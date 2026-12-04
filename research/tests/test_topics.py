@@ -1,0 +1,135 @@
+"""The independent topic agents: each folder is complete, their answers join by route name
+into the single agent's record shape, any one can run and be scored alone."""
+import importlib.util
+import json
+
+import pytest
+
+from research.core import agents
+from research.core.schemas import errors, validate
+from research.stages import extract, topics
+
+PAGE = ("Torre Finta - Parete Sud\nVia Uno 6b+ (6a obl.) 180 m, 5 tiri\nL1 40 m V+ placca grigia\nL2 35 m 6a\n"
+        "Via equipada con parabolts. Reuniones con dos parabolts y cadena. Material: 12 cintas.\n"
+        "Discesa: 3 doppie da 30 m.\nVia Due 6a 120 m\nAltre vie: Via Tre")
+INP = {"capture": "cap", "url": "https://x.example/p", "language_hint": None, "text": PAGE, "pictures": []}
+
+
+def g(v, q, **parts):
+    return {"value": v, "system": None, "original": v, "quote": q, "parts": {"free": [{"value": v, "system": None}], **parts}}
+
+
+def nq(value, quote):
+    return {"value": value, "quote": quote}
+
+
+ANSWERS = {
+    "description": {"language": "it", "names_only": [nq("Via Tre", "Altre vie: Via Tre")], "routes": [
+        {"name": "Via Uno", "name_quote": "Via Uno 6b+", "link_up": None, "crag": nq("Torre Finta", "Torre Finta - Parete Sud"),
+         "sector": nq("Parete Sud", "Torre Finta - Parete Sud"), "first_ascent": None, "description": None, "access_text": None,
+         "restriction_text": None, "pictures": [], "pitches": [{"number": 1, "description": "placca grigia", "pictures": []}]},
+        {"name": "Via Due", "name_quote": "Via Due 6a", "link_up": None, "crag": None, "sector": None, "first_ascent": None,
+         "description": None, "access_text": None, "restriction_text": None, "pictures": [], "pitches": []}]},
+    "grades": {"routes": [
+        {"name": "Via Uno", "name_quote": "Via Uno 6b+", "grade": {**g("6b+", "Via Uno 6b+ (6a obl.)", obligatory="6a"), "original": "6b+ (6a obl.)"},
+         "pitches": [{"number": 1, "grade": g("V+", "L1 40 m V+")}, {"number": 2, "grade": g("6a", "L2 35 m 6a")}]},
+        {"name": "via  due", "name_quote": "Via Due 6a", "grade": g("6a", "Via Due 6a"), "pitches": []}]},
+    "sizes": {"routes": [
+        {"name": "Via Uno", "name_quote": "Via Uno 6b+", "length": {"value": 180, "unit": "m", "quote": "180 m, 5 tiri"}, "heights": None,
+         "pitch_count": {"value": 5, "quote": "180 m, 5 tiri"}, "pitches": [{"number": 1, "length": {"value": 40, "unit": "m", "quote": "L1 40 m"}}]}]},
+    "descent": {"routes": [{"name": "Via Uno", "name_quote": "Via Uno 6b+", "descent": {
+        "methods": [nq("3 doppie", "Discesa: 3 doppie")], "stations": [], "text": "Discesa: 3 doppie da 30 m.", "steps": [],
+        "abseil_count": {"value": 3, "quote": "3 doppie da 30 m"}, "abseils": [], "rope_length": None, "pictures": [], "map_features": []}}]},
+    "approach": {"routes": [{"name": "Via Uno", "name_quote": "Via Uno 6b+", "approach": None, "parking": None}]},
+    "protection": {"routes": [{"name": "Via Uno", "name_quote": "Via Uno 6b+", "gear": "Material: 12 cintas.", "protection": {
+        "style": [nq("Via equipada con parabolts", "Via equipada con parabolts.")], "fixed_gear": [],
+        "belays": [nq("Reuniones con dos parabolts y cadena", "Reuniones con dos parabolts y cadena."),
+                   nq("soste a spit", "Reuniones con dos parabolts y cadena.")]}}]},
+}
+
+
+def fake(answers=ANSWERS, fail=()):
+    def call(prompt, model, tools):
+        topic = next(t for t in topics.TOPICS if prompt.startswith(agents.load(t)["prompt"][:60]))
+        call.asked.append((topic, model))
+        if topic in fail:
+            return "not json"
+        return json.dumps(answers[topic])
+    call.asked = []
+    return call
+
+
+@pytest.mark.parametrize("topic", topics.TOPICS)
+def test_every_topic_agent_folder_is_complete_and_stands_alone(topic):
+    a = agents.load(topic)
+    assert a["config"]["model"] == "haiku" and a["config"]["pass_marks"] and a["prompt"].count("{{input}}") == 1
+    assert errors(a["input_schema"], INP) == []
+    assert errors(a["output_schema"], ANSWERS[topic]) == [], errors(a["output_schema"], ANSWERS[topic])[:3]
+    assert "## What counts as a route" in a["prompt"] and "name_quote" in a["prompt"]
+    assert (a["dir"] / "scorer.py").exists()
+    others = {"grades": "`pitch_count`", "sizes": "`grade.original`", "descent": "`grade.original`",
+              "protection": "`grade.original`", "approach": "`grade.original`", "description": "`grade.original`"}
+    assert others[topic] not in a["prompt"]                      # it carries its own rules, not another agent's
+
+
+def test_answers_join_by_name_into_one_checked_record():
+    call = fake()
+    got = topics.process(INP, source="ex", call=call)
+    assert sorted(t for t, _ in call.asked) == sorted(topics.TOPICS)             # six independent calls
+    uno = next(r for r in got["records"] if r["name"]["value"] == "Via Uno")
+    validate("native-record", uno)
+    assert uno["grade"]["value"]["parts"]["obligatory"] == "6a" and uno["length"]["value"]["value"] == 180
+    assert uno["pitch_count"]["value"] == 5 and uno["crag"]["value"] == "Torre Finta"
+    assert [(p["number"], bool(p["grade"]), bool(p["length"]), bool(p["description"])) for p in uno["pitches"]] == \
+        [(1, True, True, True), (2, True, False, False)]                          # pitch facts from three agents, by number
+    assert uno["descent"]["abseil_count"]["value"] == 3 and uno["gear"]["value"] == "Material: 12 cintas."
+    prot = uno["protection"]
+    assert [f["value"] for f in prot["belays"]] == ["Reuniones con dos parabolts y cadena"]   # "soste a spit" is not the page's words
+    assert {t["value"] for t in prot["belays"][0]["tags"]} == {"bolt", "chain"}               # tags by code, from the words
+    assert prot["style"][0]["tags"][0]["keyword"] == "parabolts"
+    due = next(r for r in got["records"] if r["name"]["value"] == "Via Due")
+    assert due["grade"]["value"]["value"] == "6a" and due["length"] is None                   # joined although spelt "via  due"
+    assert got["names_only"] == [{"name": "Via Tre", "quote": "Altre vie: Via Tre"}] and got["language"] == "it"
+    assert got["topics"]["not_named_by_all"] == ["Via Due"] and got["topics"]["named_by"]["Via Due"] == ["description", "grades"]
+
+
+def test_one_agent_failing_does_not_lose_the_others_and_one_can_run_alone():
+    got = topics.process(INP, source="ex", call=fake(fail=("descent", "sizes")))
+    uno = next(r for r in got["records"] if r["name"]["value"] == "Via Uno")
+    assert set(got["topics"]["failed"]) == {"descent", "sizes"} and uno["descent"] is None and uno["length"] is None
+    assert uno["grade"]["value"]["value"] == "6b+"
+    call = fake()
+    only = topics.process(INP, source="ex", call=call, topics=("grades",))
+    assert [t for t, _ in call.asked] == ["grades"] and len(only["records"]) == 2
+    assert only["records"][0]["length"] is None and only["records"][0]["descent"] is None
+    with pytest.raises(agents.AgentError, match="every topic agent failed"):
+        topics.process(INP, source="ex", call=fake(fail=topics.TOPICS))
+
+
+def test_each_scorer_holds_an_agent_only_to_its_own_facts():
+    gold = {"routes": [{"name": "Via Uno", "grade": "6b+", "length_m": 180, "pitches": 5, "pitch_grades": {"1": "V+", "2": "6a"}}]}
+    out = topics.process(INP, source="gold", call=fake(), topics=("grades",))
+
+    def scorer(topic):
+        a = agents.load(topic)
+        spec = importlib.util.spec_from_file_location(f"{topic}_s", a["dir"] / "scorer.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m.score
+    m = scorer("grades")(gold, out)
+    assert m["grade"] == 1.0 and m["pitch_grade"] == 1.0 and m["length"] == 1.0 and m["invented"] == 0.0   # no length returned: not held against it
+    assert scorer("sizes")(gold, out)["length"] == 0.0                # the sizes scorer would see the missing length
+    assert scorer("sizes")(gold, topics.process(INP, source="gold", call=fake(), topics=("sizes",)))["pitches"] == 1.0
+
+
+def test_descent_rule_still_rejects_an_unquoted_descent_from_the_descent_agent():
+    bad = json.loads(json.dumps(ANSWERS))
+    bad["descent"]["routes"][0]["descent"]["abseil_count"] = {"value": 4, "quote": "3 doppie da 30 m"}
+    got = topics.process(INP, source="ex", call=fake(bad))
+    assert got["descent_rejected"] and next(r for r in got["records"] if r["name"]["value"] == "Via Uno")["descent"] is None
+
+
+def test_protection_tags_come_from_the_words_never_from_a_guess():
+    t = extract.protection_tags
+    assert {x["value"] for x in t("belays on two pegs and a sling, back them up with cams")} == {"piton", "thread", "own_gear"}
+    assert t("a serious route") == [] and t("Stände selbst einzurichten")[0]["value"] == "own_gear"

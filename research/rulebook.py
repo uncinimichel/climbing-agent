@@ -100,6 +100,9 @@ SETTINGS = [
     # -- review, audit, publish
     ("review", "research.stages.audit", "DEFAULT_N", "per run: audit.run", "Quotes sampled by the citation audit."),
     ("review", "research.stages.audit", "WINDOW", "code", "Characters of page text shown to the audit agent each side of a quote."),
+    ("extract", "research.stages.extract", "READER", "per run: extract.run reader", "Which reader Extract uses unless told otherwise: the single extraction agent, or the independent topic agents."),
+    ("extract", "research.stages.topics", "TOPICS", "per run: extract.run topics", "The independent topic agents, each with its own prompt, gold, scorer and pass marks."),
+    ("extract", "research.stages.topics", "WORKERS", "code", "Topic agents run side by side on one page, at most this many at once."),
     ("review", "research.stages.verify", "ROPE_FACTOR", "code", "Safety check: an abseil longer than the stated rope divided by this raises an alarm."),
     ("review", "research.stages.verify", "SUM_TOLERANCE", "code", "Safety check: pitch lengths that differ from the route length by more than this share raise an alarm."),
     ("review", "research.stages.verify", "SUM_TOLERANCE_M", "code", "Safety check: ... and by at least this many metres."),

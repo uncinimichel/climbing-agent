@@ -138,7 +138,12 @@ def descent_problems(rec) -> list[str]:
     return out
 
 
-def score(expected: dict, output) -> dict:
+def score(expected: dict, output, fields=None) -> dict:
+    """`fields` (a topic agent's scorer): compare only these facts (grade, grade_parts,
+    length, heights, pitches, pitch_grade) and count "invented" only among them; a fact
+    left out reports 1.0. Route names are always compared."""
+    def on(f):
+        return fields is None or f in fields
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
     by_name = {norm(_val(r["name"])): r for r in records}
     c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
@@ -152,12 +157,14 @@ def score(expected: dict, output) -> dict:
                  "length": (g.get("length_m"), q and length_m(q)),
                  "pitches": (g.get("pitches"), q and pitch_count(q))}
         for f, (gv, qv) in pairs.items():
+            if not on(f):
+                continue
             if gv is not None:
                 c[f][1] += 1
                 c[f][0] += qv == gv
             elif qv is not None:
                 invented += 1
-        if g.get("grade_parts") is not None:   # gold that knows every printed part
+        if g.get("grade_parts") is not None and on("grade_parts"):   # gold that knows every printed part
             qparts = parts_of(q)
             for k in PART_KEYS:
                 gv, qv = ngrade(g["grade_parts"].get(k)), qparts.get(k)
@@ -166,7 +173,7 @@ def score(expected: dict, output) -> dict:
                     c["grade_parts"][0] += qv == gv
                 elif qv is not None:
                     invented += 1
-        if g.get("heights_m") is not None:    # gold that knows every printed height
+        if g.get("heights_m") is not None and on("heights"):    # gold that knows every printed height
             qh = heights_m(q)
             for k in set(g["heights_m"]) | set(qh):
                 gv, qv = g["heights_m"].get(k), qh.get(k)
@@ -177,8 +184,8 @@ def score(expected: dict, output) -> dict:
                     invented += 1
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
         qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
-        if g.get("pitch_grades") is None and "pitch_grades" in g:
-            qp = {}   # gold says the pitch grades are not labelled: neither scored nor "invented"
+        if (g.get("pitch_grades") is None and "pitch_grades" in g) or not on("pitch_grade"):
+            qp, gp = {}, {}   # not labelled in the gold, or not this agent's fact: neither scored nor "invented"
         for n, gg in gp.items():
             if gg is not None:
                 c["pitch_grade"][1] += 1

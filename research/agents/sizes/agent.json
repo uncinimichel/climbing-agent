@@ -1,0 +1,20 @@
+{
+  "name": "sizes",
+  "model": "haiku",
+  "tools": [],
+  "pass_marks": {
+    "name": 0.9,
+    "length": 0.95,
+    "heights": 0.95,
+    "pitches": 0.9,
+    "no_invented": 1.0
+  },
+  "gold": {
+    "items": "data:_gold/extraction/items.jsonl",
+    "split": "data:_gold/extraction/split.json"
+  },
+  "notes": "One of the independent topic agents that replace the single extraction agent (decided 2026-12-04; research/stages/topics.py runs them side by side and joins their answers by route name). Scored on the extraction gold, on its own facts only (scorer.py).",
+  "holdout_sources": [
+    "multi-pitch"
+  ]
+}

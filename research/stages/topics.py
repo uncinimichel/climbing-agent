@@ -1,0 +1,149 @@
+"""Reading a page with independent topic agents (decided 2026-12-04).
+
+Instead of one extraction agent that returns everything, six small agents each read the
+same cleaned page text for ONE kind of fact and name the routes themselves:
+
+    description   which routes the page describes, their crag and sector, the page's own
+                  description, first ascent, access, link-ups; names only listed
+    grades        route and pitch grades, as printed, with their parts
+    sizes         length, heights, pitch count, pitch lengths
+    descent       ways down, abseils, rope length, stations (zero tolerance)
+    approach      approach and parking
+    protection    how the route is protected, the belays, fixed gear, gear to carry
+
+They do not depend on each other: none sees another's answer, any one can be run, tuned,
+scored and replaced alone. Code joins their answers by route name and then runs exactly
+the checks the single agent's answer goes through (every quote in the page, the descent
+rule), so a record made this way has the same shape and the same guarantees.
+
+    process(inp, source=..., topics=...)   the extract stage's reader "topics"
+    evaluate(topic, split)                 one agent's eval gate, on its own facts only
+
+The baseline behind the choice (research/experiments/split_baseline.py, 37 tuning-half
+pages): this design matched the single agent on both models and cost about the same on
+the cheaper one; a routes-list step and a page splitter were no better and cost more.
+"""
+from __future__ import annotations
+
+import importlib.util
+from concurrent.futures import ThreadPoolExecutor
+
+from research.core import agents
+from research.core.schemas import SchemaError
+from research.stages import extract
+
+CALL = None
+TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection")
+WORKERS = 6
+# what each agent contributes to a route (keys of the single agent's route shape)
+OWNS = {
+    "description": ("link_up", "crag", "sector", "first_ascent", "description", "access_text", "restriction_text", "pictures"),
+    "grades": ("grade",),
+    "sizes": ("length", "heights", "pitch_count"),
+    "descent": ("descent",),
+    "approach": ("approach", "parking"),
+    "protection": ("gear", "protection"),
+}
+PITCH_OWNS = {"description": ("description", "pictures"), "grades": ("grade",), "sizes": ("length",)}
+EMPTY = {"link_up": None, "crag": None, "sector": None, "grade": None, "length": None, "heights": None,
+         "pitch_count": None, "gear": None, "protection": None, "approach": None, "parking": None, "descent": None,
+         "access_text": None, "restriction_text": None, "first_ascent": None, "description": None, "pictures": []}
+
+
+def norm(name) -> str:
+    return extract.loose(name)
+
+
+def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
+    """Topic answers -> routes in the single agent's shape, joined on the route name.
+    Returns (routes, report): the report says which agents named each route, so a route
+    only one agent saw is visible instead of silently thin."""
+    by: dict[str, dict] = {}
+    seen: dict[str, list[str]] = {}
+    for topic in TOPICS:
+        for r in (answers.get(topic) or {}).get("routes") or []:
+            k = norm(r["name"])
+            if not k:
+                continue
+            route = by.setdefault(k, {**EMPTY, "pictures": [], "name": {"value": r["name"], "quote": r["name_quote"]},
+                                      "_pitches": {}})
+            seen.setdefault(k, []).append(topic)
+            for f in OWNS[topic]:
+                if r.get(f) is not None and r.get(f) != []:
+                    route[f] = r[f]
+            for p in r.get("pitches") or []:
+                pitch = route["_pitches"].setdefault(p["number"], {"number": p["number"], "length": None, "grade": None,
+                                                                    "description": None, "pictures": []})
+                for f in PITCH_OWNS.get(topic, ()):
+                    if p.get(f) is not None and p.get(f) != []:
+                        pitch[f] = p[f]
+    routes = []
+    for k, route in by.items():
+        pitches = route.pop("_pitches")
+        route["pitches"] = [pitches[n] for n in sorted(pitches)]
+        routes.append(route)
+    asked = [t for t in TOPICS if t in answers]
+    report = {"routes": len(routes),
+              "named_by": {by[k]["name"]["value"]: v for k, v in seen.items()},
+              "not_named_by_all": sorted(by[k]["name"]["value"] for k, v in seen.items() if len(v) < len(asked))}
+    return routes, report
+
+
+def process(inp: dict, *, source: str, call=None, model: str | None = None, topics=TOPICS) -> dict:
+    """Run the topic agents on one page and keep what the text supports. Same result
+    shape as extract.process, plus "topics": who named what and which agent failed."""
+    call = call or CALL
+    failed: dict[str, str] = {}
+
+    def one(topic):
+        try:
+            return topic, agents.run_agent(topic, inp, call=call, model=model)
+        except agents.UsageLimitError:
+            raise
+        except (agents.AgentError, SchemaError) as e:
+            failed[topic] = str(e)[:300]
+            return topic, None
+    with ThreadPoolExecutor(max_workers=min(WORKERS, len(topics))) as pool:
+        answers = {t: a for t, a in pool.map(one, topics) if a is not None}
+    if not answers:
+        raise agents.AgentError("every topic agent failed: " + "; ".join(f"{t}: {e}" for t, e in failed.items()))
+    routes, report = join(answers)
+    ck = extract.Checker(inp["text"], inp["capture"], [p["picture"] for p in inp["pictures"]],
+                         {p["picture"]: p.get("caption") for p in inp["pictures"]})
+    desc = answers.get("description") or {}
+    lang = desc.get("language") or inp.get("language_hint") or "und"
+    records, kept, rejected = [], [], []
+    for r in routes:
+        try:
+            rec, problems = extract.to_native(r, ck, source=source, url=inp["url"], language=lang)
+        except SchemaError as err:
+            ck.fail(r["name"]["value"], f"record not schema-valid, dropped: {str(err)[:120]}")
+            continue
+        if rec is None:
+            continue
+        records.append(rec)
+        kept.append(r)
+        if problems:
+            rejected.append({"route": rec["name"]["value"], "problems": problems})
+    names = []
+    for n in desc.get("names_only") or []:
+        if ck.found(n["quote"], f"names_only {n['value']}") and extract.loose(n["value"]) in extract.loose(n["quote"]):
+            names.append({"name": n["value"], "quote": extract.ws(n["quote"])})
+    return {"records": records, "drafts": kept, "names_only": names, "language": lang, "repairs": ck.repairs,
+            "notes": ck.notes, "descent_rejected": rejected, "topics": {**report, "failed": failed, "asked": list(topics)}}
+
+
+def evaluate(topic: str, split: str = "test", *, call=None, model: str | None = None) -> dict:
+    """The eval gate of ONE topic agent: it alone reads each gold page, its answer goes
+    through the same checks, and its own scorer compares only its own facts."""
+    from research.core import evalkit
+    if topic not in TOPICS:
+        raise LookupError(f"no topic agent {topic!r}")
+    a = agents.load(topic)
+    spec = importlib.util.spec_from_file_location(f"{topic}_scorer", a["dir"] / "scorer.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def fn(inp):
+        return process(inp, source="gold", call=call, model=model, topics=(topic,))
+    return evalkit.run_eval(topic, mod.score, split=split, fn=fn, model=model, call=call or CALL or agents.claude_call)

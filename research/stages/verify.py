@@ -2,7 +2,8 @@
 
 A wrong abseil, rope or pitch length can kill a climber. This stage looks only at the
 SAFETY FACTS of a route that reached the end of Review (the descent section: ways down,
-abseils, anchors, rope length; and every pitch length) and shows, fact by fact, how far
+abseils, anchors, rope length; how the route is protected: belays, fixed gear; and every
+pitch length) and shows, fact by fact, how far
 each one has been checked. It changes no record and decides nothing.
 
 For every safety fact of every source behind the draft:
@@ -55,9 +56,9 @@ _FEET = {"ft", "feet", "foot", "'"}
 
 
 def is_safety(field: str, pitch: int | None = None) -> bool:
-    """The safety list (spec, decided 2026-12-04): the descent section and pitch lengths.
-    Belays, anchors on the way up and fixed gear join it when the record has fields for them."""
-    return field in PITCH_SAFETY if pitch is not None else review.is_descent(field)
+    """The safety list (spec, decided 2026-12-04): the descent section, the protection
+    section (belays, anchors on the way up, fixed gear) and pitch lengths."""
+    return field in PITCH_SAFETY if pitch is not None else (review.is_descent(field) or field.startswith("protection"))
 
 
 def keys(research_id: str, crag: str, route: str) -> dict:
@@ -108,6 +109,9 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
     if m:
         return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]"
+    m = re.fullmatch(r"protection\.(style|fixed_gear|belays)\.(\d+)", field)
+    if m:
+        return f"protection.{m.group(1)}[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"descent\.step\.(\d+)", field)
     if m:
         return f"descent.steps[{m.group(1)}].text"

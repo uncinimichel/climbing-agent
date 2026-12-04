@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "descent agent output: the descent of each route on one page, only as stated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "descent"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "descent": {
+            "$ref": "#/$defs/descent"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "descent": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "methods",
+            "stations",
+            "text",
+            "steps",
+            "abseil_count",
+            "abseils",
+            "rope_length",
+            "pictures",
+            "map_features"
+          ],
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/verbatim"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "abseil_count": {
+              "$ref": "#/$defs/count"
+            },
+            "abseils": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/abseil"
+              }
+            },
+            "rope_length": {
+              "$ref": "#/$defs/quantity"
+            },
+            "pictures": {
+              "$ref": "#/$defs/pictures"
+            },
+            "map_features": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/descent_feature"
+              }
+            },
+            "methods": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/named"
+              },
+              "description": "each way down the page states, value = the page's own words (no category), with its quote"
+            },
+            "stations": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/named"
+              },
+              "description": "statements about abseil stations, anchors or fixed gear on the descent, value = the page's words"
+            }
+          }
+        }
+      ]
+    },
+    "verbatim": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "text copied exactly from the page, or null"
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "count": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "quote"
+          ],
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "abseil": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "quote",
+        "length",
+        "anchor"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "length": {
+          "$ref": "#/$defs/quantity"
+        },
+        "anchor": {
+          "$ref": "#/$defs/verbatim"
+        }
+      }
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "unit",
+            "quote"
+          ],
+          "properties": {
+            "value": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "picture keys from the input, only when caption or nearby text ties them here"
+    },
+    "descent_feature": {
+      "description": "a descent map feature: label in the page's words; the code decides its kind from keywords",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "geometry",
+        "quote"
+      ],
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "geometry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "coordinates"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "Point",
+                    "LineString"
+                  ]
+                },
+                "coordinates": {
+                  "type": "array"
+                }
+              }
+            }
+          ]
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "protection agent output: how each route on one page is protected, only as stated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "gear",
+          "protection"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "gear": {
+            "$ref": "#/$defs/verbatim"
+          },
+          "protection": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "style",
+                  "fixed_gear",
+                  "belays"
+                ],
+                "properties": {
+                  "style": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "each statement in the page's own words (value) with its quote"
+                  },
+                  "fixed_gear": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "each statement in the page's own words (value) with its quote"
+                  },
+                  "belays": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "each statement in the page's own words (value) with its quote"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "verbatim": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "text copied exactly from the page, or null"
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

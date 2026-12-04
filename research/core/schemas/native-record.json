@@ -29,6 +29,7 @@
     "pitch_count": {"$ref": "common.json#/$defs/int_field"},
     "pitches": {"type": "array", "items": {"$ref": "common.json#/$defs/pitch"}},
     "gear": {"$ref": "common.json#/$defs/text_field"},
+    "protection": {"$ref": "common.json#/$defs/protection"},
     "approach": {"$ref": "common.json#/$defs/section"},
     "parking": {"$ref": "common.json#/$defs/section"},
     "descent": {"$ref": "common.json#/$defs/descent"},
