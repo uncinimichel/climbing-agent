@@ -20,9 +20,39 @@ against the page text afterwards; anything whose quote is not found is thrown aw
 ## Values as written
 
 - Keep the original language, units and notation. No translation, no conversion, no
-  tidying beyond dropping surrounding punctuation. "6b+ (6a obl.)" gives grade "6b+".
-- `grade.system`: only when the page names the system (UIAA, French, British, YDS...) or
-  the notation can belong to one system only (for example "E2 5b", "5.10a"); else null.
+  tidying beyond dropping surrounding punctuation.
+- **Grades: the original first, then its parts.** This holds for the route and for every
+  pitch.
+  - `grade.original`: the passage that prints the grades, copied verbatim from the first
+    grade to the last. It is one line ("TD+ II/X2 P2/E1 A1/7a>6a", "E2 5b", "6b+ (6a obl.)")
+    or the adjacent rating rows of a fact box ("Global rating: D+ Free rating: 6a ...
+    Exposure: E1"), labels included.
+  - `grade.value`: the main difficulty grade inside it: the free-climbing grade when one
+    is printed ("6b+ (6a obl.)" gives "6b+", "TD 6a>5c A0" gives "6a", "E2 5b" gives
+    "E2 5b"); only when no free grade is printed, the overall grade ("AD").
+  - `grade.parts`: every grade in the passage under the key of **its own scale**. Leave
+    out what is not printed. Never convert, never fill one part from another.
+    - `free`: each free-climbing grade with its system ("6a" french, "VI+" uiaa, "5.10a"
+      yds, the "5b" of "E2 5b" uk_technical). Two systems printed side by side are two
+      items. System null when the page does not make it clear.
+    - `obligatory`: the hardest grade that cannot be avoided by pulling on gear ("6a obl.",
+      the 5c of "6a>5c").
+    - `aid`: A0 ... A5, C0 ... C5 (the A0 of "7b>A0" or "6a/A0").
+    - `alpine`: the overall alpine grade (F, PD, AD, D, TD, ED with + or -, or the page's
+      own letters such as WS, ZS, SS).
+    - `british_adjectival`: M, D, VD, S, HS, VS, HVS, E1 ... (the E2 of "E2 5b").
+    - `commitment` (I ... VI), `objective_danger` (X1 ...), `equipment` (P1, P1+ ...),
+      `exposure` (E1 ...): Camptocamp-style ratings.
+    - `other`: any other grade printed there (ice WI4, mixed M5, "R", "X").
+  - `parts` is never empty: a plain grade such as "IV+" or "4c" is one `free` item.
+  - The same symbol can belong to two scales. Decide from the label or the position on
+    the line, never from the symbol alone: "E1" after a P rating or labelled exposure is
+    `exposure`, "E1 5b" is `british_adjectival`; "D" beside a French grade on an alpine
+    route is `alpine`, "D" on a British crag is `british_adjectival`; "II" labelled
+    commitment is `commitment`, "II" as the climbing difficulty is `free` (uiaa).
+- `grade.system`: the system of `value`, only when the page names it (UIAA, French,
+  British, YDS...) or the notation can belong to one system only (for example "E2 5b",
+  "5.10a"); else null.
 - `length`: the number and the unit as the page writes it ("155 m" gives 155 and "m").
 - `pitch_count`: only a count the page states ("4 largos", "6 pitches"). A pitch list
   alone is not a count; leave the count null and fill `pitches`.

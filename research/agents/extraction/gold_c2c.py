@@ -10,7 +10,8 @@ for one row covering two pitches). So the expected values are mechanical truth:
               as the site shows them, then the cooked prose; written as HTML and run
               through capture.clean_html, the cleaning every captured page goes through.
     expected  name = the title; grade = the free-climbing rating, else the global
-              rating; length_m = the "difficulties height difference"; pitches and
+              rating; grade_parts = every rating row the page prints, under the key
+              of its own scale (alpine, free, obligatory, aid, commitment ...); length_m = the "difficulties height difference"; pitches and
               pitch grades = the rows of the cooked pitch table, or a count the prose
               states in so many words. A value goes in only when it is verifiably in the
               input text; otherwise it is null. Nothing about descent is ever expected.
@@ -384,6 +385,17 @@ def page_url(doc_id: int, lang: str) -> str:
     return f"{SITE}/routes/{doc_id}/{lang}"
 
 
+# the site's rating fields -> the grade part each one is (research/grades.py)
+PART_OF = {"global_rating": "alpine", "rock_free_rating": "free", "rock_required_rating": "obligatory",
+           "aid_rating": "aid", "engagement_rating": "commitment", "risk_rating": "objective_danger",
+           "equipment_rating": "equipment", "exposition_rock_rating": "exposure"}
+
+
+def grade_parts(doc: dict) -> dict:
+    """The rating rows the page prints, each under the key of its own scale."""
+    return {PART_OF[r]: str(doc[r]) for r in RATINGS if r in PART_OF and doc.get(r)}
+
+
 def _in_text(value: str, text: str) -> bool:
     return bool(value) and ws(value) in text
 
@@ -520,8 +532,8 @@ def build_item(doc: dict, lang: str) -> tuple[dict | None, list[str]]:
     if why:
         return None, why
     item_id = f"c2c-{doc['document_id']}-{lang}"
-    route = {"name": name, "grade": grade, "length_m": length, "pitches": pitches,
-             "pitch_grades": pitch_grades}
+    route = {"name": name, "grade": grade, "grade_parts": grade_parts(doc), "length_m": length,
+             "pitches": pitches, "pitch_grades": pitch_grades}
     return {"id": item_id,
             "input": {"capture": f"{OUT}/{item_id}", "url": url, "language_hint": None,
                       "text": text, "pictures": []},

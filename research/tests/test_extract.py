@@ -50,13 +50,15 @@ def descent(**kw):
 
 def sogni(**kw):
     base = dict(crag=q("Torre Finta", "Torre Finta - Parete Sud"), sector=q("Parete Sud", "Torre Finta - Parete Sud"),
-                grade={"value": "6b+", "system": None, "quote": "Via dei Sogni, 6b+ (6a obl.)"},
+                grade={"value": "6b+", "system": None, "original": "6b+ (6a obl.)",
+                       "parts": {"free": [{"value": "6b+", "system": None}], "obligatory": "6a"},
+                       "quote": "Via dei Sogni, 6b+ (6a obl.)"},
                 length={"value": 180, "unit": "m", "quote": "6b+ (6a obl.), 180 m"},
                 pitch_count=q(5, "180 m, 5 tiri"),
                 pitches=[{"number": 1, "length": {"value": 40, "unit": "m", "quote": "L1 40 m V+"},
-                          "grade": {"value": "V+", "system": None, "quote": "L1 40 m V+"},
+                          "grade": {"value": "V+", "system": None, "original": "V+", "parts": {}, "quote": "L1 40 m V+"},
                           "description": "placca grigia", "pictures": ["pic/a.jpg"]},
-                         {"number": 2, "length": None, "grade": {"value": "6a", "system": None, "quote": "L2 35 m 6a diedro"},
+                         {"number": 2, "length": None, "grade": {"value": "6a", "system": None, "original": "6a", "parts": {}, "quote": "L2 35 m 6a diedro"},
                           "description": None, "pictures": []}],
                 gear="Materiale: 12 rinvii, friends medi.",
                 approach={"text": "dal parcheggio di Malga Nera seguire il sentiero 101 per 30 min.",
@@ -120,7 +122,10 @@ def test_good_record_keeps_every_field_and_is_valid():
     assert got["repairs"] == 0 and got["descent_rejected"] == []
     r = got["records"][0]
     validate("native-record", r)
-    assert r["grade"]["value"] == {"value": "6b+", "system": None}
+    g = r["grade"]["value"]   # the passage as printed is kept, then its parts
+    assert (g["value"], g["original"]) == ("6b+", "6b+ (6a obl.)") and r["grade"]["as_written"] == "6b+ (6a obl.)"
+    assert g["parts"]["free"] == [{"value": "6b+", "system": None}] and g["parts"]["obligatory"] == "6a"
+    assert g["parts"]["aid"] is None and g["parts"]["alpine"] is None
     assert r["length"]["value"] == {"value": 180, "unit": "m"}
     assert r["pitch_count"]["value"] == 5 and r["pitches"][0]["pictures"][0]["picture"] == "pic/a.jpg"
     assert r["descent"]["abseil_count"]["value"] == 3 and r["descent"]["rope_length"]["value"]["value"] == 60
@@ -135,7 +140,7 @@ def test_quote_check_is_whitespace_normalised():
 
 def test_unfound_quotes_are_dropped_and_counted():
     r = sogni(length={"value": 200, "unit": "m", "quote": "200 m di parete"},            # quote not in text
-              grade={"value": "7a", "system": None, "quote": "Via dei Sogni, 6b+ (6a obl.)"},  # value not in quote
+              grade={"value": "7a", "system": None, "original": "7a", "parts": {}, "quote": "Via dei Sogni, 6b+ (6a obl.)"},  # value not in quote
               gear="Materiale: 14 rinvii.",                                               # paraphrase
               pitches=[{"number": 1, "length": None, "grade": None, "description": None, "pictures": ["pic/zz.jpg"]}])
     got = extract.process(inp(), source="ex", call=fake(reply([r])))
@@ -482,3 +487,71 @@ def test_extraction_scorer_counts_pitches_only_from_a_complete_list():
     assert sc.pitch_count({"pitch_count": None, "pitches": _pl(4)}) is None     # was max() = 4
     assert sc.pitch_count({"pitch_count": None, "pitches": _pl(1, 2, 5)}) is None
     assert sc.pitch_count({"pitch_count": {"value": 7}, "pitches": _pl(1, 2)}) == 7   # stated wins
+
+
+# --- grades: the original first, then parts named for their own scale ---------------
+
+def _grade(text, g):
+    ck = extract.Checker(extract.ws(text), "cap", [], {})
+    return ck.grade(g, "grade"), ck
+
+
+def test_camptocamp_grade_line_keeps_every_part_under_its_own_key():
+    line = "TD+ II/X2 P2/E1 A1/7a>6a"
+    f, ck = _grade(f"La Voie {line} 300 m", {
+        "value": "7a", "system": "french", "original": line, "quote": line,
+        "parts": {"free": [{"value": "7a", "system": "french"}], "obligatory": "6a", "aid": "A1",
+                  "alpine": "TD+", "commitment": "II", "objective_danger": "X2", "equipment": "P2",
+                  "exposure": "E1"}})
+    v = f["value"]
+    assert v["original"] == line and v["value"] == "7a"
+    assert v["parts"] == {"free": [{"value": "7a", "system": "french"}], "obligatory": "6a", "aid": "A1",
+                          "alpine": "TD+", "british_adjectival": None, "commitment": "II",
+                          "objective_danger": "X2", "equipment": "P2", "exposure": "E1", "other": []}
+    from research import grades
+    assert grades.position_of(v) == grades.position("7a", "french")   # never the alpine or commitment grade
+
+
+def test_two_systems_on_one_page_do_not_collide():
+    """E1 is exposure on a Camptocamp line and the adjectival grade on a British one;
+    a page printing both systems keeps both, each under its own key."""
+    line = "E1 5b (French 6a, UIAA VI+)"
+    f, _ = _grade(line, {"value": "E1 5b", "system": "british", "original": line, "quote": line,
+                         "parts": {"british_adjectival": "E1",
+                                   "free": [{"value": "5b", "system": "uk_technical"},
+                                            {"value": "6a", "system": "french"},
+                                            {"value": "VI+", "system": "uiaa"}]}})
+    p = f["value"]["parts"]
+    assert p["british_adjectival"] == "E1" and p["exposure"] is None
+    assert [g["system"] for g in p["free"]] == ["uk_technical", "french", "uiaa"]
+    alpine, _ = _grade("D 5a", {"value": "5a", "system": None, "original": "D 5a", "quote": "D 5a",
+                               "parts": {"alpine": "D", "free": [{"value": "5a", "system": None}]}})
+    assert alpine["value"]["parts"]["alpine"] == "D" and alpine["value"]["parts"]["british_adjectival"] is None
+
+
+def test_grade_part_not_printed_is_dropped_never_filled_in():
+    f, ck = _grade("Spigolo 6b+ 200 m", {
+        "value": "6b+", "system": None, "original": "6b+", "quote": "Spigolo 6b+",
+        "parts": {"free": [{"value": "6b+", "system": None}], "obligatory": "6b", "alpine": "TD", "aid": "A0"}})
+    p = f["value"]["parts"]
+    assert p["free"] == [{"value": "6b+", "system": None}]
+    assert p["obligatory"] is None and p["alpine"] is None and p["aid"] is None   # "6b" is not a token of "6b+"
+    assert ck.repairs == 3
+
+
+def test_grade_passage_not_in_the_page_falls_back_to_the_grade_as_written():
+    f, _ = _grade("Spigolo 6b+ 200 m", {"value": "6b+", "system": None, "original": "TD 6b+", "quote": "Spigolo 6b+",
+                                        "parts": {"alpine": "TD", "free": [{"value": "6b+", "system": None}]}})
+    assert f["value"]["original"] == "6b+" and f["value"]["parts"]["alpine"] is None
+
+
+def test_scorer_counts_grade_parts_and_invented_parts():
+    scorer = _module(AGENTS / "extraction" / "scorer.py")
+    parts = {"free": [{"value": "6a", "system": None}], "obligatory": "5c", "aid": None, "alpine": "TD",
+             "british_adjectival": None, "commitment": None, "objective_danger": None, "equipment": None,
+             "exposure": "E1", "other": []}
+    rec = {"name": {"value": "Voie"}, "grade": {"value": {"value": "6a", "system": None, "original": "x", "parts": parts}}}
+    gold = {"routes": [{"name": "Voie", "grade": "6a", "grade_parts": {"free": "6a", "obligatory": "5c", "alpine": "TD+"}}]}
+    m = scorer.score(gold, {"records": [rec]})
+    assert m["grade"] == 1.0 and abs(m["grade_parts"] - 2 / 3) < 1e-9   # alpine TD != TD+
+    assert m["invented"] == 1.0                                        # exposure, which gold does not print

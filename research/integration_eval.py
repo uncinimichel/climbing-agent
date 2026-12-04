@@ -288,8 +288,8 @@ def _grade_display(g) -> str:
 
 
 def _grade_same(gold, src) -> tuple[bool, float | None]:
-    gp = grades.position(gold["value"], gold.get("system"))
-    sp = grades.position(src.get("value"), src.get("system")) if isinstance(src, dict) else None
+    gp = grades.position_of(gold)
+    sp = grades.position_of(src) if isinstance(src, dict) else None
     return (gp is not None and sp is not None and abs(gp - sp) < 0.17), sp
 
 

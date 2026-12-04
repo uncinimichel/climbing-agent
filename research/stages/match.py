@@ -483,8 +483,7 @@ def figures(a: dict, b: dict) -> tuple[int, int, bool]:
         agree += abs(pa - pb) <= max(2, 0.3 * max(pa, pb))
         disagree += abs(pa - pb) > max(2, 0.3 * max(pa, pb))
     ga, gb = _v(a.get("grade")), _v(b.get("grade"))
-    xa = grades.position(ga["value"], ga.get("system")) if ga else None
-    xb = grades.position(gb["value"], gb.get("system")) if gb else None
+    xa, xb = grades.position_of(ga), grades.position_of(gb)
     if xa is not None and xb is not None:
         agree += abs(xa - xb) <= 1.0
         disagree += abs(xa - xb) > 1.0

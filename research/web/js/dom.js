@@ -75,7 +75,15 @@ export function fmtVal(v) {
   if (typeof v === 'string') return v;
   if (Array.isArray(v)) return v.map(fmtVal).join(', ');
   if (typeof v === 'object') {
-    if ('value' in v && 'system' in v) return v.system ? `${v.value} (${v.system})` : String(v.value);
+    if ('value' in v && 'system' in v) {   // a grade: the main grade, then each printed part under its own scale
+      const main = v.system ? `${v.value} (${v.system})` : String(v.value);
+      const p = v.parts || {};
+      const extra = [...(p.free || []).slice(1).map(g => `also ${g.value}${g.system ? ` (${g.system})` : ''}`),
+        ...['obligatory', 'aid', 'alpine', 'british_adjectival', 'commitment', 'objective_danger', 'equipment', 'exposure']
+          .filter(k => p[k] && p[k] !== v.value).map(k => `${k.replace(/_/g, ' ')} ${p[k]}`),
+        ...(p.other || [])];
+      return extra.length ? `${main} · ${extra.join(' · ')}` : main;
+    }
     if ('value' in v && 'unit' in v) return `${v.value} ${v.unit}`;
     if ('as_written' in v && typeof v.as_written === 'string') return v.as_written;
     if ('text' in v) return fmtVal(v.text);

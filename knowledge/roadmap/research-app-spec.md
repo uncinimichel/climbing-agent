@@ -104,6 +104,13 @@
 - Output: one **native record** per route per source page. Values stay as written
   (original language, units, grade plus grading system). Every field carries the quote or
   picture it came from. A field the source does not state is empty, never guessed.
+- **Grades keep the original, then its parts** (decided 2026-12-04). The passage the
+  source prints is always stored as it is. Beside it, each grade in the passage is stored
+  under the name of its own scale: free grades (each with its system), obligatory, aid,
+  overall alpine, British adjectival, commitment, objective danger, gear quality,
+  exposure, and anything else printed. Two scales that share a symbol (E1, D, II) never
+  collide, so a page that prints two systems keeps both. Nothing is converted at this
+  stage. This holds for the route and for every pitch.
 - The record starts from the Costa Blanca route record (name, crag, sector, grade, length,
   pitch count, per-pitch list, gear, approach, descent, access and restriction text, first
   ascent, language, source address, evidence) and gains:

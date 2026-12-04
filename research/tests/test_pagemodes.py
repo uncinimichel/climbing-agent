@@ -204,7 +204,7 @@ def test_cleanmodes_loop_scores_counts_absent_values_and_clutter_quotes():
     reply = {"language": "en", "names_only": [], "routes": [{
         "name": {"value": "Spigolo Giallo", "quote": "Spigolo Giallo"}, "link_up": None,
         "crag": {"value": "SIDEBARTEXT", "quote": "Sidebar: SIDEBARTEXT"}, "sector": None,
-        "grade": {"value": "VI", "system": None, "quote": "Grade VI, 330 m"},
+        "grade": {"value": "VI", "system": None, "original": "VI", "parts": {}, "quote": "Grade VI, 330 m"},
         "length": {"value": 330, "unit": "m", "quote": "Grade VI, 330 m"},
         "pitch_count": {"value": 12, "quote": "12 pitches"}, "pitches": [], "gear": None, "approach": None,
         "parking": None, "descent": None, "access_text": None, "restriction_text": None, "first_ascent": None,

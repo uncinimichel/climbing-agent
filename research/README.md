@@ -104,9 +104,40 @@ stage `"capture"` and `derived_from: []`. Write every artefact through these two
 `validate(kind, doc)` raises `SchemaError`; `errors(schema, doc) -> [str]`. Kinds: `brief`,
 `lead`, `leads`, `roster`, `capture`, `native-record`, `match-group`, `draft`,
 `curated-record`. Shared pieces (field with `value`/`as_written`/`evidence`, grade
-`{value, system}`, sections, descent, pitch, map feature) are in `common.json`; any schema
+`{value, system, original, parts}`, sections, descent, pitch, map feature) are in `common.json`; any schema
 (including an agent's) may `$ref` `https://schemas.research.invalid/<kind>.json`. Schema
 changes need a human (spec: off-limits to self-improvement loops).
+
+### Grades: the original first, then its parts
+
+Decided by Michel on 2026-12-04. A grade (route or pitch) always keeps `original`, the
+passage the source prints (one line such as `TD+ II/X2 P2/E1 A1/7a>6a` or `E2 5b`, or the
+adjacent rating rows of a fact box), and `parts` read from it:
+
+| Part | What it is | Example |
+|---|---|---|
+| `free` | every free-climbing grade printed, each with its system | `7a` french, `VI+` uiaa, `5b` uk_technical |
+| `obligatory` | hardest grade that cannot be avoided by pulling on gear | the `6a` of `7a>6a`, `6a obl.` |
+| `aid` | aid grade | `A1` |
+| `alpine` | overall alpine grade | `TD+` |
+| `british_adjectival` | British adjectival grade | the `E2` of `E2 5b` |
+| `commitment` | commitment (engagement) | `II` |
+| `objective_danger` | objective danger | `X2` |
+| `equipment` | quality of the gear in place | `P2` |
+| `exposure` | exposure | `E1` |
+| `other` | any other grade printed there | `WI4`, `R` |
+
+Each part has its own key, so two scales that share a symbol never collide on a page
+that prints both: `E1` is `exposure` on a Camptocamp line and `british_adjectival` on a
+British one; `D` is `alpine` or `british_adjectival`; `II` is `commitment` or a UIAA free
+grade. The agent decides which from the label or the position on the line; the code keeps
+a part only when it is a whole token of `original` (`5b` is not found in `5b+`). Nothing
+is converted and no part is filled in from another. `value` stays the main difficulty
+grade as written (the free grade, else the overall grade). The difficulty ladder
+(`grades.position_of`) places only a free grade, or a stated British adjectival grade:
+never an alpine, commitment or aid grade. Records written before this date have no
+`original` or `parts` and are still valid. The eval scores the parts as `grade_parts`
+(pass mark 0.9) on gold that knows them (Camptocamp, from the site's own rating fields).
 
 ## Agents (`research.core.agents`)
 

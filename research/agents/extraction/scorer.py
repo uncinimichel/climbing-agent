@@ -1,6 +1,6 @@
 """Extraction scorer: score(expected, output) -> {metric: 0..1, ..., "hard_fail": bool}.
 
-expected  {"routes": [{"name", "grade", "length_m", "pitches", "pitch_grades": {"1": "V+"}}]}
+expected  {"routes": [{"name", "grade", "grade_parts"?: {"alpine": "TD", "free": "6a", ...}, "length_m", "pitches", "pitch_grades": {"1": "V+"}}]}
 output    {"records": [native records]} (what the extract stage keeps after quote checks)
 
 Same comparisons as the Costa Blanca tool: names and grades compared loosely (accents,
@@ -30,6 +30,18 @@ def norm(s) -> str:
 
 def ngrade(g):
     return None if g is None else re.sub(r"\s+", " ", re.sub("[º°ª]", "", str(g))).strip().lower()
+
+
+PART_KEYS = ("free", "obligatory", "aid", "alpine", "british_adjectival", "commitment",
+             "objective_danger", "equipment", "exposure")
+
+
+def parts_of(rec) -> dict:
+    """A record's grade parts as {key: grade}; `free` is its first free grade."""
+    p = ((_val((rec or {}).get("grade")) or {}).get("parts")) or {}
+    out = {k: ngrade(p.get(k)) for k in PART_KEYS if k != "free"}
+    out["free"] = ngrade(p["free"][0]["value"]) if p.get("free") else None
+    return out
 
 
 def _val(field):
@@ -103,7 +115,7 @@ def descent_problems(rec) -> list[str]:
 def score(expected: dict, output) -> dict:
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
     by_name = {norm(_val(r["name"])): r for r in records}
-    c = {f: [0, 0] for f in ("name", "grade", "length", "pitches", "pitch_grade")}
+    c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "pitches", "pitch_grade")}
     invented, gold_names, hard = 0, set(), []
     for g in expected["routes"]:
         gold_names.add(norm(g["name"]))
@@ -119,6 +131,15 @@ def score(expected: dict, output) -> dict:
                 c[f][0] += qv == gv
             elif qv is not None:
                 invented += 1
+        if g.get("grade_parts") is not None:   # gold that knows every printed part
+            qparts = parts_of(q)
+            for k in PART_KEYS:
+                gv, qv = ngrade(g["grade_parts"].get(k)), qparts.get(k)
+                if gv is not None:
+                    c["grade_parts"][1] += 1
+                    c["grade_parts"][0] += qv == gv
+                elif qv is not None:
+                    invented += 1
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
         qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
         for n, gg in gp.items():

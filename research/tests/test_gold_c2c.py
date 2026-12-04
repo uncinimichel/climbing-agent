@@ -68,7 +68,7 @@ def test_expected_values_come_from_data_and_are_in_the_text():
     item, why = g.build_item(d, "fr")
     assert why == []
     r = route(item)
-    assert r == {"name": "La Voie Test", "grade": "6a", "length_m": 200, "pitches": 2,
+    assert r == {"name": "La Voie Test", "grade": "6a", "grade_parts": {"free": "6a"}, "length_m": 200, "pitches": 2,
                  "pitch_grades": {"1": "5c", "2": "6a"}}
     text = item["input"]["text"]
     assert "La Voie Test" in text and "Cotation libre: 6a" in text and "200 m" in text and "L2" in text
@@ -109,6 +109,7 @@ def test_lengths_without_grades_and_two_grades_tags():
     item, why = g.build_item(d, "fr")
     assert why == []
     assert route(item)["pitch_grades"] == {"1": None, "2": None} and route(item)["grade"] == "6a"
+    assert route(item)["grade_parts"] == {"alpine": "TD", "free": "6a", "obligatory": "5c"}
     assert {"pitch_lengths_no_grades", "two_grades:alpine+free", "two_grades:free+obligatory"} <= set(item["tags"])
 
 

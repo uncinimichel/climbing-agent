@@ -202,7 +202,7 @@ def _candidate(key, fid, kind, native, lang, english_of) -> dict:
         kind = "prose"
     v = native["value"]
     if kind == "grade":
-        c["ladder"] = grades.position(v["value"], v.get("system"))
+        c["ladder"] = grades.position_of(v)
         c["approx_uk_tech"] = grades.british_tech_equivalent(c["ladder"])
     elif kind == "length":
         m = match.metres(v)

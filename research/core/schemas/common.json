@@ -58,8 +58,31 @@
     "grade": {
       "type": "object", "additionalProperties": false, "required": ["value", "system"],
       "properties": {
-        "value": {"type": "string", "minLength": 1},
-        "system": {"type": ["string", "null"], "description": "null when the source does not say"}
+        "value": {"type": "string", "minLength": 1, "description": "the main difficulty grade as written: the free grade when one is printed, else the overall grade"},
+        "system": {"type": ["string", "null"], "description": "null when the source does not say"},
+        "original": {"type": "string", "minLength": 1, "description": "the passage that prints the grades, exactly as the source has it; always kept"},
+        "parts": {"$ref": "#/$defs/grade_parts"}
+      }
+    },
+    "grade_parts": {
+      "description": "the parts read from `original`, each named for its own scale so two systems on one page never collide (E1 exposure vs British E1, alpine D vs British Diff). Nothing converted, nothing filled in from another part. Absent on records written before 2026-12-04.",
+      "type": "object", "additionalProperties": false,
+      "required": ["free", "obligatory", "aid", "alpine", "british_adjectival", "commitment",
+                   "objective_danger", "equipment", "exposure", "other"],
+      "properties": {
+        "free": {"type": "array", "description": "every free-climbing grade printed, each with its system",
+                 "items": {"type": "object", "additionalProperties": false, "required": ["value", "system"],
+                           "properties": {"value": {"type": "string", "minLength": 1},
+                                          "system": {"type": ["string", "null"]}}}},
+        "obligatory": {"type": ["string", "null"], "description": "hardest free grade that cannot be avoided by pulling on gear"},
+        "aid": {"type": ["string", "null"]},
+        "alpine": {"type": ["string", "null"], "description": "overall alpine grade (F ... ED)"},
+        "british_adjectival": {"type": ["string", "null"]},
+        "commitment": {"type": ["string", "null"]},
+        "objective_danger": {"type": ["string", "null"]},
+        "equipment": {"type": ["string", "null"], "description": "quality of the gear in place (P1 ...)"},
+        "exposure": {"type": ["string", "null"]},
+        "other": {"type": "array", "items": {"type": "string", "minLength": 1}}
       }
     },
     "grade_field": {

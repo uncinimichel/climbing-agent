@@ -2,7 +2,7 @@
   "name": "extraction",
   "model": "sonnet",
   "tools": [],
-  "pass_marks": {"name": 0.9, "grade": 0.95, "length": 0.95, "pitches": 0.9, "pitch_grade": 0.9,
+  "pass_marks": {"name": 0.9, "grade": 0.95, "grade_parts": 0.9, "length": 0.95, "pitches": 0.9, "pitch_grade": 0.9,
                  "no_invented": 1.0},
   "holdout_sources": ["multi-pitch"],
   "gold": {"items": "data:_gold/extraction/items.jsonl",

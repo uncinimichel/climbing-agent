@@ -136,6 +136,8 @@ HARD_RULES = [
      "research/permissions.json and require_human() in each action"),
     ("Every value has its quote", "Extraction keeps a value only if its quote is found in the page text; a number must appear in its quote.",
      "research/stages/extract.py"),
+    ("A grade keeps its original, then its parts", "The passage a source prints for a grade is always stored as it is. Its parts are stored beside it, each under the name of its own scale (free with its system, obligatory, aid, overall alpine, British adjectival, commitment, objective danger, gear quality, exposure, other), so two systems on one page never collide. A part is kept only when it is a whole token of the printed passage. Nothing is converted and no part is filled in from another.",
+     "research/stages/extract.py (Checker.grade), research/grades.py, research/core/schemas/common.json"),
     ("No logins, no workarounds", "A site that refuses (robots.txt, 401, 403, 429, or its recorded permission) is left alone. At most one request per second per site.",
      "research/fetch.py, research/search.py"),
     ("Raw pages stay private", "Captured pages and pictures are stored privately and attributed; they are never written to the public repo or the public site.",

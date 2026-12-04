@@ -22,6 +22,7 @@ import json
 import re
 import unicodedata
 
+from research import grades
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action
 from research.core.schemas import SchemaError, errors, validate
@@ -49,6 +50,13 @@ def ws(s: str) -> str:
 def loose(s) -> str:
     s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9+]+", " ", s.replace("º", "").replace("°", "").replace("ª", "")).strip()
+
+
+def grade_token_in(value, passage) -> bool:
+    """`value` stands in `passage` as a whole grade token: "5b" is not found in "5b+",
+    "D" not in "TD", "E1" not in "E11"."""
+    v = loose(value)
+    return bool(v) and re.search(rf"(?<![a-z0-9]){re.escape(v)}(?![a-z0-9+])", loose(passage)) is not None
 
 
 def numbers(s: str) -> list[float]:
@@ -277,12 +285,34 @@ class Checker:
         return self.field(f["value"], f["value"], f["quote"])
 
     def grade(self, f, what):
+        """The grade keeps the passage as printed (`original`), then its parts. A part is
+        kept only when it is a whole token of that passage; nothing is converted."""
         if f is None or not self.found(f["quote"], what):
             return None
         if loose(f["value"]) not in loose(f["quote"]):
             self.fail(what, f"grade {f['value']!r} not in its quote")
             return None
-        return self.field({"value": f["value"], "system": f.get("system")}, f["value"], f["quote"])
+        original = f.get("original") or f["value"]
+        if ws(original) not in self.text or not grade_token_in(f["value"], original):
+            self.fail(what, f"grade passage not in text or without the grade: {str(original)[:80]!r}")
+            original = f["value"]
+        given, parts = f.get("parts") or {}, grades.empty_parts()
+
+        def ok(v, key):
+            if grade_token_in(v, original):
+                return True
+            self.fail(what, f"grade part {key} {v!r} not in the printed grade {original[:60]!r}")
+            return False
+
+        for g in given.get("free") or []:
+            if ok(g["value"], "free"):
+                parts["free"].append({"value": g["value"], "system": g.get("system")})
+        for k in grades.SINGLE_PARTS:
+            if given.get(k) and ok(given[k], k):
+                parts[k] = given[k]
+        parts["other"] = [v for v in given.get("other") or [] if ok(v, "other")]
+        return self.field({"value": f["value"], "system": f.get("system"), "original": ws(original),
+                           "parts": parts}, ws(original), f["quote"])
 
     def quantity(self, f, what):
         if f is None or not self.found(f["quote"], what):

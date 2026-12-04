@@ -110,3 +110,47 @@ def british_tech_equivalent(pos: float | None) -> str | None:
     tech = ladder()["free"]["uk_technical"]
     best = min(tech, key=lambda g: (abs(tech[g] - pos), tech[g]))
     return best + APPROX
+
+
+# --- the parts of a grade, each named for its own scale ---------------------------------
+# A grade keeps the passage the source prints ("original") and, beside it, the parts read
+# from that passage. Every part has its own key, so two scales that share a symbol never
+# collide: "E1" is `exposure` on a Camptocamp line and `british_adjectival` on a British
+# one; "D" is `alpine` (Difficile) or `british_adjectival` (Diff); "II" is `commitment` or
+# a UIAA free grade. Nothing is converted and no part is filled in from another.
+SINGLE_PARTS = ("obligatory", "aid", "alpine", "british_adjectival", "commitment",
+                "objective_danger", "equipment", "exposure")
+PART_NOTES = {
+    "free": "free-climbing grades as printed, each with its system (french, uiaa, yds, uk_technical, ewbank ...)",
+    "obligatory": "the hardest free grade that cannot be avoided by pulling on gear (\"6a obl.\", the 6a of \"7a>6a\")",
+    "aid": "aid grade (A0 ... A5, C0 ... C5)",
+    "alpine": "overall alpine grade (F, PD, AD, D, TD, ED ...)",
+    "british_adjectival": "British adjectival grade (M, D, VD, S, HS, VS, HVS, E1 ...)",
+    "commitment": "commitment or engagement grade (I ... VI)",
+    "objective_danger": "objective danger (X1 ...)",
+    "equipment": "quality of the gear in place (P1, P1+, P2 ...)",
+    "exposure": "exposure (E1 ... on the Camptocamp scale)",
+    "other": "any other grade printed in the passage (ice, mixed, seriousness letters ...)",
+}
+
+
+def empty_parts() -> dict:
+    return {"free": [], **{k: None for k in SINGLE_PARTS}, "other": []}
+
+
+def position_of(grade: dict | None) -> float | None:
+    """Ladder position of a grade value ({"value", "system", "parts"?}). With parts, only
+    a free grade (else a stated British adjectival grade) is placed: an alpine overall
+    grade, a commitment grade or an aid grade never is."""
+    if not grade:
+        return None
+    parts = grade.get("parts")
+    if parts is None:
+        return position(grade.get("value"), grade.get("system"))
+    for f in parts.get("free") or []:
+        p = position(f.get("value"), f.get("system"))
+        if p is not None:
+            return p
+    if parts.get("british_adjectival"):
+        return position(parts["british_adjectival"], "uk_adjectival")
+    return None

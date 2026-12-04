@@ -70,7 +70,7 @@ SEEN = {}
 def _route(name, grade, grade_q, length, length_q, pitches_q, descent=None, parking=None, pictures=()):
     return {"name": {"value": name, "quote": name}, "link_up": None,
             "crag": {"value": "Cima Piccola", "quote": "Cima Piccola."}, "sector": None,
-            "grade": {"value": grade, "system": "UIAA", "quote": grade_q},
+            "grade": {"value": grade, "system": "UIAA", "original": grade, "parts": {}, "quote": grade_q},
             "length": {"value": length, "unit": "m", "quote": length_q},
             "pitch_count": {"value": 12, "quote": pitches_q}, "pitches": [], "gear": None,
             "approach": None, "parking": parking, "descent": descent, "access_text": None,
