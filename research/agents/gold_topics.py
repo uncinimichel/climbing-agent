@@ -210,7 +210,11 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
         return e
     if topic == "approach":
         sec = f["sections"]["approach"]
-        e = {"route": f["route"], "stated": stated("approach", sec, text), "section": sec, "time": f["approach_time"],
+        st = stated("approach", sec, text)
+        # "the page says nothing about an approach" cannot be told by pattern: an approach is
+        # often plain prose with none of the usual words (found 2026-12-04: on 12 of 22 such
+        # tuning pages the agent was right and the gold wrong). Only a person can say no.
+        e = {"route": f["route"], "stated": None if st is False else st, "section": sec, "time": f["approach_time"],
              "validated": ok}
         if ok and lab.get("stated") is not None:
             e["stated"] = lab["stated"]

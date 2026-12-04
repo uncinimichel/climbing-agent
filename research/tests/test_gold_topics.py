@@ -129,3 +129,11 @@ def test_approach_and_protection_scorers():
     m = p(empty, rec(gear=None, protection=prot))
     assert m["no_invented"] == 0.0 and m["hard_fail"] and m["gear_found"] == 0.0                  # a belay the page does not describe
     assert "statements" not in p(dict(g, validated=False, statements=None), rec(protection=prot))
+
+
+def test_only_a_person_can_say_a_page_has_no_approach():
+    f = {"route": "Voie", "sections": {"approach": None, "descent": None, "gear": None}, "approach_time": None, "proposed": {}}
+    text = "From the hut cross the glacier to the foot of the gully."            # an approach, with none of the usual words
+    assert G.expected("approach", f, text, None)["stated"] is None               # not judged
+    assert G.expected("approach", f, text, {"approach": {"confirmed": True, "stated": False}})["stated"] is False
+    assert G.expected("descent", f, "Belle voie en dalle.", None)["stated"] is False
