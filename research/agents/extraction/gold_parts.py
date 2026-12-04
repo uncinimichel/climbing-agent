@@ -180,12 +180,29 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13.5p
 .ex p{margin:6px 0 0;font-size:13.5px;color:var(--mute)}.ex .rn{color:var(--ink)}mark{background:var(--hl);color:var(--ink);border-radius:3px;padding:1px 4px;font-weight:600}
 .note{margin-top:10px}.help{font-size:13.5px;color:var(--mute);margin:0 0 16px}.help code{color:var(--ink)}
 .saved{color:var(--acc);font-size:13px;min-width:70px}
+.legend{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:0 0 18px}.legend summary{font-weight:600;color:var(--ink);font-size:15px}
+.legend table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:13.5px}.legend th{text-align:left;color:var(--mute);font-weight:600;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+.legend td{vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.legend td:first-child{white-space:nowrap}.legend td:last-child{white-space:nowrap;color:var(--mute)}
+.legend code,.help code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--ink)}.legend .help{margin:10px 0 2px}
 </style></head><body>
 <header><h1>Grade parts for the Costa Blanca gold</h1>
 <div class="sub">Each card is one grade exactly as a page prints it. Say what each symbol is, then press Confirm. Everything is saved the moment you change it; you can close the tab and come back.</div>
 <div class="bar"><span class="prog" id="prog"></span><label><input type="checkbox" id="todo"> Show only cards still to confirm</label><span class="saved" id="saved"></span></div></header>
 <main>
-<p class="help"><b>What the parts mean.</b> <code>free</code>: the hardest free climbing, with its system. <code>obligatory</code>: the hardest grade you cannot avoid by pulling on gear. <code>aid</code>: A0, A1 … <code>alpine</code>: the overall grade (PD, AD, D, TD, ED; in Spanish guides also MD, BD). <code>other</code>: a grade of some other kind. <code>not a grade</code>: a word or number that is no grade. If a card should not be scored at all, leave it unconfirmed and say why in the note.</p>
+<details class="legend" open><summary>Legend: what each choice means</summary>
+<table>
+<tr><th>Choice</th><th>What it means</th><th>Example</th></tr>
+<tr><td><code>free</code></td><td>The hardest climbing on the route when you climb it properly: hands and feet on the rock only, the rope and gear just there to catch a fall. This is "the grade" most people quote. Pick its system in the second box.</td><td>the <b>6b</b> of <code>6b/A2</code></td></tr>
+<tr><td><code>obligatory</code></td><td>The hardest climbing you <b>cannot avoid</b>. On many bolted routes you can get past the hardest moves by pulling on a quickdraw or standing in a sling. The obligatory grade is what is left after that: the level you must really be able to climb, or you do not get up. It is always the same or easier than the free grade. Pages write it "obl.", "obligado", "obligatoire", "oblig.".</td><td>the <b>6a</b> of <code>6b+ (6a obl.)</code> or of <code>6b+&gt;6a</code></td></tr>
+<tr><td><code>aid</code></td><td>How hard the pulling-on-gear sections are. A0 is simply grabbing a bolt or a sling; A1, A2 and up mean standing in ladders on gear, getting harder and less secure.</td><td>the <b>A2</b> of <code>6b/A2</code></td></tr>
+<tr><td><code>alpine</code></td><td>One overall grade for the whole outing (length, seriousness, how sustained), not for a move. French letters F, PD, AD, D, TD, ED; Spanish guides also write BD, MD.</td><td>the <b>PD</b> of <code>III, PD</code></td></tr>
+<tr><td><code>british adjectival</code></td><td>The British overall grade for a trad route.</td><td>the <b>E2</b> of <code>E2 5b</code></td></tr>
+<tr><td><code>commitment</code>, <code>objective danger</code>, <code>equipment</code>, <code>exposure</code></td><td>Camptocamp-style ratings: how remote and hard to retreat from; rockfall and similar dangers; how good the gear in place is; how bad a fall would be.</td><td><code>II</code>, <code>X2</code>, <code>P2</code>, <code>E1</code></td></tr>
+<tr><td><code>other</code></td><td>A real grade of some other kind (ice, mixed, protection letters).</td><td><code>WI4</code>, <code>R</code></td></tr>
+<tr><td><code>not a grade</code></td><td>A word or number that is no grade at all.</td><td><code>obl</code>, <code>max</code></td></tr>
+</table>
+<p class="help"><b>Reading two grades with a slash.</b> <code>6b/A2</code> usually means "6b if you free it, or A2 if you aid it": 6b is <code>free</code>, A2 is <code>aid</code>. <code>6a/6a+</code> is one free grade between the two. <b>System:</b> <code>french</code> looks like 6a, 6b+, 7a; <code>uiaa</code> is roman, IV+, VI-. A bare <b>V</b> or <b>V+</b> on a Spanish sport page is usually the French-style fifth grade written the old way; choose <code>unknown</code> if the page does not make it clear. If a card should not be scored at all, leave it unconfirmed and say why in the note.</p>
+</details>
 <div id="list"></div></main>
 <script>
 const PARTS = __PARTS__, SYSTEMS = __SYSTEMS__;
