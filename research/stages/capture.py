@@ -1374,6 +1374,47 @@ def reclean(actor, research_id, mode=None, write=False):
                       | {"lost": len(p["lost"]), "action": p.get("action")} for p in r["pages"]]}
 
 
+@action("capture.pictures", stage="capture",
+        summary="Fetch the pictures today's picture rules keep for pages ALREADY captured (no page is fetched again); check=true only counts them",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}, "check": {"type": "boolean"},
+                               "max_fetches": {"type": "integer", "minimum": 1, "maximum": 2000}}})
+def pictures(actor, research_id, check=False, max_fetches=200):
+    """Pictures are very important (Michel, 2026-12-04): when the rules for which pictures
+    of a page are kept get better, pages captured earlier are brought up to them. Only the
+    missing pictures are fetched, politely, from each stored page's own HTML."""
+    rid = research_id
+    pages, missing = [], []
+    for k in store.list_keys(f"{_p(rid)}/capture"):
+        if not k.endswith(".capture.json"):
+            continue
+        m = store.read_json(k)
+        if m.get("status") != "ok" or m.get("parent") or m.get("content_type") not in ("text/html", "application/xhtml+xml") \
+                or not m.get("raw_key") or not store.exists(m["raw_key"]):
+            continue
+        want = images(store.read_bytes(m["raw_key"]), m["url"])
+        new = [im for im in want if not store.exists(manifest_key(rid, source_for(im["url"]), ids.capture_id(im["url"])))]
+        if new:
+            pages.append({"capture_id": m["capture_id"], "url": m["url"], "new_pictures": len(new)})
+            missing += [(m, im) for im in new]
+    out = {"research_id": rid, "pages": pages, "pictures_missing": len(missing), "fetched": 0, "failed": 0, "left": 0}
+    if check or not missing:
+        return out
+    run_id = lineage.start_run(rid, STAGE, actor, {"pictures": len(missing), "max_fetches": max_fetches})
+    ctx = Ctx(rid, run_id, actor, make_fetcher(max_fetches))
+    leads = {x["id"]: x for x in _leads(rid)["leads"]}
+    for n, (m, im) in enumerate(missing):
+        try:
+            got = capture_url(ctx, im["url"], lead=leads.get(m.get("lead_id")), content=False, parent=m["capture_id"],
+                              source=m["source"], context=im)["manifest"]
+        except fetchmod.FetchCapReached:
+            out["left"] = len(missing) - n
+            break
+        out["fetched" if got.get("status") == "ok" else "failed"] += 1
+    out["run"] = run_id
+    return out
+
+
 # -- the site crawl ---------------------------------------------------------------------
 #
 # When a lead of a non-database site is fetched, code looks for the other pages of that site

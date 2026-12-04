@@ -223,5 +223,9 @@
   "study.list": [
     "human",
     "agent"
+  ],
+  "capture.pictures": [
+    "human",
+    "agent"
   ]
 }
