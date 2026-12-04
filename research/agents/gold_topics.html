@@ -16,6 +16,9 @@ main{max-width:1280px;margin:0 auto;padding:16px 24px 80px}
 .blk h2{font-size:14px;margin:0 0 6px;display:flex;gap:10px;align-items:center}.blk h2 .spacer{flex:1}
 .sec{white-space:pre-wrap;background:var(--hl);border-radius:6px;padding:8px 10px;font-size:13.5px;margin:0 0 8px;max-height:220px;overflow:auto}
 .none{color:var(--mute);font-size:13.5px;margin:0 0 8px}
+.en{border-left:3px solid var(--acc);padding:6px 10px;font-size:13.5px;margin:-2px 0 8px;background:var(--accbg);border-radius:0 6px 6px 0;white-space:pre-wrap}
+.en .lab{display:block;font-size:11.5px;color:var(--mute);margin-bottom:2px}.en .miss{display:block;color:var(--bad);font-size:12.5px;margin-top:4px;font-weight:600}
+.enl{font-size:12.5px;color:var(--mute);margin:-2px 0 6px}.enl div{margin:2px 0}.tabs{display:flex;gap:6px;margin-bottom:6px}.tabs button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:13.5px}.row label{color:var(--mute);min-width:140px}
 input[type=text],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 input.s{width:90px}input.m{width:220px}textarea{width:100%;min-height:54px;font-size:13px}
@@ -38,6 +41,7 @@ button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-w
 <li><b>Is it stated?</b> "yes" when the page tells you how to get down (or how to approach); "no" when it says nothing at all; "not judged" when it is only hinted at.</li>
 <li><b>Approach.</b> Only confirm that the yellow box really is the approach (and the parking) of this route.</li>
 <li><b>Protection.</b> One statement per line, copied from the page: <b>style</b> is how the route as a whole is protected ("fully bolted", "partly equipped", "no fixed gear"); <b>fixed gear</b> is gear in place on the pitches ("2 pegs on pitch 3"); <b>belays</b> is what the belays are ("belays on two bolts with a chain", "build your own"). Delete lines that are not about this route's protection; add what is missing. Nothing stated means leave it empty: never write "trad" yourself.</li>
+<li><b>English.</b> Pages in French, German or Spanish show a green English box under each yellow one, and the page text has an "English" tab. It is a machine translation to help you read: copy statements from the <b>original</b>, and when a red line says the translation lost a number, trust the original.</li>
 <li>Pages marked <b>held back</b> are the test half: you may read them, the agents and I may not.</li></ul></details>
 <div class="pager"><button id="prev">← previous</button><span id="pg"></span><button id="next">next →</button></div>
 <div id="list"></div>
@@ -61,16 +65,27 @@ function block(c, topic, title, section, body) {
   const changed = () => { o.confirmed = false; save(c); b.classList.remove('done'); b.querySelector('button.ok').textContent = `Confirm ${topic}`; };
   b.append($('h2', {}, title, $('span', { class: 'spacer' }), $('button', { class: 'ok', on: { click: () => { o.confirmed = !o.confirmed; save(c); redraw(); } } }, o.confirmed ? 'Confirmed ✓ (undo)' : `Confirm ${topic}`)),
     section ? $('div', { class: 'sec' }, section) : $('p', { class: 'none' }, `The site marks no ${topic === 'protection' ? 'gear' : topic} section on this page. Look in the page text on the left.`),
+    section ? english(c, topic === 'protection' ? 'gear' : topic) : null,
     ...body(o, changed));
   return b;
 }
+// the English reading aid under a yellow box; never a replacement for the original
+function english(c, key) { const e = c.english && c.english.sections[key]; if (!c.english) return null;
+  if (!e) return $('div', { class: 'en' }, $('span', { class: 'lab' }, 'English: not translated yet'));
+  return $('div', { class: 'en' }, $('span', { class: 'lab' }, `English (machine translation from ${c.language}: a reading aid only, label from the original)`), e.english,
+    e.missing && e.missing.length ? $('span', { class: 'miss' }, `Check the original: the translation lost ${e.missing.join(', ')}`) : null); }
 function card(c) {
+  let showEn = false;
+  const textBox = $('div', { class: 'text', tabindex: 0 }, c.text);
+  const tabs = c.english && c.english.text ? $('div', { class: 'tabs' }, ...[['Original', false], ['English (reading aid)', true]].map(([t, v]) =>
+    $('button', { 'aria-pressed': String(v === showEn), on: { click: e => { showEn = v; textBox.textContent = v ? c.english.text : c.text; for (const b of e.target.parentNode.children) b.setAttribute('aria-pressed', String(b === e.target)); } } }, t))) : null;
+  const enLines = (o, k) => c.english ? $('div', { class: 'enl' }, (o[k] || []).filter(s => c.english.statements[s]).map(s => $('div', {}, '→ ' + c.english.statements[s]))) : null;
   const inp = (o, k, cls, ph, changed) => $('input', { type: 'text', class: cls, value: o[k] ?? '', placeholder: ph, 'aria-label': k, on: { change: e => { o[k] = e.target.value; changed(); } } });
   const lines = (o, k, changed) => $('textarea', { 'aria-label': k, placeholder: 'one statement per line, copied from the page', on: { change: e => { o[k] = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); changed(); } } }, (o[k] || []).join('\n'));
   const abs = o => Object.keys(o.abseils || {}).sort((a, b) => a - b).map(k => o.abseils[k]).join(', ');
   return $('div', { class: 'card' },
     $('div', { class: 'top' }, $('b', {}, c.route), $('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'open the page ↗'), $('span', { class: 'tag' }, c.source), $('span', { class: 'tag' }, c.half), $('span', { class: 'hint' }, c.id)),
-    $('div', { class: 'cols' }, $('div', { class: 'text', tabindex: 0 }, c.text),
+    $('div', { class: 'cols' }, $('div', {}, tabs, textBox),
       $('div', {},
         block(c, 'descent', 'Descent', c.sections.descent, (o, ch) => [
           $('div', { class: 'row' }, $('label', {}, 'Is a descent stated?'), statedSel(o, ch)),
@@ -79,9 +94,9 @@ function card(c) {
         block(c, 'approach', 'Approach and parking', c.sections.approach, (o, ch) => [
           $('div', { class: 'row' }, $('label', {}, 'Is an approach stated?'), statedSel(o, ch), c.approach_time ? $('span', { class: 'hint' }, `the page's box shows ${c.approach_time}`) : null)]),
         block(c, 'protection', 'Protection and gear', c.sections.gear, (o, ch) => [
-          $('div', { class: 'row' }, $('label', {}, 'Style (whole route)')), lines(o, 'style', ch),
-          $('div', { class: 'row' }, $('label', {}, 'Fixed gear on the pitches')), lines(o, 'fixed_gear', ch),
-          $('div', { class: 'row' }, $('label', {}, 'Belays')), lines(o, 'belays', ch)]),
+          $('div', { class: 'row' }, $('label', {}, 'Style (whole route)')), lines(o, 'style', ch), enLines(o, 'style'),
+          $('div', { class: 'row' }, $('label', {}, 'Fixed gear on the pitches')), lines(o, 'fixed_gear', ch), enLines(o, 'fixed_gear'),
+          $('div', { class: 'row' }, $('label', {}, 'Belays')), lines(o, 'belays', ch), enLines(o, 'belays')]),
         $('input', { type: 'text', style: 'width:100%', placeholder: 'Note (optional): anything unclear, or why a topic should not be used', value: c.note, on: { change: e => { c.note = e.target.value; save(c); } } }))));
 }
 function shown() { const s = el('fsrc').value, h = el('fhalf').value, sec = el('fsec').checked, todo = el('ftodo').checked;

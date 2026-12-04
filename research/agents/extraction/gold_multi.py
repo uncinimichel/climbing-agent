@@ -115,11 +115,39 @@ def save(entry: dict) -> None:
     store.write_json(LABELS, labels)
 
 
+def translate() -> dict:
+    """English reading aids for the pages that are not in English or Italian (resumable)."""
+    from research.agents import reading_aid as aid
+    done = pages = 0
+    for p in (store.read_json(PAGES) if store.exists(PAGES) else {}).values():
+        lang = aid.language_of(p["text"])
+        if lang in aid.SKIP or lang is None:
+            continue
+        pages += 1
+        try:
+            done += aid.fill(aid.chunks(p["text"]), lang)
+        except agents.UsageLimitError as e:
+            return {"pages": pages, "passages_translated": done, "stopped": str(e)}
+    return {"pages": pages, "passages_translated": done, "stopped": None}
+
+
+def _english(text: str, cache: dict) -> tuple[str | None, str | None]:
+    from research.agents import reading_aid as aid
+    lang = aid.language_of(text)
+    if lang in aid.SKIP or lang is None:
+        return lang, None
+    parts = [aid.get(c, cache) for c in aid.chunks(text)]
+    return lang, ("".join((p or {}).get("english") or "[not translated yet]\n\n" for p in parts) if any(parts) else None)
+
+
 def cards() -> list[dict]:
+    from research.agents import reading_aid as aid
+    cache = aid._load()
     labels, out = read_labels(), []
     for pid, p in (store.read_json(PAGES) if store.exists(PAGES) else {}).items():
         lab = labels.get(pid)
-        out.append({"id": pid, "url": p["url"], "domain": p.get("domain"), "text": p["text"],
+        lang, english = _english(p["text"], cache)
+        out.append({"id": pid, "url": p["url"], "domain": p.get("domain"), "text": p["text"], "language": lang, "english": english,
                     "routes": lab["routes"] if lab else p["proposal"],
                     "confirmed": bool(lab and lab.get("confirmed")), "note": (lab or {}).get("note", "")})
     return out
@@ -165,6 +193,7 @@ td.n{width:92px}td.g{width:150px}td.x{width:34px}
 button{font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;cursor:pointer}
 button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}.done button.ok{background:var(--accbg);color:var(--acc)}
 button.x{padding:3px 8px;color:var(--mute)}.row2{display:flex;gap:10px;margin-top:10px;align-items:center}.note{flex:1}
+.tabs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.tabs button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc)}
 .help{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:0 0 18px;font-size:13.5px}.help li{margin:3px 0}
 </style></head><body>
 <header><h1>Routes on a page</h1>
@@ -178,7 +207,7 @@ button.x{padding:3px 8px;color:var(--mute)}.row2{display:flex;gap:10px;margin-to
 <li><b>Length (m)</b>: only a climbing length the page states in metres. A height gain or an altitude is not a length. Leave blank if none.</li>
 <li><b>Pitches</b>: only a pitch count the page states, or a complete pitch list you can count. Leave blank if none.</li>
 <li>If a page is not really about several routes, or is too unclear to label, leave it unconfirmed and say why in the note.</li></ul>
-The left box is the page's text exactly as the agents will read it. Use "open the page" to see the real page.</div>
+Pages in French, German or Spanish have an "English" tab above the text: a machine translation to help you read. Copy names and grades from the original. The left box is the page's text exactly as the agents will read it. Use "open the page" to see the real page.</div>
 <div id="list"></div></main>
 <script>
 let cards = [];
@@ -197,7 +226,10 @@ function card(c) {
   const table = $('table', {}, $('tr', {}, ['Route name', 'Grade as printed', 'Length (m)', 'Pitches', ''].map(h => $('th', {}, h))),
     c.routes.map((r, i) => $('tr', {}, cell(r, 'name', '', 'name'), cell(r, 'grade', 'g', 'none'), cell(r, 'length_m', 'n', 'none'), cell(r, 'pitches', 'n', 'none'),
       $('td', { class: 'x' }, $('button', { class: 'x', title: 'Delete this row', 'aria-label': 'delete row', on: { click: () => { c.routes.splice(i, 1); touched(); redraw(); } } }, '×')))));
-  el.append($('div', { class: 'cols' }, $('div', { class: 'text', tabindex: 0 }, c.text),
+  const textBox = $('div', { class: 'text', tabindex: 0 }, c.text);
+  const tabs = c.english ? $('div', { class: 'tabs' }, ...[['Original', false], [`English (machine translation from ${c.language}: a reading aid only)`, true]].map(([t, v]) =>
+    $('button', { 'aria-pressed': String(!v), on: { click: e => { textBox.textContent = v ? c.english : c.text; for (const b of e.target.parentNode.children) b.setAttribute('aria-pressed', String(b === e.target)); } } }, t))) : null;
+  el.append($('div', { class: 'cols' }, $('div', {}, tabs, textBox),
     $('div', {}, $('div', { class: 'tw' }, table), $('div', { class: 'row2' }, $('button', { on: { click: () => { c.routes.push({ name: '', grade: '', length_m: null, pitches: null }); redraw(); } } }, '+ Add a route'), $('span', { class: 'dom' }, `${c.routes.length} routes`)),
       $('div', { class: 'row2' }, $('input', { class: 'note', type: 'text', placeholder: 'Note (optional): anything unclear, or why this page should not be used', value: c.note, on: { change: e => { c.note = e.target.value; save(c); } } })))));
   return el;
@@ -245,7 +277,7 @@ def serve(port: int = 8766) -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["propose", "serve", "build"])
+    ap.add_argument("what", choices=["propose", "serve", "build", "translate"])
     ap.add_argument("--port", type=int, default=8766)
     a = ap.parse_args()
     if a.what == "propose":
@@ -255,5 +287,7 @@ if __name__ == "__main__":
             print(f"stopped: {e}; run again to continue")
     elif a.what == "build":
         print(build())
+    elif a.what == "translate":
+        print(translate())
     else:
         serve(a.port)

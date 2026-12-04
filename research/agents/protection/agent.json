@@ -16,5 +16,5 @@
   "holdout_sources": [
     "multi-pitch"
   ],
-  "pass_marks_status": "proposed 2026-12-04 with the first gold, to be confirmed by a human"
+  "pass_marks_status": "accepted by Michel 2026-12-04: marks at 90% and above; what an agent misses is flagged in the app for a person at that stage and feeds back as a test case"
 }

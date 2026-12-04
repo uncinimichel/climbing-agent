@@ -20,6 +20,7 @@ descent section; sentences with protection words), and `serve` opens a local she
 a person corrects and confirms each page and topic. Only confirmed values are scored.
 
     agent/.venv/bin/python research/agents/gold_topics.py build
+    agent/.venv/bin/python research/agents/gold_topics.py translate     # English reading aids
     agent/.venv/bin/python research/agents/gold_topics.py serve [--port 8767]
 
 build writes research-data/_gold/<topic>/items.jsonl + split.json (git-ignored) for
@@ -290,7 +291,9 @@ def build() -> dict:
 
 # --- the sheet --------------------------------------------------------------------------------
 
-def cards() -> list[dict]:
+def cards(english: bool = True) -> list[dict]:
+    from research.agents import reading_aid as aid
+    cache = aid._load() if english else {}
     items, split = source_items()
     labels = read_labels()
     dev = set(split.get("dev", []))
@@ -312,7 +315,61 @@ def cards() -> list[dict]:
                                                 "confirmed": False},
             "protection": lab.get("protection") or {**p, "confirmed": False},
             "note": lab.get("note") or ""})
+    if english:
+        out = [with_english(c, cache) for c in out]
     return sorted(out, key=lambda c: (c["half"] != "tuning", not c["sections"]["descent"], c["id"]))
+
+
+def passages_of(card: dict) -> list[str]:
+    """Everything on one card a person has to read: the three sections, the proposed
+    protection statements, and the page text in pieces."""
+    from research.agents import reading_aid as aid
+    out = [card["sections"].get(k) for k in ("descent", "approach", "gear")]
+    out += [s for k in ("style", "fixed_gear", "belays") for s in card["protection"].get(k) or []]
+    return [p for p in out if p] + aid.chunks(card["text"])
+
+
+def language_of(card: dict) -> str | None:
+    from research.agents import reading_aid as aid
+    m = re.match(r"c2c-\d+-([a-z]{2})$", card["id"])
+    return m.group(1) if m else aid.language_of(card["text"])
+
+
+def with_english(card: dict, cache: dict) -> dict:
+    """The card plus English reading aids for what is not English or Italian."""
+    from research.agents import reading_aid as aid
+    lang = language_of(card)
+    card["language"] = lang
+    if lang in aid.SKIP or lang is None:
+        card["english"] = None
+        return card
+    one = lambda t: aid.get(t, cache)                                   # noqa: E731
+    parts = [one(c) for c in aid.chunks(card["text"])]
+    card["english"] = {
+        "sections": {k: one(card["sections"].get(k)) for k in ("descent", "approach", "gear")},
+        "statements": {s: (one(s) or {}).get("english") for k in ("style", "fixed_gear", "belays")
+                       for s in card["protection"].get(k) or []},
+        "text": "".join((p or {}).get("english") or "[not translated yet]\n\n" for p in parts) if any(parts) else None}
+    return card
+
+
+def translate(log=print) -> dict:
+    """Fill the English reading aids for every card (resumable; one agent call per batch)."""
+    from research.agents import reading_aid as aid
+    from research.core import agents
+    done = pages = 0
+    for c in cards(english=False):
+        lang = language_of(c)
+        if lang in aid.SKIP or lang is None:
+            continue
+        pages += 1
+        try:
+            done += aid.fill(passages_of(c), lang)
+        except agents.UsageLimitError as e:
+            return {"pages": pages, "passages_translated": done, "stopped": str(e)}
+        except (agents.AgentError, ValueError) as e:
+            log(f"{c['id']}: not translated ({str(e)[:120]})")
+    return {"pages": pages, "passages_translated": done, "stopped": None}
 
 
 def _int(v):
@@ -383,10 +440,12 @@ def serve(port: int = 8767) -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["build", "serve"])
+    ap.add_argument("what", choices=["build", "serve", "translate"])
     ap.add_argument("--port", type=int, default=8767)
     a = ap.parse_args()
     if a.what == "build":
         print(json.dumps(build(), indent=1))
+    elif a.what == "translate":
+        print(json.dumps(translate()))
     else:
         serve(a.port)
