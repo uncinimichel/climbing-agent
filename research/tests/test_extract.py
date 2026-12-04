@@ -657,3 +657,12 @@ def test_gold_audit_flags_routes_whose_page_prints_more_grades_than_the_gold_lis
     assert items[1]["expected"]["routes"][0]["grade_parts"] == {"free": "6b+"}
     assert items[2]["expected"]["routes"][0]["grade_parts"]["obligatory"] == "6a"   # site data lists every part: kept
     assert [f["id"] for f in rep["flagged"]] == ["a"]
+
+
+def test_sheet_prefills_grades_a_fact_box_gives_on_their_own_rows():
+    from research.agents.extraction import gold_parts as P
+    box = "Ficha\nGrado (guía)\nV/A2\nLibre\nV\nArtificial\nA2\nObligado\n6a\nLongitud\n110 m"
+    have = [P.propose(s) for s in P.symbols("V")]
+    assert P.labelled_rows(box, have) == [{"symbol": "6a", "part": "obligatory", "system": None},
+                                          {"symbol": "A2", "part": "aid", "system": None}]
+    assert P.labelled_rows("Artificial\nno", have) == []            # a word is not a grade

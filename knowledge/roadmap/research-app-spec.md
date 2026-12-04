@@ -115,6 +115,23 @@
   states (height of the climbing section, height gain, approach height, lowest and
   highest altitude) is stored under its own name. The route length is filled only from a
   climbing length the source states, never from a height.
+- **Seen on sources, not yet in the record** (the discovery list, kept so nothing is
+  forgotten; each needs a human's yes before it becomes a field):
+  1. **Protection and gear in place** (wanted next, Michel 2026-12-04; it belongs with
+     gear, not with the grade). How a route is protected: fully bolted, partly equipped
+     ("semiequipada"), trad, aid; what fixed gear is on the pitches (bolts, pitons, pegs,
+     threads and slings); what the belays are (bolts with chain or rings, pitons, or build
+     your own). Common on the pages already captured: "equipada", "parabolt", "clavos",
+     "reuniones con parabolt/cadena", "semiequipada", "desequipado".
+  2. **Quality stars** (UKC, theCrag).
+  3. **Comments, logged ascents and user beta** (UKC), kept apart from the page's own
+     description.
+  4. **Social signals:** grade votes, ascent styles, popularity.
+  5. **Hedged or per-move grade remarks** ("free it would be about 6a/+?"): today they
+     stay inside the description; never the route's grade.
+  6. **Rope and logistics rows** (rope type and length, number of abseils as a fact-box
+     row): descent facts, under the descent rule.
+  7. **Sun and shade, rock type, topo number, season.**
 - **The schema grows during discovery.** When a source prints a kind of value there is
   no field for, a named field is added (with a human's yes) instead of forcing the value
   into an existing field. The aim is one schema that can hold every site's way of

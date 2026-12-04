@@ -175,6 +175,25 @@ def says_more(text: str, name: str, grade: str) -> list[str]:
     return sorted(out)
 
 
+# a fact box that names each grade on its own row: "Obligado / 6a", "Artificial / A2"
+ROW_LABELS = {"obligatory": r"obligad[oa]|obligatoire|obligatorio|obbligator\w+|obl\.?",
+              "aid": r"artificial|artif\.?|artificiale|aid"}
+
+
+def labelled_rows(text: str, have: list[dict]) -> list[dict]:
+    """Symbols a labelled row gives that the proposal lacks (a proposal only: the person
+    still confirms). "Artificial" is Spanish for aid climbing."""
+    seen = {s["symbol"].lower() for s in have}
+    out = []
+    for part, rx in ROW_LABELS.items():
+        for m in re.finditer(rf"(?im)^\s*(?:{rx})\s*:?\s*\n?\s*([0-9A-Za-z][0-9A-Za-z+º°-]{{0,5}})\s*$", text or ""):
+            sym = m.group(1)
+            if sym.lower() not in seen and grades.scales_of(sym):
+                seen.add(sym.lower())
+                out.append({"symbol": sym, "part": part, "system": None})
+    return out
+
+
 def route_key(item_id: str, name: str) -> str:
     return f"route::{item_id}::{name}"
 
@@ -198,7 +217,7 @@ def rows(dev_only: bool = False) -> list[dict]:
             more = says_more(text, r["name"], g)
             if more:
                 k = route_key(it["id"], r["name"])
-                by[k] = {"key": k, "grade": g, "count": 1, "examples": [ex], "own": True, "more": more}
+                by[k] = {"key": k, "grade": g, "count": 1, "examples": [ex], "own": True, "more": more, "_text": text}
                 continue
             row = by.setdefault(g, {"key": g, "grade": g, "count": 0, "examples": [], "own": False, "more": []})
             row["count"] += 1
@@ -208,6 +227,9 @@ def rows(dev_only: bool = False) -> list[dict]:
     for k, row in by.items():
         lab = labels.get(k) or {}
         row["symbols"] = lab.get("symbols") or [propose(s) for s in symbols(row["grade"])]
+        if not lab and row["own"]:      # a fact box that labels its rows: pre-fill what it says
+            row["symbols"] += labelled_rows(row.pop("_text", ""), row["symbols"])
+        row.pop("_text", None)
         row["confirmed"] = bool(lab.get("confirmed"))
         row["note"] = lab.get("note") or ""
         out.append(row)
@@ -272,7 +294,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13.5p
 <tr><th>Choice</th><th>What it means</th><th>Example</th></tr>
 <tr><td><code>free</code></td><td>The hardest climbing on the route when you climb it properly: hands and feet on the rock only, the rope and gear just there to catch a fall. This is "the grade" most people quote. Pick its system in the second box.</td><td>the <b>6b</b> of <code>6b/A2</code></td></tr>
 <tr><td><code>obligatory</code></td><td>The hardest climbing you <b>cannot avoid</b>. On many bolted routes you can get past the hardest moves by pulling on a quickdraw or standing in a sling. The obligatory grade is what is left after that: the level you must really be able to climb, or you do not get up. It is always the same or easier than the free grade. Pages write it "obl.", "obligado", "obligatoire", "oblig.".</td><td>the <b>6a</b> of <code>6b+ (6a obl.)</code> or of <code>6b+&gt;6a</code></td></tr>
-<tr><td><code>aid</code></td><td>How hard the pulling-on-gear sections are. A0 is simply grabbing a bolt or a sling; A1, A2 and up mean standing in ladders on gear, getting harder and less secure.</td><td>the <b>A2</b> of <code>6b/A2</code></td></tr>
+<tr><td><code>aid</code></td><td>Spanish pages call it <b>Artificial</b>, French <b>artif</b>. How hard the pulling-on-gear sections are. A0 is simply grabbing a bolt or a sling; A1, A2 and up mean standing in ladders on gear, getting harder and less secure.</td><td>the <b>A2</b> of <code>6b/A2</code></td></tr>
 <tr><td><code>alpine</code></td><td>One overall grade for the whole outing (length, seriousness, how sustained), not for a move. French letters F, PD, AD, D, TD, ED; Spanish guides also write BD, MD.</td><td>the <b>PD</b> of <code>III, PD</code></td></tr>
 <tr><td><code>british adjectival</code></td><td>The British overall grade for a trad route.</td><td>the <b>E2</b> of <code>E2 5b</code></td></tr>
 <tr><td><code>commitment</code>, <code>objective danger</code>, <code>equipment</code>, <code>exposure</code></td><td>Camptocamp-style ratings: how remote and hard to retreat from; rockfall and similar dangers; how good the gear in place is; how bad a fall would be.</td><td><code>II</code>, <code>X2</code>, <code>P2</code>, <code>E1</code></td></tr>
