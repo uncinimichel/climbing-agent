@@ -44,6 +44,22 @@ def parts_of(rec) -> dict:
     return out
 
 
+def grade_as_gold(gold, rec_grade):
+    """The record's grade in the gold's own terms. Gold made by hand often holds the whole
+    printed grade ("6b/A2", "V+, A0") while a record keeps the main grade as `value` ("6b")
+    and the printed passage as `original` ("6b/A2"). That is the same reading, not a miss:
+    when the record's value is one of the gold's symbols and the gold string stands whole
+    in the record's original, the gold string is returned. Otherwise the record's value."""
+    if not rec_grade:
+        return None
+    v, g = ngrade(rec_grade.get("value")), ngrade(gold)
+    if g is None or v == g:
+        return v
+    o = ngrade(rec_grade.get("original")) or ""
+    whole = re.search(rf"(?<![a-z0-9+]){re.escape(g)}(?![a-z0-9+])", o) is not None
+    return g if whole and v in re.split(r"[\s,;/>()]+", g) else v
+
+
 def _val(field):
     return None if not field else field.get("value")
 
@@ -132,7 +148,7 @@ def score(expected: dict, output) -> dict:
         q = by_name.get(norm(g["name"]))
         c["name"][1] += 1
         c["name"][0] += q is not None
-        pairs = {"grade": (ngrade(g.get("grade")), q and ngrade((_val(q.get("grade")) or {}).get("value"))),
+        pairs = {"grade": (ngrade(g.get("grade")), q and grade_as_gold(g.get("grade"), _val(q.get("grade")))),
                  "length": (g.get("length_m"), q and length_m(q)),
                  "pitches": (g.get("pitches"), q and pitch_count(q))}
         for f, (gv, qv) in pairs.items():
@@ -161,6 +177,8 @@ def score(expected: dict, output) -> dict:
                     invented += 1
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
         qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
+        if g.get("pitch_grades") is None and "pitch_grades" in g:
+            qp = {}   # gold says the pitch grades are not labelled: neither scored nor "invented"
         for n, gg in gp.items():
             if gg is not None:
                 c["pitch_grade"][1] += 1

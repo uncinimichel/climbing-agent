@@ -666,3 +666,49 @@ def test_sheet_prefills_grades_a_fact_box_gives_on_their_own_rows():
     assert P.labelled_rows(box, have) == [{"symbol": "6a", "part": "obligatory", "system": None},
                                           {"symbol": "A2", "part": "aid", "system": None}]
     assert P.labelled_rows("Artificial\nno", have) == []            # a word is not a grade
+
+
+def test_scorer_reads_a_combined_gold_grade_against_the_printed_passage():
+    """Gold "6b/A2" and a record with value "6b", original "6b/A2" are the same reading."""
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+
+    def rec(value, original):
+        return {"name": {"value": "Voie"}, "grade": {"value": {"value": value, "system": None, "original": original}}}
+    gold = lambda g: {"routes": [{"name": "Voie", "grade": g}]}  # noqa: E731
+    assert sc.score(gold("6b/A2"), {"records": [rec("6b", "6b/A2")]})["grade"] == 1.0
+    assert sc.score(gold("V/A2"), {"records": [rec("V", "Grado (guía) V/A2 Libre V Artificial A2")]})["grade"] == 1.0
+    assert sc.score(gold("III, PD"), {"records": [rec("IIIº", "IIIº, PD")]})["grade"] == 1.0
+    assert sc.score(gold("6b/A2"), {"records": [rec("6a", "6a 6b/A2")]})["grade"] == 0.0      # value is not one of the gold's symbols
+    assert sc.score(gold("6b/A2"), {"records": [rec("6b", "6b")]})["grade"] == 0.0            # the aid grade was never read
+    assert sc.score(gold("6b"), {"records": [rec("6b+", "6b+")]})["grade"] == 0.0
+    assert sc.score(gold("6b"), {"records": [{"name": {"value": "Voie"}, "grade": {"value": {"value": "6b", "system": None}}}]})["grade"] == 1.0
+
+
+def test_multi_route_gold_sheet_saves_cleans_and_builds_confirmed_pages_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    from research.agents.extraction import gold_multi as M
+    from research.core import store
+    a, b = M.page_id("https://blog.example/a"), M.page_id("https://blog.example/b")
+    store.write_json(M.PAGES, {a: {"url": "https://blog.example/a", "domain": "blog.example", "text": "Via Uno 6a 120 m",
+                                   "proposal": [{"name": "Via Uno", "grade": "6a", "length_m": 120, "pitches": None}]},
+                               b: {"url": "https://blog.example/b", "domain": "blog.example", "text": "x", "proposal": []}})
+    assert [c["routes"][0]["name"] for c in M.cards() if c["routes"]] == ["Via Uno"]          # the proposal, until a label exists
+    M.save({"id": a, "confirmed": True, "note": "", "routes": [
+        {"name": " Via Uno ", "grade": "6a", "length_m": "120", "pitches": ""},
+        {"name": "Via Dos", "grade": "", "length_m": "abc", "pitches": "4"}, {"name": "  ", "grade": "7a"}]})
+    M.save({"id": b, "confirmed": False, "routes": [{"name": "Nope", "grade": "5"}]})
+    with pytest.raises(ValueError):
+        M.save({"id": "other", "routes": []})
+    assert M.build() == {"items": 1, "routes": 2}
+    item = json.loads(store.read_bytes(f"{M.OUT}/multi-items.jsonl").decode().splitlines()[0])
+    assert item["source"] == "web-multi" and item["expected"]["routes"] == [
+        {"name": "Via Uno", "grade": "6a", "length_m": 120, "pitches": None, "pitch_grades": None},
+        {"name": "Via Dos", "grade": None, "length_m": None, "pitches": 4, "pitch_grades": None}]
+    assert store.read_json(f"{M.OUT}/multi-split.json") == {"dev": [a], "test": []}     # never a held-back case
+
+
+def test_scorer_does_not_score_or_count_pitch_grades_the_gold_did_not_label():
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    rec = {"name": {"value": "Voie"}, "pitches": [{"number": 1, "grade": {"value": {"value": "6a", "system": None}}}]}
+    assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": None}]}, {"records": [rec]})["invented"] == 0.0
+    assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": {}}]}, {"records": [rec]})["invented"] == 1.0
