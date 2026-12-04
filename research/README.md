@@ -211,6 +211,30 @@ own words with its quote, tags (bolt, piton, thread, chain, own_gear) are attach
 code from keywords and are never a claim, and an empty list means "the page does not
 say", never "trad". Its facts reach the drafts and the Verify sheet.
 
+### Source study: a new site, once (`research/stages/study.py`)
+
+Decided by Michel on 2026-12-04. Not one of the line of stages: it runs once per site.
+
+- **`study.run research_id domain`** samples the site's captured pages (up to 18, each cut
+  to 6,000 characters) and asks the `source-study` agent, the only one on a frontier
+  model, for a **profile**: page types and how to tell them apart, grading systems, and
+  for each topic (grades, sizes, descent, approach, protection, description) whether the
+  site states it, where it sits, the site's own labels and example quotes; plus its
+  clutter. Stored at `_sources/profiles/<domain>.json`, shared by every research.
+- **Code checks the profile**: an example quote must be verbatim in the sampled page it
+  cites, or it is dropped; a profile whose descriptions carry a route's length or height
+  is rejected and nothing is stored.
+- **`study.get domain`** and **`study.list`** give the verdict per topic agent for the
+  site, from that agent's latest held-back eval: `proven`, `not proven`, `too few pages`
+  (fewer than 15 of the site's pages in the gold) or `no gold`. A site is proven for
+  grades and unproven for descent at the same time if that is what was measured.
+
+Not built yet: the per-site labelling sheet that turns a study into gold (the two sheets
+of 2026-12-04 are the pattern), tuning the topic agents per site from the profile, and
+carrying the "unproven" mark per topic into Review and Verify (today Review shows the
+older per-site mark of `research/sources.py`, which follows the single extraction agent).
+The source-study agent has no gold of its own, so `study.run` needs `ungated=true`.
+
 ### Verify: the safety check before publishing
 
 Decided by Michel on 2026-12-04: a wrong abseil, rope or pitch length can kill, so safety

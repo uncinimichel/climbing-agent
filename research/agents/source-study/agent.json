@@ -1,0 +1,8 @@
+{
+  "name": "source-study",
+  "model": "opus",
+  "tools": [],
+  "pass_marks": {"quotes_verbatim": 1.0, "no_route_facts": 1.0, "systems": 1.0},
+  "gold": {"items": "data:_gold/source-study/items.jsonl", "split": "data:_gold/source-study/split.json"},
+  "notes": "The one place a frontier model is used (decided 2026-12-04): once per new site it reads a sample of pages and writes a profile of HOW the site writes things, never what any route's facts are. Code checks every example quote against the sampled pages and rejects a profile whose descriptions carry a route's numbers (research/stages/study.py). NO GOLD YET: its gate is closed, so study.run needs ungated=true and the profile is stamped. The scorer measures what code can (quotes verbatim, no route facts, grading systems named); the real test of a study is the cheap agents' scores on that site's held-back pages."
+}

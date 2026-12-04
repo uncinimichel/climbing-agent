@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "source-study agent output: how one site writes climbing information",
+  "type": "object", "additionalProperties": false,
+  "required": ["page_types", "grade_systems", "facts", "clutter", "notes"],
+  "properties": {
+    "page_types": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["name", "how_to_tell", "routes_per_page", "example_url"],
+      "properties": {"name": {"type": "string", "minLength": 1}, "how_to_tell": {"type": "string", "minLength": 1},
+                     "routes_per_page": {"enum": ["one", "several", "none"]}, "example_url": {"type": "string", "minLength": 1}}}},
+    "grade_systems": {"type": "array", "items": {"enum": ["french", "uiaa", "british", "yds", "ewbank", "alpine", "aid", "other"]}},
+    "facts": {"type": "object", "additionalProperties": false,
+      "required": ["grades", "sizes", "descent", "approach", "protection", "description"],
+      "properties": {"grades": {"$ref": "#/$defs/fact"}, "sizes": {"$ref": "#/$defs/fact"}, "descent": {"$ref": "#/$defs/fact"},
+                     "approach": {"$ref": "#/$defs/fact"}, "protection": {"$ref": "#/$defs/fact"}, "description": {"$ref": "#/$defs/fact"}}},
+    "clutter": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["what", "example"],
+      "properties": {"what": {"type": "string", "minLength": 1}, "example": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/example"}]}}}},
+    "notes": {"type": "string"}
+  },
+  "$defs": {
+    "example": {"type": "object", "additionalProperties": false, "required": ["url", "quote"],
+      "properties": {"url": {"type": "string", "minLength": 1}, "quote": {"type": "string", "minLength": 1}}},
+    "fact": {"type": "object", "additionalProperties": false, "required": ["present", "where", "labels", "examples"],
+      "properties": {"present": {"type": "boolean", "description": "does the site state this kind of fact at all, in the sample"},
+                     "where": {"type": "string", "description": "where on a page it sits and in what form: a fact box, a table, prose under a heading"},
+                     "labels": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "the site's own labels or headings for it, as written"},
+                     "examples": {"type": "array", "items": {"$ref": "#/$defs/example"}}}}
+  }
+}

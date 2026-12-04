@@ -211,5 +211,17 @@
   ],
   "verify.report": [
     "human"
+  ],
+  "study.run": [
+    "human",
+    "agent"
+  ],
+  "study.get": [
+    "human",
+    "agent"
+  ],
+  "study.list": [
+    "human",
+    "agent"
   ]
 }
