@@ -1,53 +1,215 @@
 {
-  "brief.open":       ["human", "agent"],
-  "brief.get":        ["human", "agent"],
-  "brief.update":     ["human", "agent"],
-  "research.list":    ["human", "agent"],
-  "research.status":  ["human", "agent"],
-  "survey.run":       ["human", "agent"],
-  "leads.list":       ["human", "agent"],
-  "leads.add":        ["human", "agent"],
-  "leads.approve":    ["human", "agent"],
-  "leads.park":       ["human", "agent"],
-  "leads.reject":     ["human", "agent"],
-  "leads.set_kind":   ["human", "agent"],
-  "roster.build":     ["human", "agent"],
-  "roster.get":       ["human", "agent"],
-  "roster.tick":      ["human", "agent"],
-  "capture.plan":     ["human", "agent"],
-  "capture.run":      ["human", "agent"],
-  "capture.status":   ["human", "agent"],
-  "capture.reclean":  ["human", "agent"],
-  "extract.run":      ["human", "agent"],
-  "extract.get":      ["human", "agent"],
-  "labels.request":   ["human", "agent"],
-  "match.run":        ["human", "agent"],
-  "match.list":       ["human", "agent"],
-  "match.remap":      ["human", "agent"],
-  "match.confirm":    ["human"],
-  "match.reject":     ["human"],
-  "match.map":        ["human"],
-  "normalise.run":    ["human", "agent"],
-  "draft.get":        ["human", "agent"],
-  "review.get":       ["human", "agent"],
-  "review.suggest":   ["human", "agent"],
-  "review.decide":    ["human"],
-  "publish.route":    ["human"],
-  "lineage.trace":    ["human", "agent"],
-  "input.add":        ["human", "agent"],
-  "inbox.list":       ["human", "agent"],
-  "audit.run":        ["human", "agent"],
-  "web.drafts":       ["human", "agent"],
-  "web.records":      ["human", "agent"],
-  "web.capture":      ["human", "agent"],
-  "web.published":    ["human", "agent"],
-  "web.pictures":     ["human", "agent"],
-  "web.picture":      ["human", "agent"],
-  "web.rules":        ["human", "agent"],
-  "web.gates":        ["human", "agent"],
-  "web.stage_plan":   ["human", "agent"],
-  "web.geocode":      ["human", "agent"],
-  "web.overview":     ["human", "agent"],
-  "web.audit":        ["human", "agent"],
-  "web.stage_runs":   ["human", "agent"]
+  "brief.open": [
+    "human",
+    "agent"
+  ],
+  "brief.get": [
+    "human",
+    "agent"
+  ],
+  "brief.update": [
+    "human",
+    "agent"
+  ],
+  "research.list": [
+    "human",
+    "agent"
+  ],
+  "research.status": [
+    "human",
+    "agent"
+  ],
+  "survey.run": [
+    "human",
+    "agent"
+  ],
+  "leads.list": [
+    "human",
+    "agent"
+  ],
+  "leads.add": [
+    "human",
+    "agent"
+  ],
+  "leads.approve": [
+    "human",
+    "agent"
+  ],
+  "leads.park": [
+    "human",
+    "agent"
+  ],
+  "leads.reject": [
+    "human",
+    "agent"
+  ],
+  "leads.set_kind": [
+    "human",
+    "agent"
+  ],
+  "roster.build": [
+    "human",
+    "agent"
+  ],
+  "roster.get": [
+    "human",
+    "agent"
+  ],
+  "roster.tick": [
+    "human",
+    "agent"
+  ],
+  "capture.plan": [
+    "human",
+    "agent"
+  ],
+  "capture.run": [
+    "human",
+    "agent"
+  ],
+  "capture.status": [
+    "human",
+    "agent"
+  ],
+  "capture.reclean": [
+    "human",
+    "agent"
+  ],
+  "extract.run": [
+    "human",
+    "agent"
+  ],
+  "extract.get": [
+    "human",
+    "agent"
+  ],
+  "labels.request": [
+    "human",
+    "agent"
+  ],
+  "match.run": [
+    "human",
+    "agent"
+  ],
+  "match.list": [
+    "human",
+    "agent"
+  ],
+  "match.remap": [
+    "human",
+    "agent"
+  ],
+  "match.confirm": [
+    "human"
+  ],
+  "match.reject": [
+    "human"
+  ],
+  "match.map": [
+    "human"
+  ],
+  "normalise.run": [
+    "human",
+    "agent"
+  ],
+  "draft.get": [
+    "human",
+    "agent"
+  ],
+  "review.get": [
+    "human",
+    "agent"
+  ],
+  "review.suggest": [
+    "human",
+    "agent"
+  ],
+  "review.decide": [
+    "human"
+  ],
+  "publish.route": [
+    "human"
+  ],
+  "lineage.trace": [
+    "human",
+    "agent"
+  ],
+  "input.add": [
+    "human",
+    "agent"
+  ],
+  "inbox.list": [
+    "human",
+    "agent"
+  ],
+  "audit.run": [
+    "human",
+    "agent"
+  ],
+  "web.drafts": [
+    "human",
+    "agent"
+  ],
+  "web.records": [
+    "human",
+    "agent"
+  ],
+  "web.capture": [
+    "human",
+    "agent"
+  ],
+  "web.published": [
+    "human",
+    "agent"
+  ],
+  "web.pictures": [
+    "human",
+    "agent"
+  ],
+  "web.picture": [
+    "human",
+    "agent"
+  ],
+  "web.rules": [
+    "human",
+    "agent"
+  ],
+  "web.gates": [
+    "human",
+    "agent"
+  ],
+  "web.stage_plan": [
+    "human",
+    "agent"
+  ],
+  "web.geocode": [
+    "human",
+    "agent"
+  ],
+  "web.overview": [
+    "human",
+    "agent"
+  ],
+  "web.audit": [
+    "human",
+    "agent"
+  ],
+  "web.stage_runs": [
+    "human",
+    "agent"
+  ],
+  "verify.run": [
+    "human",
+    "agent"
+  ],
+  "verify.get": [
+    "human",
+    "agent"
+  ],
+  "verify.decide": [
+    "human"
+  ],
+  "verify.report": [
+    "human"
+  ]
 }

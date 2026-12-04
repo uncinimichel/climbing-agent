@@ -13,6 +13,9 @@ Preconditions (otherwise nothing is written and the problems are listed):
   by a human; every source descent map feature is kept, moved or deleted by a human;
 - no curated text repeats a run of VERBATIM_WORDS words from a copyrighted (or unknown
   rights) source: those fields are flagged for the human to rewrite (decide choice=type).
+- the safety check (stage Verify) has been run on the draft as it is now, and every red
+  row of it has been cleared by a human with a reason. How each safety fact was checked
+  is written into the record (`safety_check`).
 Agreed, non-descent fields without a decision take the draft's suggestion, accepted by
 the publisher. Pictures are attached only when their capture's rights label is own,
 open licence or permission held; the rest are listed as private evidence links.
@@ -27,7 +30,7 @@ from research import sources
 from research.core import ids, lineage, store
 from research.core.actions import ActionError, action, require_human
 from research.core.schemas import validate
-from research.stages import review
+from research.stages import review, verify
 
 FREE_RIGHTS = ("own", "open_licence", "permission_held")
 VERBATIM_WORDS = 8
@@ -263,6 +266,8 @@ def build(actor, research_id, crag, route):
 def publish_route(actor, research_id, crag, route, check=False, accept_ungated=False):
     require_human(actor, "publishing a route")
     rec, problems, natives, dec = build(actor, research_id, crag, route)
+    problems += verify.blockers(research_id, crag, route)   # the safety check: red rows a person has not cleared
+    rec["safety_check"] = verify.summary(research_id, crag, route)
     k = review.keys(research_id, crag, route)
     ungated = list(dict.fromkeys(u for key in [k["draft"]] + natives for u in lineage.ungated(key)))
     if ungated and not accept_ungated:

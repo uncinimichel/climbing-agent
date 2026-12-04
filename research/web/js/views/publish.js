@@ -9,6 +9,7 @@ const CHECKS = [
   { id: 'descent', title: 'Descent decided by a person: quoted, entered, or marked not stated', test: p => /descent/.test(p.problem) && !/map feature/.test(p.problem) },
   { id: 'features', title: 'Descent map features kept, moved or deleted by a person', test: p => /map feature/.test(p.problem) },
   { id: 'copy', title: 'No copyrighted prose copied word for word', test: p => /verbatim/.test(p.problem) },
+  { id: 'safety', title: 'Safety check run, and every red row cleared by a person', test: p => String(p.target).startsWith('safety') },
   { id: 'gate', title: 'Built only on agents that passed their eval, or accepted by you', test: p => p.target === 'gate' },
 ];
 

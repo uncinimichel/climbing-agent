@@ -632,3 +632,14 @@ button.av{border:0;cursor:pointer}
 .rules-where{font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
 .rules-nav .note div{margin-top:6px}
 .rules-tbl td:nth-child(2){min-width:84px;max-width:300px}
+
+/* Verify: the safety sheet */
+.vf-tbl{width:100%;border-collapse:collapse}.vf-tbl th{text-align:left;font-size:11.5px;color:var(--text-2);padding:8px 10px 6px 22px;border-bottom:1px solid var(--line)}
+.vf-tbl td{padding:9px 10px 9px 22px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+.vf-row{cursor:pointer;border-left:3px solid transparent}.vf-row:hover,.vf-row.on{background:var(--panel-2)}.vf-row.red td:first-child{box-shadow:inset 3px 0 0 var(--bad,#b3261e)}
+.vf-st{font-size:12px;font-weight:600;padding:2px 8px;border-radius:3px;border:1px solid currentColor;white-space:nowrap}
+.vf-st.ok{color:var(--ok,#2f6f4f)}.vf-st.warn{color:var(--warn,#8a5a00)}.vf-st.bad{color:var(--bad,#b3261e)}
+.vf-open td{background:var(--panel);padding:12px 22px 16px}.vf-detail{display:flex;flex-direction:column;gap:10px;max-width:880px}
+.vf-src{border:1px solid var(--line);border-radius:4px;padding:8px 10px;background:var(--bg)}.vf-alarm{margin:0;font-weight:600}
+.vf-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vf-in{flex:1;min-width:200px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line-2);border-radius:3px;padding:5px 8px}.vf-in.short{flex:0 0 130px;min-width:0}
+.verdict.v-ok{color:var(--ok,#2f6f4f)}

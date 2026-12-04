@@ -175,6 +175,35 @@ site's own data, so the eval is independent of the check):
 Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
+### Verify: the safety check before publishing
+
+Decided by Michel on 2026-12-04: a wrong abseil, rope or pitch length can kill, so safety
+facts get their own stage between Review and Publish (`research/stages/verify.py`).
+
+- **Safety facts**: the descent section (ways down, abseils, anchors, rope length) and
+  every pitch length. Belays, anchors on the way up and fixed gear join when the record
+  has fields for them.
+- **`verify.run`** (agents and humans) builds the safety sheet of one route. For every
+  source of every fact: code checks the quote is in the stored page; the verifier (the
+  audit agent, shown only the claim and a window of the page) says whether the page
+  states it; code compares the sources (numbers must be exactly equal) and raises alarms
+  (an abseil longer than half the stated rope, pitch lengths that do not add up, an
+  abseil count that differs from the abseils listed). It changes nothing.
+- **Red** (blocks publishing): quote missing, verifier differs or failed, sources
+  disagree, alarm, a report from the rock that differs. **Amber** (publishable, shown on
+  the route): one source only, several sources each in its own words. **Green**: ready.
+- **`verify.decide`** (human only) clears one red row with a written reason. The clearing
+  holds only while that row is unchanged. **`verify.report`** (human only) records a
+  report from the rock, which outranks every web source.
+- **Publish** refuses a route whose check has not run, is out of date (a safety fact
+  changed since), or has an open red row. The published record carries `safety_check`:
+  how each fact was checked.
+- What it cannot catch: every source repeating the same wrong number. Only a report from
+  the rock does.
+
+The verifier is held to the audit agent's eval for now; a gold of planted wrong numbers
+(50 m written as 60 m) with zero tolerance for a miss is still to be built.
+
 ### Every grade a page prints is listed (the Vía Arad lesson)
 
 On 2026-12-04 Michel found a page printing `6b+ (6a obl.)` where the hand gold, and so the

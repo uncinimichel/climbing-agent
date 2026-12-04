@@ -658,6 +658,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       h('div', { class: 'row' }, h('span', { class: 'eyebrow' }, `Review · ${d0.crag_name || crag}`), h('span', { class: 'spacer' }),
         prev ? h('a', { class: 'btn small', href: href(rid, `review/${prev.crag}/${prev.route}`) }, '[ previous') : null,
         next ? h('a', { class: 'btn small', href: href(rid, `review/${next.crag}/${next.route}`) }, 'next ]') : null,
+        h('a', { class: 'btn small', href: href(rid, `verify/${crag}/${route}`) }, 'Safety check'),
         h('a', { class: 'btn small primary', href: href(rid, `publish/${crag}/${route}`) }, 'Publish checklist')),
       h('h1', {}, d0.name || route),
       h('div', { class: 'lineage mono' }, h('span', {}, v.draft_key.split('/draft/')[1]), h('span', {}, d0.run || ''), h('span', {}, `${d0.sources ?? '?'} source${d0.sources === 1 ? '' : 's'}`), h('span', {}, `decisions v${v.version}`),

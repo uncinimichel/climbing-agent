@@ -19,7 +19,7 @@ from research.core import actions, gate, ids, lineage, store
 from research.core.actions import PermissionDenied
 from research.core.schemas import validate
 from research.stages import brief, capture, extract, match, normalise, roster, survey
-from research.tests.conftest import AGENT, HUMAN
+from research.tests.conftest import AGENT, HUMAN, clear_safety
 from research.tests.test_brief import fake_geocoder
 
 FIX = Path(__file__).parent / "fixtures"
@@ -319,6 +319,9 @@ def test_whole_chain_through_dispatch(offline):
     captures_before = {k: store.read_bytes(k) for k in store.list_keys(f"research/{rid}/capture")}
     with pytest.raises(PermissionDenied):
         d("publish.route", AGENT, **args, accept_ungated=True)
+    # 9a verify: the safety check must have run and its red rows be cleared by a person
+    assert "safety" in [p["target"] for p in d("publish.route", HUMAN, **args, check=True)["problems"]]
+    clear_safety(**args)
     chk = d("publish.route", HUMAN, **args, check=True)
     assert not chk["ready"] and [p["target"] for p in chk["problems"]] == ["gate"] and chk["ungated"]
     with pytest.raises(actions.ActionError, match="ungated"):

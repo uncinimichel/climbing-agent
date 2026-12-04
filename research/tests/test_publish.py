@@ -4,14 +4,16 @@ from research.core import actions, lineage, store
 from research.core.actions import PermissionDenied
 from research.core.schemas import validate
 from research.stages import publish
-from research.tests.conftest import AGENT, HUMAN
+from research.tests.conftest import AGENT, HUMAN, clear_safety
 from research.tests.test_review import (CAP_A, CAP_B, CRAG, NAT_A, NAT_B, P, PIC_CLOSED, PIC_OPEN, PROSE, RID,
                                         ROUTE, ROUTE_ARGS, decide, make_fixture)
 
 KEY = f"record/italy/veneto/{CRAG}/{ROUTE}.json"
 
 
-def pub(actor=HUMAN, **kw):
+def pub(actor=HUMAN, safety=True, **kw):
+    if safety and actor is HUMAN:
+        clear_safety(**ROUTE_ARGS)      # the safety check is run and its red rows cleared (test_verify covers it)
     return actions.dispatch("publish.route", actor, **ROUTE_ARGS, **kw)
 
 

@@ -37,6 +37,17 @@
                          "items": {"$ref": "#/$defs/picture"}},
     "published_by": {"$ref": "common.json#/$defs/actor", "properties": {"kind": {"const": "human"}}},
     "published_at": {"type": "string"},
+    "safety_check": {
+      "description": "How each safety fact (descent, abseils, rope length, pitch lengths) was checked before publishing (stage Verify): its status, how many sources state it, what a person cleared and any report from the rock. Absent on records published before 2026-12-04.",
+      "type": "array", "items": {"type": "object", "additionalProperties": false,
+        "required": ["fact", "status", "status_label", "sources", "values"],
+        "properties": {"fact": {"type": "string"},
+                       "status": {"enum": ["ready", "one_source", "compare_words", "cleared", "checked_on_rock",
+                                           "quote_missing", "verifier_differs", "verifier_failed", "sources_disagree", "alarm", "rock_differs"]},
+                       "status_label": {"type": "string"}, "sources": {"type": "integer", "minimum": 0},
+                       "values": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"},
+                       "cleared": {"type": "object"}, "rock_reports": {"type": "array", "items": {"type": "object"}}}}
+    },
     "previous_version": {"type": ["integer", "null"]}
   },
   "$defs": {

@@ -30,3 +30,20 @@ def pass_gate(*names):
         model = agents.load(n)["config"]["model"]
         store.write_bytes(f"_evals/{n}/2026-01-01-{model}-test.md",
                           f"# Eval: {n} on test\n\n- model: {model}\n- status: **pass**\n".encode())
+
+
+def clear_safety(**route_args):
+    """Run the safety check with a verifier that agrees, then clear every red row as the
+    human tester: what a test needs before it can publish a route with safety facts."""
+    import json
+
+    from research.core import actions
+    from research.stages import verify
+    old, verify.CALL = verify.CALL, lambda p, m, tools: json.dumps({"verdict": "supported", "reason": "the page says this"})
+    try:
+        actions.dispatch("verify.run", HUMAN, **route_args, ungated=True)
+    finally:
+        verify.CALL = old
+    for r in actions.dispatch("verify.get", HUMAN, **route_args)["rows"]:
+        if r["open"]:
+            actions.dispatch("verify.decide", HUMAN, **route_args, row=r["id"], reason="checked by the tester against the page")

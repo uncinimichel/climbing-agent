@@ -14,6 +14,7 @@ const VIEWS = {
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
   audit: () => import('./views/audit.js'),
+  verify: () => import('./views/verify.js'),
   rules: () => import('./views/rules.js'),
 };
 
