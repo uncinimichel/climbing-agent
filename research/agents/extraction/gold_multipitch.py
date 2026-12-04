@@ -15,7 +15,7 @@ record ($MULTIPITCH_CLIMBS_DIR, the same records research/integration_eval.py re
                   cleaned text shows it.
     alternatives  topoData.alternatives: the other routes the page describes
                   ("Ledge Climb | HVD 3c - 63m"): name, grade, length as written.
-    nearby        the "Listed Nearby Climbs" cards ("[Pegasus on Chair Ladder] 70m climb
+    nearby        NOT expected (a record for one counts as a spurious route): the "Listed Nearby Climbs" cards ("[Pegasus on Chair Ladder] 70m climb
                   graded HS 4b."): name = that climb's routeName, grade and length.
 
 Nothing about descent is ever expected. A page is left out when its gold would be
@@ -235,8 +235,8 @@ def build_item(url: str, raw: bytes, rec: dict, by_label: dict[str, dict]) -> tu
     near = nearby(soup, by_label, text)
     if near:
         tags.append("nearby_card")
-    names = {ws(r["name"]).lower() for r in routes}
-    routes += [r for r in near if ws(r["name"]).lower() not in names]
+    # nearby cards point at other climbs' own pages: clutter, never routes of this page
+    # (decided 2026-12-04: routes come only from our own route finders)
     if len(routes) > 1:
         tags.append("multi_route_page")
     if why:

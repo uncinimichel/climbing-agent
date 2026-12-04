@@ -140,6 +140,8 @@ HARD_RULES = [
      "research/stages/extract.py (Checker.grade), research/grades.py, research/core/schemas/common.json"),
     ("A height is never the route length", "Heights and altitudes a source states (height of the climbing section, height gain, approach height, lowest and highest altitude) are stored each under its own name. The route length is filled only from a climbing length the source states, never from a height.",
      "research/stages/extract.py (HEIGHT_KEYS), research/stages/roster.py, research/core/schemas/common.json"),
+    ("Promotional cards are not routes", "A card that promotes or links to some other route (\"Route of Interest\", nearby climbs, recommended routes) is clutter, even when it shows a name and a grade. It is never recorded as a route of the page. Routes come only from the app's own route finders.",
+     "research/agents/extraction/prompt.md; the gold builders gold_ukc.py and gold_multipitch.py"),
     ("No logins, no workarounds", "A site that refuses (robots.txt, 401, 403, 429, or its recorded permission) is left alone. At most one request per second per site.",
      "research/fetch.py, research/search.py"),
     ("Raw pages stay private", "Captured pages and pictures are stored privately and attributed; they are never written to the public repo or the public site.",

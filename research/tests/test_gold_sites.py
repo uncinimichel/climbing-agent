@@ -69,10 +69,10 @@ def test_ukc_table_data_and_a_full_item():
     assert UKC.table_data(html)[0]["name"] == "A [b]"
     item, why = UKC.build_item("cir_mhor-13421", ROW, ukc_page(desc="P1 - 4c<br/>P2 - 4b<br/>P3 - 4b<br/>P4 - 5a"))
     assert why == [], why
-    main, roi = item["expected"]["routes"]
+    (main,) = item["expected"]["routes"]     # the "Route of Interest" card is clutter, never a route
+    assert "promo_card" in item["tags"]
     assert main == {"name": "Pothole Slab", "grade": "HVS 5a", "length_m": 115, "pitches": 4,
                     "pitch_grades": {"1": "4c", "2": "4b", "3": "4b", "4": "5a"}}
-    assert roi["name"] == "Cavalli crack" and roi["grade"] == "HVS 5a"
     assert item["source"] == "ukc" and "Pothole Slab" in item["input"]["text"]
 
 
@@ -157,12 +157,12 @@ def test_multipitch_item_with_alternative_and_nearby_routes():
     item, why = MP.build_item("https://www.multi-pitch.com/climbs/doorpost-on-bosigran/", mp_page(), REC,
                               {"pegasus on chair ladder": peg})
     assert why == [], why
-    main, alt, near = item["expected"]["routes"]
+    main, alt = item["expected"]["routes"]   # the nearby-climb card is clutter, never a route
+    assert "nearby_card" in item["tags"]
     assert main.pop("grade_parts") == {"british_adjectival": "HS", "free": "4b"}   # from the record's grade system
     assert main == {"name": "Doorpost", "grade": "HS 4b", "length_m": 67, "pitches": 3,
                     "pitch_grades": {"1": "4a", "2": "4b", "3": "4a"}}
     assert (alt["name"], alt["grade"], alt["length_m"]) == ("Ledge Climb", "HVD 3c", 63)
-    assert (near["name"], near["grade"], near["length_m"]) == ("Pegasus", "HS 4b", 70)
     assert item["source"] == "multi-pitch"
 
 

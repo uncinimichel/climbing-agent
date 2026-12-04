@@ -14,6 +14,11 @@ against the page text afterwards; anything whose quote is not found is thrown aw
   routes it joins, with the quote that says so. Never fold a link-up into one of its
   routes, and never copy the link-up's grade, length or pitches into the separate routes.
 - A variant or direct start that the page grades separately is its own record.
+- **A card that promotes or links to some other route is not a route of this page**, even
+  when it shows a name and a grade: "Route of Interest", "Nearby climbs", "You might also
+  like", "Popular routes", related or recommended routes, adverts. Leave it out entirely
+  (not in `routes`, not in `names_only`). Routes are found by the app's own route finders,
+  never from such cards.
 - Names that are only listed (an index, a menu, "other routes on this wall: A, B, C")
   with no fact attached go in `names_only`, each with the quote it appears in.
 

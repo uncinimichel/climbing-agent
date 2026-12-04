@@ -15,7 +15,8 @@ which are server-rendered. Each item is one route page as the app's page reader 
               height and pitches, only when the page's "115m, 4 pitches." line states
               them; pitch grades = the description's own pitch lines ("P1 - 4c",
               "1. 25m 4c") when they cover pitches 1..n exactly. The "Route of Interest"
-              card is a second route (name + grade as written). Nothing about descent.
+              card promotes some other route: it is clutter and never expected, so a
+              record for it counts as a spurious route. Nothing about descent.
 
 A page is left out (reasons in ukc-skipped.json) when its gold would be arguable: pitch
 grades written in the description in some other form, a partial pitch list, a stated
@@ -268,8 +269,9 @@ def build_item(crag_slug: str, row: dict, raw: bytes) -> tuple[dict | None, list
         if W.excluded_text(roi["name"]):
             why.append("route of interest is an excluded route")
         elif ws(roi["name"]) != ws(name):
-            routes.append(W.route_expected(roi["name"], roi["grade"] if W.in_text(roi["grade"], text) else None))
-            tags.append("sidebar_route")
+            # a card promoting some other route is clutter, never a route of this page
+            # (decided 2026-12-04: routes come only from our own route finders)
+            tags.append("promo_card")
     for r in routes:
         if r["grade"] and not W.in_text(r["grade"], text):
             why.append(f"grade {r['grade']!r} not in text")
