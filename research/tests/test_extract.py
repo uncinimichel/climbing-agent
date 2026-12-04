@@ -581,3 +581,23 @@ def test_ukc_gold_grade_parts_come_from_the_sites_own_grade_type():
     assert U.grade_parts({"gradetype": 2, "gradesystem": 4, "techgrade": None}, "V+") is None   # a UIAA route filed under trad
     assert U.grade_parts({"gradetype": 12, "gradesystem": 17, "techgrade": None}, "AD+") is None
     assert U.grade_parts(trad, "HVS 5b") is None                                               # heading disagrees with the row
+
+
+def test_hand_labelled_grade_parts_apply_only_when_confirmed():
+    from research.agents.extraction import gold_parts as P
+    assert P.symbols("6b/A2") == ["6b", "A2"] and P.symbols("V+, A0") == ["V+", "A0"] and P.symbols("6b+ (6a obl.)") == ["6b+", "6a", "obl"]
+    assert [P.propose(s)["part"] for s in P.symbols("III, PD")] == ["free", "alpine"]
+    assert P.propose("A2") == {"symbol": "A2", "part": "aid", "system": None}
+    assert P.propose("6b")["system"] == "french" and P.propose("V+")["system"] == "uiaa" and P.propose("obl")["part"] == "not_a_grade"
+    items = [{"source": "costa-blanca", "expected": {"routes": [{"name": "A", "grade": "6b/A2"}, {"name": "B", "grade": "V"},
+                                                                {"name": "C", "grade": None}]}},
+             {"source": "ukc", "expected": {"routes": [{"name": "D", "grade": "6b/A2"}]}}]
+    labels = {"6b/A2": {"confirmed": True, "symbols": [{"symbol": "6b", "part": "free", "system": "french"},
+                                                       {"symbol": "A2", "part": "aid", "system": None}]},
+              "V": {"confirmed": False, "symbols": [{"symbol": "V", "part": "free", "system": "uiaa"}]}}
+    assert P.apply(items, labels) == 1
+    a, b, c = items[0]["expected"]["routes"]
+    assert a["grade_parts"] == {"free": "6b", "aid": "A2"}
+    assert "grade_parts" not in b and "grade_parts" not in c            # unconfirmed or no grade: not scored
+    assert "grade_parts" not in items[1]["expected"]["routes"][0]        # another source is never touched
+    assert P.parts_of({"symbols": [{"symbol": "6a", "part": "obligatory"}, {"symbol": "obl", "part": "not_a_grade"}]}) == {"obligatory": "6a"}

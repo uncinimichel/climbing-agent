@@ -1,0 +1,266 @@
+"""Hand labels for the grade parts of the Costa Blanca gold: a local sheet a person fills.
+
+The Costa Blanca items are hand-made gold whose grade is one string ("6b/A2", "V+, A0",
+"III, PD"); no site data says which symbol is which, so a person does. This script
+
+    serve   opens a local page (127.0.0.1 only) listing every distinct grade string of
+            that gold with a proposed split, the routes that carry it, the passage of the
+            page around the grade and a link to the page. Every change is saved at once
+            to research-data/_gold/extraction/costa-blanca-parts.json (git-ignored).
+    apply   is called by build_gold.py: a CONFIRMED label becomes the route's
+            expected "grade_parts"; an unconfirmed one is ignored (not scored).
+
+The proposal is only a starting point (first reading of each symbol by the catalogue in
+research/grades.py); the gold is what the person confirms. The page holds text of
+private captures: it is served locally and never written into the repo.
+
+    agent/.venv/bin/python research/agents/extraction/gold_parts.py [--port 8765] [--dev-only]
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from research import grades  # noqa: E402
+from research.core import store  # noqa: E402
+
+OUT = "_gold/extraction"
+LABELS = f"{OUT}/costa-blanca-parts.json"
+SOURCE = "costa-blanca"
+PARTS = ("free", "obligatory", "aid", "alpine", "british_adjectival", "commitment",
+         "objective_danger", "equipment", "exposure", "other", "not_a_grade")
+SYSTEMS = ("french", "uiaa", "yds", "uk_technical", "ewbank", "unknown")
+EXAMPLES = 4
+AROUND = 260
+
+
+def symbols(grade: str) -> list[str]:
+    """The symbols of a grade string, in order: "6b/A2" -> ["6b", "A2"]."""
+    return [t.strip(".") for t in re.split(r"[\s,;/>()\[\]]+", grade or "") if t.strip(".")]
+
+
+def propose(symbol: str) -> dict:
+    """A first reading of one symbol, for the person to correct."""
+    sc = grades.scales_of(symbol)
+    if "aid" in sc:
+        return {"symbol": symbol, "part": "aid", "system": None}
+    if sc & {"alpine"} and not sc & grades.FREE_SCALES:
+        return {"symbol": symbol, "part": "alpine", "system": None}
+    if sc & grades.FREE_SCALES:
+        system = "uiaa" if "uiaa" in sc else "french" if "french" in sc else "yds" if "yds" in sc else "unknown"
+        return {"symbol": symbol, "part": "free", "system": system}
+    return {"symbol": symbol, "part": "not_a_grade" if not sc else "other", "system": None}
+
+
+def read_labels() -> dict:
+    return store.read_json(LABELS) if store.exists(LABELS) else {}
+
+
+def parts_of(label: dict) -> dict:
+    """A confirmed label as the scorer's expected grade_parts: the first symbol of each part."""
+    out: dict[str, str] = {}
+    for s in label.get("symbols") or []:
+        if s.get("part") in PARTS and s["part"] not in ("other", "not_a_grade"):
+            out.setdefault(s["part"], s["symbol"])
+    return out
+
+
+def apply(items: list[dict], labels: dict | None = None) -> int:
+    """Set expected grade_parts on Costa Blanca routes whose grade string has a confirmed
+    label; returns how many routes got one. Routes without one are left unscored."""
+    labels = read_labels() if labels is None else labels
+    n = 0
+    for it in items:
+        if it.get("source") != SOURCE:
+            continue
+        for r in (it.get("expected") or {}).get("routes") or []:
+            lab = labels.get(r.get("grade") or "")
+            r.pop("grade_parts", None)
+            if lab and lab.get("confirmed"):
+                r["grade_parts"] = parts_of(lab)
+                n += 1
+    return n
+
+
+def _flat(t: str) -> str:
+    """Table cells sit one per line in the cleaned text: join them so a row reads as a row."""
+    return re.sub(r"\s*\n\s*", "  ·  ", t.strip())
+
+
+def _passage(text: str, name: str, grade: str) -> dict:
+    """The page text around the route's grade (the first one after its name, when the
+    name is found), split so the page can mark the grade itself: {before, grade, after}."""
+    at = text.find(name) if name else -1
+    i = text.find(grade, at if at >= 0 else 0)
+    if i < 0:
+        i = text.find(grade)
+    if i < 0:
+        a = max(at, 0)
+        return {"before": _flat(text[a:a + 2 * AROUND]), "grade": "", "after": ""}
+    a, b = max(0, i - AROUND), min(len(text), i + len(grade) + AROUND)
+    return {"before": ("… " if a else "") + _flat(text[a:i]) + ("  ·  " if "\n" in text[max(a, i - 2):i] else " "),
+            "grade": grade,
+            "after": ("  ·  " if "\n" in text[i + len(grade):i + len(grade) + 2] else " ") + _flat(text[i + len(grade):b]) + (" …" if b < len(text) else "")}
+
+
+def rows(dev_only: bool = False) -> list[dict]:
+    """One row per distinct grade string, most common first."""
+    items = [json.loads(x) for x in store.read_bytes(f"{OUT}/items.jsonl").decode().splitlines() if x.strip()]
+    dev = set(store.read_json(f"{OUT}/split.json")["dev"])
+    labels = read_labels()
+    by: dict[str, dict] = {}
+    for it in items:
+        if it.get("source") != SOURCE or (dev_only and it["id"] not in dev):
+            continue
+        text = it["input"]["text"]
+        for r in it["expected"]["routes"]:
+            g = r.get("grade")
+            if not g:
+                continue
+            row = by.setdefault(g, {"grade": g, "count": 0, "examples": []})
+            row["count"] += 1
+            if len(row["examples"]) < EXAMPLES and not any(e["url"] == it["input"]["url"] for e in row["examples"]):
+                row["examples"].append({"route": r["name"], "url": it["input"]["url"],
+                                        "passage": _passage(text, r["name"], g)})
+    out = []
+    for g, row in by.items():
+        lab = labels.get(g) or {}
+        row["symbols"] = lab.get("symbols") or [propose(s) for s in symbols(g)]
+        row["confirmed"] = bool(lab.get("confirmed"))
+        row["note"] = lab.get("note") or ""
+        out.append(row)
+    return sorted(out, key=lambda r: (-r["count"], r["grade"]))
+
+
+def save(entry: dict) -> None:
+    g = entry.get("grade")
+    if not isinstance(g, str) or not g:
+        raise ValueError("no grade")
+    syms = [{"symbol": str(s["symbol"]), "part": s["part"], "system": s.get("system") if s["part"] == "free" else None}
+            for s in entry.get("symbols") or [] if s.get("part") in PARTS]
+    labels = read_labels()
+    labels[g] = {"symbols": syms, "confirmed": bool(entry.get("confirmed")), "note": str(entry.get("note") or "")}
+    store.write_json(LABELS, labels)
+
+
+PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Grade parts: Costa Blanca gold</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1c1a;--mute:#6b675f;--line:#dedbd3;--acc:#2f6f4f;--accbg:#e4f0e9;--warn:#8a5a00;--hl:#ffe9a8}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--card:#201f1d;--ink:#ecebe7;--mute:#a09c93;--line:#34322e;--acc:#7cc79f;--accbg:#1f3329;--warn:#e0b060;--hl:#5a4a10}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 24px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:var(--mute);font-size:13.5px;max-width:86ch}
+.bar{display:flex;gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.prog{font-variant-numeric:tabular-nums;font-weight:600}
+main{max-width:980px;margin:0 auto;padding:18px 24px 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+.card.done{border-color:var(--acc)}
+.top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.grade{font:600 22px ui-monospace,SFMono-Regular,Menlo,monospace}.n{color:var(--mute);font-size:13px}
+.spacer{flex:1}
+.syms{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
+.sym{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:150px}
+.sym b{font:600 16px ui-monospace,SFMono-Regular,Menlo,monospace;display:block;margin-bottom:6px}
+select,input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+select+select{margin-top:6px}
+button{font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 13px;cursor:pointer}
+button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+.done button.ok{background:var(--accbg);color:var(--acc)}
+.reads{color:var(--mute);font-size:13.5px;margin:6px 0 0}.reads b{color:var(--ink)}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13.5px}
+.ex{border-top:1px solid var(--line);padding:10px 0 2px;margin-top:8px}
+.ex .r{font-weight:600}.ex a{color:var(--acc);font-size:13px;margin-left:8px;word-break:break-all}
+.ex p{margin:6px 0 0;font-size:13.5px;color:var(--mute)}.ex .rn{color:var(--ink)}mark{background:var(--hl);color:var(--ink);border-radius:3px;padding:1px 4px;font-weight:600}
+.note{margin-top:10px}.help{font-size:13.5px;color:var(--mute);margin:0 0 16px}.help code{color:var(--ink)}
+.saved{color:var(--acc);font-size:13px;min-width:70px}
+</style></head><body>
+<header><h1>Grade parts for the Costa Blanca gold</h1>
+<div class="sub">Each card is one grade exactly as a page prints it. Say what each symbol is, then press Confirm. Everything is saved the moment you change it; you can close the tab and come back.</div>
+<div class="bar"><span class="prog" id="prog"></span><label><input type="checkbox" id="todo"> Show only cards still to confirm</label><span class="saved" id="saved"></span></div></header>
+<main>
+<p class="help"><b>What the parts mean.</b> <code>free</code>: the hardest free climbing, with its system. <code>obligatory</code>: the hardest grade you cannot avoid by pulling on gear. <code>aid</code>: A0, A1 … <code>alpine</code>: the overall grade (PD, AD, D, TD, ED; in Spanish guides also MD, BD). <code>other</code>: a grade of some other kind. <code>not a grade</code>: a word or number that is no grade. If a card should not be scored at all, leave it unconfirmed and say why in the note.</p>
+<div id="list"></div></main>
+<script>
+const PARTS = __PARTS__, SYSTEMS = __SYSTEMS__;
+let rows = [];
+const $ = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) { if (x === 'on') for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f); else if (x === 'html') e.innerHTML = v; else if (v !== false && v != null) e.setAttribute(x, v === true ? '' : v); } e.append(...k.flat().filter(x => x != null)); return e; };
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function bold(t, name) { const i = name ? t.lastIndexOf(name) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<b class="rn">' + esc(name) + '</b>' + esc(t.slice(i + name.length)); }
+function mark(p, name) { return bold(p.before, name) + (p.grade ? '<mark>' + esc(p.grade) + '</mark>' : '') + esc(p.after); }
+function reads(r) { const p = {}; for (const s of r.symbols) if (!['other', 'not_a_grade'].includes(s.part) && !(s.part in p)) p[s.part] = s.symbol + (s.part === 'free' && s.system && s.system !== 'unknown' ? ` (${s.system})` : ''); const t = Object.entries(p).map(([k, v]) => `${k.replace(/_/g, ' ')} <b>${esc(v)}</b>`); return t.length ? 'Reads as: ' + t.join(' · ') : 'Reads as: no grade part'; }
+async function save(r) { const el = document.getElementById('saved'); el.textContent = 'saving…';
+  try { const x = await fetch('/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grade: r.grade, symbols: r.symbols, confirmed: r.confirmed, note: r.note }) }); if (!x.ok) throw new Error(await x.text()); el.textContent = 'saved'; }
+  catch (e) { el.textContent = 'NOT SAVED: ' + e.message; el.style.color = 'var(--warn)'; } progress(); }
+function progress() { const d = rows.filter(r => r.confirmed).length; document.getElementById('prog').textContent = `${d} of ${rows.length} confirmed`; }
+function card(r) {
+  const c = $('div', { class: 'card' + (r.confirmed ? ' done' : '') });
+  const redraw = () => c.replaceWith(card(r));
+  const changed = () => { r.confirmed = false; save(r); redraw(); };
+  c.append($('div', { class: 'top' }, $('span', { class: 'grade' }, r.grade), $('span', { class: 'n' }, `${r.count} route${r.count > 1 ? 's' : ''}`), $('span', { class: 'spacer' }),
+    $('button', { class: 'ok', on: { click: () => { r.confirmed = !r.confirmed; save(r); redraw(); if (document.getElementById('todo').checked) draw(); } } }, r.confirmed ? 'Confirmed ✓ (undo)' : 'Confirm')));
+  c.append($('div', { class: 'syms' }, r.symbols.map(s => {
+    const part = $('select', { 'aria-label': `what ${s.symbol} is`, on: { change: e => { s.part = e.target.value; if (s.part === 'free' && !s.system) s.system = 'unknown'; changed(); } } }, PARTS.map(p => $('option', { value: p, selected: p === s.part }, p.replace(/_/g, ' '))));
+    const sys = s.part === 'free' ? $('select', { 'aria-label': `system of ${s.symbol}`, on: { change: e => { s.system = e.target.value; changed(); } } }, SYSTEMS.map(p => $('option', { value: p, selected: p === (s.system || 'unknown') }, p.replace(/_/g, ' ')))) : null;
+    return $('div', { class: 'sym' }, $('b', {}, s.symbol), part, sys); })));
+  c.append($('p', { class: 'reads', html: reads(r) }));
+  c.append($('details', { open: !r.confirmed }, $('summary', {}, `Where it is printed (${r.examples.length} page${r.examples.length > 1 ? 's' : ''})`),
+    r.examples.map(e => $('div', { class: 'ex' }, $('span', { class: 'r' }, e.route), $('a', { href: e.url, target: '_blank', rel: 'noopener' }, 'open the page ↗'), $('p', { html: mark(e.passage, e.route) })))));
+  c.append($('input', { class: 'note', type: 'text', placeholder: 'Note (optional): anything unclear, or why this should not be scored', value: r.note, on: { change: e => { r.note = e.target.value; save(r); } } }));
+  return c;
+}
+function draw() { const only = document.getElementById('todo').checked; const l = document.getElementById('list'); l.replaceChildren(...rows.filter(r => !only || !r.confirmed).map(card)); progress(); }
+document.getElementById('todo').addEventListener('change', draw);
+fetch('/data').then(r => r.json()).then(d => { rows = d; draw(); });
+</script></body></html>"""
+
+
+def serve(port: int = 8765, dev_only: bool = False) -> None:
+    page = PAGE.replace("__PARTS__", json.dumps(PARTS)).replace("__SYSTEMS__", json.dumps(SYSTEMS)).encode()
+
+    class H(BaseHTTPRequestHandler):
+        def _send(self, code, body, ctype):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):  # noqa: N802
+            if self.path == "/":
+                self._send(200, page, "text/html; charset=utf-8")
+            elif self.path == "/data":
+                self._send(200, json.dumps(rows(dev_only), ensure_ascii=False).encode(), "application/json")
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        def do_POST(self):  # noqa: N802
+            if self.path != "/save":
+                return self._send(404, b"not found", "text/plain")
+            try:
+                save(json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0))))
+                self._send(200, b"ok", "text/plain")
+            except (ValueError, KeyError, TypeError) as e:
+                self._send(400, str(e).encode(), "text/plain")
+
+        def log_message(self, *a):
+            pass
+
+    print(f"grade parts sheet: http://127.0.0.1:{port}/  (saves to research-data/{LABELS})", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--dev-only", action="store_true", help="tuning-half routes only (for checking the page)")
+    a = ap.parse_args()
+    serve(a.port, a.dev_only)
