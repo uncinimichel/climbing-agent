@@ -182,7 +182,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13.5p
 .saved{color:var(--acc);font-size:13px;min-width:70px}
 .legend{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:0 0 18px}.legend summary{font-weight:600;color:var(--ink);font-size:15px}
 .legend table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:13.5px}.legend th{text-align:left;color:var(--mute);font-weight:600;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
-.legend td{vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.legend td:first-child{white-space:nowrap}.legend td:last-child{white-space:nowrap;color:var(--mute)}
+.legend td{vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}.legend td:first-child{width:17%}.legend td:last-child{width:25%;color:var(--mute)}.legend td:first-child code{display:inline-block;margin:0 0 3px}
 .legend code,.help code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--ink)}.legend .help{margin:10px 0 2px}
 </style></head><body>
 <header><h1>Grade parts for the Costa Blanca gold</h1>
