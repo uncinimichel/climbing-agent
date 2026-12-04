@@ -137,7 +137,7 @@ grade as written (the free grade, else the overall grade). The difficulty ladder
 (`grades.position_of`) places only a free grade, or a stated British adjectival grade:
 never an alpine, commitment or aid grade. Records written before this date have no
 `original` or `parts` and are still valid. The eval scores the parts as `grade_parts`
-(pass mark 0.9) on gold that knows them (Camptocamp, from the site's own rating fields).
+(pass mark 0.95) on gold that knows them.
 
 ### The grade catalogue: mechanics, not an agent
 
@@ -172,7 +172,7 @@ site's own data, so the eval is independent of the check):
 | multi-pitch (held out) | the owner's record, British grades | 0 / 18 |
 | Costa Blanca sites | none (hand gold without parts) | 0 / 0 |
 
-Pass marks: `grade_parts` 0.9 and `heights` 0.9, judged overall, per source and per kind
+Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
 ### Heights: each under its own name, never the length
@@ -182,7 +182,7 @@ states, each as written with its quote: `climbing_height` (vertical height of th
 section), `elevation_gain`, `elevation_loss`, `approach_height`, `elevation_min`,
 `elevation_max`, `climbing_start_elevation`. `length` is filled only from a climbing
 length the source states ("300 m of climbing", "sviluppo 400 m"), never from a height.
-The eval scores them as `heights` (pass mark 0.9) on gold that knows them.
+The eval scores them as `heights` (pass mark 0.95) on gold that knows them.
 
 ## Agents (`research.core.agents`)
 
