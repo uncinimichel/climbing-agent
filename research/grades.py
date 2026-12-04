@@ -1,8 +1,9 @@
 """One internal difficulty ladder (spec 7. Normalise). Code, no model.
 
-The ladder is the tracked data file grades_ladder.json, written from public grade
-comparison tables. Positions are UIAA-anchored (UIAA I = 1 ... XII = 12, a '+'
-or '-' is a third of a grade). Every conversion is approximate.
+The ladder is the tracked data file grades_ladder.json, written from the published
+comparison tables named in its "sources". Positions are UIAA-anchored (UIAA I = 1 ...
+XII = 12, a '+' or '-' is a third of a grade). Every conversion is approximate. Systems
+stay distinct: a symbol is placed only by its own system's table.
 
     position(value, system) -> float | None     free-climbing difficulty only
     aid_position(value) -> float | None         aid (A0..A5, C0..C5) on its own scale
@@ -76,7 +77,11 @@ def position(grade_value: str | None, system: str | None) -> float | None:
         if _AID.match(t.upper()):
             continue
         if _ROMAN.match(t):
-            found.append(free["uiaa"][t])
+            # a roman numeral is placed only as UIAA. Under any other system it is that
+            # system's own symbol (a Spanish or French sport "V+"), for which no published
+            # table was found: it is not placed, and never read as a figure (V is not 5).
+            if code == "uiaa":
+                found.append(free["uiaa"][t])
         elif code == "french":
             t = t.lower().removeprefix("f")
             if t in free["french"]:

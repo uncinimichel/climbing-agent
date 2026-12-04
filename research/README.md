@@ -175,6 +175,20 @@ site's own data, so the eval is independent of the check):
 Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
+### The comparison ladder: from published tables, systems kept distinct
+
+Decided by Michel on 2026-12-04. `grades_ladder.json` was rewritten from two published
+comparison tables that agree with each other (Wikipedia's free-climbing table, built on
+Rockfax, theCrag and the American Alpine Journal; Mountain Project's international chart;
+both named in the file's `sources`). The earlier ladder had French a third of a grade too
+low: French 6a is UIAA VI+, not VI. `tests/test_normalise.py` checks 17 table rows across
+Yosemite, British technical, British adjectival, French, UIAA and Ewbank.
+
+A symbol is placed only by its own system's table. A roman numeral is never read as a
+figure (V is not 5); a French-style roman grade (a Spanish sport "V+") has no published
+row and is not placed at all; `5c` with no system is not placed (French or British?). One
+reading is still assumed: a roman numeral with **no** system stated is placed as UIAA.
+
 ### Heights: each under its own name, never the length
 
 Decided by Michel on 2026-12-04. `heights` on a native record holds what the source

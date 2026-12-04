@@ -24,12 +24,58 @@ def test_ladder_tables_are_monotonic(table):
     assert vals == sorted(vals) and len(set(vals)) == len(vals), table
 
 
+# rows of the published comparison tables (grades_ladder.json "sources"): one difficulty per row
+TABLE_ROWS = [  # (yds, british technical, british adjectival, french, uiaa, ewbank)
+    ("5.4", None, "VD", "4a", "IV", "10"),
+    ("5.6", "4b", "HS", "4c", "V", "13"),
+    ("5.7", "4c", "VS", "5a", "V+", None),
+    ("5.8", None, "HVS", "5b", "VI-", "16"),
+    ("5.9", "5a", None, "5c", "VI", "17"),
+    ("5.10a", None, "E1", "6a", "VI+", "18"),
+    ("5.10b", "5b", None, "6a+", "VII-", "19"),
+    ("5.10c", None, "E2", "6b", "VII", "20"),
+    ("5.10d", "5c", None, "6b+", "VII+", None),
+    ("5.11d", None, None, "7a", "VIII", None),
+    ("5.12a", None, "E5", "7a+", "VIII+", "24"),
+    ("5.12c", None, "E6", "7b+", "IX-", "26"),
+    ("5.12d", None, None, "7c", "IX", "27"),
+    ("5.13a", "6c", None, "7c+", "IX+", "28"),
+    ("5.13d", None, "E8", "8b", "X", "31"),
+    ("5.14d", None, "E10", "9a", "XI+", "35"),
+    ("5.15d", None, None, "9c", "XII+", "39"),
+]
+
+
+@pytest.mark.parametrize("row", TABLE_ROWS, ids=[r[0] for r in TABLE_ROWS])
+def test_ladder_matches_the_published_tables_row_by_row(row):
+    yds, tech, adj, french, uiaa, ewbank = row
+    p = grades.position
+    want = p(uiaa, "uiaa")
+    assert p(yds, "yds") == p(french, "french") == want
+    if tech:
+        assert p(tech, "uk_technical") == want
+    if adj:
+        assert p(adj, "uk_adjectival") == want
+    if ewbank:
+        assert p(ewbank, "ewbank") == want
+
+
 def test_ladder_cross_system_agreement():
     p = grades.position
-    assert p("VI", "uiaa") == p("6a", "french") == p("5.9", "yds") == p("18", "ewbank")
-    assert abs(p("VII", "UIAA") - p("6b+", "FS")) < 0.01
-    assert abs(p("5a", "uk_technical") - p("6a", "french")) <= 0.34
+    assert p("VI+", "uiaa") == p("6a", "french") == p("5.10a", "yds") == p("18", "ewbank")
+    assert p("VI", "uiaa") != p("6a", "french")                          # 6a is VI+, a third harder than VI
+    assert abs(p("VII", "UIAA") - p("6b", "FS")) < 0.01
     assert p("E1 5b", "uk_adjectival_tech") == p("5b", "uk_technical")   # technical part wins
+
+
+def test_systems_stay_distinct_a_roman_numeral_is_never_read_as_a_figure():
+    p = grades.position
+    assert p("V+", "uiaa") == 5.33
+    assert p("V+", "french") is None and p("V", "french") is None        # a French-style roman grade: not placed
+    assert p("5+", "french") != p("V+", "uiaa")                          # V is not 5
+    assert p("V+/6a", "french") == p("6a", "french")                     # only the part its own table knows
+    assert p("5c", "french") != p("5c", "uk_technical")                  # the same symbol, two difficulties
+    assert p("6a", "french") < p("6a", "uk_technical")
 
 
 def test_ladder_round_trip_british_technical():
@@ -47,7 +93,7 @@ def test_no_adjectival_invented():
 
 
 def test_ranges_aid_and_unknowns():
-    assert grades.position("6a+/6b", "french") == round((6.33 + 6.67) / 2, 2)
+    assert grades.position("6a+/6b", "french") == round((6.67 + 7.0) / 2, 2)
     assert grades.position("V+ A0", "uiaa") == grades.position("V+", "uiaa")
     assert grades.position("A2+", "aid") is None and grades.aid_position("6b/A2+") == 2.5
     assert grades.position("5c", None) is None            # French or British? never guessed
@@ -97,7 +143,7 @@ def _setup(monkeypatch, translate):
              "grade": F({"value": "VI", "system": "uiaa"}, "VI"), "description": F("Primo tiro 40 m"), "pictures": []}
     keys = [put(rec("c2c", "Spigolo Giallo", grade="VI", length=350, pitches=12, description="Bella via di VI",
                     descent=descent("Calata in doppia da 25 m dalla sosta", 3, 50), pitch_list=[pitch])),
-            put(rec("thecrag", "Gelbe Kante", grade="6a", system="french", length=1100, pitches=12, lang="de",
+            put(rec("thecrag", "Gelbe Kante", grade="5c", system="french", length=1100, pitches=12, lang="de",
                     description="Schöne Route", descent=descent("Abseilen 30 m vom Stand", 4, 50))),
             put(rec("ukc", "Via Cassin", crag="Cima Ovest", grade="VII", lang="en", length=500))]
     monkeypatch.setattr(match, "CALL", fake_agent(lambda rs: out("same", 0.93)))
@@ -133,7 +179,7 @@ def test_draft_fields_side_by_side(monkeypatch):
     assert d["lineage"]["derived_from"][1:] == sorted(keys[:2])
     g = d["fields"]["grade"]
     assert [c["original"]["value"] for c in g["candidates"]] == [{"value": "VI", "system": "uiaa"},
-                                                                 {"value": "6a", "system": "french"}]
+                                                                 {"value": "5c", "system": "french"}]
     assert g["agree"] == 2 and not g["disputed"] and g["best"] == 0
     assert all(c["approx_uk_tech"] == "5a (approx.)" for c in g["candidates"])
     ln = d["fields"]["length"]
