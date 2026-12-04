@@ -132,6 +132,16 @@
   6. **Rope and logistics rows** (rope type and length, number of abseils as a fact-box
      row): descent facts, under the descent rule.
   7. **Sun and shade, rock type, topo number, season.**
+- **Safety facts (decided 2026-12-04).** A wrong belay, abseil or length can kill. The
+  strict rule that covers descent, abseils and rope length is widened to belays, anchors,
+  pitch lengths and fixed gear: only the source's own words with a quote, never inferred,
+  never resolved between sources by the app, and decided by a person. Approved, not yet
+  built for the new fields (they arrive with the protection agent).
+- **Source study, a stage of its own (approved 2026-12-04, not yet built).** Run once per
+  new site: a frontier model reads a sample of its pages and writes a profile (where each
+  fact sits, its grading system, how it writes descents, its clutter), proposes gold for
+  a person to confirm, and tunes the cheaper agents against it. Until the site passes its
+  own evals, what is read from it is marked as from an unproven source.
 - **The schema grows during discovery.** When a source prints a kind of value there is
   no field for, a named field is added (with a human's yes) instead of forcing the value
   into an existing field. The aim is one schema that can hold every site's way of
