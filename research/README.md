@@ -196,7 +196,9 @@ another's answer. The joined route goes through the same checks as the single ag
 (`extract.to_native`: every quote in the page, the descent rule), so the record has the
 same shape. `extract.run reader="topics"` uses them (`topics=[...]` picks some);
 `topics.evaluate(<agent>, split)` is one agent's eval gate. The single extraction agent
-stays the default reader until the topic agents pass their own gates.
+stays the default reader until ALL six topic agents have passed their gates, then Extract
+switches in one step (Michel, 2026-12-04). All six run on Haiku, the safety topics
+included (Michel, 2026-12-04): their facts still go through Verify and a person.
 
 Why this design: `research/experiments/split_baseline.py` compared four on 37 tuning-half
 pages (single agent; topic agents joined by name; a routes list first; a page splitter
