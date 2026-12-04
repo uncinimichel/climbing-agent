@@ -96,6 +96,45 @@ def apply(items: list[dict], labels: dict | None = None) -> int:
     return n
 
 
+AUDIT = f"{OUT}/grade-audit.json"
+COMPLETE_BY_SITE_DATA = {"camptocamp"}   # every rating row comes from the site's own fields
+
+
+def audit(items: list[dict]) -> dict:
+    """The lesson of 2026-12-04 (Via Arad: gold "6b+", page "6b+ (6a obl.)"), made a
+    standing check: a gold route must list EVERY grade its page prints. For each route
+    this looks at the page text beside its grade; when the page prints more grade words
+    than the gold lists, the route is flagged for a person and its grade parts are taken
+    out of the scoring (an agent that finds the obligatory grade must not be marked as
+    inventing it). Sources whose parts come from the site's own data are complete by
+    construction; a route with a person's confirmed own-card label is complete too."""
+    labels = read_labels()
+    by: dict[str, dict] = {}
+    flagged = []
+    for it in items:
+        src = it.get("source") or "unknown"
+        st = by.setdefault(src, {"routes": 0, "flagged": 0, "parts_dropped": 0})
+        text = (it.get("input") or {}).get("text") or ""
+        for r in (it.get("expected") or {}).get("routes") or []:
+            g = r.get("grade")
+            if not g:
+                continue
+            st["routes"] += 1
+            if src in COMPLETE_BY_SITE_DATA:
+                continue
+            more = says_more(text, r.get("name") or "", g)
+            listed = " ".join(str(v) for v in (r.get("grade_parts") or {}).values()).lower()
+            more = [m for m in more if m.lower().rstrip(".") not in listed]
+            own = labels.get(route_key(it.get("id"), r.get("name") or "")) or {}
+            if not more or own.get("confirmed"):
+                continue
+            st["flagged"] += 1
+            flagged.append({"id": it.get("id"), "source": src, "route": r.get("name"), "grade": g, "more": more})
+            if r.pop("grade_parts", None) is not None:
+                st["parts_dropped"] += 1
+    return {"by_source": by, "flagged": flagged}
+
+
 def _flat(t: str) -> str:
     """Table cells sit one per line in the cleaned text: join them so a row reads as a row."""
     return re.sub(r"\s*\n\s*", "  ·  ", t.strip())
@@ -119,17 +158,21 @@ def _passage(text: str, name: str, grade: str) -> dict:
 
 # words beside a grade that say the page prints more than one grade for the route
 MORE = re.compile(r"obl\b|obl\.|oblig|libre\b|\bA[0-5]\+?\b|\bC[0-5]\b|\b(?:artif|aid)\w*|\b(?:BD|MD|ED|TD|AD|PD)[+-]?(?![\w])", re.I)
-NEAR = 140
+NEAR = 60
 
 
 def says_more(text: str, name: str, grade: str) -> list[str]:
-    """Grade words printed near the route's grade that the gold's string does not hold."""
-    at = text.find(name) if name else -1
-    i = text.find(grade, at if at >= 0 else 0)
-    if i < 0:
-        return []
-    near = text[max(0, i - NEAR):i] + " " + text[i + len(grade):i + len(grade) + NEAR]
-    return sorted({m.group(0) for m in MORE.finditer(near) if m.group(0).lower() not in grade.lower()})
+    """Grade words printed beside ANY place the page prints the route's grade that the
+    gold's string does not hold. Every occurrence is looked at, not the first: a page
+    title often repeats the bare grade ("Vía Arad (6b+)") while the fact box further down
+    prints the full one ("6b+ (6a obl.)")."""
+    out, low = set(), grade.lower()
+    for m in re.finditer(re.escape(grade), text):
+        if text[m.end():m.end() + 1] == "+" or (m.start() and text[m.start() - 1].isalnum()):
+            continue          # inside another grade ("6b" in "6b+", "a" of "6a" ...)
+        near = text[max(0, m.start() - NEAR):m.start()] + " " + text[m.end():m.end() + NEAR]
+        out |= {x.group(0) for x in MORE.finditer(near) if x.group(0).lower() not in low}
+    return sorted(out)
 
 
 def route_key(item_id: str, name: str) -> str:

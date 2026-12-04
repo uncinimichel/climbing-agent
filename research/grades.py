@@ -140,7 +140,7 @@ PART_NOTES = {
 
 
 def empty_parts() -> dict:
-    return {"free": [], **{k: None for k in SINGLE_PARTS}, "other": []}
+    return {"free": [], **{k: None for k in SINGLE_PARTS}, "other": [], "unassigned": []}
 
 
 def position_of(grade: dict | None) -> float | None:
@@ -243,4 +243,24 @@ def identify(passage: str) -> list[dict]:
             sc = scales_of(t)
             if sc:
                 out.append({"symbol": t.strip(".:"), "scales": sorted(sc)})
+    return out
+
+
+def unassigned(original: str, parts: dict) -> list[str]:
+    """Grade symbols printed in the passage that no part holds. Every grade a source
+    prints must be listed: one left over here means the reading is incomplete, and the
+    record says so instead of silently keeping one grade of several. Bare figures and
+    single letters are left out (they are mostly words and counts, not grades)."""
+    def norm(x):
+        return re.sub("[°ºª]", "", str(x or "")).strip().lower()
+    held = {norm(g.get("value")) for g in parts.get("free") or []}
+    held |= {norm(parts.get(k)) for k in SINGLE_PARTS if parts.get(k)}
+    held |= {norm(v) for v in parts.get("other") or []}
+    held |= {e for h in list(held) for e in re.split(r"[/\s-]+", h) if e}
+    out = []
+    for x in identify(original):
+        sym = x["symbol"]
+        if len(sym) < 2 or sym.isdigit() or norm(sym) in held or sym in out:
+            continue
+        out.append(sym)
     return out

@@ -66,6 +66,8 @@ def merge(private_items: list[dict], private_split: dict, c2c_items: list[dict],
           extra: list[tuple[list[dict], dict]] = ()) -> dict:
     parts = [(private_items, private_split), (c2c_items, c2c_split), *extra]
     rows = [_label(r) for items, _ in parts for r in items]
+    report = gold_parts.audit(rows)   # every grade a page prints must be listed in its gold
+    store.write_json(gold_parts.AUDIT, report)
     ids = [r["id"] for r in rows]
     if len(ids) != len(set(ids)):
         raise ValueError("an item id is in two gold sets")
@@ -77,7 +79,8 @@ def merge(private_items: list[dict], private_split: dict, c2c_items: list[dict],
         s = r.get("source") if isinstance(r.get("source"), str) else "unknown"
         by_source[s] = by_source.get(s, 0) + 1
     return {"items": len(rows), "private": len(private_items), "c2c": len(c2c_items),
-            "by_source": by_source, "dev": len(split["dev"]), "test": len(split["test"])}
+            "by_source": by_source, "dev": len(split["dev"]), "test": len(split["test"]),
+            "grade_audit": report["by_source"]}
 
 
 def _label(item: dict) -> dict:

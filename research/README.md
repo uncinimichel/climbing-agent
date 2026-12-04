@@ -175,6 +175,27 @@ site's own data, so the eval is independent of the check):
 Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
+### Every grade a page prints is listed (the Vía Arad lesson)
+
+On 2026-12-04 Michel found a page printing `6b+ (6a obl.)` where the hand gold, and so the
+labelling sheet, held only `6b+`. Three standing checks came out of it:
+
+- **Pipeline.** `grades.unassigned(original, parts)` lists every grade symbol the printed
+  passage holds that no part accounts for. `Checker.grade` stores it as
+  `parts.unassigned` and notes it; the web app shows it as "NOT LISTED". Code never
+  assigns the symbol: it only says the reading is incomplete.
+- **Gold.** `gold_parts.audit` runs in every `build_gold.py`: for each route it looks at
+  every place the page prints the route's grade, and when more grade words stand beside
+  it than the gold lists, the route is flagged in `_gold/extraction/grade-audit.json` and
+  its grade parts are taken out of the scoring until a person lists them all. Sources
+  whose parts come from the site's own fields (Camptocamp) are complete by construction.
+- **Eval.** Grade parts are scored, and "invented" parts counted, only on routes whose
+  gold is known to be complete: site data, or a person's confirmed label. An agent that
+  finds an obligatory grade the gold forgot is never marked as inventing it.
+
+The sheet (`gold_parts.py serve`) gives each flagged Costa Blanca route its own card. It
+does not yet show flagged routes of the other hand-checked sources.
+
 ### The comparison ladder: from published tables, systems kept distinct
 
 Decided by Michel on 2026-12-04. `grades_ladder.json` was rewritten from two published

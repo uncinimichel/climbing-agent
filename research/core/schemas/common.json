@@ -82,7 +82,9 @@
         "objective_danger": {"type": ["string", "null"]},
         "equipment": {"type": ["string", "null"], "description": "quality of the gear in place (P1 ...)"},
         "exposure": {"type": ["string", "null"]},
-        "other": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "other": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "unassigned": {"type": "array", "items": {"type": "string", "minLength": 1},
+                       "description": "grade symbols the passage prints that no part holds (found by code): the reading is incomplete and a person should look"}
       }
     },
     "grade_field": {

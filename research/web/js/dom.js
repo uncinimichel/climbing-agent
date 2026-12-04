@@ -81,7 +81,7 @@ export function fmtVal(v) {
       const extra = [...(p.free || []).slice(1).map(g => `also ${g.value}${g.system ? ` (${g.system})` : ''}`),
         ...['obligatory', 'aid', 'alpine', 'british_adjectival', 'commitment', 'objective_danger', 'equipment', 'exposure']
           .filter(k => p[k] && p[k] !== v.value).map(k => `${k.replace(/_/g, ' ')} ${p[k]}`),
-        ...(p.other || [])];
+        ...(p.other || []), ...(p.unassigned || []).map(x => `NOT LISTED: ${x}`)];
       return extra.length ? `${main} · ${extra.join(' · ')}` : main;
     }
     if ('value' in v && 'unit' in v) return `${v.value} ${v.unit}`;

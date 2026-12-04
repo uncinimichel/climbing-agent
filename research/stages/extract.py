@@ -320,6 +320,10 @@ class Checker:
             if given.get(k) and ok(given[k], k):
                 parts[k] = given[k]
         parts["other"] = [v for v in given.get("other") or [] if ok(v, "other")]
+        # every grade the passage prints must be listed: what no part holds is recorded
+        parts["unassigned"] = grades.unassigned(original, parts)
+        if parts["unassigned"]:
+            self.notes.append(f"{what}: grades printed but not listed in any part: {parts['unassigned']}")
         return self.field({"value": f["value"], "system": f.get("system"), "original": ws(original),
                            "parts": parts}, ws(original), f["quote"])
 

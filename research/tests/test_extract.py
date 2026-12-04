@@ -507,7 +507,8 @@ def test_camptocamp_grade_line_keeps_every_part_under_its_own_key():
     assert v["original"] == line and v["value"] == "7a"
     assert v["parts"] == {"free": [{"value": "7a", "system": "french"}], "obligatory": "6a", "aid": "A1",
                           "alpine": "TD+", "british_adjectival": None, "commitment": "II",
-                          "objective_danger": "X2", "equipment": "P2", "exposure": "E1", "other": []}
+                          "objective_danger": "X2", "equipment": "P2", "exposure": "E1", "other": [],
+                          "unassigned": []}
     from research import grades
     assert grades.position_of(v) == grades.position("7a", "french")   # never the alpine or commitment grade
 
@@ -619,3 +620,40 @@ def test_a_route_whose_page_prints_more_than_the_gold_grade_gets_its_own_label()
         {"symbol": "6b+", "part": "free", "system": "french"}, {"symbol": "6a", "part": "obligatory", "system": None}]}})
     assert P.apply(items, own) == 2
     assert items[0]["expected"]["routes"][0]["grade_parts"] == {"free": "6b+", "obligatory": "6a"}
+
+
+def test_every_grade_printed_must_be_listed_what_is_left_over_is_recorded():
+    """The Via Arad mistake: the page prints "6b+ (6a obl.)" and a reading that keeps only
+    6b+ is incomplete. Code lists what was left out; it never assigns it."""
+    line = "6b+ (6a obl.)"
+    f, ck = _grade(line, {"value": "6b+", "system": None, "original": line, "quote": line,
+                          "parts": {"free": [{"value": "6b+", "system": None}]}})
+    assert f["value"]["parts"]["unassigned"] == ["6a"] and f["value"]["parts"]["obligatory"] is None
+    assert any("not listed" in n for n in ck.notes)
+    full, _ = _grade(line, {"value": "6b+", "system": None, "original": line, "quote": line,
+                            "parts": {"free": [{"value": "6b+", "system": None}], "obligatory": "6a"}})
+    assert full["value"]["parts"]["unassigned"] == []
+    c2c = "TD+ II/X2 P2/E1 A1/7a>6a"
+    part, _ = _grade(c2c, {"value": "7a", "system": None, "original": c2c, "quote": c2c,
+                           "parts": {"free": [{"value": "7a", "system": None}], "alpine": "TD+"}})
+    assert part["value"]["parts"]["unassigned"] == ["II", "X2", "P2", "E1", "A1", "6a"]
+    from research import grades
+    assert grades.unassigned("6a/6a+", {"free": [{"value": "6a/6a+", "system": None}]}) == []
+    assert grades.unassigned("Grado 6b+ 200 m 4 largos", {"free": [{"value": "6b+", "system": None}]}) == []
+
+
+def test_gold_audit_flags_routes_whose_page_prints_more_grades_than_the_gold_lists():
+    from research.agents.extraction import gold_parts as P
+    rich = "Vía Arad\nGrado (guía)\n6b+ (6a obl.)\nLibre\n6b+\nObligado\n6a"
+    items = [{"id": "a", "source": "ukc", "input": {"text": rich},
+              "expected": {"routes": [{"name": "Vía Arad", "grade": "6b+", "grade_parts": {"free": "6b+"}}]}},
+             {"id": "b", "source": "ukc", "input": {"text": "Diables\nGrado\n6b+"},
+              "expected": {"routes": [{"name": "Diables", "grade": "6b+", "grade_parts": {"free": "6b+"}}]}},
+             {"id": "c", "source": "camptocamp", "input": {"text": rich},
+              "expected": {"routes": [{"name": "Vía Arad", "grade": "6b+", "grade_parts": {"free": "6b+", "obligatory": "6a"}}]}}]
+    rep = P.audit(items)
+    assert rep["by_source"]["ukc"] == {"routes": 2, "flagged": 1, "parts_dropped": 1}
+    assert "grade_parts" not in items[0]["expected"]["routes"][0]        # not scored until a person lists them all
+    assert items[1]["expected"]["routes"][0]["grade_parts"] == {"free": "6b+"}
+    assert items[2]["expected"]["routes"][0]["grade_parts"]["obligatory"] == "6a"   # site data lists every part: kept
+    assert [f["id"] for f in rep["flagged"]] == ["a"]
