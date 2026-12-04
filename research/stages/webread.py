@@ -361,8 +361,9 @@ def _stage_plan(research_id: str, stage: str) -> dict:
                          "can take several minutes"], "todo": 1}
     if stage == "capture.run":
         pl = cap.plan({"kind": "human", "name": "web"}, research_id)
-        return {"does": "Fetches the approved leads (and, when you tick it, runs the confirmed searches with the backend you choose). Pages and pictures are stored privately, verbatim.",
-                "cost": [f"{pl['fetch_jobs']} approved leads to fetch (at most 50 fetches this run)",
+        return {"does": "Fetches the approved leads and, from each one, the other pages of its site about this research's crags and routes (the site crawl). When you tick it, also runs the confirmed searches with the backend you choose. Pages and pictures are stored privately, verbatim.",
+                "cost": [f"{pl['fetch_jobs']} approved leads to fetch, each followed by its site crawl up to the limits below",
+                         "one request per second per site; a run stops at its fetch limit and the next run carries on where it stopped",
                          f"{pl['searches']} searches waiting ({pl['crag_searches']} crag, {pl['route_searches']} route)"],
                 "todo": pl["fetch_jobs"] + pl["searches"], "plan": pl}
     if stage == "extract.run":

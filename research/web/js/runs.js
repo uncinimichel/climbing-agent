@@ -54,6 +54,9 @@ export async function startStage(rid, action, { onDone } = {}) {
   const ungated = h('input', { type: 'checkbox', class: 'cb' });
   const search = h('input', { type: 'checkbox', class: 'cb' });
   let backend = 'agent';
+  // the site crawl limits: how far capture goes on each site a lead belongs to
+  const num = (v, min, max) => h('input', { type: 'number', class: 'inp', value: v, min, max, style: { width: '84px' } });
+  const sitePages = num(500, 1, 5000), siteDepth = num(2, 0, 6), siteSearches = num(500, 0, 5000), maxFetches = num(500, 0, 2000);
   const bkSlot = h('div', {});
   const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, id => { backend = id; drawBk(); }));
   const nothing = plan.todo === 0;
@@ -66,6 +69,12 @@ export async function startStage(rid, action, { onDone } = {}) {
     nothing ? h('div', { class: 'okbox' }, 'Nothing is waiting for this stage. Starting it would do nothing.') : null,
     action === 'capture.run' && plan.plan?.searches ? [h('div', { class: 'eyebrow' }, `Name searches · ${plan.plan.searches} waiting`), bkSlot,
       h('label', { class: 'rp-tick' }, search, h('span', {}, `Also run the name searches now, with the backend chosen above (the queue pauses at its limit).`))] : null,
+    action === 'capture.run' ? [h('div', { class: 'eyebrow' }, 'Site crawl limits'),
+      h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'From each approved lead, code looks for that site\'s other pages about this research\'s crags and routes. Database sites are not crawled.'),
+      h('div', { class: 'row wrap', style: { gap: '14px', marginBottom: '8px' } },
+        h('label', {}, 'Pages per site ', sitePages), h('label', {}, 'Link steps ', siteDepth), h('label', { title: 'Most requests in this run, over all sites; the next run carries on' }, 'Fetches this run ', maxFetches),
+        h('label', { title: 'Used only when the name searches are on and a site\'s own page list gives nothing' }, 'Site searches ', siteSearches)),
+      h('p', { class: 'muted', style: { margin: '0 0 8px', fontSize: '11.5px' } }, 'Set pages per site to 1 to fetch only the lead pages themselves.')] : null,
     h('label', { class: 'rp-tick' }, confirm, h('span', {}, h('b', {}, 'I confirm: '), `start ${meta.label.toLowerCase()} now, from this computer.`)),
     plan.needs_ungated ? h('label', { class: 'rp-tick warn' }, ungated, h('span', {}, h('b', {}, 'Run ungated. '),
       'The agent has not passed its eval. Everything it writes is stamped “ungated”; review shows it and publishing needs a second acceptance.')) : null);
@@ -75,7 +84,12 @@ export async function startStage(rid, action, { onDone } = {}) {
   if (!ok) return;
   const params = { research_id: rid };
   if (plan.needs_ungated) params.ungated = true;
-  if (action === 'capture.run') { params.search = search.checked; if (search.checked) params.backend = backend; }
+  if (action === 'capture.run') {
+    params.search = search.checked; if (search.checked) params.backend = backend;
+    const int = (el, d, min, max) => { const n = parseInt(el.value, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
+    params.site_pages = int(sitePages, 500, 1, 5000); params.site_depth = int(siteDepth, 2, 0, 6);
+    params.max_site_searches = int(siteSearches, 500, 0, 5000); params.max_fetches = int(maxFetches, 500, 0, 2000);
+  }
   run(rid, meta, params, onDone);
 }
 
