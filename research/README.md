@@ -328,8 +328,9 @@ Yosemite, British technical, British adjectival, French, UIAA and Ewbank.
 
 A symbol is placed only by its own system's table. A roman numeral is never read as a
 figure (V is not 5); a French-style roman grade (a Spanish sport "V+") has no published
-row and is not placed at all; `5c` with no system is not placed (French or British?). One
-reading is still assumed: a roman numeral with **no** system stated is placed as UIAA.
+row and is not placed at all; `5c` with no system is not placed (French or British?). A roman
+numeral with **no** system stated is not placed either (Michel, 2026-12-04): it is stored
+and shown as printed and left out of the comparison between sources.
 
 ### Heights: each under its own name, never the length
 

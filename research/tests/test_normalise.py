@@ -98,7 +98,8 @@ def test_ranges_aid_and_unknowns():
     assert grades.position("A2+", "aid") is None and grades.aid_position("6b/A2+") == 2.5
     assert grades.position("5c", None) is None            # French or British? never guessed
     assert grades.position("TD", "alpine") is None        # overall grade, not difficulty
-    assert grades.position("VI-", None) == grades.position("VI-", "uiaa")
+    assert grades.position("VI-", None) is None            # roman with no system named: UIAA or French-style? not placed
+    assert grades.position("VI-", "uiaa") == 5.67
     assert grades.british_tech_equivalent(None) is None
 
 

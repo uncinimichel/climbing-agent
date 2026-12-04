@@ -42,10 +42,10 @@ def system_code(system: str | None) -> str | None:
 
 
 def detect_system(value: str) -> str | None:
-    """Only unambiguous forms: Roman numerals, YDS, British adjectival. '5c' is never guessed."""
+    """Only unambiguous forms: YDS, British adjectival. '5c' is never guessed, and neither
+    is a roman numeral (decided 2026-12-04): "V+" is UIAA on one site and a French-style
+    sport grade on another, so with no system stated it is not placed at all."""
     toks = _tokens(value)
-    if any(_ROMAN.match(t) for t in toks):
-        return "uiaa"
     if any(re.match(r"^5\.\d", t) for t in toks):
         return "yds"
     if any(_ADJ.match(t.upper()) and len(t) > 1 for t in toks):
