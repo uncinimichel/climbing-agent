@@ -690,12 +690,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["build", "serve", "translate", "second-pass"])
     ap.add_argument("--port", type=int, default=8767)
+    ap.add_argument("--wait", action="store_true", help="when the usage limit stops the run, wait for the reset and resume by itself")
     a = ap.parse_args()
     if a.what == "build":
         print(json.dumps(build(), indent=1))
-    elif a.what == "translate":
-        print(json.dumps(translate()))
-    elif a.what == "second-pass":
-        print(json.dumps(second_pass()))
+    elif a.what in ("translate", "second-pass"):
+        from research.core import limits
+        step = translate if a.what == "translate" else second_pass
+        print(json.dumps(limits.until_done(step) if a.wait else step()))
     else:
         serve(a.port)
