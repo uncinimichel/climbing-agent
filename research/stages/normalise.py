@@ -326,6 +326,59 @@ def _pick(values) -> str | None:
     return Counter(vals).most_common(1)[0][0] if vals else None
 
 
+def labels(members: dict) -> dict:
+    """What code can say about a route for filtering, from its sources' own words. Never a
+    source statement: every entry carries the record and the words it came from, and
+    `how` says whether it names a word of the source ("words"), a database's coded value
+    ("site value") or is worked out by a rule ("derived")."""
+    from research import climbtypes
+    out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "length_m": None, "pitches": None}
+    lengths, counts = [], []
+
+    def add(family, code, key, how, words):
+        if not any(x["code"] == code and x["record"] == key for x in out[family]):
+            out[family].append({"code": code, "record": key, "how": how, "words": words})
+    for key, rec in members.items():
+        site = rec.get("source")
+        ct = (rec.get("climbing_type") or {}).get("value")
+        if ct:
+            coded = climbtypes.from_site(site, "climbing_outdoor_type", ct)
+            for code in coded:
+                add("forms" if climbtypes.is_form(code) else "kinds", code, key, "site value", [str(ct)])
+            if not coded:
+                for code in climbtypes.kinds_of(ct):
+                    add("kinds", code, key, "words", [str(ct)])
+                for code in climbtypes.forms_of(ct):
+                    add("forms", code, key, "words", [str(ct)])
+        rt = (rec.get("rock_type") or {}).get("value")
+        for code in climbtypes.rocks_of(rt) if rt else []:
+            add("rocks", code, key, "words", [str(rt)])
+        prot = rec.get("protection") or {}
+        said = " . ".join(str(f.get("value")) for part in ("style", "fixed_gear", "belays") for f in prot.get(part) or [])
+        style = climbtypes.protection_style((rec.get("gear") or {}).get("value") or "", said)
+        if style:
+            words = style["rack_words"] + style["fixed_words"] + style.get("partly_words", [])
+            add("protection_style", style["value"], key, "derived", words)
+            k = climbtypes.kind_from_protection(style)
+            if k and not any(x["code"] == "trad" and x["record"] == key for x in out["kinds"]):
+                add("kinds", "trad", key, "derived", k["derived_from"])
+        m = match.metres((rec.get("length") or {}).get("value"))
+        if m is not None:
+            lengths.append(m)
+        n = (rec.get("pitch_count") or {}).get("value")
+        n = n if n is not None else extract_derived_count(rec)
+        if n is not None:
+            counts.append(n)
+    out["length_m"] = max(lengths) if lengths else None
+    out["pitches"] = max(counts) if counts else None
+    return out
+
+
+def extract_derived_count(rec: dict):
+    from research.stages.extract import derived_pitch_count
+    return derived_pitch_count(rec.get("pitches"))
+
+
 def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None = None,
           budget: dict | None = None, marker=None) -> dict:
     members = {k: recs[k] for k in group["records"] if k in recs}
@@ -363,7 +416,8 @@ def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None =
         or "unknown-crag"
     route = _pick(match._v(r.get("name")) for r in members.values()) or "unknown-route"
     doc = {"research_id": rid, "crag": crag, "route": route,
-           "match_group": match._gkey(rid, group["id"]), "fields": fields, "pitches": pitches}
+           "match_group": match._gkey(rid, group["id"]), "fields": fields, "pitches": pitches,
+           "labels": labels(members)}
     if crag in names:
         doc["crag_group"], doc["crag_alternates"] = names[crag][2], list(names[crag][1])
     return doc

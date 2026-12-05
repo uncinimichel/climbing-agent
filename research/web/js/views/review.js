@@ -53,7 +53,14 @@ async function renderList({ rid, main, query, isCurrent }) {
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
   main.append(rail(show === 'ready' ? 'routes_to_publish' : 'drafts_to_review'), center, side);
-  const filt = r => show === 'ready' ? ready.has(r.key) : show === 'disputed' ? r.disputed > 0 : show === 'published' ? r.published : true;
+  // what you are interested in: only changes what is listed, never what is researched
+  const want = { kind: '', minLen: '', minPitch: '' };
+  const interest = r => { const L = r.labels || {};
+    if (want.kind === 'none' ? (L.kinds || []).length : want.kind && !(L.kinds || []).includes(want.kind)) return false;
+    if (want.minLen && !(L.length_m >= Number(want.minLen))) return false;
+    if (want.minPitch && !((L.pitches ?? r.pitches) >= Number(want.minPitch))) return false;
+    return true; };
+  const filt = r => interest(r) && (show === 'ready' ? ready.has(r.key) : show === 'disputed' ? r.disputed > 0 : show === 'published' ? r.published : true);
   const sorted = () => rows.filter(filt).sort((a, b) => b.open_disputes - a.open_disputes || b.sources - a.sources || a.key.localeCompare(b.key));
   function draw() {
     clear(center);
@@ -65,6 +72,12 @@ async function renderList({ rid, main, query, isCurrent }) {
         h('div', { class: 'hdr-actions' }, startButton(rid, 'normalise.run', 'Rewrite drafts (normalise)…', () => go(href(rid, 'review'))))),
       h('div', { class: 'filters' }, fb('open', `All ${rows.length}`), fb('disputed', `With disagreements ${rows.filter(r => r.disputed).length}`),
         fb('ready', `Ready to publish ${ready.size}`), fb('published', `Published ${rows.filter(r => r.published).length}`)),
+      h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
+        h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; sel = 0; draw(); } },
+          [['', 'any kind'], ...[...new Set(rows.flatMap(r => r.labels?.kinds || []))].sort().map(k => [k, k]), ['none', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
+        h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '74px' }, value: want.minLen, placeholder: 'm', 'aria-label': 'minimum length in metres', onchange: e => { want.minLen = e.target.value; sel = 0; draw(); } }), ' m'),
+        h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '60px' }, value: want.minPitch, 'aria-label': 'minimum pitches', onchange: e => { want.minPitch = e.target.value; sel = 0; draw(); } }), ' pitches'),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown. A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.`)),
       list.length ? h('table', { class: 'tbl', style: { margin: '6px 0' } },
         h('thead', {}, h('tr', {}, h('th', { style: { paddingLeft: '22px' } }, 'Route'), h('th', {}, 'Crag'), h('th', { class: 'num' }, 'Sources'),
           h('th', { class: 'num' }, 'Open / disputed'), h('th', {}, 'Descent'), h('th', {}, 'Gate'), h('th', {}, 'Published'))),

@@ -44,6 +44,16 @@ def _draft_parts(key: str) -> tuple[str, str]:
 
 # -- web.drafts --------------------------------------------------------------------
 
+def _label_view(lab: dict | None) -> dict:
+    """A draft's code-made labels, flat, for the list and its filters. `kinds` is empty when
+    no source names a kind: shown as "not stated", never assumed."""
+    lab = lab or {}
+    uniq = lambda f: sorted({x["code"] for x in lab.get(f) or []})          # noqa: E731
+    return {"kinds": uniq("kinds"), "forms": uniq("forms"), "rocks": uniq("rocks"), "protection": uniq("protection_style"),
+            "derived_kinds": sorted({x["code"] for x in lab.get("kinds") or [] if x.get("how") == "derived"}),
+            "length_m": lab.get("length_m"), "pitches": lab.get("pitches")}
+
+
 @action("web.drafts", stage="web", summary="Every draft of a research with its review state (read only, for the web app)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
 def drafts(actor, research_id):
@@ -74,6 +84,7 @@ def drafts(actor, research_id):
                      "disputed": len(disputed), "open_disputes": len(open_), "decided": len(dec.get("fields", {})),
                      "descent": descent, "ungated": bool(lineage.ungated(k)),
                      "decisions_version": dec.get("version", 0), "run": (d.get("lineage") or {}).get("run"),
+                     "labels": _label_view(d.get("labels")),
                      "published": {"key": rk, "version": pub.get("version")} if pub else None})
     return {"research_id": research_id, "drafts": rows}
 

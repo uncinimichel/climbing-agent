@@ -230,8 +230,16 @@ tell you if you need to bring nuts and cams; in that case I consider it trad cli
 with some protection already there"). `protection_style(gear, statements)` gives the
 dictionary's `gear`, `bolted` or `mixed` from the gear the page says to bring and the
 protection it says is in place, always with the words it came from;
-`kind_from_protection` then gives trad for `gear` and `mixed`. Neither is stored on the
-record yet, and neither is ever shown as something the source states.
+`kind_from_protection` then gives trad for `gear` and `mixed`. Both are stored only as draft labels marked
+`derived`, never on the native record, and neither is ever shown as something the source states.
+
+**Labels and filters.** Normalise writes `labels` on every draft, made by code and never
+a source statement: the kinds, forms and rocks the sources' words name, the protection
+style and the trad kind derived by the rule above, and the largest stated length and pitch
+count. Each entry names its record, its words and how it was made (`words`, `site value`
+or `derived`). The Review list filters on them (kind, minimum length, minimum pitches).
+A filter only changes what is listed, never what is researched; "kind not stated" lists
+the routes no source names a kind for, so they are never silently hidden.
 
 Every property of a climb, with what the dictionary defines, what the research app reads
 and what is missing, is in `knowledge/data/climb-properties.md`.

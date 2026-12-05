@@ -647,3 +647,5 @@ button.av{border:0;cursor:pointer}
 /* Rules: editing a value */
 .rules-edit{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rules-edit .inp{min-width:120px;flex:1}.rules-edit .btn.link{font-size:11.5px}
 .rules-mark{display:flex;gap:4px;align-items:center;margin:1px 0}
+
+.filters.interest{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 22px 2px}.filters.interest label{font-size:13px;color:var(--text-2)}

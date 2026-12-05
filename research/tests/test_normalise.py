@@ -335,3 +335,29 @@ def test_pitch_count_derived_from_a_complete_list_only(monkeypatch):
     from research.stages import review
     v = review.candidate_view(0, got)
     assert v["derived"] and v["derived_note"] == got["derived_note"] and len(v["evidence"]) == 3
+
+
+def test_labels_for_filtering_are_made_by_code_and_say_where_they_came_from():
+    def f(v):
+        return {"value": v, "as_written": str(v), "evidence": [{"capture": "c", "quote": str(v)}]}
+    members = {
+        "a": {"source": "blog", "climbing_type": f("vía deportiva de varios largos"), "rock_type": f("caliza"),
+              "gear": f("12 cintas"), "length": f({"value": 180, "unit": "m"}), "pitch_count": f(5), "pitches": []},
+        "b": {"source": "camptocamp", "climbing_type": f("multi"), "rock_type": f("calcaire"),
+              "gear": f("jeu de friends et coinceurs"),
+              "protection": {"style": [], "fixed_gear": [], "belays": [f("relais sur deux spits avec chaîne")]},
+              "length": f({"value": 220, "unit": "m"}), "pitch_count": None,
+              "pitches": [{"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 5}, {"number": 6}]},
+        "c": {"source": "guide", "pitches": []},
+    }
+    lab = normalise.labels(members)
+    kinds = {(x["code"], x["record"], x["how"]) for x in lab["kinds"]}
+    assert ("sport", "a", "words") in kinds                      # the page's own word
+    assert ("trad", "b", "derived") in kinds                     # Michel's rule: it says to bring friends and nuts
+    assert next(x for x in lab["kinds"] if x["how"] == "derived")["words"] == ["friends", "coinceurs"]
+    assert {(x["code"], x["how"]) for x in lab["forms"]} == {("multi-pitch", "words"), ("multi-pitch", "site value")}
+    assert {x["code"] for x in lab["rocks"]} == {"limestone"}
+    assert [(x["code"], x["record"]) for x in lab["protection_style"]] == [("mixed", "b")]      # gear to bring and bolts in place
+    assert lab["length_m"] == 220 and lab["pitches"] == 6        # the largest stated; a complete pitch list counts
+    empty = normalise.labels({"c": members["c"]})
+    assert empty["kinds"] == [] and empty["length_m"] is None    # nothing stated: nothing assumed
