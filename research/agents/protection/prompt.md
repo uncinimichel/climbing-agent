@@ -31,12 +31,14 @@ Return one entry for every route the page describes (rules below), named exactly
   page's own words, each with its own quote. **Never classify, summarise or interpret**: do not write "trad",
   "sport", "bolted" or "equipped" unless those are the page's words. Never conclude from a grade, a route type,
   the area or another route that a route is or is not equipped. Nothing stated means an empty list, never "trad".
-- `style`: statements about how the route as a whole is protected ("vía equipada con parabolts", "semiequipada",
-  "terreno de aventura", "fully bolted", "clean, no fixed gear", "da integrare").
-- `fixed_gear`: statements about gear in place on the pitches ("2 clavos en el L3", "one peg and a thread on
-  pitch 2", "alle Zwischenhaken stecken").
-- `belays`: statements about the belays or anchors on the way up ("reuniones con dos parabolts y cadena",
-  "belays on pegs, back them up", "Stände selbst einzurichten", "soste da attrezzare").
+- `belays`: **what are the belays or anchors on the way up?** ("reuniones con dos parabolts y
+  cadena", "belays on pegs, back them up", "Stände selbst einzurichten", "soste da attrezzare").
+  A sentence that only mentions a belay as a place ("climb to the belay") is not an answer.
+- `fixed_gear`: **what gear is in place on the pitches?** ("2 clavos en el L3", "one peg and a
+  thread on pitch 2", "alle Zwischenhaken stecken"). Gear to carry is not gear in place.
+- `style`: **how is the route equipped as a whole?** The page's own phrase ("vía equipada con
+  parabolts", "semiequipada", "terrain d'aventure", "fully bolted", "clean, no fixed gear") or
+  the site's own rating row ("Qualité de l'équipement: P1").
 - `gear`: the gear to carry, copied verbatim: one contiguous passage ("juego de friends y fisureros, 12 cintas").
 - A statement about abseil stations or anchors used to get DOWN belongs to the descent, not here.
 

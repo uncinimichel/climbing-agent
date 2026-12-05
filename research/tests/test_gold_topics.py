@@ -52,8 +52,9 @@ def test_only_a_confirmed_label_puts_numbers_in_the_gold():
     e = G.expected("descent", f, TEXT, lab)
     assert e["validated"] and e["abseil_count"] == 3 and e["abseils"]["3"] == 30
     p = G.expected("protection", f, TEXT, {"protection": {"confirmed": True, "belays": ["relais sur deux spits avec chaîne"]}})
-    assert p["gear_section"] == "12 dégaines, jeu de friends." and p["statements"] is None      # statements are not scored yet
-    assert p["statements_labelled"] and not p["validated"]
+    assert p["gear_section"] == "12 dégaines, jeu de friends." and p["statements"] is None and not p["validated"]   # the old free form is not used
+    p = G.expected("protection", f, TEXT, {"protection": {"confirmed": True, "by": "human", "format": 2, "belays": ["relais sur deux spits avec chaîne"]}})
+    assert p["validated"] and p["statements"] == {"style": [], "fixed_gear": [], "belays": ["relais sur deux spits avec chaîne"]}
     assert G.expected("protection", f, TEXT, None)["statements"] is None
 
 
@@ -127,10 +128,11 @@ def test_approach_and_protection_scorers():
     g = {"route": "Voie Test", "gear_stated": True, "gear_section": "12 dégaines, jeu de friends.", "validated": True,
          "statements": {"style": ["Voie entièrement équipée."], "fixed_gear": [], "belays": ["relais sur deux spits avec chaîne"]}}
     m = p(g, rec(gear=fld("12 dégaines, jeu de friends.", "12 dégaines, jeu de friends."), protection=prot))
-    assert m["gear_found"] == 1.0 and m["gear_in_section"] == 1.0 and m["statements"] == 0.5 and not m["hard_fail"]
+    assert m["gear_found"] == 1.0 and m["gear_in_section"] == 1.0 and not m["hard_fail"]
+    assert m["statements"] == 0.5 and m["no_invented"] == 1.0        # belays answered, style missed; fixed gear rightly left empty
     empty = dict(g, statements={"style": [], "fixed_gear": [], "belays": []})
     m = p(empty, rec(gear=None, protection=prot))
-    assert m["no_invented"] == 0.0 and m["hard_fail"] and m["gear_found"] == 0.0                  # a belay the page does not describe
+    assert abs(m["no_invented"] - 2 / 3) < 1e-9 and m["hard_fail"] and m["gear_found"] == 0.0     # a belay the page does not describe
     assert "statements" not in p(dict(g, validated=False, statements=None), rec(protection=prot))
 
 
@@ -240,3 +242,25 @@ def test_a_descent_section_with_no_figure_needs_no_person_and_an_approach_headin
     c2["sections"]["approach"] = None
     assert G.triage(c2, reader(approach={"stated": "yes", "sure": True, "why": ""}))["approach"]["label"]["stated"] is None   # not judged
     assert G.triage(c2, reader(approach={"stated": "no", "sure": True, "why": ""}))["approach"]["label"]["stated"] is False
+
+
+def test_protection_is_asked_as_three_questions_on_a_calibration_set_first(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    pages = [{**card(), "id": f"c2c-{n}-fr", "half": "tuning", "descent": {"confirmed": False}, "approach": {"confirmed": False, "points": []},
+              "protection": {"confirmed": False}} for n in (1, 2)]
+    monkeypatch.setattr(G, "cards", lambda english=True: [dict(p) for p in pages])
+    monkeypatch.setattr(G, "CALIBRATION", 1)
+    reply = json.dumps({"belays": ["relais sur deux spits avec chaîne", "belays are bolted"], "fixed_gear": [], "style": ["Voie entièrement équipée."]})
+    r = G.protection_calibration(call=lambda p, m, t: reply)
+    assert r == {"pages": 1, "prefilled": 1, "stopped": None}
+    labels = store.read_json(G.LABELS)
+    (pid,) = labels
+    lab = labels[pid]["protection"]
+    assert lab["belays"] == ["relais sur deux spits avec chaîne"]             # only what is word for word on the page
+    assert lab["format"] == 2 and not lab["confirmed"] and "calibration" in lab["needs_you"]
+    assert G.protection_agreement()["pages"] == 0                              # nothing a person answered yet
+    G.save({"id": pid, "protection": {**lab, "belays": ["relais sur deux spits"], "style": [], "confirmed": True, "touched": True}})
+    a = G.protection_agreement()
+    assert a["pages"] == 1 and a["questions"]["belays"] == {"same": 1, "different": 0}
+    assert a["questions"]["style"] == {"same": 0, "different": 1} and a["questions"]["fixed_gear"] == {"same": 1, "different": 0}
+    assert store.read_json(G.LABELS)[pid]["protection"]["format"] == 2 and store.read_json(G.LABELS)[pid]["protection"]["by"] == "human"

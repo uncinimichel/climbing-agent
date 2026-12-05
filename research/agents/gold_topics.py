@@ -254,9 +254,11 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
             e["stated"] = lab["stated"]
         return e
     sec = f["sections"]["gear"]
-    # the statements are NOT scored yet (see PASS_TOPICS): only the site's own gear section is
-    return {"route": f["route"], "gear_stated": True if sec else None, "gear_section": sec, "validated": False,
-            "statements": None, "statements_labelled": ok}
+    # the three questions are scored only where a PERSON answered them in the new form
+    # (PROTECTION_FORMAT); the free-form labels of 2026-12-04 are not used
+    answered = ok and lab.get("format") == PROTECTION_FORMAT and lab.get("by") == "human"
+    return {"route": f["route"], "gear_stated": True if sec else None, "gear_section": sec, "validated": answered,
+            "statements": {k: lab.get(k) or [] for k in ("style", "fixed_gear", "belays")} if answered else None}
 
 
 def more_multipitch(have: set[str]) -> list[dict]:
@@ -564,6 +566,130 @@ def triage(card: dict, read: dict | None) -> dict:
     return out
 
 
+# --- protection as narrow questions (Michel, 2026-12-05) -------------------------------------
+# "List the protection statements" was not a question two readers answer alike. It is now
+# three questions with one kind of answer each, a passage of the page or "not stated":
+#   belays       what the belays on the way up are ("two bolts with a chain", "build your own")
+#   fixed_gear   gear in place on the pitches ("2 pegs on pitch 3")
+#   style        how the route is equipped overall: the page's phrase or the site's rating (P1)
+# (the gear to carry is the site's own gear section and needs no person).
+# A person first answers them on a small CALIBRATION set; only when the second reader is
+# seen to agree with the person there may it be trusted on the other pages.
+PROTECTION_FORMAT = 2
+CALIBRATION = 20
+PROTECTION_READS = f"{GOLD}/topics-protection-reader.json"
+PROTECTION_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["belays", "fixed_gear", "style"],
+                     "properties": {k: {"type": "array", "items": {"type": "string"}} for k in ("belays", "fixed_gear", "style")}}
+PROTECTION_PROMPT = """# Three questions about how one climbing route is protected
+
+You read one page about ONE climbing route. Answer three questions by copying passages
+WORD FOR WORD from the page (each one short contiguous passage). When the page does not
+say, the answer is an empty list. Never answer from the grade, the area or what such routes
+usually are; never write a word the page does not use.
+
+- `belays`: what are the belays or anchors on the way UP? ("relais sur deux spits avec
+  chaîne", "belays on pegs, back them up", "Stände selbst einzurichten"). A sentence that
+  only mentions a belay as a place ("climb to the belay") does not answer the question.
+  Abseil stations for the way down do not count.
+- `fixed_gear`: what gear is in place ON THE PITCHES? ("2 clavos en el L3", "3 bolts",
+  "alle Zwischenhaken stecken"). Gear to carry does not count; a first ascent does not count.
+- `style`: how is the route equipped as a whole? The page's own phrase ("vía equipada",
+  "fully bolted", "terrain d'aventure", "partly equipped") or the site's own rating row
+  ("Qualité de l'équipement: P1").
+
+## The page
+
+```json
+{{input}}
+```
+
+## Output
+
+Reply with one JSON document only, valid against this schema:
+
+```json
+{{output_schema}}
+```
+"""
+
+
+def calibration_ids() -> list[str]:
+    """The pages a person answers the protection questions on first: tuning half, with the
+    most protection wording, so the questions are tested where there is something to find."""
+    out = []
+    for c in cards(english=False):
+        if c["half"] == "tuning":
+            out.append((-len(MENTIONS["protection"].findall(c["text"])), c["id"]))
+    return [i for _, i in sorted(out)[:CALIBRATION]]
+
+
+def protection_read(card: dict, call=None) -> dict | None:
+    """A focused reader's answers to the three questions, kept only where word for word on
+    the page (cached). A starting point for the person, never gold."""
+    from research.core import agents
+    from research.core.schemas import errors
+    reads = store.read_json(PROTECTION_READS) if store.exists(PROTECTION_READS) else {}
+    if card["id"] not in reads:
+        text = (call or agents.claude_call)(agents.render(PROTECTION_PROMPT, {"route": card["route"], "page_text": card["text"][:14000]},
+                                                          PROTECTION_SCHEMA), READER_MODEL, [])
+        try:
+            out = agents.parse(text)
+        except (ValueError, IndexError):
+            return None
+        if errors(PROTECTION_SCHEMA, out):
+            return None
+        page = ws(card["text"])
+        reads = store.read_json(PROTECTION_READS) if store.exists(PROTECTION_READS) else {}
+        reads[card["id"]] = {k: [x.strip() for x in out[k] if ws(x) and ws(x) in page] for k in ("belays", "fixed_gear", "style")}
+        store.write_json(PROTECTION_READS, reads)
+    return reads[card["id"]]
+
+
+def protection_calibration(call=None) -> dict:
+    """Prefill the calibration pages with the focused reader's answers and queue them for
+    the person. A page the person already answered in the new form is left alone."""
+    from research.core import agents
+    want, done = set(calibration_ids()), 0
+    for c in cards(english=False):
+        if c["id"] not in want:
+            continue
+        labels = read_labels()
+        lab = labels.get(c["id"]) or {}
+        if (lab.get("protection") or {}).get("format") == PROTECTION_FORMAT and (lab["protection"].get("by") == "human"):
+            continue
+        try:
+            read = protection_read(c, call)
+        except agents.UsageLimitError as e:
+            return {"pages": len(want), "prefilled": done, "stopped": str(e)}
+        lab["protection"] = {**(read or {"belays": [], "fixed_gear": [], "style": []}), "confirmed": False, "format": PROTECTION_FORMAT,
+                             "needs_you": "calibration: answer the three protection questions on this page", "by": None}
+        lab.setdefault("note", "")
+        labels[c["id"]] = lab
+        store.write_json(LABELS, labels)
+        done += 1
+    return {"pages": len(want), "prefilled": done, "stopped": None}
+
+
+def protection_agreement() -> dict:
+    """How often the focused reader gave the person's answer on the calibration pages, per
+    question: same = both empty, or one of the reader's passages overlaps one of the person's."""
+    labels = read_labels()
+    reads = store.read_json(PROTECTION_READS) if store.exists(PROTECTION_READS) else {}
+    out = {k: {"same": 0, "different": 0} for k in ("belays", "fixed_gear", "style")}
+    n = 0
+    for i, lab in labels.items():
+        p = lab.get("protection") or {}
+        if p.get("format") != PROTECTION_FORMAT or p.get("by") != "human" or not p.get("confirmed") or i not in reads:
+            continue
+        n += 1
+        for k in out:
+            mine, theirs = p.get(k) or [], reads[i].get(k) or []
+            same = (not mine and not theirs) or any(ws(a).lower() in ws(b).lower() or ws(b).lower() in ws(a).lower()
+                                                    for a in mine for b in theirs)
+            out[k]["same" if same else "different"] += 1
+    return {"pages": n, "questions": out}
+
+
 def in_audit(item_id: str, topic: str) -> bool:
     import hashlib
     return int(hashlib.sha256(f"audit:{item_id}:{topic}".encode()).hexdigest(), 16) % AUDIT_SHARE == 0
@@ -636,8 +762,9 @@ def save(entry: dict) -> None:
 
     def who(o):
         """A topic the person touched on the sheet is theirs from then on."""
-        return {"by": "human"} if o.get("touched") or o.get("by") == "human" else \
-            {k: o[k] for k in ("by", "needs_you", "audit") if k in o}
+        if o.get("touched") or o.get("by") == "human":
+            return {"by": "human"}
+        return {k: o[k] for k in ("by", "needs_you", "audit") if k in o}
 
     def pts(v):
         """Coordinates a person typed, kept as "lat, lng" strings; anything else is dropped."""
@@ -651,7 +778,8 @@ def save(entry: dict) -> None:
                     "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed")), **who(d)},
         "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed")), **who(a)},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
-                       "confirmed": bool(p.get("confirmed")), **who(p)},
+                       "confirmed": bool(p.get("confirmed")), **who(p),
+                       **({"format": PROTECTION_FORMAT} if p.get("format") == PROTECTION_FORMAT else {})},
         "note": str(entry.get("note") or "")}
     store.write_json(LABELS, labels)
 
@@ -696,12 +824,17 @@ def serve(port: int = 8767) -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["build", "serve", "translate", "second-pass"])
+    ap.add_argument("what", choices=["build", "serve", "translate", "second-pass", "protection-calibration", "protection-agreement"])
     ap.add_argument("--port", type=int, default=8767)
     ap.add_argument("--wait", action="store_true", help="when the usage limit stops the run, wait for the reset and resume by itself")
     a = ap.parse_args()
     if a.what == "build":
         print(json.dumps(build(), indent=1))
+    elif a.what == "protection-agreement":
+        print(json.dumps(protection_agreement(), indent=1))
+    elif a.what == "protection-calibration":
+        from research.core import limits
+        print(json.dumps(limits.until_done(protection_calibration) if a.wait else protection_calibration()))
     elif a.what in ("translate", "second-pass"):
         from research.core import limits
         step = translate if a.what == "translate" else second_pass

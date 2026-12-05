@@ -19,7 +19,7 @@ main{max-width:1280px;margin:0 auto;padding:16px 24px 80px}
 .en{border-left:3px solid var(--acc);padding:6px 10px;font-size:13.5px;margin:-2px 0 8px;background:var(--accbg);border-radius:0 6px 6px 0;white-space:pre-wrap}
 .en .lab{display:block;font-size:11.5px;color:var(--mute);margin-bottom:2px}.en .miss{display:block;color:var(--bad);font-size:12.5px;margin-top:4px;font-weight:600}
 .enl{font-size:12.5px;color:var(--mute);margin:-2px 0 6px}.enl div{margin:2px 0}.tabs{display:flex;gap:6px;margin-bottom:6px}.tabs button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc)}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:13.5px}.row label{color:var(--mute);min-width:140px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:13.5px}.row label{color:var(--mute);min-width:140px}.row.q label{color:var(--ink);font-weight:600;min-width:0}
 input[type=text],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 input.s{width:90px}input.m{width:220px}textarea{width:100%;min-height:54px;font-size:13px}
 button{font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:5px 12px;cursor:pointer}
@@ -43,7 +43,7 @@ button.ok{background:var(--acc);border-color:var(--acc);color:var(--card);font-w
 <li><b>Is it stated?</b> "yes" when the page tells you how to get down (or how to approach); "no" when it says nothing at all; "not judged" when it is only hinted at.</li>
 <li><b>Approach.</b> Confirm that the yellow box really is the approach (and the parking) of this route.</li>
 <li><b>Coordinates.</b> Only a latitude and longitude the page itself states, for the parking or the start of the route (under Approach) or for an abseil anchor or the way down (under Descent). Write them as <code>46.6189, 12.3027</code>. Leave blank when the page states none. Topos are pictures and are not labelled here.</li>
-<li><b>Protection.</b> One statement per line, copied from the page: <b>style</b> is how the route as a whole is protected ("fully bolted", "partly equipped", "no fixed gear"); <b>fixed gear</b> is gear in place on the pitches ("2 pegs on pitch 3"); <b>belays</b> is what the belays are ("belays on two bolts with a chain", "build your own"). Delete lines that are not about this route's protection; add what is missing. Nothing stated means leave it empty: never write "trad" yourself.</li>
+<li><b>Protection.</b> Three questions, on a few pages first (they are marked "Needs you: calibration"). Answer each by copying the passage from the page that answers it, one per line, and leave it <b>empty when the page does not say</b>. <b>1. Belays</b>: what the belays on the way up are ("two bolts with a chain", "build your own"); a sentence that only mentions a belay as a place does not count. <b>2. Fixed gear</b>: gear in place on the pitches ("2 pegs on pitch 3"); gear to carry and first ascents do not count. <b>3. Equipped overall</b>: the page's own phrase ("fully bolted", "partly equipped") or the site's rating row ("Qualité de l'équipement: P1"). The boxes are pre-filled by a model: delete what does not answer the question. Never write "trad" yourself.</li>
 <li><b>English.</b> Pages in French, German or Spanish show a green English box under each yellow one, and the page text has an "English" tab. It is a machine translation to help you read: copy statements from the <b>original</b>, and when a red line says the translation lost a number, trust the original.</li>
 <li><b>What you see by default.</b> A second, larger model has filled the same form on every page. Where it was sure and the code checks agreed, the topic is accepted without you. You are shown only the topics marked <b>Needs you</b> (with the reason) and one accepted topic in ten marked <b>Audit</b>, so we can measure how often the shortcut is wrong. Untick "only what needs me" to see everything.</li>
 <li>Pages marked <b>held back</b> are the test half: you may read them, the agents and I may not.</li></ul></details>
@@ -88,7 +88,7 @@ function card(c) {
     $('button', { 'aria-pressed': String(v === showEn), on: { click: e => { showEn = v; textBox.textContent = v ? c.english.text : c.text; for (const b of e.target.parentNode.children) b.setAttribute('aria-pressed', String(b === e.target)); } } }, t))) : null;
   const enLines = (o, k) => c.english ? $('div', { class: 'enl' }, (o[k] || []).filter(s => c.english.statements[s]).map(s => $('div', {}, '→ ' + c.english.statements[s]))) : null;
   const inp = (o, k, cls, ph, changed) => $('input', { type: 'text', class: cls, value: o[k] ?? '', placeholder: ph, 'aria-label': k, on: { change: e => { o[k] = e.target.value; changed(); } } });
-  const lines = (o, k, changed) => $('textarea', { 'aria-label': k, placeholder: 'one statement per line, copied from the page', on: { change: e => { o[k] = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); changed(); } } }, (o[k] || []).join('\n'));
+  const lines = (o, k, changed) => $('textarea', { 'aria-label': k, placeholder: 'copy the passage from the page, one per line; leave empty when the page does not say', on: { change: e => { o[k] = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); changed(); } } }, (o[k] || []).join('\n'));
   const ptsInput = (o, ch) => $('input', { type: 'text', class: 'm', value: (o.points || []).join('; '), placeholder: 'none stated', 'aria-label': 'coordinates', on: { change: e => { o.points = e.target.value.split(';').map(x => x.trim()).filter(Boolean); ch(); } } });
   const abs = o => Object.keys(o.abseils || {}).sort((a, b) => a - b).map(k => o.abseils[k]).join(', ');
   return $('div', { class: 'card' },
@@ -104,9 +104,10 @@ function card(c) {
           $('div', { class: 'row' }, $('label', {}, 'Is an approach stated?'), statedSel(o, ch), c.approach_time ? $('span', { class: 'hint' }, `the page's box shows ${c.approach_time}`) : null),
           $('div', { class: 'row' }, $('label', {}, 'Coordinates stated'), ptsInput(o, ch), $('span', { class: 'hint' }, `parking or start of the route; "lat, lng". ${c.coordinates_on_page ? 'This page shows coordinate numbers.' : 'No coordinate numbers found on this page.'}`))]),
         block(c, 'protection', 'Protection and gear', c.sections.gear, (o, ch) => [
-          $('div', { class: 'row' }, $('label', {}, 'Style (whole route)')), lines(o, 'style', ch), enLines(o, 'style'),
-          $('div', { class: 'row' }, $('label', {}, 'Fixed gear on the pitches')), lines(o, 'fixed_gear', ch), enLines(o, 'fixed_gear'),
-          $('div', { class: 'row' }, $('label', {}, 'Belays')), lines(o, 'belays', ch), enLines(o, 'belays')]),
+          o.format === 2 ? null : $('p', { class: 'none' }, 'Protection is being asked in a new, narrower form on a few pages first. This page is not one of them yet: nothing to do here.'),
+          $('div', { class: 'row q' }, $('label', {}, '1. What are the belays on the way up?')), lines(o, 'belays', ch), enLines(o, 'belays'),
+          $('div', { class: 'row q' }, $('label', {}, '2. What gear is in place on the pitches?')), lines(o, 'fixed_gear', ch), enLines(o, 'fixed_gear'),
+          $('div', { class: 'row q' }, $('label', {}, '3. How is the route equipped overall?')), lines(o, 'style', ch), enLines(o, 'style')]),
         $('input', { type: 'text', style: 'width:100%', placeholder: 'Note (optional): anything unclear, or why a topic should not be used', value: c.note, on: { change: e => { c.note = e.target.value; save(c); } } }))));
 }
 const needsMe = c => ['descent', 'approach', 'protection'].some(t => c[t].needs_you || (c[t].audit && c[t].by === 'second reader'));

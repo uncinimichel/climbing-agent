@@ -7,10 +7,11 @@ output    {"records": [native records]}
 
 gear_found       gold has a gear section: the agent returned the gear to carry
 gear_in_section  the agent's gear passage lies inside that section
-statements       validated gold only: share of the person's statements that the agent
-                 returned (its quote overlaps the statement), over the three lists
-no_invented      validated gold only, and the person listed none at all: the agent
-                 returned no protection statement
+statements       a person answered the three questions (belays, fixed gear, equipped
+                 overall): share of the questions the page answers for which the agent
+                 returned a passage that overlaps the person's
+no_invented      share of the questions the page does NOT answer for which the agent
+                 returned nothing
 hard_fail        validated gold with no belay statement, and the agent states one
                  (a belay that the page does not describe)
 """
@@ -49,12 +50,12 @@ def score(expected: dict, output) -> dict:
             m["gear_in_section"] = 1.0 if ws(gear) in ws(expected.get("gear_section")) else 0.0
     if expected.get("validated") and expected.get("statements") is not None:
         gold = expected["statements"]
-        total = sum(len(gold.get(p) or []) for p in PARTS)
-        if total:
-            hit = sum(1 for p in PARTS for g in gold.get(p) or [] if any(overlap(g, v) or overlap(g, q) for v, q in said[p]))
-            m["statements"] = hit / total
-        else:
-            m["no_invented"] = 0.0 if any(said.values()) else 1.0
+        asked = [p for p in PARTS if gold.get(p)]              # questions the page answers
+        silent = [p for p in PARTS if not gold.get(p)]         # questions the page does not answer
+        if asked:
+            m["statements"] = sum(1 for p in asked if any(overlap(g, v) or overlap(g, q) for g in gold[p] for v, q in said[p])) / len(asked)
+        if silent:
+            m["no_invented"] = sum(1 for p in silent if not said[p]) / len(silent)
         hard = not (gold.get("belays") or []) and bool(said["belays"])
     m["hard_fail"] = hard
     return m
