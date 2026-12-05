@@ -35,10 +35,12 @@ import re
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import ActionError, action, require_human
 from research.core.schemas import SchemaError
-from research.stages import audit, review
+from research.stages import audit, extract, review
 
 CALL = None
 STAGE = "verify"
+# facts whose value must be the source's own words, word for word in the quote
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\])$")
 RED = ("quote_missing", "verifier_differs", "verifier_failed", "sources_disagree", "alarm", "rock_differs")
 AMBER = ("one_source", "compare_words")
 PITCH_SAFETY = ("length",)          # pitch fields that are safety facts
@@ -221,6 +223,12 @@ def check(research_id: str, draft: dict, *, model: str | None = None, call=None)
             v.update(verdict="quote_missing", reason="the quote is not in the stored page")
         elif clash:      # caught by code: no model is asked, and none can talk it away
             v.update(verdict="wrong_field", reason=clash + " (checked by code)")
+        elif OWN_WORDS.match(f["path"]) and isinstance(f["value"], str) and not extract.words_in(f["value"], f["quote"]):
+            # a way down, a station, a belay: the value must be the source's own words. A
+            # translation or a summary of the quote is not ("walk down the east ridge" for
+            # "si scende a piedi per la cresta est"), however faithful it reads to a model.
+            v.update(verdict="not_supported", reason="the value is not the source's own words in its quote: a translation or "
+                                                     "summary is not a stated fact (checked by code)")
         elif f["meaning"] is None:
             v.update(verdict="error", reason=f"no stated meaning for {f['path']}: it cannot be verified")
         else:

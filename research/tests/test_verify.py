@@ -190,3 +190,14 @@ def test_pitch_lengths_that_do_not_add_up_and_a_wrong_abseil_count_raise_alarms(
     assert any("add up to 85 m" in t and "200 m" in t for t in texts)
     assert any("abseil count (3) differs from the abseils listed (2)" in t for t in texts)
     assert verify.number_of({"value": 100, "unit": "ft"}) == 30.5 and verify.number_of("two bolts") is None
+
+
+def test_a_translated_way_down_is_refused_by_code_whatever_the_verifier_says(monkeypatch):
+    d = make(abseil_b=50)
+    d["fields"]["descent.methods.1"]["candidates"][0]["original"] = fld("walk down the route", "abseil the route", CAP_A)
+    d["fields"]["descent.methods.1"]["candidates"][0]["value"] = "walk down the route"
+    store.write_json(f"{P}/draft/{CRAG}/{ROUTE}.json", d)
+    r = run(monkeypatch)                                   # the fake verifier supports everything
+    row = rows()["descent.methods.1"]
+    assert row["shown_status"] == "verifier_differs" and "own words" in row["values"][0]["reason"]
+    assert r["agent_calls"] == 7                           # that claim never reached the model

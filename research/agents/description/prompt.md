@@ -33,8 +33,12 @@ Return one entry for every route the page describes (rules below), named exactly
   with its quote. It may name the kind (trad or "terrain d'aventure", sport or "deportiva",
   bouldering, aid or "artificial", top rope, deep water solo or "psicobloc", alpine, ice,
   mixed, snow, via ferrata or "Klettersteig", scrambling) and whether it is one pitch or
-  several ("couenne", "grande voie", "via lunga", "Mehrseillängen", "big wall"). When the
-  page names two things ("multi-pitch sport"), copy the passage that holds both.
+  several ("couenne", "grande voie", "via lunga", "Mehrseillängen", "big wall"). The value
+  must stand word for word inside its quote, as ONE contiguous passage: never join words
+  from two rows or two sentences ("Activités: escalade" and "Type de voie: grande voie"
+  are two rows; give "grande voie", the row that names the kind or the form, not
+  "escalade, grande voie"). When one passage names two things ("multi-pitch sport"), copy
+  that passage.
   **Only words the page uses.** Never work it out from the grade, the gear, the bolts or
   the area: a page that does not name it gives null.
 - `history`: the page's account of the route's history, copied verbatim as one contiguous
