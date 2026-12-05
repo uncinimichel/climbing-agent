@@ -30,23 +30,62 @@ from research.core.schemas import validate
 
 AGENT_CALL = None  # None = the claude command
 
-LENSES = {
-    "it": {"crags": "{names} arrampicata vie relazione", "guidebooks": "{names} guida arrampicata libro",
-           "forums": "{names} arrampicata forum", "social": "{names} arrampicata video",
-           "access": "{names} arrampicata chiusura divieto frana"},
-    "de": {"crags": "{names} Klettern Route Topo Beschreibung", "guidebooks": "{names} Kletterführer",
-           "forums": "{names} Klettern Forum Tourenbericht", "social": "{names} Klettern Video",
-           "access": "{names} Klettern Sperrung Felssturz"},
-    "fr": {"crags": "{names} escalade voies topo", "guidebooks": "{names} topo guide escalade livre",
-           "forums": "{names} escalade forum", "social": "{names} escalade vidéo",
-           "access": "{names} escalade interdiction fermeture éboulement"},
-    "es": {"crags": "{names} escalada vías croquis reseña", "guidebooks": "{names} guía escalada libro",
-           "forums": "{names} escalada foro", "social": "{names} escalada vídeo",
-           "access": "{names} escalada prohibido cierre regulación"},
-    "en": {"crags": "{names} rock climbing routes topo", "guidebooks": "{names} climbing guidebook",
-           "forums": "{names} climbing forum trip report", "social": "{names} climbing video",
-           "access": "{names} climbing access closure rockfall"},
+# The searches of one survey, per language. Each lens is one search; {names} is the place's
+# names joined with OR. Widened on 2026-12-05 after Michel's look at Tre Cime ("it is
+# missing sources and books, also no research to the social"): the first survey asked one
+# generic question per topic, found one video and folded two books of one shop into one lead.
+#   sources   crags, topos, reports, clubs, forums, access
+#   books     guidebooks, publishers (the guidebook publishers of that language, by name), old_guides
+#   social    social (video), youtube, instagram, facebook, reddit: a search engine's results
+#             for that platform. Nothing is fetched from a platform that needs a login or
+#             forbids it (site_permissions.json): the result itself is the lead.
+_WORDS = {
+    "it": {"climb": "arrampicata", "crags": "arrampicata vie relazione", "topos": "arrampicata schizzo tracciato via topo",
+           "reports": "relazione salita via alpinismo", "clubs": "guide alpine OR CAI relazioni vie",
+           "forums": "arrampicata forum", "access": "arrampicata chiusura divieto frana",
+           "guidebooks": "guida arrampicata libro", "old_guides": "guida alpinistica monti d'Italia vie storiche",
+           "publishers": "guida arrampicata Versante Sud OR Idea Montagna OR Tabacco OR \"Guida dei Monti d'Italia\"",
+           "social": "arrampicata video"},
+    "de": {"climb": "Klettern", "crags": "Klettern Route Topo Beschreibung", "topos": "Klettern Topo Routenskizze Anstiegsblatt",
+           "reports": "Tourenbericht Klettertour", "clubs": "Bergführer OR Alpenverein Kletterrouten",
+           "forums": "Klettern Forum Tourenbericht", "access": "Klettern Sperrung Felssturz",
+           "guidebooks": "Kletterführer", "old_guides": "Alpenvereinsführer Kletterführer Auflage",
+           "publishers": "Kletterführer Panico OR Rother OR Lobo OR Alpinverlag OR Versante Sud",
+           "social": "Klettern Video"},
+    "fr": {"climb": "escalade", "crags": "escalade voies topo", "topos": "escalade topo croquis tracé voie",
+           "reports": "récit sortie grande voie compte rendu", "clubs": "bureau des guides OR club alpin voies escalade",
+           "forums": "escalade forum", "access": "escalade interdiction fermeture éboulement",
+           "guidebooks": "topo guide escalade livre", "old_guides": "topo guide alpinisme ancien édition",
+           "publishers": "topo escalade Glénat OR Olizane OR Vamos OR FFME OR \"JMEditions\"",
+           "social": "escalade vidéo"},
+    "es": {"climb": "escalada", "crags": "escalada vías croquis reseña", "topos": "escalada croquis reseña vía trazado",
+           "reports": "reseña ascensión vía larga actividad", "clubs": "guías de montaña OR club alpino vías escalada",
+           "forums": "escalada foro", "access": "escalada prohibido cierre regulación",
+           "guidebooks": "guía escalada libro", "old_guides": "guía de escalada edición antigua",
+           "publishers": "guía escalada Desnivel OR Supercrack OR \"Ediciones Sua\" OR Rockfax",
+           "social": "escalada vídeo"},
+    "en": {"climb": "climbing", "crags": "rock climbing routes topo", "topos": "climbing topo route line diagram",
+           "reports": "climbing trip report", "clubs": "mountain guides OR alpine club climbing routes",
+           "forums": "climbing forum trip report", "access": "climbing access closure rockfall",
+           "guidebooks": "climbing guidebook", "old_guides": "climbing guide book out of print edition",
+           "publishers": "climbing guidebook Rockfax OR Cicerone OR \"Alpine Club\" OR \"Versante Sud\" OR Vertebrate",
+           "social": "climbing video"},
 }
+PLATFORMS = {"youtube": "youtube.com", "instagram": "instagram.com", "facebook": "facebook.com", "reddit": "reddit.com"}
+LENS_GROUPS = {"sources": ("crags", "topos", "reports", "clubs", "forums", "access"),
+               "books": ("guidebooks", "publishers", "old_guides"),
+               "social": ("social", *PLATFORMS)}
+LENS_ORDER = tuple(x for g in LENS_GROUPS.values() for x in g)
+
+
+def _lenses(words: dict) -> dict:
+    out = {k: "{names} " + words[k] for k in LENS_ORDER if k in words}
+    out.update({k: f"site:{site} {{names}} {words['climb']}" for k, site in PLATFORMS.items()})
+    return {k: out[k] for k in LENS_ORDER}
+
+
+LENSES = {lang: _lenses(w) for lang, w in _WORDS.items()}
+JUDGE_CHUNK = 40      # search results the survey agent judges in one call
 URL_KINDS = ("database", "website", "social", "search_result")
 OPEN = ("found", "approved", "parked", "rejected", "failed")
 MAX_ALSO = 8
@@ -117,6 +156,18 @@ def new_lead(*, kind, title, url, language, actor, run=None, found_via=None, rou
     return lead
 
 
+_BOOK_NOISE = ("jetzt kaufen", "buy now", "acquista", "acheter", "comprar", "guidebook", "climbing guide", "kletterfuhrer",
+               "guida", "topo", "guide", "book", "libro", "buch", "livre")
+
+
+def _book_key(title: str) -> str:
+    """A book's title without the shop's words, so the same book in two shops is one lead."""
+    t = ids.slug(title.split("|")[0])
+    for w in _BOOK_NOISE:
+        t = t.replace(ids.slug(w), " ")
+    return "-".join(x for x in t.replace("-", " ").split() if x)
+
+
 def merge(doc: dict, lead: dict, *, by_domain: bool = True) -> str:
     """Add lead unless it is already there. Returns "new", "same" or "merged" (the URL
     noted on the existing lead of the same site). Existing leads keep their state."""
@@ -126,6 +177,19 @@ def merge(doc: dict, lead: dict, *, by_domain: bool = True) -> str:
             return "same"
         if lead.get("isbn") and old.get("isbn") == lead["isbn"]:
             return "same"
+    if lead["kind"].startswith("book"):   # one lead per BOOK: a shop sells many, and many shops sell one
+        key = _book_key(lead["title"])
+        for old in doc["leads"]:
+            if old["kind"].startswith("book") and _book_key(old["title"]) == key:
+                line = f"also: {url}" if url else ""
+                notes = old.get("notes") or ""
+                if line and line not in notes and notes.count("also: ") < MAX_ALSO:
+                    old["notes"] = (notes + "\n" + line).strip()
+                if lead.get("isbn") and not old.get("isbn"):
+                    old["isbn"] = lead["isbn"]
+                return "merged"
+        doc["leads"].append(lead)
+        return "new"
     if url and by_domain and lead["kind"] != "social":
         dom = search.domain_of(url)
         for old in doc["leads"]:
@@ -327,7 +391,8 @@ def place_names(brief: dict) -> list[str]:
                 "properties": {**RID,
                                "backend": {"type": "string", "description": "search backend: agent (default) or serpapi"},
                                "languages": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]{2,3}$"}},
-                               "lenses": {"type": "array", "items": {"enum": ["crags", "guidebooks", "forums", "social", "access"]}},
+                               "lenses": {"type": "array", "items": {"enum": list(LENS_ORDER) + list(LENS_GROUPS)},
+                                          "description": "which searches to run (default all): a lens, or a group: sources, books, social"},
                                "num": {"type": "integer", "minimum": 1, "maximum": 20},
                                "max_extra_searches": {"type": "integer", "minimum": 0, "maximum": 20},
                                "ungated": {"type": "boolean", "description": "run although the survey agent has not passed its test-split eval; output is stamped gate=ungated"}}})
@@ -344,13 +409,14 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
     doc = _load(research_id)
     defaults = add_defaults(doc, brief, actor, run)
     name_q = " OR ".join(f'"{n}"' for n in names)
+    wanted = {x for l in (lenses or []) for x in LENS_GROUPS.get(l, (l,))}
 
     searches, refusals, judged_all, errors = [], [], [], []
     tally = {"new": 0, "same": 0, "merged": 0, "junk": 0}
     for lang in langs:
         results, seen = [], set()
         for lens, tmpl in LENSES.get(lang, LENSES["en"]).items():
-            if lenses and lens not in lenses:
+            if wanted and lens not in wanted:
                 continue
             q = tmpl.format(names=name_q)
             try:
@@ -369,17 +435,21 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
                 if n not in seen:
                     seen.add(n)
                     results.append({**r, "query": q, "lang": lang, "lens": lens, "_capture": cap})
-        inp = {"place": {"name": names[0], "names": names[1:], "region": brief["place"].get("region"),
-                         "country": brief["place"].get("country"),
-                         "country_code": brief["place"].get("country_code"),
-                         "lat": brief["place"].get("lat"), "lon": brief["place"].get("lon")},
-               "languages": [lang], "max_extra_searches": max_extra_searches,
-               "results": [{k: v for k, v in r.items() if k != "_capture"} for r in results]}
-        try:
-            out = agents.run_agent("survey", inp, call=AGENT_CALL)
-        except Exception as e:
-            errors.append(f"survey agent {lang}: {type(e).__name__}: {e}")
-            continue
+        place = {"name": names[0], "names": names[1:], "region": brief["place"].get("region"),
+                 "country": brief["place"].get("country"), "country_code": brief["place"].get("country_code"),
+                 "lat": brief["place"].get("lat"), "lon": brief["place"].get("lon")}
+        rows = [{k: v for k, v in r.items() if k != "_capture"} for r in results]
+        chunks = [rows[i:i + JUDGE_CHUNK] for i in range(0, len(rows), JUDGE_CHUNK)] or [[]]
+        out = {"leads": []}
+        for n, chunk in enumerate(chunks):   # the agent looks for what is missing only once it has seen the last part
+            inp = {"place": place, "languages": [lang], "results": chunk,
+                   "max_extra_searches": max_extra_searches if n == len(chunks) - 1 else 0}
+            try:
+                out["leads"] += agents.run_agent("survey", inp, call=AGENT_CALL)["leads"]
+            except agents.UsageLimitError:
+                raise
+            except Exception as e:
+                errors.append(f"survey agent {lang} part {n + 1} of {len(chunks)}: {type(e).__name__}: {e}")
         by_url = {ids.normalise_url(r["url"]): r for r in results}
         for j in out["leads"]:
             judged_all.append({**j, "search_lang": lang})

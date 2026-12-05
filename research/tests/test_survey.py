@@ -202,7 +202,7 @@ def test_unknown_backend_and_budget_refusal_is_reported(offline, monkeypatch):
         raise search.SearchBudgetError("daily search limit reached")
     monkeypatch.setitem(search.BACKENDS, "fake", broke)
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["en"])
-    assert len(r["refusals"]) == 5 and r["searches"] == 0
+    assert len(r["refusals"]) == len(survey.LENSES["en"]) and r["searches"] == 0
 
 
 def test_survey_agent_folder_and_scorer():
@@ -221,3 +221,52 @@ def test_survey_agent_folder_and_scorer():
     first = json.loads(store.read_bytes("_gold/survey/items.jsonl").decode().splitlines()[0])
     agents_input_errors = __import__("research.core.schemas", fromlist=["errors"]).errors(a["input_schema"], first["input"])
     assert agents_input_errors == []
+
+
+def test_the_survey_asks_for_sources_books_and_each_social_platform(offline):
+    """Michel, 2026-12-05: "it is missing sources and books, also no research to the social"."""
+    rid = new_research()
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"])
+    asked = [q for q, _ in offline]
+    assert r["searches"] == len(survey.LENS_ORDER) == len(asked)
+    names = '"Tre Cime di Lavaredo" OR "Drei Zinnen"'
+    for site in ("youtube.com", "instagram.com", "facebook.com", "reddit.com"):
+        assert f"site:{site} {names} arrampicata" in asked
+    assert any("Versante Sud" in q for q in asked) and any("relazione salita" in q for q in asked)
+    assert set(survey.LENS_ORDER) == {x for g in survey.LENS_GROUPS.values() for x in g}
+    for lang, lenses in survey.LENSES.items():        # every language asks every question
+        assert list(lenses) == list(survey.LENS_ORDER), lang
+    # a group name runs that group only (the searches themselves are already recorded, so none is made again)
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["social"])
+    assert r["searches"] == len(survey.LENS_GROUPS["social"]) and len(asked) == len(offline)
+
+
+def test_one_lead_per_book_and_two_books_of_one_shop_stay_two(offline):
+    doc = {"research_id": "x", "leads": []}
+
+    def book(title, url, isbn=None):
+        return survey.new_lead(kind="book_to_buy", title=title, url=url, language="de", actor=AGENT, isbn=isbn)
+    assert survey.merge(doc, book("Drei Zinnen (Versante Sud)", "https://shop-a.example/drei-zinnen")) == "new"
+    # the same book in another shop is the same lead, with the other address noted
+    assert survey.merge(doc, book("Drei Zinnen (Versante Sud) - jetzt kaufen | shop-b", "https://shop-b.example/x", "9788855470000")) == "merged"
+    assert "also: https://shop-b.example/x" in doc["leads"][0]["notes"] and doc["leads"][0]["isbn"] == "9788855470000"
+    # another book of the first shop is another lead (it used to be folded into the first by its site)
+    assert survey.merge(doc, book("Dolomiten Sextener Dolomiten (Rother, 1988)", "https://shop-a.example/sexten")) == "new"
+    assert len(doc["leads"]) == 2
+
+
+def test_many_results_are_judged_in_parts_and_only_the_last_part_may_search(offline, monkeypatch):
+    monkeypatch.setattr(survey, "JUDGE_CHUNK", 3)
+    seen = []
+
+    def counting(prompt, model, tools):
+        inp = json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])
+        seen.append((len(inp["results"]), inp["max_extra_searches"]))
+        return judge(prompt, model, tools)
+    monkeypatch.setattr(survey, "AGENT_CALL", counting)
+    rid = new_research()
+    r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    total = len(RESULTS["it"])
+    assert sum(n for n, _ in seen) == total and all(n <= 3 for n, _ in seen) and len(seen) > 1
+    assert [x for _, x in seen] == [0] * (len(seen) - 1) + [3]
+    assert not r["errors"] and "https://www.climb-it.example/tre-cime" in leads(rid)
