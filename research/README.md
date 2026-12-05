@@ -178,7 +178,7 @@ like every other mark.
 ### Independent topic agents (the reader "topics")
 
 Decided by Michel on 2026-12-04: every topic is its own agent, on a cheaper model, so any
-one can be tuned, scored and replaced alone. `research/stages/topics.py` runs six agents
+one can be tuned, scored and replaced alone. `research/stages/topics.py` runs seven agents
 side by side on the same cleaned page text and joins their answers by route name:
 
 | Agent | Its one job | Gold today |
@@ -189,6 +189,7 @@ side by side on the same cleaned page text and joins their answers by route name
 | `descent` | ways down, abseils, rope length, stations | sections from site structure; numbers once a person confirms them |
 | `approach` | approach and parking | sections from site structure |
 | `protection` | how the route is protected, belays, fixed gear, gear to carry | gear section from site structure; statements once a person confirms them |
+| `conditions` | aspect, sun, wind, tide, seepage, season and hazards, as the page's own words; code tags them by keyword (`research/conditions.py`) | aspect from Camptocamp's own orientation row (one site only, so its gate cannot open yet); nothing for the other six questions |
 
 Each folder under `research/agents/` holds its own prompt, schemas, `scorer.py` (the
 extraction scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
@@ -196,8 +197,8 @@ another's answer. The joined route goes through the same checks as the single ag
 (`extract.to_native`: every quote in the page, the descent rule), so the record has the
 same shape. `extract.run reader="topics"` uses them (`topics=[...]` picks some);
 `topics.evaluate(<agent>, split)` is one agent's eval gate. The single extraction agent
-stays the default reader until ALL six topic agents have passed their gates, then Extract
-switches in one step (Michel, 2026-12-04). All six run on Haiku, the safety topics
+stays the default reader until ALL the topic agents have passed their gates, then Extract
+switches in one step (Michel, 2026-12-04). All of them run on Haiku, the safety topics
 included (Michel, 2026-12-04): their facts still go through Verify and a person.
 
 Why this design: `research/experiments/split_baseline.py` compared four on 37 tuning-half
@@ -740,6 +741,25 @@ are read live from the code and config files, and any setting-like constant with
 still appears under "Other values in the code". **When you add a setting or a rule, add its
 entry to `rulebook.SETTINGS` or `HARD_RULES`** (a test checks no entry points at a constant
 that is gone).
+
+### Proposed words of the vocabulary (`research/vocabulary.py`)
+
+A value the catalogues recognise that is not in the project's data dictionary
+(`climbtypes.PROPOSED`, `PROPOSED_ROCKS`) is a proposal, shown at the top of the Rules
+screen and flagged in every research's inbox ("Proposed climbing words to approve").
+
+- **`vocabulary.check`** (agents and humans) runs the `vocabulary` agent (Haiku, web
+  search only, it opens no page) on the waiting proposals. It reports whether the term is
+  established, what the search results say it means, which of its words hold, and which
+  dictionary codes it overlaps. Code applies one rule (`settle`): "established" needs
+  sources from two different sites, otherwise it becomes "unsure".
+- **`vocabulary.decide`** (human only): accept, reject, or ask for more with a note. A
+  note is required to reject or to ask; the agent reads it on its next look.
+- The report is advice. An accepted value enters the dictionary and the catalogues by a
+  code change (`python -m research.vocabulary` prints what has been decided).
+- **Gold** (`research/agents/vocabulary/gold.py`) is mechanical: the values already in
+  the dictionary are real terms the agent must confirm, invented words are terms it must
+  refuse. A proposal is never gold.
 
 ## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 
