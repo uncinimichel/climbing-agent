@@ -122,6 +122,51 @@ def _norm(path: str) -> str:
     return re.sub(r"\[[^\]]*\]", "[]", path)
 
 
+def plain_field(path: str) -> str:
+    """The field name as a reader is shown it: "descent.abseils[2].length" becomes
+    "descent: abseil number 2: length". Bracket notation made the verifier wonder whether
+    2 counts from zero (it called abseil 3's length supported for abseil 2)."""
+    out = re.sub(r"\babseils\[(\d+)\]", r"abseil number \1", path)
+    out = re.sub(r"\bpitches\[(\d+)\]", r"pitch number \1", out)
+    return out.replace(".", ": ")
+
+
+_ORD = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+        "premier": 1, "première": 1, "deuxième": 2, "troisième": 3, "quatrième": 4, "cinquième": 5,
+        "primo": 1, "prima": 1, "secondo": 2, "seconda": 2, "terzo": 3, "terza": 3, "quarto": 4, "quarta": 4, "quinto": 5, "quinta": 5,
+        "erste": 1, "erster": 1, "zweite": 2, "zweiter": 2, "dritte": 3, "dritter": 3, "vierte": 4, "vierter": 4, "fünfte": 5, "fünfter": 5,
+        "primer": 1, "primera": 1, "segundo": 2, "segunda": 2, "tercer": 3, "tercera": 3, "cuarto": 4, "cuarta": 4}
+_NOUN = {"abseils": r"abseil\w*|rappels?|raps?|doppi[ae]|calat[ae]|r[áa]pel(?:es)?",
+         "pitches": r"pitch(?:es)?|longueurs?|tiri?|largos?|seillängen?|sl|l"}
+
+
+def numbers_named(kind: str, quote: str) -> set[int]:
+    """The pitch or abseil numbers a quote names outright: "Abseil 3", "L4", "4. Seillänge",
+    "Terza doppia", "Tercer rápel". Empty when it names none."""
+    noun, q, out = _NOUN[kind], quote or "", set()
+    for m in re.finditer(rf"(?i)(?<![\w])(?:{noun})\s?(?:n[°o.]\s?)?(\d{{1,2}})(?![\d.,]|\s?m\b)", q):
+        out.add(int(m.group(1)))
+    for m in re.finditer(rf"(?i)(?<![\w])(\d{{1,2}})\.\s?(?:{noun})\b", q):
+        out.add(int(m.group(1)))
+    for m in re.finditer(rf"(?i)(?<![\w])([^\W\d_]+)\s+(?:{noun})\b", q):
+        if m.group(1).lower() in _ORD:
+            out.add(_ORD[m.group(1).lower()])
+    return out
+
+
+def ordinal_clash(path: str, quote: str) -> str | None:
+    """Checked by code, before any model: the claim is about pitch or abseil N, and the
+    quote itself names a different one and not N. Returns the reason, or None."""
+    m = re.search(r"(pitches|abseils)\[(\d+)\]", path)
+    if not m:
+        return None
+    named = numbers_named(m.group(1), quote)
+    n, what = int(m.group(2)), "pitch" if m.group(1) == "pitches" else "abseil"
+    if named and n not in named:
+        return f"the quote names {what} {', '.join(str(x) for x in sorted(named))}, but the claim is about {what} {n}"
+    return None
+
+
 def meaning(path: str, f: dict) -> tuple[str | None, str | None]:
     """(the sentence the value claims, None) or (None, "no_meaning" | "metadata")."""
     norm = _norm(path)
@@ -317,7 +362,7 @@ def run(actor, research_id, n=DEFAULT_N, seed=DEFAULT_SEED, model=None, ungated=
     run_id = lineage.start_run(rid, STAGE, actor, {"n": n, "seed": seed, "gate": g})
     items, calls = [], 0
     for c in picked:
-        inp = {"route": {"name": c["route"], "crag": c["crag"]}, "field": c["field"], "meaning": c["meaning"],
+        inp = {"route": {"name": c["route"], "crag": c["crag"]}, "field": plain_field(c["field"]), "meaning": c["meaning"],
                "value": c["value"], "quote": c["quote"], "window": c["window"], "descent": c["descent"]}
         try:
             out = agents.run_agent("audit", inp, call=CALL, model=model)

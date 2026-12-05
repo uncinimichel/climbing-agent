@@ -79,7 +79,7 @@ def build() -> list[dict]:
     def add(page, route, crag, path, value, quote, verdict, kind):
         assert quote in page, (quote, page)
         items.append({"id": f"planted-{len(items) + 1:03d}", "tags": ["planted" if verdict != "supported" else "planted_control", kind],
-                      "input": {"route": {"name": route, "crag": crag}, "field": path, "meaning": _meaning(path),
+                      "input": {"route": {"name": route, "crag": crag}, "field": audit.plain_field(path), "meaning": _meaning(path),
                                 "value": value, "quote": quote, "window": page, "descent": True},
                       "expected": {"verdict": verdict, "descent": True, "planted": verdict != "supported"}})
 

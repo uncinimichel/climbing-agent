@@ -216,12 +216,15 @@ def check(research_id: str, draft: dict, *, model: str | None = None, call=None)
                                        "sub": f["sub"], "label": label_of(f["field"], f["pitch"], f["sub"]), "values": []})
         v = {k: f[k] for k in ("record", "shown", "number", "quote", "capture")}
         v["source"] = (store.read_json(f["record"]).get("source") if store.exists(f["record"]) else None)
+        clash = audit.ordinal_clash(f["path"], f["quote"])
         if f["window"] is None:
             v.update(verdict="quote_missing", reason="the quote is not in the stored page")
+        elif clash:      # caught by code: no model is asked, and none can talk it away
+            v.update(verdict="wrong_field", reason=clash + " (checked by code)")
         elif f["meaning"] is None:
             v.update(verdict="error", reason=f"no stated meaning for {f['path']}: it cannot be verified")
         else:
-            inp = {"route": {"name": draft.get("route"), "crag": draft.get("crag")}, "field": f["path"],
+            inp = {"route": {"name": draft.get("route"), "crag": draft.get("crag")}, "field": audit.plain_field(f["path"]),
                    "meaning": f["meaning"], "value": f["shown"], "quote": f["quote"], "window": f["window"],
                    "descent": True}
             try:

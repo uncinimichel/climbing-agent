@@ -106,7 +106,7 @@ def test_audit_run_samples_descent_writes_results_and_changes_nothing(monkeypatc
     r = actions.dispatch("audit.run", AGENT, research_id=RID, n=3, ungated=True)
     seen = audit.CALL.seen
     assert r["agent_calls"] == 3 and len(seen) == 3
-    assert {s["field"] for s in seen} >= {"descent.method", "descent.abseil_count"}   # descent always audited
+    assert {s["field"] for s in seen} >= {"descent: method", "descent: abseil_count"}   # descent always audited
     assert all(s["descent"] == s["field"].startswith("descent") for s in seen)
     assert all("Forcella Nulla" in s["window"] or "Spigolo" in s["window"] for s in seen)
     doc = store.read_json(r["key"])
@@ -201,3 +201,18 @@ def test_planted_wrong_safety_numbers_are_in_the_gold_and_a_miss_is_a_hard_fail(
     caught = sc.score(items[4]["expected"], {"verdict": "not_supported", "reason": "x"})
     assert caught["planted_caught"] == 1.0 and not caught["hard_fail"] and caught["accuracy"] == 0.0
     assert "planted_caught" not in sc.score(items[0]["expected"], {"verdict": "supported", "reason": "x"})
+
+
+def test_a_quote_that_names_another_pitch_or_abseil_is_caught_by_code():
+    oc = audit.ordinal_clash
+    assert "names abseil 3" in oc("descent.abseils[2].length", "Abseil 3: 30 m")
+    assert oc("descent.abseils[3].length", "Abseil 3: 30 m") is None
+    assert "names abseil 3" in oc("descent.abseils[2].length", "Dritte Abseilstelle 35 m")
+    assert "names abseil 3" in oc("descent.abseils[2].length", "Tercer rápel 45 m")
+    assert "names abseil 3" in oc("descent.abseils[1].length", "Terza doppia 20 m")
+    assert "names pitch 4" in oc("pitches[2].length", "4. Seillänge 50 m") and "names pitch 4" in oc("pitches[2].length", "L4 : 35 m")
+    assert oc("pitches[4].length", "pitch 4 is 30 m") is None and "names pitch 4" in oc("pitches[3].length", "pitch 4 is 30 m")
+    assert oc("pitches[2].length", "a long pitch of 40 m") is None           # the quote names no number: left to the verifier
+    assert oc("descent.rope_length", "Abseil 3: 30 m") is None and oc("descent.abseils[2].length", "3 abseils of 30 m") is None
+    assert audit.plain_field("descent.abseils[2].length") == "descent: abseil number 2: length"
+    assert audit.plain_field("pitches[4].grade") == "pitch number 4: grade" and audit.plain_field("descent.rope_length") == "descent: rope_length"
