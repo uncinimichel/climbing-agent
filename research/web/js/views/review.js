@@ -54,9 +54,10 @@ async function renderList({ rid, main, query, isCurrent }) {
   const side = h('aside', { class: 'pane side' });
   main.append(rail(show === 'ready' ? 'routes_to_publish' : 'drafts_to_review'), center, side);
   // what you are interested in: only changes what is listed, never what is researched
-  const want = { kind: '', minLen: '', minPitch: '' };
+  const want = { kind: '', aspect: '', minLen: '', minPitch: '' };
   const interest = r => { const L = r.labels || {};
     if (want.kind === 'none' ? (L.kinds || []).length : want.kind && !(L.kinds || []).includes(want.kind)) return false;
+    if (want.aspect && !(L.aspects || []).includes(want.aspect)) return false;
     if (want.minLen && !(L.length_m >= Number(want.minLen))) return false;
     if (want.minPitch && !((L.pitches ?? r.pitches) >= Number(want.minPitch))) return false;
     return true; };
@@ -75,6 +76,8 @@ async function renderList({ rid, main, query, isCurrent }) {
       h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; sel = 0; draw(); } },
           [['', 'any kind'], ...[...new Set(rows.flatMap(r => r.labels?.kinds || []))].sort().map(k => [k, k]), ['none', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
+        h('select', { class: 'inp', 'aria-label': 'aspect', onchange: e => { want.aspect = e.target.value; sel = 0; draw(); } },
+          [['', 'any aspect'], ...['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].filter(a => rows.some(r => (r.labels?.aspects || []).includes(a))).map(a => [a, `faces ${a}`])].map(([v, t]) => h('option', { value: v, selected: want.aspect === v }, t))),
         h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '74px' }, value: want.minLen, placeholder: 'm', 'aria-label': 'minimum length in metres', onchange: e => { want.minLen = e.target.value; sel = 0; draw(); } }), ' m'),
         h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '60px' }, value: want.minPitch, 'aria-label': 'minimum pitches', onchange: e => { want.minPitch = e.target.value; sel = 0; draw(); } }), ' pitches'),
         h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown. A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.`)),

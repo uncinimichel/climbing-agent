@@ -907,9 +907,16 @@ def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CAL
 def list_groups(actor, research_id, state=None, kind="route"):
     keys = _crag_current(research_id) if kind == "crag" else _current(research_id)
     groups = [{**store.read_json(k), "key": k} for k in keys]
-    if state is None:   # superseded crag proposals are kept on disk, shown only when asked for
-        return {"research_id": research_id, "groups": [g for g in groups if g["state"] != "superseded"]}
-    return {"research_id": research_id, "groups": [g for g in groups if g["state"] == state]}
+    labels = {}
+    if kind == "route":      # what code can say about each group, for listing and filtering only; nothing is stored
+        from research.stages import normalise
+        recs = load_records(research_id)
+        for g in groups:
+            lab = normalise.labels({k: recs[k] for k in g.get("records", []) if k in recs})
+            labels[g["id"]] = {"kinds": sorted({x["code"] for x in lab["kinds"]}), "forms": sorted({x["code"] for x in lab["forms"]})}
+    keep = [g for g in groups if (g["state"] != "superseded" if state is None else g["state"] == state)]
+    # superseded crag proposals are kept on disk, shown only when asked for
+    return {"research_id": research_id, "groups": keep, "labels": {g["id"]: labels[g["id"]] for g in keep if g["id"] in labels}}
 
 
 def _load_group(rid, gid) -> dict:

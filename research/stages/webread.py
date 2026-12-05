@@ -51,6 +51,7 @@ def _label_view(lab: dict | None) -> dict:
     uniq = lambda f: sorted({x["code"] for x in lab.get(f) or []})          # noqa: E731
     return {"kinds": uniq("kinds"), "forms": uniq("forms"), "rocks": uniq("rocks"), "protection": uniq("protection_style"),
             "derived_kinds": sorted({x["code"] for x in lab.get("kinds") or [] if x.get("how") == "derived"}),
+            "aspects": uniq("aspects"), "hazards": uniq("hazards"),
             "length_m": lab.get("length_m"), "pitches": lab.get("pitches")}
 
 

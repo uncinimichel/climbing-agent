@@ -40,7 +40,11 @@ from research.stages import audit, extract, review
 CALL = None
 STAGE = "verify"
 # facts whose value must be the source's own words, word for word in the quote
-OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\])$")
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
+                       r"|conditions\.(tide|hazards)\[\d+\])$")
+# statements of the conditions section that are safety facts (added 2026-12-05): a tide
+# window and a named danger decide whether a party gets off the route
+CONDITION_SAFETY = re.compile(r"^conditions\.(tide|hazards)\.\d+$")
 RED = ("quote_missing", "verifier_differs", "verifier_failed", "sources_disagree", "alarm", "rock_differs")
 AMBER = ("one_source", "compare_words")
 PITCH_SAFETY = ("length",)          # pitch fields that are safety facts
@@ -59,8 +63,11 @@ _FEET = {"ft", "feet", "foot", "'"}
 
 def is_safety(field: str, pitch: int | None = None) -> bool:
     """The safety list (spec, decided 2026-12-04): the descent section, the protection
-    section (belays, anchors on the way up, fixed gear) and pitch lengths."""
-    return field in PITCH_SAFETY if pitch is not None else (review.is_descent(field) or field.startswith("protection"))
+    section (belays, anchors on the way up, fixed gear) and pitch lengths; since 2026-12-05
+    also what a source says about the tide and the dangers it names."""
+    if pitch is not None:
+        return field in PITCH_SAFETY
+    return review.is_descent(field) or field.startswith("protection") or bool(CONDITION_SAFETY.match(field))
 
 
 def keys(research_id: str, crag: str, route: str) -> dict:
@@ -114,6 +121,9 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"protection\.(style|fixed_gear|belays)\.(\d+)", field)
     if m:
         return f"protection.{m.group(1)}[{int(m.group(2)) - 1}]"
+    m = re.fullmatch(r"conditions\.(tide|hazards)\.(\d+)", field)
+    if m:
+        return f"conditions.{m.group(1)}[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"descent\.step\.(\d+)", field)
     if m:
         return f"descent.steps[{m.group(1)}].text"

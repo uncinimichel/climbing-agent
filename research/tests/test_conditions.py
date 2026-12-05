@@ -98,3 +98,16 @@ def test_roster_routes_carry_the_kind_their_databases_state(tmp_path, monkeypatc
     route = {"sources": [{"source": "camptocamp", "record": "r/a.json"}, {"source": "osm", "record": "r/b.json"}, {"source": "ukc"}]}
     assert roster.record_kinds(route) == (["trad"], ["multi-pitch"])
     assert roster.record_kinds({"sources": [{"source": "ukc"}]}) == ([], [])      # not stated is not a kind
+
+
+def test_tide_and_hazard_statements_are_safety_facts_in_verify():
+    from research.stages import audit, verify
+    assert verify.is_safety("conditions.tide.1") and verify.is_safety("conditions.hazards.2")
+    assert not verify.is_safety("conditions.aspect.1") and not verify.is_safety("conditions.season.1")
+    path = verify.path_for_meaning("conditions.hazards.2", None, "")
+    assert path == "conditions.hazards[1]" and verify.OWN_WORDS.match(path)      # must be the source's own words
+    assert not verify.OWN_WORDS.match("conditions.aspect[0]")
+    claim, skip = audit.meaning(path, {"value": "roca descompuesta"})
+    assert not skip and "danger" in claim
+    claim, skip = audit.meaning("conditions.tide[0]", {"value": "low tide only"})
+    assert not skip and "tide" in claim

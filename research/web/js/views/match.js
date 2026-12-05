@@ -10,7 +10,8 @@ const ORDER = ['proposed', 'needs_recheck', 'needs_mapping', 'confirmed', 'manua
 const LABEL = { proposed: 'Proposed', needs_recheck: 'Recheck: page changed', needs_mapping: 'Needs mapping', confirmed: 'Confirmed', manual: 'Mapped by hand', rejected: 'Rejected', single: 'Single source' };
 
 export async function render({ rid, main, query, rest }) {
-  let groups = (await call('match.list', { research_id: rid })).groups;
+  const withLabels = r => r.groups.map(g => ({ ...g, labels: (r.labels || {})[g.id] }));
+  let groups = withLabels(await call('match.list', { research_id: rid }));
   let tab = query.state || 'proposed';
   let selId = rest?.[0] || null;
   const recs = new Map();
@@ -31,7 +32,11 @@ export async function render({ rid, main, query, rest }) {
       r.missing.forEach(k => recs.set(k, { key: k, missing: true }));
     }
   }
-  const inTab = () => groups.filter(g => g.state === tab).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  // what you are interested in: only changes what is listed, never what is matched or stored
+  const want = { kind: '' };
+  const codesOf = g => [...(g.labels?.kinds || []), ...(g.labels?.forms || [])];
+  const interest = g => want.kind === '' ? true : want.kind === '-' ? !(g.labels?.kinds || []).length : codesOf(g).includes(want.kind);
+  const inTab = () => groups.filter(g => g.state === tab && interest(g)).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 
   async function draw() {
     const list = inTab();
@@ -45,6 +50,10 @@ export async function render({ rid, main, query, rest }) {
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Confirmed and hand-made groups go into the matching gold set. Watch for link-up pages folded into one route.'),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'match.run', 'Run matching…', () => go(href(rid, 'match'))), startButton(rid, 'normalise.run', 'Write drafts (normalise)…', () => go(href(rid, 'review'))))),
       h('div', { class: 'filters' }, ORDER.filter(s => counts[s] || s === tab).map(s => h('button', { class: 'fbtn', 'aria-pressed': String(s === tab), onclick: () => { tab = s; selId = null; mapping = null; draw(); } }, `${LABEL[s]} ${counts[s]}`))),
+      h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
+        h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; selId = null; mapping = null; draw(); } },
+          [['', 'any kind'], ...[...new Set(groups.flatMap(codesOf))].sort().map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} shown in this tab. The kind is what the group's sources state; "kind not stated" lists the groups no source names a kind for.`)),
       h('div', { style: { height: '14px' } }));
     if (!list.length) center.append(h('div', { class: 'empty' }, h('b', {}, `No ${LABEL[tab].toLowerCase()} groups.`), 'Pick another tab.'));
     for (const g of list.slice(0, 120)) center.append(card(g));
@@ -129,7 +138,7 @@ export async function render({ rid, main, query, rest }) {
   function startMapping(g) { mapping = { gid: g.id, keys: new Set(g.records) }; draw(); }
 
   async function reload() {
-    groups = (await call('match.list', { research_id: rid })).groups;
+    groups = withLabels(await call('match.list', { research_id: rid }));
     await refresh(); await draw();
   }
   async function confirmGroup(g) {
