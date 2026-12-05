@@ -108,3 +108,25 @@ def test_scorer_measures_quotes_leaks_and_systems():
     m = sc.score({"grade_systems": ["french"]}, {"profile": kept, "checks": checks})
     assert m["quotes_verbatim"] == 0.6 and m["no_route_facts"] == 1.0 and m["systems"] == 1.0 and not m["hard_fail"]
     assert sc.score({"grade_systems": ["uiaa"]}, {"profile": kept, "checks": checks})["systems"] == 0.0
+
+
+def test_a_site_can_be_studied_from_stored_copies_without_fetching(tmp_path, monkeypatch):
+    import json as _json
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    folder = tmp_path / "_gold" / "source_plan" / "site-cache"
+    folder.mkdir(parents=True)
+    body = "<html><body><main><h1>Via Uno</h1><p>" + "Ficha Grado (guía) 6b+ (6a obl.) Rápeles 4 rápeles. " * 20 + "</p></main></body></html>"
+    for n, url in enumerate(["https://site.example/via/uno", "https://other.example/x"]):
+        (folder / f"{n}.json").write_text(_json.dumps({"url": url, "final_url": url, "ok": True}))
+        (folder / f"{n}.html").write_text(body)
+    got = study.stored_sample("site.example")
+    assert [p["url"] for p in got] == ["https://site.example/via/uno"] and "6b+ (6a obl.)" in got[0]["text"]
+    prof = profile()
+    for t in prof["page_types"]:
+        t["example_url"] = "https://site.example/via/uno"
+    r = study.study_stored("site.example", AGENT, call=lambda p, m, tools: json.dumps(prof))
+    assert r["pages_sampled"] == 1 and r["status"] == "unproven"
+    doc = store.read_json(study.profile_key("site.example"))
+    assert doc["gate"] == "ungated" and doc["from"] == "stored copies"
+    with pytest.raises(ActionError, match="no stored page"):
+        study.study_stored("nowhere.example", AGENT, call=lambda *a: "{}")

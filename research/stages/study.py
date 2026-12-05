@@ -68,8 +68,7 @@ def sample(research_id: str, domain: str, pages: int = SAMPLE_PAGES) -> list[dic
         text = store.read_bytes(tk).decode("utf-8", "replace")
         if len(text.strip()) > 200:
             out.append({"url": e["url"], "text": text[:PAGE_CHARS], "_len": len(text), "_key": tk})
-    out.sort(key=lambda p: -p["_len"])
-    return out[:pages]
+    return spread(out, pages)
 
 
 def descriptions(profile: dict):
@@ -148,6 +147,57 @@ def status_of(v: dict) -> str:
 
 def is_proven(domain: str | None, topic: str, measured=None) -> bool:
     return bool(domain) and verdicts(domain, measured).get(topic, {}).get("verdict") == "proven"
+
+
+def stored_sample(domain: str, pages: int = SAMPLE_PAGES, folder: str = "_gold/source_plan/site-cache") -> list[dict]:
+    """Pages of the site from the copies a crawl already stored under the data root (no
+    fetching): cleaned the way Capture cleans, the longest first."""
+    import json as _json
+
+    from research.stages.capture import clean_html
+    out = []
+    root = store.root() / folder
+    for meta in sorted(root.glob("*.json")) if root.exists() else []:
+        m = _json.loads(meta.read_text())
+        url = m.get("final_url") or m.get("url")
+        body = meta.with_suffix(".html")
+        if not m.get("ok") or not body.exists() or sources.registrable_domain(url) != domain:
+            continue
+        try:
+            text = clean_html(body.read_bytes(), url, mode="minimal")
+        except Exception:  # noqa: BLE001  one unreadable copy must not stop the study
+            continue
+        if len(text.strip()) > 400:
+            out.append({"url": url, "text": text[:PAGE_CHARS], "_len": len(text), "_key": f"{folder}/{body.name}"})
+    return spread(out, pages)
+
+
+def spread(found: list[dict], pages: int) -> list[dict]:
+    """A sample across the site's page sizes, not only its longest pages: list pages are
+    long and route pages short, and a profile needs to see both."""
+    found = sorted(found, key=lambda p: -p["_len"])
+    if len(found) <= pages:
+        return found
+    step = len(found) / pages
+    return [found[int(i * step)] for i in range(pages)]
+
+
+def study_stored(domain: str, actor: dict, *, pages: int = SAMPLE_PAGES, model: str | None = None, call=None) -> dict:
+    """Source study from stored copies, outside any research (the profile is shared anyway).
+    The source-study agent has no passing eval yet, so the profile is stamped ungated."""
+    picked = stored_sample(domain, pages)
+    if not picked:
+        raise ActionError(f"no stored page of {domain}")
+    inp = {"domain": domain, "pages": [{"url": p["url"], "text": p["text"]} for p in picked]}
+    raw = agents.run_agent(AGENT, inp, call=call or CALL, model=model)
+    profile, checks = check_profile(raw, inp["pages"])
+    if checks["route_facts"]:
+        raise ActionError("profile rejected: its descriptions carry a route's size (" + "; ".join(checks["route_facts"][:3]) + ")")
+    doc = {"domain": domain, "studied_at": lineage.now(), "studied_by": actor, "run": None, "gate": gate.UNGATED,
+           "sampled": [p["url"] for p in picked], "profile": profile, "checks": checks, "from": "stored copies"}
+    store.write_json(profile_key(domain), doc)
+    return {"domain": domain, "key": profile_key(domain), "pages_sampled": len(picked), "examples_kept": checks["examples_kept"],
+            "examples_dropped": len(checks["dropped"]), "status": status_of(verdicts(domain))}
 
 
 @action("study.run", stage=STAGE,
