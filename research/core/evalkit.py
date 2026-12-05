@@ -49,6 +49,7 @@ from typing import Callable
 from research.core import agents, store
 
 NO_GOLD = "no gold yet"
+WORKERS = 1   # gold items scored at the same time in one eval run (each is an independent agent call)
 UNKNOWN = "unknown"
 MIN_SOURCE_ITEMS = 15
 MAX_SOURCE_SHARE = 1 / 3
@@ -158,23 +159,35 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
         def fn(inp):
             return agents.run_agent(agent, inp, model=model, agents_dir=agents_dir, call=call)
 
-    rows = []
-    for it in items:
+    def one(it):
         output, error = None, None
         try:
             output = fn(it["input"])
             scores = scorer(it["expected"], output)
-        except agents.UsageLimitError as e:
-            # the usage limit is not a wrong answer: stop, write no report, leave the gate as it was
-            raise agents.UsageLimitError(
-                f"{agent} eval stopped at item {len(rows) + 1} of {len(items)}; no report written. {e}") from e
+        except agents.UsageLimitError:
+            raise
         except Exception as e:  # a crash scores zero on every mark
             error = f"{type(e).__name__}: {e}"
-            result["errors"].append(f"{it['id']}: {error}")
             scores = {m: 0.0 for m in marks}
         hard = bool(scores.pop("hard_fail", False))
-        rows.append({"id": it["id"], **labels(it), "expected": it["expected"], "output": output,
-                     "metrics": dict(scores), "hard_fail": hard, "error": error})
+        return {"id": it["id"], **labels(it), "expected": it["expected"], "output": output,
+                "metrics": dict(scores), "hard_fail": hard, "error": error}
+
+    rows = []
+    try:
+        if WORKERS > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=WORKERS) as pool:   # results come back in the items' order
+                for row in pool.map(one, items):
+                    rows.append(row)
+        else:
+            for it in items:
+                rows.append(one(it))
+    except agents.UsageLimitError as e:
+        # the usage limit is not a wrong answer: stop, write no report, leave the gate as it was
+        raise agents.UsageLimitError(
+            f"{agent} eval stopped at item {len(rows) + 1} of {len(items)}; no report written. {e}") from e
+    result["errors"] += [f"{r['id']}: {r['error']}" for r in rows if r["error"]]
     result.update(_judge_cfg(rows, cfg))
     result["report"] = _report(result)
     result["items_file"] = _items(result["report"], rows)
