@@ -136,8 +136,14 @@
 - **Safety facts (decided 2026-12-04).** A wrong belay, abseil or length can kill. The
   strict rule that covers descent, abseils and rope length is widened to belays, anchors,
   pitch lengths and fixed gear: only the source's own words with a quote, never inferred,
-  never resolved between sources by the app, and decided by a person. Approved, not yet
-  built for the new fields (they arrive with the protection agent).
+  never resolved between sources by the app, and decided by a person. Built: the safety
+  check (Verify) covers descent, protection and pitch lengths.
+- **Tide and hazards are safety facts too (Michel, 2026-12-05).** "That's as important as
+  the other stuff like the abseiling: a wrong tide timing and you can be trapped in the
+  water." What a source says about the tide and the dangers it names (loose rock,
+  stonefall, and so on) is kept in its own words, checked against the page by the
+  verifier, and a red row blocks publishing like a descent fact. Aspect, sun, wind,
+  seepage and season are not safety facts.
 - **Source study, a stage of its own (approved 2026-12-04, not yet built).** Run once per
   new site: a frontier model reads a sample of its pages and writes a profile (where each
   fact sits, its grading system, how it writes descents, its clutter), proposes gold for
@@ -154,9 +160,25 @@
   and not a kind (single pitch, multi-pitch, big wall), and the rock. A kind is recognised
   from its word. One value is derived by Michel's rule: a route the guide says to bring
   nuts and cams for is trad, with or without some protection already in place.
-- **All properties of a climb** are listed in `knowledge/data/climb-properties.md`. The
-  research app does not yet read conditions (aspect, sun, wind, tide, seepage, season) or
-  hazards; a conditions and hazards agent is proposed there.
+- **All properties of a climb** are listed in `knowledge/data/climb-properties.md`.
+- **Conditions and hazards** (built 2026-12-05). A seventh topic agent, `conditions`,
+  reads aspect, sun, wind, tide, seepage, season and hazards as the page's own words;
+  code tags them by keyword (`research/conditions.py`). Pass marks accepted by Michel on
+  2026-12-05: aspect found 90%, aspect right 95%. On 91 held-back Camptocamp pages it
+  scored 100% and 100%, but its gate stays closed until there is aspect gold from a
+  second site; the other six questions have no gold yet.
+- **The vocabulary is public and in step with the code.** `research/ontology.py` prints
+  every code, word and pattern the code uses to
+  `knowledge/data/climbing-ontology.md` (on the public site); a test fails when the page
+  and the code differ.
+- **Proposed words wait for a person in the app** (Michel, 2026-12-05). A value the
+  catalogues recognise that is not in the data dictionary is a proposal
+  (`research/vocabulary.py`). An independent agent, `vocabulary`, looks each one up on
+  the web and reports whether it is an established term, with its sources; code lowers
+  "established" to "not sure" unless two different sites support it. The report is
+  advice. A person accepts, rejects or asks for more with a note on the Rules screen
+  (`vocabulary.decide`, human only), and every research's inbox shows what waits. An
+  accepted value enters the dictionary by a code change.
 - **The schema grows during discovery.** When a source prints a kind of value there is
   no field for, a named field is added (with a human's yes) instead of forcing the value
   into an existing field. The aim is one schema that can hold every site's way of

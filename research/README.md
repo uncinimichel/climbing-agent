@@ -330,8 +330,9 @@ Decided by Michel on 2026-12-04: a wrong abseil, rope or pitch length can kill, 
 facts get their own stage between Review and Publish (`research/stages/verify.py`).
 
 - **Safety facts**: the descent section (ways down, abseils, anchors, rope length) and
-  the protection section (belays, anchors on the way up, fixed gear) and every pitch
-  length.
+  the protection section (belays, anchors on the way up, fixed gear), every pitch
+  length, and since 2026-12-05 what a source says about the tide and the dangers it
+  names (`conditions.tide`, `conditions.hazards`): a wrong tide window can trap a party.
 - **`verify.run`** (agents and humans) builds the safety sheet of one route. For every
   source of every fact: code checks the quote is in the stored page; the verifier (the
   audit agent, shown only the claim and a window of the page) says whether the page

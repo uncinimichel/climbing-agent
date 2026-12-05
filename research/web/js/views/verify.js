@@ -57,7 +57,7 @@ export async function render({ rid, main, rest }) {
         h('a', { class: 'btn small', href: href(rid, `publish/${crag}/${route}`) }, 'Publish checklist')),
       h('h1', {}, route),
       h('div', { class: 'muted', style: { fontSize: '13px' } },
-        !v.has_safety_facts ? 'No source states a descent fact or a pitch length for this route: there is nothing to check.'
+        !v.has_safety_facts ? 'No source states a descent or protection fact, a pitch length, a tide or a hazard for this route: there is nothing to check.'
           : !v.checked ? 'The safety check has not been run for this route.'
             : v.out_of_date ? 'A safety fact changed since the check ran: run it again.'
               : need ? `${need} of ${v.rows.length} rows need you. A red row blocks publishing until you clear it with a reason.`
@@ -94,6 +94,6 @@ export async function render({ rid, main, rest }) {
         ['Alarm', 'A cross-check by code, for example an abseil longer than half the stated rope. It corrects nothing.'],
         ['Checked on the rock', 'Someone climbed it and reported what they found. That outranks every web source.']]
         .map(([t, d]) => [h('dt', {}, t), h('dd', {}, d)])),
-      h('p', { class: 'note' }, 'Safety facts are the descent section (ways down, abseils, anchors, rope length) and every pitch length. If every source repeats the same wrong number, this sheet shows green: only a report from the rock catches that.')));
+      h('p', { class: 'note' }, 'Safety facts are the descent section (ways down, abseils, anchors, rope length), the protection section, every pitch length, and what a source says about the tide and the dangers it names. If every source repeats the same wrong number, this sheet shows green: only a report from the rock catches that.')));
   await draw();
 }

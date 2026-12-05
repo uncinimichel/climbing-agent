@@ -649,3 +649,9 @@ button.av{border:0;cursor:pointer}
 .rules-mark{display:flex;gap:4px;align-items:center;margin:1px 0}
 
 .filters.interest{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 22px 2px}.filters.interest label{font-size:13px;color:var(--text-2)}
+
+/* Rules: proposed words of the vocabulary */
+.vocab{max-width:980px}.vocab p{margin:6px 0;font-size:13px}.vocab-code{font-size:14px}
+.vocab-report{border-left:2px solid var(--line-2);padding:2px 0 2px 12px;margin:8px 0}
+.vocab-src{margin:6px 0 0;padding-left:18px;font-size:12.5px}.vocab-src li{margin:4px 0;overflow-wrap:anywhere}
+.vocab-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.vocab-act .inp{flex:1;min-width:260px}

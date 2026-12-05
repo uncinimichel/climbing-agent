@@ -132,6 +132,13 @@ def inbox(actor, research_id):
                            {"who": "human", "domain": r["domain"], "records": r["records"], "source_kind": r.get("kind"),
                             "command": r["command"], "blocks": False}))
 
+    from research import vocabulary
+    words = vocabulary.waiting()
+    if words:   # the same in every research: the vocabulary is shared. Blocks nothing here.
+        items.append(_item("rules", "vocabulary_to_approve", "Proposed climbing words to approve", words,
+                           "those words in the data dictionary and on the public vocabulary page",
+                           "vocabulary.decide", {"blocks": False}))
+
     to_review, ready = _drafts(rid, actor)
     if to_review:
         items.append(_item("review", "drafts_to_review", "Drafts with open decisions", [k for k, _ in to_review],

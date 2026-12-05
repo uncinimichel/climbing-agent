@@ -1,0 +1,18 @@
+{
+  "name": "vocabulary",
+  "model": "haiku",
+  "tools": ["WebSearch"],
+  "pass_marks": {
+    "real_confirmed": 0.9,
+    "invented_refused": 0.9
+  },
+  "min_source_items": 5,
+  "max_source_share": 0.6,
+  "gold": {
+    "items": "data:_gold/vocabulary/items.jsonl",
+    "split": "data:_gold/vocabulary/split.json",
+    "build": "agent/.venv/bin/python -m research.agents.vocabulary.gold"
+  },
+  "notes": "Added 2026-12-05 at Michel's request: an independent agent that looks up each proposed vocabulary value on the web before he decides on it (research/vocabulary.py). Advice only. Gold is mechanical and holds no scraped text: the values already in the project data dictionary are real terms the agent must confirm, and invented words written in gold.py are terms it must refuse. The two families (kind, rock) are the gold's two sources. The gate's own rules are loosened for this agent because the gold is small by nature: 5 items per source instead of 15, one source may be up to 60% of the split.",
+  "pass_marks_status": "90% on both, by Michel's standing rule for the agents (pass marks at 90% and above are accepted)"
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vocabulary agent input: one proposed value of the climbing vocabulary",
+  "type": "object", "additionalProperties": false,
+  "required": ["family", "code", "meaning", "words", "dictionary", "context"],
+  "properties": {
+    "family": {"enum": ["kind", "rock"], "description": "kind = a kind of climbing; rock = a type of rock climbed on"},
+    "code": {"type": "string", "minLength": 1, "description": "the proposed code"},
+    "meaning": {"type": ["string", "null"], "description": "what the proposer says it means, when given"},
+    "words": {"type": "array", "items": {"type": "string"}, "description": "words said to name it, in English, French, Italian, German or Spanish"},
+    "dictionary": {"type": "array", "items": {"type": "string"}, "description": "codes the dictionary already has in this family"},
+    "context": {"type": ["string", "null"], "description": "a note from the person who decides, when they asked for more"}
+  }
+}

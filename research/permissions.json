@@ -237,5 +237,16 @@
   "rules.history": [
     "human",
     "agent"
+  ],
+  "vocabulary.list": [
+    "human",
+    "agent"
+  ],
+  "vocabulary.check": [
+    "human",
+    "agent"
+  ],
+  "vocabulary.decide": [
+    "human"
   ]
 }

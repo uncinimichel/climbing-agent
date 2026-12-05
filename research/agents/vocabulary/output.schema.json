@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vocabulary agent output: what published sources say about one proposed value",
+  "type": "object", "additionalProperties": false,
+  "required": ["verdict", "definition", "sources", "words", "same_as", "remarks"],
+  "properties": {
+    "verdict": {"enum": ["established", "not_established", "unsure"]},
+    "definition": {"type": ["string", "null"], "description": "one sentence: what the sources say it means; null when none was found"},
+    "sources": {
+      "type": "array", "maxItems": 6,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["url", "says"],
+        "properties": {
+          "url": {"type": "string", "minLength": 8},
+          "title": {"type": ["string", "null"]},
+          "says": {"type": "string", "minLength": 1, "description": "what the search result shows of the page, copied"}
+        }
+      }
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["word", "verdict"],
+        "properties": {
+          "word": {"type": "string"},
+          "verdict": {"enum": ["used", "not_found", "other_meaning"]},
+          "note": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "same_as": {"type": "array", "items": {"type": "string"}, "description": "dictionary codes this value repeats or overlaps with"},
+    "remarks": {"type": ["string", "null"]}
+  }
+}

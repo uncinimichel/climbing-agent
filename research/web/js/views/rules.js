@@ -36,8 +36,40 @@ function editable(key, value, like, changed, redraw) {
   show(); return box;
 }
 
-export async function render({ main }) {
-  const redraw = () => { clear(main); render({ main }); };
+// one proposed word: what it is, what the vocabulary agent found, and the person's decision
+function proposal(p, v, redraw) {
+  const d = p.decision, c = p.check;
+  const state = !d ? chip('waiting for you', 's-found') : d.decision === 'accept' ? chip('accepted', 's-captured') : d.decision === 'reject' ? chip('rejected', 's-failed') : chip('you asked for more', 's-found');
+  const vcls = { established: 's-captured', not_established: 's-failed', unsure: 's-found' };
+  const vtxt = { established: 'agent: established term', not_established: 'agent: found no such term', unsure: 'agent: not sure' };
+  const odd = c ? (c.words || []).filter(w => w.verdict !== 'used') : [];
+  const report = !c ? h('p', { class: 'muted' }, 'The agent has not looked this word up yet.') : h('div', { class: 'vocab-report' },
+    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(vtxt[c.verdict] || c.verdict, vcls[c.verdict] || ''),
+      c.gate && c.gate !== 'passed' ? chip('agent not yet passed its eval', 's-failed') : null,
+      h('span', { class: 'muted', style: { fontSize: '11.5px' } }, `looked up ${(c.at || '').slice(0, 10)} · ${c.model || ''} · ${(c.sites || []).length} site${(c.sites || []).length === 1 ? '' : 's'}`)),
+    c.lowered ? h('p', { class: 'note' }, `Lowered to "not sure" by rule: ${c.lowered}.`) : null,
+    c.definition ? h('p', {}, h('b', {}, 'What the sources say it means: '), c.definition) : null,
+    c.same_as?.length ? h('p', {}, h('b', {}, 'May repeat a value the dictionary has: '), h('span', { class: 'mono' }, c.same_as.join(', '))) : null,
+    odd.length ? h('p', {}, h('b', {}, 'Words to look at: '), odd.map(w => `${w.word} (${w.verdict === 'not_found' ? 'not found' : 'used with another meaning'}${w.note ? ': ' + w.note : ''})`).join('; ')) : null,
+    c.remarks ? h('p', {}, h('b', {}, 'Remarks: '), c.remarks) : null,
+    c.sources?.length ? h('ul', { class: 'vocab-src' }, c.sources.map(x => h('li', {}, ext(x.url, x.title || x.url), h('div', { class: 'muted' }, `“${x.says}”`)))) : h('p', { class: 'muted' }, 'No source listed.'));
+  const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note: why, or what the agent should look for (needed to reject or to ask for more)', 'aria-label': `note for ${p.code}` });
+  const act = (decision, label) => h('button', { class: 'btn small' + (decision === 'accept' ? ' primary' : ''), onclick: async () => {
+    try { await call('vocabulary.decide', { id: p.id, decision, note: note.value }); toast(`${p.code}: ${label.toLowerCase()} recorded`); redraw(); } catch (e) { toast(e.message, true); } } }, label);
+  const again = h('button', { class: 'btn small', title: 'Runs the agent with web search; takes about a minute', onclick: async () => {
+    again.disabled = true; again.textContent = 'Looking it up…';
+    try { await call('vocabulary.check', { ids: [p.id], ungated: !v.gate_open }); toast(`${p.code}: looked up`); redraw(); } catch (e) { toast(e.message, true); again.disabled = false; again.textContent = 'Look it up again'; } } }, c ? 'Look it up again' : 'Look it up');
+  return h('div', { class: 'box vocab' },
+    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(p.family === 'kind' ? 'kind of climbing' : 'rock', 'lang'), h('b', { class: 'mono vocab-code' }, p.code), state),
+    p.meaning ? h('p', {}, h('b', {}, 'Proposed meaning: '), p.meaning) : null,
+    h('p', {}, h('b', {}, 'Words that would name it: '), p.words.join(', ')),
+    report,
+    d ? h('p', { class: 'note' }, `${d.decision === 'accept' ? 'Accepted' : d.decision === 'reject' ? 'Rejected' : 'More asked'} by ${d.actor?.name || '?'} on ${(d.at || '').slice(0, 10)}${d.note ? ': ' + d.note : ''}.${d.decision === 'accept' ? ' It enters the dictionary and the public vocabulary page with the next code change.' : ''}`) : null,
+    h('div', { class: 'vocab-act' }, note, act('accept', 'Accept'), act('reject', 'Reject'), act('more_context', 'Ask for more'), again));
+}
+
+export async function render({ main, query }) {
+  const redraw = () => { clear(main); render({ main, query }); };
   const r = await call('web.rules', {});
   main.className = 'l-wide';
   main.style.gridTemplateColumns = '248px minmax(0,1fr)';
@@ -58,6 +90,13 @@ export async function render({ main }) {
     const trs = rows.map(r => ({ node: h('tr', {}, r.cells.map(c => h('td', {}, c))), text: r.text.toLowerCase() }));
     return { node: h('table', { class: 'tbl rules-tbl' }, h('thead', {}, h('tr', {}, heads.map(x => h('th', {}, x)))), h('tbody', {}, trs.map(t => t.node))), rows: trs };
   };
+
+  // 0. proposed words waiting for a person
+  { const v = r.vocabulary;
+    const rows = v.proposals.map(p => ({ node: proposal(p, v, redraw), text: `proposed word ${p.family} ${p.code} ${p.meaning || ''} ${p.words.join(' ')}`.toLowerCase() }));
+    if (rows.length) block('vocabulary', `Proposed words · ${v.waiting.length} waiting for you`,
+      `Words the app recognises on pages that are not in the data dictionary yet. An independent agent searched the web for each one and reports what it found; it decides nothing. It reads search results, not the pages, so each passage is what the search showed: follow the link to read the page. You accept, reject, or ask for more with a note (the agent reads your note on its next look). ${v.gate_open ? '' : 'The agent has not passed its eval yet (' + (v.gate_reason || '') + '), so read its reports with that in mind. '}(${v.where})`,
+      h('div', {}, rows.map(x => x.node)), rows); }
 
   // 1. hard rules
   { const t = table(['Rule', 'What it means', 'Where it is enforced'], r.hard_rules.map(x => ({
@@ -154,4 +193,5 @@ export async function render({ main }) {
   };
   filter.addEventListener('input', draw);
   draw();
+  if (query?.at) document.getElementById(`rs-${query.at}`)?.scrollIntoView({ block: 'start' });
 }

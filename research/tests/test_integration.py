@@ -218,7 +218,8 @@ def test_whole_chain_through_dispatch(offline):
 
     # inbox: before capture, the search queue waits for a budget, nothing else for a human yet
     box = d("inbox.list", AGENT, research_id=rid)
-    assert {i["kind"] for i in box["waiting_for_human"]} <= {"search_budget", "books_to_buy"}
+    assert {i["kind"] for i in box["waiting_for_human"]} <= {"search_budget", "books_to_buy",
+                                                              "vocabulary_to_approve"}   # shared by every research, blocks nothing
 
     # 3 roster from a fake ingest run
     r = d("roster.build", AGENT, research_id=rid)

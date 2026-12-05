@@ -36,12 +36,14 @@ export const INBOX_LINK = {
   books_to_buy: 'leads?kind=book_to_buy', search_budget: 'roster',
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
-  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
+  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',  vocabulary_to_approve: '#/rules?at=vocabulary',   // shared by every research: its own screen
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
 
 export const href = (rid, screen = '') => `#/r/${encodeURIComponent(rid)}${screen ? '/' + screen : ''}`;
+// where an inbox item leads: a screen of the research, or (starting with #) a screen of its own
+export const inboxHref = (rid, kind) => { const l = INBOX_LINK[kind] || ''; return l.startsWith('#') ? l : href(rid, l); };
 export const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
 function parse() {
@@ -145,7 +147,7 @@ export function rail(activeKind) {
     h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, `Needs a human · ${items.length}`),
       h('a', { class: 'btn-s', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox')),
     h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
-      class: 'qi' + (i.kind === activeKind ? ' on' : ''), href: href(state.rid, INBOX_LINK[i.kind] || ''),
+      class: 'qi' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
     }, h('span', { class: 'stage' }, i.stage), h('span', { class: 't' }, i.title),
       h('span', { class: 'm' }, h('span', {}, `${i.count} waiting`), h('span', {}, i.who === 'human' ? 'human only' : '')))))),
     h('div', { class: 'rail-foot' }, runsLine(), total ? '' : 'Nothing waiting for a human.'),
