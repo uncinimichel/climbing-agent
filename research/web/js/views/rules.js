@@ -193,5 +193,6 @@ export async function render({ main, query }) {
   };
   filter.addEventListener('input', draw);
   draw();
-  if (query?.at) document.getElementById(`rs-${query.at}`)?.scrollIntoView({ block: 'start' });
+  // after layout has settled, or the heading ends up under the filter bar
+  if (query?.at) setTimeout(() => document.getElementById(`rs-${query.at}`)?.scrollIntoView({ block: 'start' }), 150);
 }
