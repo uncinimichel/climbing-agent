@@ -726,7 +726,14 @@ def second_pass(call=None, log=print) -> dict:
             log(f"{c['id']}: second reader failed ({str(e)[:100]})")
             read = None
         tr = triage(c, read)
+        # The read above can take a minute, and a person (or another run) may have saved
+        # labels meanwhile: read the file again now and change only this page's two topics,
+        # never writing back a stale copy of the whole file.
+        labels = read_labels()
+        lab = labels.get(c["id"]) or {}
         for t in TOPICS:
+            if (lab.get(t) or {}).get("confirmed") and not (lab.get(t) or {}).get("by"):
+                lab[t]["by"] = "human"
             if (lab.get(t) or {}).get("by") == "human":
                 counts[t]["human"] += 1
                 continue

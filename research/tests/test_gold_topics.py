@@ -264,3 +264,20 @@ def test_protection_is_asked_as_three_questions_on_a_calibration_set_first(tmp_p
     assert a["pages"] == 1 and a["questions"]["belays"] == {"same": 1, "different": 0}
     assert a["questions"]["style"] == {"same": 0, "different": 1} and a["questions"]["fixed_gear"] == {"same": 1, "different": 0}
     assert store.read_json(G.LABELS)[pid]["protection"]["format"] == 2 and store.read_json(G.LABELS)[pid]["protection"]["by"] == "human"
+
+
+def test_second_pass_never_writes_back_a_stale_copy_of_the_labels(tmp_path, monkeypatch):
+    """A person saves a label while the second reader is reading: the save must survive."""
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    a = {**card(), "descent": {"confirmed": False}, "approach": {"confirmed": False, "points": []}, "protection": {"confirmed": False}}
+    monkeypatch.setattr(G, "cards", lambda english=True: [dict(a)])
+
+    def call(prompt, model, tools):            # while the reader "reads", the person saves another page and this page's protection
+        G.save({"id": "c2c-77-fr", "descent": {"stated": True, "abseil_count": 2, "confirmed": True, "touched": True}})
+        G.save({"id": "c2c-9-fr", "protection": {"belays": ["relais sur deux spits"], "format": 2, "confirmed": True, "touched": True}})
+        return json.dumps(reader())
+    G.second_pass(call=call)
+    labels = store.read_json(G.LABELS)
+    assert labels["c2c-77-fr"]["descent"]["abseil_count"] == 2                      # the other page's label is still there
+    assert labels["c2c-9-fr"]["protection"]["belays"] == ["relais sur deux spits"]   # and this page's protection answer
+    assert labels["c2c-9-fr"]["descent"]["by"] == "second reader"
