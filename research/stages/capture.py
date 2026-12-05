@@ -390,6 +390,11 @@ def clean_html(raw: bytes, base_url: str, selector: str | None = None, mode: str
     return _to_text(root, base_url, title, minimal=False)
 
 
+# inline elements that a page lays out apart from one another (never sup/sub, which belong
+# to the text before them: "6a<sup>+</sup>")
+INLINE_APART = ("span", "b", "strong", "em", "i", "small", "code", "kbd", "abbr", "time", "mark", "label")
+
+
 def _to_text(root, base_url: str, title: str, *, minimal: bool) -> str:
     """The shared conversion of a cleaned element to text (links, images, headings, lists,
     table cells). minimal keeps BBCode and "advertisement" lines as they are; both drop
@@ -415,6 +420,13 @@ def _to_text(root, base_url: str, title: str, *, minimal: bool) -> str:
         br.replace_with("\n")
     for b in root.find_all(BLOCKS):
         b.append("\n")
+    # Two inline elements side by side with nothing between them are separate things that
+    # a stylesheet spaces apart ("<span>L1</span><span>6b</span>" is pitch 1, grade 6b).
+    # Without a space they read as one word, "L16b", which is a different and wrong fact
+    # (found by the first Source study, multilargo.com, 2026-12-05).
+    for el in root.find_all(INLINE_APART):
+        if getattr(el.next_sibling, "name", None) in INLINE_APART:
+            el.insert_after(" ")
     lines = [re.sub(r"[ \t ]+", " ", bb(ln)).strip() for ln in root.get_text().splitlines()]
     junk = EMPTY_BULLET if minimal else JUNK_LINES
     lines = ["" if junk.match(ln) else ln for ln in lines]

@@ -270,3 +270,16 @@ def test_pictures_in_a_page_wide_wrapper_named_like_navigation_are_kept():
     raw = (f'<html><body><div class="wrapper nav_wrapper"><div class="menu"><a href="/">Home</a><img src="/m/menu-photo.jpg"></div>'
            f'<main><h1>Joy Division</h1>{body}<p><img src="/images/Topo2-WEB.jpg" alt="topo"></p></main></div></body></html>').encode()
     assert capture.image_urls(raw, "https://mag.example/a") == ["https://mag.example/images/Topo2-WEB.jpg"]
+
+
+def test_inline_elements_side_by_side_are_not_glued_into_one_word():
+    """multilargo.com's pitch list: <span>L1</span><span>6b</span> is pitch 1, grade 6b; read
+    as "L16b" it would be a different and wrong fact."""
+    from research.stages.capture import clean_html
+    html = (b'<html><body><main><ol><li><span class="n">L<!-- -->1</span><span class="g">6b</span></li>'
+            b'<li><span>L2</span><span>7b+</span><span>35 m</span></li></ol>'
+            b'<p>Grade 6a<sup>+</sup> and <b>bold</b>text, <span>a</span> b.</p></main></body></html>')
+    for mode in ("minimal", "trimmed"):
+        text = clean_html(html, "https://x.example/p", mode=mode)
+        assert "L1 6b" in text and "L2 7b+ 35 m" in text and "L16b" not in text, mode
+        assert "6a+" in text and "boldtext" in text and "a b." in text      # text glued to an element stays as the page wrote it
