@@ -712,3 +712,16 @@ def test_scorer_does_not_score_or_count_pitch_grades_the_gold_did_not_label():
     rec = {"name": {"value": "Voie"}, "pitches": [{"number": 1, "grade": {"value": {"value": "6a", "system": None}}}]}
     assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": None}]}, {"records": [rec]})["invented"] == 0.0
     assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": {}}]}, {"records": [rec]})["invented"] == 1.0
+
+
+def test_a_word_is_never_kept_as_a_grade_and_an_extra_height_is_not_called_invented():
+    f, ck = _grade("L4 Marche vers le relais", {"value": "Marche", "system": None, "original": "Marche", "quote": "L4 Marche", "parts": {}})
+    assert f is None and any("not a grade" in n for n in ck.notes)
+    f, ck = _grade("Esposizioni: E 6a", {"value": "6a", "system": None, "original": "E 6a", "quote": "Esposizioni: E 6a",
+                                          "parts": {"free": [{"value": "6a", "system": None}], "exposure": "E"}})
+    assert f["value"]["parts"]["exposure"] is None                   # East is not an exposure grade
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    rec = {"name": {"value": "Voie"}, "heights": {"climbing_height": {"value": {"value": 480, "unit": "m"}},
+                                                  "climbing_start_elevation": {"value": {"value": 3100, "unit": "m"}}}}
+    m = sc.score({"routes": [{"name": "Voie", "heights_m": {"climbing_height": 480}}]}, {"records": [rec]})
+    assert m["heights"] == 1.0 and m["invented"] == 0.0 and m["extra_heights"] == 1.0

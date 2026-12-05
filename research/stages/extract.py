@@ -340,6 +340,9 @@ class Checker:
         if loose(f["value"]) not in loose(f["quote"]):
             self.fail(what, f"grade {f['value']!r} not in its quote")
             return None
+        if not grades.looks_like_a_grade(f["value"]):     # "Marche", "facile": a word, not a grade
+            self.fail(what, f"{f['value']!r} is not a grade in any known notation")
+            return None
         original = f.get("original") or f["value"]
         if ws(original) not in self.text or not grade_token_in(f["value"], original):
             self.fail(what, f"grade passage not in text or without the grade: {str(original)[:80]!r}")

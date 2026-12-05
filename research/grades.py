@@ -226,11 +226,30 @@ def scales_of(symbol: str) -> set[str]:
     return hit
 
 
+# parts whose scale is a closed list of symbols: a symbol the catalogue does not know
+# cannot be one of them (exposure "E" is the compass direction East, not a grade)
+CLOSED_PARTS = ("aid", "commitment", "objective_danger", "equipment", "exposure")
+
+
 def part_allowed(part: str, symbol: str) -> bool:
-    """False only when the catalogue knows the symbol and rules this part out
-    (alpine "6a", aid "TD", exposure "P2"). An unknown symbol is allowed."""
+    """False when the catalogue knows the symbol and rules this part out (alpine "6a",
+    aid "TD", exposure "P2"), or when the part's scale is a closed list and the symbol is
+    not on it (exposure "E"). Elsewhere an unknown symbol is allowed, so new notations
+    surface instead of vanishing."""
     known = scales_of(symbol)
+    if part in CLOSED_PARTS:
+        return bool(known & PART_SCALES[part])
     return part not in PART_SCALES or not known or bool(known & PART_SCALES[part])
+
+
+def looks_like_a_grade(value: str) -> bool:
+    """False only for a plain word: letters only, with lower case, four or more long, and
+    no symbol the catalogue knows ("Marche", "facile", "easy"). A notation the catalogue
+    does not know yet ("MD+", "IV,5") still passes, so it surfaces instead of vanishing."""
+    v = (value or "").strip()
+    if identify(v):
+        return True
+    return not (len(v) >= 4 and v.replace(" ", "").isalpha() and any(ch.islower() for ch in v))
 
 
 def identify(passage: str) -> list[dict]:

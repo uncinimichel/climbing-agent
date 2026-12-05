@@ -148,6 +148,7 @@ def score(expected: dict, output, fields=None) -> dict:
     by_name = {norm(_val(r["name"])): r for r in records}
     c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
     invented, gold_names, hard = 0, set(), []
+    extra_heights = 0
     for g in expected["routes"]:
         gold_names.add(norm(g["name"]))
         q = by_name.get(norm(g["name"]))
@@ -181,7 +182,10 @@ def score(expected: dict, output, fields=None) -> dict:
                     c["heights"][1] += 1
                     c["heights"][0] += qv == gv
                 elif qv is not None:
-                    invented += 1
+                    # the gold knows the site's fact-box rows only; a page also states heights
+                    # in its prose, and each kept height already has its number in its quote.
+                    # So an extra height is counted, not called invented.
+                    extra_heights += 1
         for f in ("rock_type", "climbing_type"):       # gold from the site's own field, when the page shows it
             if g.get(f) and on(f):
                 c.setdefault(f, [0, 0])[1] += 1
@@ -214,6 +218,7 @@ def score(expected: dict, output, fields=None) -> dict:
             hard += descent_problems(r)
     m = {f: (a / b if b else 1.0) for f, (a, b) in c.items()}
     m["invented"] = float(invented)
+    m["extra_heights"] = float(extra_heights)
     m["no_invented"] = 1.0 if invented == 0 else 0.0
     m["spurious_routes"] = float(sum(1 for k in by_name if k not in gold_names))
     m["hard_fail"] = bool(hard)

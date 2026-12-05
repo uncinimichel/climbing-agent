@@ -98,3 +98,12 @@ def test_a_part_the_catalogue_rules_out_is_refused_an_unknown_one_is_allowed():
     assert grades.part_allowed("british_adjectival", "E1") and grades.part_allowed("exposure", "E1")
     assert grades.part_allowed("alpine", "MD+")          # Spanish "muy difícil": not in the catalogue yet, kept
     assert grades.part_allowed("other", "anything")
+
+
+def test_closed_scales_refuse_a_symbol_that_is_not_on_them_and_words_are_not_grades():
+    assert not grades.part_allowed("exposure", "E") and grades.part_allowed("exposure", "E3")     # "E" is East
+    assert not grades.part_allowed("equipment", "good") and not grades.part_allowed("aid", "artif")
+    assert grades.part_allowed("alpine", "MD+")                      # an open scale still lets a new notation through
+    assert grades.looks_like_a_grade("V/V+") and grades.looks_like_a_grade("6a (5c obl.)") and grades.looks_like_a_grade("5º+")
+    assert not grades.looks_like_a_grade("Marche") and not grades.looks_like_a_grade("facile") and not grades.looks_like_a_grade("easy")
+    assert grades.looks_like_a_grade("MD") and grades.looks_like_a_grade("IV,5")     # unknown notations are not thrown away
