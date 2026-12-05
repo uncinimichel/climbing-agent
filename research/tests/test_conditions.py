@@ -84,6 +84,7 @@ def test_scorer_and_gold_row():
     exp = {"route": "Via Uno", "aspect": ["SE", "S"]}
     assert mods["scorer"].score(exp, {"records": [rec(["S", "SE"])]}) == {"hard_fail": False, "aspect_found": 1.0, "aspect_right": 1.0}
     assert mods["scorer"].score(exp, {"records": [rec(["S"])]})["aspect_right"] == 0.0
+    assert mods["scorer"].score(exp, {"records": [rec(["S", "SE", "SW"])]})["aspect_right"] == 1.0   # the prose may add one
     assert mods["scorer"].score(exp, {"records": [{"name": {"value": "Via Uno"}, "conditions": None}]})["aspect_found"] == 0.0
 
 
