@@ -515,27 +515,34 @@ def triage(card: dict, read: dict | None) -> dict:
     # A section with no figure in it leaves nothing to get wrong: no number can be labelled,
     # and the reader's "not sure" is then only its caution about a descent without numbers
     # ("abseil the route"). Blank numbers are the right label; no person is needed.
-    plain = bool(sec) and not re.search(r"\d", sec) and not any(n is not None for n in nums)
-    if plain:
+    timeless = re.sub(r"\d+\s?(?:h\s?\d*|mn|min\w*|heures?|hours?|ore|ora|std\w*|stunden?|horas?)\b", " ", sec, flags=re.I)
+    plain = bool(sec) and not re.search(r"\d", timeless) and not any(n is not None for n in nums)
+    if plain:      # (a walking time is a figure, but not one that can be mistaken for an abseil)
         d = {**d, "sure": True, "stated": "yes"}
-    if not d["sure"]:
+    if not sec and not any(n is not None for n in nums):
+        # No descent heading and no number from the reader: there is nothing here that can
+        # be scored or got wrong. The page is left "not judged", and no person is asked.
+        out["descent"] = {"sure": False, "why": "", "label": None}
+        d = None
+    if d is not None and not d["sure"]:
         why.append(d["why"] or "the second reader is not sure")
-    if d["stated"] == "unclear":
+    if d is not None and d["stated"] == "unclear":
         why.append("it is not clear whether a descent is stated")
-    if (d["stated"] == "yes") != bool(sec) and d["stated"] != "unclear":
-        why.append("the second reader and the page's headings disagree on whether there is a descent")
-    for n in [d["rope_length_m"], *d["abseils"]]:
-        if n is not None and not re.search(rf"(?<!\d){n}\s?m\b", sec):
-            why.append(f"{n} m is not written in the descent section")
-    if d["abseil_count"] is not None and prop["abseil_count"] not in (None, d["abseil_count"]):
-        why.append(f"the pattern reads {prop['abseil_count']} abseils, the second reader {d['abseil_count']}")
-    if prop["rope_length_m"] is not None and d["rope_length_m"] not in (None, prop["rope_length_m"]):
-        why.append(f"the pattern reads a {prop['rope_length_m']} m rope, the second reader {d['rope_length_m']} m")
-    if any(n is not None for n in nums) and CHOICE.search(sec):
-        why.append("the section gives numbers and a choice (\"or\"): a person should read it")
-    out["descent"] = {"sure": not why, "why": "; ".join(why),
-                      "label": {"stated": tri[d["stated"]], "abseil_count": d["abseil_count"], "rope_length_m": d["rope_length_m"],
-                                "abseils": {str(i + 1): v for i, v in enumerate(d["abseils"])}, "points": []}}
+    if d is not None:
+        if (d["stated"] == "yes") != bool(sec) and d["stated"] != "unclear":
+            why.append("the second reader and the page's headings disagree on whether there is a descent")
+        for n in [d["rope_length_m"], *d["abseils"]]:
+            if n is not None and not re.search(rf"(?<!\d){n}\s?m\b", sec):
+                why.append(f"{n} m is not written in the descent section")
+        if d["abseil_count"] is not None and prop["abseil_count"] not in (None, d["abseil_count"]):
+            why.append(f"the pattern reads {prop['abseil_count']} abseils, the second reader {d['abseil_count']}")
+        if prop["rope_length_m"] is not None and d["rope_length_m"] not in (None, prop["rope_length_m"]):
+            why.append(f"the pattern reads a {prop['rope_length_m']} m rope, the second reader {d['rope_length_m']} m")
+        if any(n is not None for n in nums) and CHOICE.search(sec):
+            why.append("the section gives numbers and a choice (\"or\"): a person should read it")
+        out["descent"] = {"sure": not why, "why": "; ".join(why),
+                          "label": {"stated": tri[d["stated"]], "abseil_count": d["abseil_count"], "rope_length_m": d["rope_length_m"],
+                                    "abseils": {str(i + 1): v for i, v in enumerate(d["abseils"])}, "points": []}}
     # approach
     a = read["approach"]
     why = []
@@ -740,7 +747,7 @@ def second_pass(call=None, log=print) -> dict:
             x = tr[t]
             entry = {**(x["label"] or {k: v for k, v in (c[t] or {}).items() if k != "confirmed"}),
                      "confirmed": bool(x["sure"]), "by": "second reader" if x["sure"] else None,
-                     "needs_you": None if x["sure"] else (x["why"] or "not sure"),
+                     "needs_you": None if x["sure"] else (x["why"] or ("not sure" if x["label"] is not None else None)),
                      "audit": bool(x["sure"] and in_audit(c["id"], t))}
             lab[t] = entry
             counts[t]["accepted" if x["sure"] else "needs_you"] += 1

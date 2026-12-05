@@ -281,3 +281,12 @@ def test_second_pass_never_writes_back_a_stale_copy_of_the_labels(tmp_path, monk
     assert labels["c2c-77-fr"]["descent"]["abseil_count"] == 2                      # the other page's label is still there
     assert labels["c2c-9-fr"]["protection"]["belays"] == ["relais sur deux spits"]   # and this page's protection answer
     assert labels["c2c-9-fr"]["descent"]["by"] == "second reader"
+
+
+def test_a_page_with_no_descent_section_and_no_number_is_left_not_judged_and_asks_nobody():
+    c = card()
+    c["sections"]["descent"] = None
+    t = G.triage(c, reader(descent={"stated": "yes", "abseil_count": None, "rope_length_m": None, "abseils": [], "sure": False, "why": "in prose"}))
+    assert t["descent"] == {"sure": False, "why": "", "label": None}
+    c["sections"]["descent"] = "Descente à pied en 45 min par le sentier."            # a walking time is not an abseil figure
+    assert G.triage(c, reader(descent={"abseil_count": None, "rope_length_m": None, "abseils": [], "sure": False, "why": "?"}))["descent"]["sure"]
