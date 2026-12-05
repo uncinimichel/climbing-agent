@@ -85,3 +85,15 @@ def test_scorer_and_gold_row():
     assert mods["scorer"].score(exp, {"records": [rec(["S", "SE"])]}) == {"hard_fail": False, "aspect_found": 1.0, "aspect_right": 1.0}
     assert mods["scorer"].score(exp, {"records": [rec(["S"])]})["aspect_right"] == 0.0
     assert mods["scorer"].score(exp, {"records": [{"name": {"value": "Via Uno"}, "conditions": None}]})["aspect_found"] == 0.0
+
+
+def test_roster_routes_carry_the_kind_their_databases_state(tmp_path, monkeypatch):
+    from research.core import store
+    from research.stages import roster
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    store.write_json("r/a.json", {"source": "camptocamp", "climbing_type": {"value": "multi"}, "other_stated": []})
+    store.write_json("r/b.json", {"source": "osm", "climbing_type": None,
+                                  "other_stated": [{"key": "climbing:trad", "value": "yes"}, {"key": "climbing:rock", "value": "granite"}]})
+    route = {"sources": [{"source": "camptocamp", "record": "r/a.json"}, {"source": "osm", "record": "r/b.json"}, {"source": "ukc"}]}
+    assert roster.record_kinds(route) == (["trad"], ["multi-pitch"])
+    assert roster.record_kinds({"sources": [{"source": "ukc"}]}) == ([], [])      # not stated is not a kind

@@ -29,6 +29,9 @@ export async function render({ rid, main }) {
       return;
     }
     const routes = roster.crags.flatMap(c => c.routes);
+    // kinds and forms the databases state; listing only, it never changes what is searched
+    const codes = [...new Set(routes.flatMap(r => [...(r.kinds || []), ...(r.forms || [])]))].sort();
+    const hasKind = (r, k) => k === '' ? true : k === '-' ? !(r.kinds || []).length : [...(r.kinds || []), ...(r.forms || [])].includes(k);
     const mapEl = h('div', { class: 'lmap', style: { height: '300px' } });
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Roster · ${roster.lineage?.run || ''}`),
@@ -36,24 +39,27 @@ export async function render({ rid, main }) {
         h('div', { class: 'row muted', style: { fontSize: '13px' } },
           `${routes.filter(r => r.search).length} routes pass the search filter (${state.brief?.route_filter?.min_pitches ?? 2}+ pitches) · ${routes.filter(r => r.ticked).length} ticked by hand`,
           h('span', { class: 'spacer' }),
+          h('label', { class: 'row' }, 'Show ', h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { onlyFilter.kind = e.target.value; drawCenter(); } },
+            [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: (onlyFilter.kind || '') === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`)))),
           h('label', { class: 'row' }, h('input', { type: 'checkbox', class: 'cb', checked: onlyFilter.v, onchange: e => { onlyFilter.v = e.target.checked; drawCenter(); } }), 'only routes that will be searched')),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))))),
       h('div', { style: { padding: '12px 22px 6px' } }, mapEl),
     );
     for (const c of roster.crags) {
-      const rs = c.routes.filter(r => !onlyFilter.v || r.search || r.ticked);
-      if (onlyFilter.v && !rs.length) continue;
+      const rs = c.routes.filter(r => (!onlyFilter.v || r.search || r.ticked) && hasKind(r, onlyFilter.kind || ''));
+      if ((onlyFilter.v || onlyFilter.kind) && !rs.length) continue;
       center.append(h('div', { class: 'crag', dataset: { id: c.id } },
         h('div', { class: 'crag-h', onclick: () => focusCrag(c.id) },
           h('h3', {}, c.name), h('span', { class: 'd' }, `${c.routes.length} routes`),
           c.distance_km != null ? h('span', { class: 'd' }, `${c.distance_km} km from the point`) : h('span', { class: 'd' }, 'no position'),
           h('span', { class: 'spacer' }), ...c.sources.map(s => chip(s.source))),
         rs.length ? h('table', { class: 'tbl route-tbl' },
-          h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', {}, 'Grade'),
+          h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', { title: 'as the databases state it; a route with none is not "not trad", its kind is not stated' }, 'Kind'), h('th', {}, 'Grade'),
             h('th', { class: 'num' }, 'Length'), h('th', { class: 'num' }, 'Pitches'), h('th', {}, 'Sources'), h('th', {}, 'Searched by name'))),
           h('tbody', {}, rs.map(r => h('tr', {},
             h('td', {}, h('input', { type: 'checkbox', class: 'cb', checked: r.ticked, 'aria-label': `tick ${r.name}`, onchange: e => tick(r, e.target.checked) })),
             h('td', {}, r.name, r.other_names?.length ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, r.other_names.join(' · ')) : null),
+            h('td', {}, [...(r.kinds || []), ...(r.forms || [])].join(', ') || h('span', { class: 'muted' }, 'not stated')),
             h('td', {}, fmtVal(r.grade)), h('td', { class: 'num' }, r.length_m != null ? `${r.length_m} m` : '—'),
             h('td', { class: 'num' }, r.pitches ?? '—'), h('td', {}, r.sources.map(s => s.source).join(', ')),
             h('td', {}, r.search ? chip('filter', 's-approved') : r.ticked ? chip('ticked', 's-approved') : h('span', { class: 'muted' }, 'crag search only'))))))

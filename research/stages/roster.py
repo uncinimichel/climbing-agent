@@ -580,7 +580,35 @@ def search_reason(route: dict, flt: dict) -> str | None:
     return None
 
 
+def record_kinds(route: dict) -> tuple[list[str], list[str]]:
+    """(kinds, forms) the route's databases state with their own coded values, or name in
+    their own words (research/climbtypes.py). For listing and filtering only: it never
+    decides which routes are searched, and a route no database names a kind for has none."""
+    from research import climbtypes
+    kinds, forms = [], []
+
+    def add(codes):
+        for c in codes:
+            into = forms if climbtypes.is_form(c) else kinds
+            if c not in into:
+                into.append(c)
+    for src in route["sources"]:
+        k = src.get("record")
+        if not (k and store.exists(k)):
+            continue
+        rec = store.read_json(k)
+        site = rec.get("source")
+        ct = (rec.get("climbing_type") or {}).get("value")
+        if ct:
+            coded = climbtypes.from_site(site, "climbing_outdoor_type", ct)
+            add(coded or climbtypes.kinds_of(ct) + climbtypes.forms_of(ct))
+        for o in rec.get("other_stated", []):
+            add(climbtypes.from_site(site, o.get("key"), o.get("value")))
+    return kinds, forms
+
+
 def _flag(route: dict, flt: dict) -> None:
+    route["kinds"], route["forms"] = record_kinds(route)
     why = search_reason(route, flt)
     route["search"] = why is not None
     if why:
@@ -838,7 +866,12 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"}}})
 def get(actor, research_id):
-    return {"research_id": research_id, "roster": store.read_json(f"{_p(research_id)}/roster.json")}
+    doc = store.read_json(f"{_p(research_id)}/roster.json")
+    for c in doc.get("crags", []):          # a roster built before 2026-12-05: shown with its kinds, not rewritten
+        for r in c.get("routes", []):
+            if "kinds" not in r:
+                r["kinds"], r["forms"] = record_kinds(r)
+    return {"research_id": research_id, "roster": doc}
 
 
 @action("roster.tick", stage="roster", summary="Tick (or untick) roster routes by hand for per-route search",

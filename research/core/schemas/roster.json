@@ -2,52 +2,201 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.research.invalid/roster.json",
   "title": "roster: research/<id>/roster.json, every known crag and route name",
-  "type": "object", "additionalProperties": false,
-  "required": ["research_id", "crags"],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "research_id",
+    "crags"
+  ],
   "properties": {
-    "lineage": {"$ref": "common.json#/$defs/lineage"},
-    "research_id": {"type": "string", "minLength": 1},
-    "crags": {"type": "array", "items": {
-      "type": "object", "additionalProperties": false,
-      "required": ["id", "name", "sources", "routes"],
-      "properties": {
-        "id": {"type": "string", "minLength": 1},
-        "name": {"type": "string", "minLength": 1},
-        "other_names": {"type": "array", "items": {"type": "string"}},
-        "lat": {"type": ["number", "null"]},
-        "lon": {"type": ["number", "null"]},
-        "distance_km": {"type": ["number", "null"]},
-        "sources": {"type": "array", "items": {"$ref": "#/$defs/source_ref"}},
-        "routes": {"type": "array", "items": {
-          "type": "object", "additionalProperties": false,
-          "required": ["id", "name", "sources", "ticked"],
-          "properties": {
-            "id": {"type": "string", "minLength": 1},
-            "name": {"type": "string", "minLength": 1},
-            "other_names": {"type": "array", "items": {"type": "string"}},
-            "grade": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/grade"}]},
-            "pitches": {"type": ["integer", "null"]},
-            "length_m": {"type": ["number", "null"]},
-            "sources": {"type": "array", "items": {"$ref": "#/$defs/source_ref"}},
-            "also_listed_under": {"type": "array", "items": {"type": "string"},
-                                  "description": "other roster crag ids the source also lists this route under"},
-            "ticked": {"type": "boolean", "description": "ticked by hand for per-route search"},
-            "search": {"type": "boolean", "description": "passes the brief's route_filter or ticked"},
-            "search_reason": {"type": "string", "description": "why search is true (which rule, which stated value)"}
+    "lineage": {
+      "$ref": "common.json#/$defs/lineage"
+    },
+    "research_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "crags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "sources",
+          "routes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "other_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "distance_km": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/source_ref"
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "sources",
+                "ticked"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "other_names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "grade": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "common.json#/$defs/grade"
+                    }
+                  ]
+                },
+                "pitches": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "length_m": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/source_ref"
+                  }
+                },
+                "also_listed_under": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "other roster crag ids the source also lists this route under"
+                },
+                "ticked": {
+                  "type": "boolean",
+                  "description": "ticked by hand for per-route search"
+                },
+                "search": {
+                  "type": "boolean",
+                  "description": "passes the brief's route_filter or ticked"
+                },
+                "search_reason": {
+                  "type": "string",
+                  "description": "why search is true (which rule, which stated value)"
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "kinds of climbing the route's databases state (their coded values, or their own words named by research/climbtypes.py). For listing and filtering only; never decides what is searched. Absent on rosters built before 2026-12-05."
+                },
+                "forms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "single-pitch, multi-pitch or big-wall, as the databases state it. For listing and filtering only."
+                }
+              }
+            }
           }
-        }}
+        }
       }
-    }}
+    }
   },
   "$defs": {
     "source_ref": {
-      "type": "object", "additionalProperties": false, "required": ["source"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
       "properties": {
-        "source": {"type": "string", "minLength": 1},
-        "source_id": {"type": ["string", "null"]},
-        "url": {"type": ["string", "null"]},
-        "capture": {"type": ["string", "null"]},
-        "record": {"type": ["string", "null"], "description": "native record key under extract/"}
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capture": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "record": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "native record key under extract/"
+        }
       }
     }
   }
