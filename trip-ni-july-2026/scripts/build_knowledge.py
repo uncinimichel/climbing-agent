@@ -312,6 +312,8 @@ TITLES = {
     "architecture/venue-env-cache": ("Venue Env Cache", "Trip-independent weather/tide, once per venue (decision #24)."),
     "data/taxonomy": ("Strict Data Dictionary", "Controlled vocabularies for tagging a climb."),
     "data/tags": ("Area Character Tags", "The venue-card tag key: two tiers, four families, every value."),
+    "data/climbing-ontology": ("Climbing Vocabulary (from the code)", "Kinds, forms, rocks, protection, grade scales and the ladder, printed from the research app's code; a test fails on drift."),
+    "data/climb-properties": ("Every Property of a Climb", "What the dictionary defines, what the research app reads, what is missing."),
     "data/route-schema": ("Route Schema", "The tagging target: full route record (from multi-pitch.com)."),
     "data/grade-conversion": ("Grade Conversion", "Normalized dataGrade 1–7 across grade systems."),
     "data/schemas": ("Data Schemas", "JSON shapes: venues, flights, conditions."),
@@ -344,7 +346,7 @@ GROUPS = [
     ("Vision", ["vision/mission", "vision/glossary"]),
     ("Architecture", ["architecture/current-state", "architecture/overview", "architecture/data-flow",
                        "architecture/phases", "architecture/retrieval-agent", "architecture/venue-env-cache"]),
-    ("Data & Taxonomy", ["data/taxonomy", "data/tags", "data/route-schema", "data/grade-conversion",
+    ("Data & Taxonomy", ["data/taxonomy", "data/climbing-ontology", "data/climb-properties", "data/tags", "data/route-schema", "data/grade-conversion",
                           "data/schemas", "data/database", "data/source-of-truth", "data/governance", "data-dependencies",
                           "corpus-inspector", "curator-handbook", "data/condition-algorithm", "data/weather-models", "data/route-weather-geometry", "data/mp-field-mapping",
                           "data/references", "data/external-models"]),
@@ -355,7 +357,20 @@ GROUPS = [
 ]
 
 
+def _refresh_vocabulary():
+    """Reprint the climbing vocabulary page from the research app's code before rendering,
+    so the public page is always the code's own values. Where the app's packages are not
+    installed (the site build is stdlib-only) the committed page is rendered instead; a test
+    in research/tests keeps that committed page equal to the code."""
+    try:
+        from research import ontology
+        ontology.PAGE.write_text(ontology.markdown(), encoding="utf-8")
+    except ImportError as e:
+        print(f"vocabulary page: rendering the committed copy ({e})")
+
+
 def build():
+    _refresh_vocabulary()
     md_files = sorted(KDIR.rglob("*.md"))
     count = 0
     for md_path in md_files:
