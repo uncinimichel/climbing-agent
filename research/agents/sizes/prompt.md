@@ -41,7 +41,10 @@ Return one entry for every route the page describes (rules below), named exactly
 - `pitch_count`: only a count the page states ("4 largos", "6 pitches"). A pitch list
   alone is not a count; leave the count null and fill `pitches`.
 
-- Per pitch: its number and its length, only as stated.
+- Per pitch: list EVERY pitch the page numbers (a pitch table row, "L3", "Pitch 3"), each
+  with its length when the page states one and null when it does not. The list is how
+  the number of pitches is known when the page states no count, so a pitch without a
+  length is still listed. Never add a pitch the page does not number.
 
 - **Every `quote` is copied verbatim** from the page: a short contiguous passage
   (a few words to one sentence) that contains the value. The value must be visible in
