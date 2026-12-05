@@ -202,7 +202,7 @@ def test_unknown_backend_and_budget_refusal_is_reported(offline, monkeypatch):
         raise search.SearchBudgetError("daily search limit reached")
     monkeypatch.setitem(search.BACKENDS, "fake", broke)
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["en"])
-    assert len(r["refusals"]) == len(survey.LENSES["en"]) and r["searches"] == 0
+    assert len(r["refusals"]) == len([k for k in survey.LENS_ORDER if not k.endswith("_crags")]) and r["searches"] == 0
 
 
 def test_survey_agent_folder_and_scorer():
@@ -228,7 +228,8 @@ def test_the_survey_asks_for_sources_books_and_each_social_platform(offline):
     rid = new_research()
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"])
     asked = [q for q, _ in offline]
-    assert r["searches"] == len(survey.LENS_ORDER) == len(asked)
+    by_crag = [k for k in survey.LENS_ORDER if k.endswith("_crags")]
+    assert r["searches"] == len(survey.LENS_ORDER) - len(by_crag) == len(asked)   # no roster yet: nothing to name
     names = '"Tre Cime di Lavaredo" OR "Drei Zinnen"'
     for site in ("youtube.com", "instagram.com", "facebook.com", "reddit.com"):
         assert f"site:{site} {names} arrampicata" in asked
@@ -238,7 +239,15 @@ def test_the_survey_asks_for_sources_books_and_each_social_platform(offline):
         assert list(lenses) == list(survey.LENS_ORDER), lang
     # a group name runs that group only (the searches themselves are already recorded, so none is made again)
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["social"])
-    assert r["searches"] == len(survey.LENS_GROUPS["social"]) and len(asked) == len(offline)
+    assert r["searches"] == len(survey.LENS_GROUPS["social"]) - 1 and len(asked) == len(offline)
+    # with a roster, the biggest crags are asked for by their own names
+    store.write_json(f"research/{rid}/roster.json", {"research_id": rid, "crags": [
+        {"id": "a", "name": "Tre Cime di Lavaredo - Cima Ovest", "routes": 10}, {"id": "b", "name": "Cima Grande", "routes": 11},
+        {"id": "c", "name": "Empty Tower", "routes": 0}]})
+    assert survey.crag_names(rid) == ["Cima Grande", "Cima Ovest"]
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=by_crag)
+    assert 'site:youtube.com "Cima Grande" OR "Cima Ovest" arrampicata' in [q for q, _ in offline]
+    assert '"Cima Grande" OR "Cima Ovest" relazione salita via alpinismo' in [q for q, _ in offline]
 
 
 def test_one_lead_per_book_and_two_books_of_one_shop_stay_two(offline):

@@ -72,15 +72,22 @@ _WORDS = {
            "social": "climbing video"},
 }
 PLATFORMS = {"youtube": "youtube.com", "instagram": "instagram.com", "facebook": "facebook.com", "reddit": "reddit.com"}
-LENS_GROUPS = {"sources": ("crags", "topos", "reports", "clubs", "forums", "access"),
+# Two more once the research has a roster: the same questions asked with the names of its
+# biggest crags ({crags}) instead of the place. The place name alone brings back holiday
+# and hiking videos (Tre Cime, 2026-12-05: 22 of 30 YouTube results); a tower's own name
+# brings back the climbs on it.
+LENS_GROUPS = {"sources": ("crags", "topos", "reports", "clubs", "forums", "access", "reports_crags"),
                "books": ("guidebooks", "publishers", "old_guides"),
-               "social": ("social", *PLATFORMS)}
+               "social": ("social", *PLATFORMS, "youtube_crags")}
+MAX_CRAG_NAMES = 4
 LENS_ORDER = tuple(x for g in LENS_GROUPS.values() for x in g)
 
 
 def _lenses(words: dict) -> dict:
     out = {k: "{names} " + words[k] for k in LENS_ORDER if k in words}
     out.update({k: f"site:{site} {{names}} {words['climb']}" for k, site in PLATFORMS.items()})
+    out["reports_crags"] = "{crags} " + words["reports"]
+    out["youtube_crags"] = "site:youtube.com {crags} " + words["climb"]
     return {k: out[k] for k in LENS_ORDER}
 
 
@@ -386,6 +393,21 @@ def place_names(brief: dict) -> list[str]:
     return list(dict.fromkeys(names)) or [p["query"]]
 
 
+def crag_names(research_id: str) -> list[str]:
+    """The roster's biggest crags by their own short name ("Tre Cime di Lavaredo - Cima
+    Ovest" -> "Cima Ovest"), most routes first. Empty before the roster is built."""
+    k = f"{ids.research_prefix(research_id)}/roster.json"
+    if not store.exists(k):
+        return []
+    crags = sorted(store.read_json(k).get("crags") or [], key=lambda c: -(c.get("routes") or 0))
+    out = []
+    for c in crags:
+        n = (c.get("name") or "").split(" - ")[-1].strip()
+        if n and c.get("routes") and n.lower() not in {x.lower() for x in out}:
+            out.append(n)
+    return out[:MAX_CRAG_NAMES]
+
+
 @action("survey.run", stage="survey", summary="Search for leads in each language, judge them with the survey agent, merge into leads.json",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {**RID,
@@ -410,6 +432,7 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
     defaults = add_defaults(doc, brief, actor, run)
     name_q = " OR ".join(f'"{n}"' for n in names)
     wanted = {x for l in (lenses or []) for x in LENS_GROUPS.get(l, (l,))}
+    crag_q = " OR ".join(f'"{n}"' for n in crag_names(research_id))
 
     searches, refusals, judged_all, errors = [], [], [], []
     tally = {"new": 0, "same": 0, "merged": 0, "junk": 0}
@@ -418,7 +441,9 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
         for lens, tmpl in LENSES.get(lang, LENSES["en"]).items():
             if wanted and lens not in wanted:
                 continue
-            q = tmpl.format(names=name_q)
+            if "{crags}" in tmpl and not crag_q:
+                continue          # no roster yet: nothing to name
+            q = tmpl.format(names=name_q, crags=crag_q)
             try:
                 rows = search.search(q, lang=lang, num=num, backend=backend, research_id=research_id,
                                      run=run, actor=actor)
