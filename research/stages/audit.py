@@ -138,6 +138,15 @@ def meaning(path: str, f: dict) -> tuple[str | None, str | None]:
         if m:
             sec = next((g for g in m.groups() if g), "approach") if m.groups() else ""
             out = text.format(sec)
+            # Say WHICH pitch or abseil in words. "pitches[2].length" left a reader guessing
+            # whether 2 counts from zero; a planted "abseil 3's length claimed for abseil 2"
+            # was then called supported (found 2026-12-05). The number in a path is the
+            # pitch's or abseil's own number, counted from 1.
+            n = re.search(r"(pitches|abseils)\[(\d+)\]", path)
+            if n:
+                what = "pitch" if n.group(1) == "pitches" else "abseil"
+                out += (f". This claim is about {what} number {n.group(2)} (counted from 1), and no other: a quote "
+                        f"about another {what} does not support it")
             tag = f.get("tag") if norm == "descent.methods[]" else None
             if tag:
                 out += (f". Code also tagged it as '{tag['value']}' because it contains the keyword "

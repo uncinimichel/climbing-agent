@@ -124,11 +124,21 @@ def claude_call(prompt: str, model: str, tools: list[str]) -> str:
 
 
 def parse(text: str):
+    """The JSON document of a model reply. A reply that wraps it in a code fence, or adds a
+    remark after it, still parses: the first complete JSON value is taken. (Schema checks
+    come after, so nothing malformed gets through.)"""
     text = text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else ""
         text = text.rsplit("```", 1)[0]
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
+        if not starts:
+            raise
+        value, _ = json.JSONDecoder().raw_decode(text[min(starts):])
+        return value
 
 
 def run_agent(name: str, input_doc, *, call: Callable[[str, str, list], str] | None = None,

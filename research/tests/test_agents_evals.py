@@ -182,3 +182,14 @@ def test_agent_calls_never_inherit_standard_input(monkeypatch):
         return Done()
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert agents.claude_call("p", "sonnet", []) == "ok" and seen["stdin"] is subprocess.DEVNULL
+
+
+def test_a_reply_with_a_remark_after_its_json_still_parses():
+    from research.core import agents
+    assert agents.parse('{"verdict": "supported", "reason": "x"}\n\nNote: checked twice.') == {"verdict": "supported", "reason": "x"}
+    assert agents.parse('Here it is:\n{"a": [1, 2]} trailing') == {"a": [1, 2]}
+    assert agents.parse('```json\n{"a": 1}\n```') == {"a": 1}
+    import json as _j
+    import pytest as _p
+    with _p.raises(_j.JSONDecodeError):
+        agents.parse("no json here")

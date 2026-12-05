@@ -191,10 +191,14 @@ def score(expected: dict, output, fields=None) -> dict:
                 c.setdefault(f, [0, 0])[1] += 1
                 got = norm(_val((q or {}).get(f)))
                 c[f][0] += bool(got) and (got == norm(g[f]) or got in norm(g[f]) or norm(g[f]) in got)
-        if g.get("history") and on("history"):        # the page's history section: found, and quoted from inside it
+        if g.get("history") and on("history") and len(re.sub(r"\[[^\]]*\]", " ", g["history"]).split()) >= 3:
+            # the page's history section: found, and quoted from inside it. Sites often put
+            # only the first ascent there ("Erstbegangen von ... 2012"), which an agent rightly
+            # files as the first ascent: either field counts.
             c.setdefault("history", [0, 0])[1] += 1
-            got = " ".join(str(_val((q or {}).get("history")) or "").split())
-            c["history"][0] += bool(got) and got in " ".join(str(g["history"]).split())
+            sec = " ".join(str(g["history"]).split())
+            got = [" ".join(str(_val((q or {}).get(f)) or "").split()) for f in ("history", "first_ascent")]
+            c["history"][0] += any(x and (x in sec or sec in x) for x in got)
         gp = {int(n): ngrade(v) for n, v in (g.get("pitch_grades") or {}).items()}
         qp = {p["number"]: ngrade((_val(p.get("grade")) or {}).get("value")) for p in (q or {}).get("pitches", [])}
         if (g.get("pitch_grades") is None and "pitch_grades" in g) or not on("pitch_grade"):

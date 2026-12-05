@@ -190,3 +190,17 @@ def test_extract_run_can_use_the_topic_agents_and_stamps_what_is_ungated(monkeyp
                            captures=[cid], leftovers=False, ungated=True)
     assert sorted(t for t, _ in call.asked) == ["description", "grades"]
     assert next(r for r in map(store.read_json, out["records"]) if r["name"]["value"] == "Via Uno")["descent"] is None
+
+
+def test_history_gold_that_is_only_the_first_ascent_counts_when_filed_as_first_ascent():
+    a = agents.load("description")
+    spec = importlib.util.spec_from_file_location("description_s2", a["dir"] / "scorer.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    gold = {"routes": [{"name": "Voie", "history": "Erstbegangen von Max Spitzer und Wolfgang Krämer im Jahr 2012."}]}
+    rec = {"records": [{"name": {"value": "Voie"}, "history": None,
+                        "first_ascent": {"value": "Erstbegangen von Max Spitzer und Wolfgang Krämer im Jahr 2012."}}]}
+    assert m.score(gold, rec)["history"] == 1.0
+    assert m.score(gold, {"records": [{"name": {"value": "Voie"}}]})["history"] == 0.0
+    junk = {"routes": [{"name": "Voie", "history": "[img=1234 right]Legend[/img]"}]}
+    assert m.score(junk, {"records": [{"name": {"value": "Voie"}}]}).get("history", 1.0) == 1.0     # markup is not a history: not judged
