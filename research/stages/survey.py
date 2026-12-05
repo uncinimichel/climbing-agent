@@ -399,11 +399,14 @@ def crag_names(research_id: str) -> list[str]:
     k = f"{ids.research_prefix(research_id)}/roster.json"
     if not store.exists(k):
         return []
-    crags = sorted(store.read_json(k).get("crags") or [], key=lambda c: -(c.get("routes") or 0))
+    def size(c):   # the roster holds each crag's routes as a list
+        r = c.get("routes") or 0
+        return len(r) if isinstance(r, list) else r
+    crags = sorted(store.read_json(k).get("crags") or [], key=lambda c: -size(c))
     out = []
     for c in crags:
         n = (c.get("name") or "").split(" - ")[-1].strip()
-        if n and c.get("routes") and n.lower() not in {x.lower() for x in out}:
+        if n and size(c) and n.lower() not in {x.lower() for x in out}:
             out.append(n)
     return out[:MAX_CRAG_NAMES]
 

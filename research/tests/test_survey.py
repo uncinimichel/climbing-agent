@@ -242,8 +242,8 @@ def test_the_survey_asks_for_sources_books_and_each_social_platform(offline):
     assert r["searches"] == len(survey.LENS_GROUPS["social"]) - 1 and len(asked) == len(offline)
     # with a roster, the biggest crags are asked for by their own names
     store.write_json(f"research/{rid}/roster.json", {"research_id": rid, "crags": [
-        {"id": "a", "name": "Tre Cime di Lavaredo - Cima Ovest", "routes": 10}, {"id": "b", "name": "Cima Grande", "routes": 11},
-        {"id": "c", "name": "Empty Tower", "routes": 0}]})
+        {"id": "a", "name": "Tre Cime di Lavaredo - Cima Ovest", "routes": [{}] * 10}, {"id": "b", "name": "Cima Grande", "routes": [{}] * 11},
+        {"id": "c", "name": "Empty Tower", "routes": []}]})
     assert survey.crag_names(rid) == ["Cima Grande", "Cima Ovest"]
     actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=by_crag)
     assert 'site:youtube.com "Cima Grande" OR "Cima Ovest" arrampicata' in [q for q, _ in offline]
