@@ -510,6 +510,12 @@ def triage(card: dict, read: dict | None) -> dict:
     prop = propose_descent(sec or None)
     nums = [d["abseil_count"], d["rope_length_m"], *d["abseils"]]
     why = []
+    # A section with no figure in it leaves nothing to get wrong: no number can be labelled,
+    # and the reader's "not sure" is then only its caution about a descent without numbers
+    # ("abseil the route"). Blank numbers are the right label; no person is needed.
+    plain = bool(sec) and not re.search(r"\d", sec) and not any(n is not None for n in nums)
+    if plain:
+        d = {**d, "sure": True, "stated": "yes"}
     if not d["sure"]:
         why.append(d["why"] or "the second reader is not sure")
     if d["stated"] == "unclear":
@@ -531,10 +537,12 @@ def triage(card: dict, read: dict | None) -> dict:
     # approach
     a = read["approach"]
     why = []
-    if not a["sure"] or a["stated"] == "unclear":
-        why.append(a["why"] or "the second reader is not sure")
-    if a["stated"] == "no" and card["sections"].get("approach"):
-        why.append("the page has an approach heading but the second reader sees no approach")
+    # an approach heading settles it; without one, only a sure "no" is taken, anything else
+    # stays "not judged" (which needs no person: it is simply not scored)
+    if card["sections"].get("approach"):
+        a = {**a, "stated": "yes", "sure": True}
+    elif not (a["sure"] and a["stated"] == "no"):
+        a = {**a, "stated": "unclear", "sure": True}
     if card.get("coordinates_on_page") and card["source"] != "multi-pitch":
         why.append("the page shows coordinate numbers: a person should say what they locate")
     out["approach"] = {"sure": not why, "why": "; ".join(why),

@@ -225,3 +225,18 @@ def test_second_pass_keeps_a_persons_labels_accepts_the_sure_and_queues_the_rest
     f = {"route": "Voie Test", "sections": G.heading_sections(TEXT), "approach_time": None, "proposed": {}, "numbers_in_text": []}
     assert G.expected("descent", f, TEXT, labels["c2c-10-fr"])["validated"] is False                                # queued, not gold
     assert G.expected("descent", f, TEXT, labels["c2c-9-fr"])["validated_by"] == "human"
+
+
+def test_a_descent_section_with_no_figure_needs_no_person_and_an_approach_heading_settles_it():
+    c = card()
+    c["sections"]["descent"] = "In doppia lungo la via."
+    t = G.triage(c, reader(descent={"abseil_count": None, "rope_length_m": None, "abseils": [], "sure": False, "why": "no numbers"}))
+    assert t["descent"]["sure"] and t["descent"]["label"]["abseil_count"] is None and t["descent"]["label"]["stated"] is True
+    c["sections"]["descent"] = "Un rappel de 50 m."                                     # a figure: an unsure reader goes to a person
+    assert not G.triage(c, reader(descent={"abseil_count": None, "rope_length_m": None, "abseils": [], "sure": False, "why": "?"}))["descent"]["sure"]
+    t = G.triage(card(), reader(approach={"stated": "no", "sure": False, "why": "?"}))
+    assert t["approach"]["sure"] and t["approach"]["label"]["stated"] is True          # the page has an approach heading
+    c2 = card()
+    c2["sections"]["approach"] = None
+    assert G.triage(c2, reader(approach={"stated": "yes", "sure": True, "why": ""}))["approach"]["label"]["stated"] is None   # not judged
+    assert G.triage(c2, reader(approach={"stated": "no", "sure": True, "why": ""}))["approach"]["label"]["stated"] is False
