@@ -47,6 +47,7 @@ ANSWERS = {
         "style": [nq("Via equipada con parabolts", "Via equipada con parabolts.")], "fixed_gear": [],
         "belays": [nq("Reuniones con dos parabolts y cadena", "Reuniones con dos parabolts y cadena."),
                    nq("soste a spit", "Reuniones con dos parabolts y cadena.")]}}]},
+    "conditions": {"routes": [{"name": "Via Uno", "name_quote": "Via Uno 6b+", "conditions": None}]},
 }
 
 
@@ -70,7 +71,8 @@ def test_every_topic_agent_folder_is_complete_and_stands_alone(topic):
     assert "## What counts as a route" in a["prompt"] and "name_quote" in a["prompt"]
     assert (a["dir"] / "scorer.py").exists()
     others = {"grades": "`pitch_count`", "sizes": "`grade.original`", "descent": "`grade.original`",
-              "protection": "`grade.original`", "approach": "`grade.original`", "description": "`grade.original`"}
+              "protection": "`grade.original`", "approach": "`grade.original`", "description": "`grade.original`",
+                  "conditions": "`grade.original`"}
     assert others[topic] not in a["prompt"]                      # it carries its own rules, not another agent's
 
 

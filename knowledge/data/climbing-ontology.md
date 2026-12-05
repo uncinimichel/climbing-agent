@@ -2,7 +2,7 @@
 
 > **This page is made from the code, not written by hand.** Every table below is printed from the
 > objects the research app runs on (`research/climbtypes.py`, `research/grades.py`,
-> `research/grades_ladder.json`, `research/stages/extract.py`, `research/core/schemas/`). A test
+> `research/conditions.py`, `research/grades_ladder.json`, `research/stages/extract.py`, `research/core/schemas/`). A test
 > (`research/tests/test_ontology.py`) fails when this page and the code differ, so the two cannot
 > drift apart. To change a value, change the code and run `python -m research.ontology`.
 
@@ -481,7 +481,72 @@ Counts written as words that the code reads as numbers (abseil counts, pitch cou
 | 9 | nine, nueve, nove, neuf, neun |
 | 10 | ten, diez, dieci, dix, zehn |
 
-## 9. The fields of a record read from one source
+## 9. Conditions and hazards
+
+When the route is good to climb and what threatens it, only as the source states it, under seven questions. An empty list means the source does not say; nothing is worked out from the area, the season or another route. Absent on records written before 2026-12-05.
+
+| Question | What the statement says | Tags code attaches |
+|---|---|---|
+| `aspect` | which way the route or wall faces | aspect |
+| `sun` | when the route is in the sun or in the shade | sun |
+| `wind` | whether the route is exposed to the wind or sheltered from it | none |
+| `tide` | whether the sea or the tide affects the approach, the base or the route | hazard |
+| `seepage` | whether the route stays wet, seeps or dries slowly after rain | hazard |
+| `season` | the months or season the page recommends, or says to avoid | none |
+| `hazards` | dangers the page names: loose or polished rock, stonefall, vegetation, birds, snow and ice dangers | hazard |
+
+One statement about when a route is good to climb or what threatens it: value = the source's own words, with its quote. `tags` are attached by code only, from keywords in those words (research/conditions.py: a compass code for an aspect, the dictionary's sun_window or hazard code); they are never a category the source states.
+
+**Aspect: compass points.** Two-word points are read before one-word ones, so "sud-est" is never
+south and east.
+
+| Code | Words that name it (accents folded) |
+|---|---|
+| `NE` | northeast, north east, north eastern, nord est, nordest, nordost, noreste, nord oriental |
+| `NW` | northwest, north west, north western, nord ouest, nord ovest, nordovest, nordwest, noroeste |
+| `SE` | southeast, south east, south eastern, sud est, sudest, sudost, sureste, sudeste |
+| `SW` | southwest, south west, south western, sud ouest, sud ovest, sudovest, sudwest, suroeste, sudoeste |
+| `N` | north, northern, north facing, nord, norte, nordseite, nordwand |
+| `S` | south, southern, south facing, sud, sudseite, sudwand |
+| `E` | east, eastern, east facing, ost, ostseite, ostwand |
+| `W` | west, western, west facing, ouest, ovest, oeste, westseite, westwand |
+
+| Rule | Detail |
+|---|---|
+| Compass letters as printed | `NE`, `NW`, `SE`, `SW`, `N`, `E`, `S`, `W`, capitals standing alone |
+| `O`, `SO`, `NO` | west in fr, it, es, ca, pt; east in de; not read when the record's language is neither |
+| Words with another everyday meaning | `est` = E, `este` = E, `sur` = S, read only right after: face, versant, orientation, exposition, plein, paroi, cara, orientacion, pared, vertiente, parete, esposizione, esposta, esposto, versante, a, al, all, lado |
+
+**Sun.** Codes are the dictionary's `sun_window`.
+
+| Code | In dictionary | Words that name it |
+|---|---|---|
+| `morning` | yes | morning sun, sun in the morning, soleil le matin, soleil du matin, sole al mattino, sole la mattina, morgensonne, sol de manana, sol por la manana |
+| `afternoon` | yes | afternoon sun, sun in the afternoon, soleil l'apres midi, soleil de l'apres midi, sole al pomeriggio, sole nel pomeriggio, nachmittagssonne, sol de tarde, sol por la tarde |
+| `all-day` | yes | sun all day, all day sun, soleil toute la journee, sole tutto il giorno, ganztagig sonne, den ganzen tag sonne, sol todo el dia, sol durante todo el dia |
+| `shade` | yes | shade, shady, in the shade, ombre, a l'ombre, ombra, all'ombra, in ombra, schatten, schattig, sombra, a la sombra |
+
+**Hazards.** Codes are the dictionary's `hazard`.
+
+| Code | In dictionary | Words that name it |
+|---|---|---|
+| `loose` | yes | loose, loose rock, choss, chossy, rocher delite, roche delitee, rocher pourri, rocher peteux, roccia friabile, friabile, roccia marcia, bruchig, bruchiger fels, roca suelta, roca descompuesta, descompuesta, roca rota |
+| `polished` | yes | polished, patine, patinee, roccia unta, levigata, abgespeckt, speckig, pulida, pulido, patinada, lavada |
+| `vegetated` | yes | vegetated, vegetation, vegetazione, bewachsen, vegetacion |
+| `grassLedges` | yes | grass ledges, grassy ledges, vires herbeuses, cenge erbose, grasbander, repisas herbosas, repisas de hierba |
+| `rockfall` | yes | rockfall, stonefall, falling rocks, chutes de pierres, chute de pierres, caduta sassi, caduta pietre, caduta di pietre, steinschlag, caida de piedras, desprendimientos |
+| `avalanche` | yes | avalanche, avalanches, valanga, valanghe, lawine, lawinen, avalancha, alud, aludes |
+| `serac` | yes | serac, seracs, seracchi, seracco |
+| `crevasse` | yes | crevasse, crevasses, crepaccio, crepacci, gletscherspalte, gletscherspalten, grieta, grietas |
+| `cornice` | yes | cornice, cornices, corniche, corniches, cornici di neve, wechte, wechten, cornisa de nieve |
+| `nesting-birds` | yes | nesting, nesting birds, bird ban, nidification, nidificazione, brutzeit, vogelschutz, nidificacion |
+| `seepage` | yes | seepage, seeps, seeping, suintement, suintements, suintante, colate d'acqua, sickerwasser, rezuma, chorreras de agua |
+| `tidal` | yes | tidal, tide, low tide, high tide, maree, maree basse, maree haute, marea, marea bassa, marea alta, gezeiten, ebbe, flut, marea baja |
+
+Dictionary hazard codes that are not recognised from words (they come from the record's own
+sections, or from a person): `abseil`, `altitude`, `boat`, `stormExposed`, `traverse`.
+
+## 10. The fields of a record read from one source
 
 From `research/core/schemas/native-record.json`. The wider list of every property of a climb, and
 which of them the app does not read yet, is in [climb-properties](climb-properties.md).
@@ -505,6 +570,7 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `pitches` |  |
 | `gear` | see `text_field` |
 | `protection` | How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up. An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04. |
+| `conditions` | When the route is good to climb and what threatens it, only as the source states it, under seven questions. An empty list means the source does not say; nothing is worked out from the area, the season or another route. Absent on records written before 2026-12-05. |
 | `approach` | Approach or parking: full text, steps, pictures, map features. Null when not stated. |
 | `parking` | Approach or parking: full text, steps, pictures, map features. Null when not stated. |
 | `descent` | Descent: only what the source states (the descent rule). Null when not stated. |
@@ -536,3 +602,4 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `source_kind` | `database`, `blog`, `guidebook`, `forum`, `scan` |
 | `source_check.state` | `measured`, `kind measured`, `source not measured`, `by scraper` |
 | `source_check.kind_from` | `lead`, `table` |
+| `condition_fact.tags.family` | `aspect`, `sun`, `hazard` |

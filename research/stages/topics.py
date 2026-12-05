@@ -1,6 +1,6 @@
 """Reading a page with independent topic agents (decided 2026-12-04).
 
-Instead of one extraction agent that returns everything, six small agents each read the
+Instead of one extraction agent that returns everything, seven small agents each read the
 same cleaned page text for ONE kind of fact and name the routes themselves:
 
     description   which routes the page describes, their crag and sector, the page's own
@@ -11,6 +11,8 @@ same cleaned page text for ONE kind of fact and name the routes themselves:
     descent       ways down, abseils, rope length, stations (zero tolerance)
     approach      approach and parking
     protection    how the route is protected, the belays, fixed gear, gear to carry
+    conditions    aspect, sun, wind, tide, seepage, season and the hazards the page names
+                  (added 2026-12-05)
 
 They do not depend on each other: none sees another's answer, any one can be run, tuned,
 scored and replaced alone. Code joins their answers by route name and then runs exactly
@@ -34,8 +36,8 @@ from research.core.schemas import SchemaError
 from research.stages import extract
 
 CALL = None
-TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection")
-WORKERS = 6
+TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
+WORKERS = 7
 # what each agent contributes to a route (keys of the single agent's route shape)
 OWNS = {
     "description": ("link_up", "crag", "sector", "first_ascent", "history", "rock_type", "climbing_type", "description",
@@ -45,10 +47,11 @@ OWNS = {
     "descent": ("descent",),
     "approach": ("approach", "parking"),
     "protection": ("gear", "protection"),
+    "conditions": ("conditions",),
 }
 PITCH_OWNS = {"description": ("description", "pictures"), "grades": ("grade",), "sizes": ("length",)}
 EMPTY = {"link_up": None, "crag": None, "sector": None, "grade": None, "length": None, "heights": None,
-         "pitch_count": None, "gear": None, "protection": None, "approach": None, "parking": None, "descent": None,
+         "pitch_count": None, "gear": None, "protection": None, "conditions": None, "approach": None, "parking": None, "descent": None,
          "access_text": None, "restriction_text": None, "first_ascent": None, "history": None, "rock_type": None,
          "climbing_type": None, "description": None, "pictures": []}
 

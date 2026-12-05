@@ -1,0 +1,87 @@
+"""Conditions and hazards: tags by keyword only, codes from the project's dictionary,
+ambiguous words never guessed; the checker keeps only the page's own words."""
+import json
+from pathlib import Path
+
+import pytest
+
+from research import conditions as K
+from research.stages import extract
+
+DICTIONARY = json.loads((Path(__file__).resolve().parents[2] / "knowledge" / "data" / "taxonomy-values.json").read_text())["families"]
+
+
+def codes(family):
+    return {v["code"] if isinstance(v, dict) else v for v in DICTIONARY[family]}
+
+
+def test_codes_are_the_dictionarys_own():
+    assert set(K.SUN) == codes("sun_window")
+    assert set(K.HAZARDS) | set(K.NOT_FROM_WORDS) == codes("hazard")       # none invented, none forgotten
+    assert set(K.ASPECTS) == {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
+    assert set(K.TAG_FAMILY) <= set(K.PARTS)
+
+
+ASPECT = [
+    ("Orientations: SE, S", None, ["SE", "S"]), ("Orientaciones: W", "es", ["W"]), ("Esposizione: Sud", "it", ["S"]),
+    ("south-facing wall", "en", ["S"]), ("cara norte", "es", ["N"]), ("Nordwand", "de", ["N"]),
+    ("versant sud-est", "fr", ["SE"]), ("parete nord-ovest", "it", ["NW"]), ("Südwestwand, Südwest", "de", ["SW"]),
+    ("face est", "fr", ["E"]), ("cara este", "es", ["E"]), ("cara sur", "es", ["S"]), ("plein est", "fr", ["E"]),
+    # never guessed
+    ("la voie est belle", "fr", []), ("este largo es duro", "es", []), ("sur la dalle", "fr", []),
+    ("E1 5b", "en", []), ("Orientation: SO", None, []),                      # O: west or east? not read without a language
+    ("Orientation: SO", "fr", ["SW"]), ("Ausrichtung: SO", "de", ["SE"]), ("Exposition O", "fr", ["W"]),
+    ("N 46.5123", "en", []),
+]
+
+
+@pytest.mark.parametrize("words,lang,want", ASPECT)
+def test_aspects(words, lang, want):
+    assert sorted(K.aspects_of(words, lang)) == sorted(want)
+
+
+def test_sun_and_hazards_by_keyword():
+    assert K.suns_of("sol de mañana") == ["morning"] and K.suns_of("à l'ombre l'après-midi") == ["shade"]
+    assert K.suns_of("a sunny place") == []
+    assert K.hazards_of("roca descompuesta en el L4") == ["loose"]
+    assert K.hazards_of("Steinschlag im Einstieg") == ["rockfall"]
+    assert sorted(K.hazards_of("polished and loose rock, tidal")) == ["loose", "polished", "tidal"]
+    assert K.hazards_of("a serious route") == []
+    assert K.tags("wind", "exposed to the north wind") == []                 # a question without a tag family
+    assert K.tags("aspect", "Orientations: SE") == [{"value": "SE", "family": "aspect", "by": "keyword", "keyword": "SE"}]
+
+
+TEXT = "Via Uno 6b+\nOrientaciones: W\nRoca descompuesta en el L4. Sol de tarde."
+
+
+def test_the_checker_keeps_only_the_pages_own_words_and_tags_them():
+    ck = extract.Checker(TEXT, "cap", [], {})
+    c = {p: [] for p in K.PARTS}
+    c["aspect"] = [{"value": "Orientaciones: W", "quote": "Orientaciones: W"}, {"value": "west", "quote": "Orientaciones: W"}]
+    c["hazards"] = [{"value": "Roca descompuesta en el L4", "quote": "Roca descompuesta en el L4."},
+                    {"value": "loose rock", "quote": "not on the page"}]
+    c["sun"] = [{"value": "Sol de tarde", "quote": "Sol de tarde."}]
+    out = ck.conditions(c, "Via Uno conditions", "es")
+    assert [f["value"] for f in out["aspect"]] == ["Orientaciones: W"]       # "west" is a translation: refused
+    assert out["aspect"][0]["tags"][0]["value"] == "W"
+    assert [f["value"] for f in out["hazards"]] == ["Roca descompuesta en el L4"]
+    assert out["hazards"][0]["tags"][0]["value"] == "loose"
+    assert out["sun"][0]["tags"][0]["value"] == "afternoon" and out["wind"] == []
+    assert ck.conditions({p: [] for p in K.PARTS}, "x") is None and ck.conditions(None, "x") is None
+
+
+def test_scorer_and_gold_row():
+    import importlib.util
+    d = Path(__file__).resolve().parents[1] / "agents" / "conditions"
+    mods = {}
+    for n in ("scorer", "gold"):
+        spec = importlib.util.spec_from_file_location(f"conditions_{n}", d / f"{n}.py")
+        mods[n] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mods[n])
+    assert mods["gold"].aspect_of("x\nOrientaciones: SE, S\ny") == (["SE", "S"], "Orientaciones: SE, S")
+    assert mods["gold"].aspect_of("no row") is None and mods["gold"].aspect_of("Orientations: all") is None
+    rec = lambda tags: {"name": {"value": "Via Uno"}, "conditions": {"aspect": [{"tags": [{"value": t, "family": "aspect"} for t in tags]}]}}
+    exp = {"route": "Via Uno", "aspect": ["SE", "S"]}
+    assert mods["scorer"].score(exp, {"records": [rec(["S", "SE"])]}) == {"hard_fail": False, "aspect_found": 1.0, "aspect_right": 1.0}
+    assert mods["scorer"].score(exp, {"records": [rec(["S"])]})["aspect_right"] == 0.0
+    assert mods["scorer"].score(exp, {"records": [{"name": {"value": "Via Uno"}, "conditions": None}]})["aspect_found"] == 0.0

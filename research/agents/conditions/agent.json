@@ -1,0 +1,15 @@
+{
+  "name": "conditions",
+  "model": "haiku",
+  "tools": [],
+  "pass_marks": {
+    "aspect_found": 0.9,
+    "aspect_right": 0.95
+  },
+  "gold": {
+    "items": "data:_gold/conditions/items.jsonl",
+    "split": "data:_gold/conditions/split.json"
+  },
+  "notes": "One of the independent topic agents (research/stages/topics.py), added 2026-12-05. Gold is built by research/agents/conditions/gold.py into the git-ignored research-data/_gold/conditions/: the aspect comes from Camptocamp's own orientation row on the page, mechanically. Sun, wind, tide, seepage, season and hazards have NO gold yet: their statements are checked word for word against the page by code, but how often the agent misses one is not measured.",
+  "pass_marks_status": "proposed 2026-12-05, in line with the marks Michel accepted for the other topic agents (90% and above); not yet confirmed by him"
+}

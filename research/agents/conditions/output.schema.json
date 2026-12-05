@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "conditions agent output: when each route on one page is good to climb and what threatens it, only as stated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routes"
+  ],
+  "properties": {
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "name_quote",
+          "conditions"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "short verbatim passage holding the name"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "aspect",
+                  "sun",
+                  "wind",
+                  "tide",
+                  "seepage",
+                  "season",
+                  "hazards"
+                ],
+                "properties": {
+                  "aspect": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "which way the route or wall faces: each statement in the page's own words (value) with its quote"
+                  },
+                  "sun": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "when it is in the sun or the shade: each statement in the page's own words (value) with its quote"
+                  },
+                  "wind": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "exposed to the wind or sheltered: each statement in the page's own words (value) with its quote"
+                  },
+                  "tide": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "the sea or the tide: each statement in the page's own words (value) with its quote"
+                  },
+                  "seepage": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "stays wet or seeps after rain: each statement in the page's own words (value) with its quote"
+                  },
+                  "season": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "months or season recommended or to avoid: each statement in the page's own words (value) with its quote"
+                  },
+                  "hazards": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "dangers the page names: each statement in the page's own words (value) with its quote"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

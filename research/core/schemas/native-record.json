@@ -3,65 +3,269 @@
   "$id": "https://schemas.research.invalid/native-record.json",
   "title": "native record: one route as written by one source page (spec 5. Extract)",
   "description": "Values stay as written (language, units, grade + system). Every stated field carries its evidence. A field the source does not state is null, never guessed. Descent facts come only from the source (the descent rule).",
-  "type": "object", "additionalProperties": false,
-  "required": ["source", "source_url", "capture", "language", "name", "crag", "sector",
-               "grade", "length", "pitch_count", "pitches", "gear", "approach", "parking",
-               "descent", "access_text", "restriction_text", "first_ascent", "description", "pictures"],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "source_url",
+    "capture",
+    "language",
+    "name",
+    "crag",
+    "sector",
+    "grade",
+    "length",
+    "pitch_count",
+    "pitches",
+    "gear",
+    "approach",
+    "parking",
+    "descent",
+    "access_text",
+    "restriction_text",
+    "first_ascent",
+    "description",
+    "pictures"
+  ],
   "properties": {
-    "lineage": {"$ref": "common.json#/$defs/lineage"},
-    "source": {"type": "string", "minLength": 1},
-    "source_url": {"type": "string", "minLength": 1},
-    "source_route_id": {"type": ["string", "null"]},
-    "capture": {"$ref": "common.json#/$defs/key"},
-    "language": {"$ref": "common.json#/$defs/language"},
-    "name": {"allOf": [{"$ref": "common.json#/$defs/field"}, {"properties": {"value": {"type": "string", "minLength": 1}}}]},
+    "lineage": {
+      "$ref": "common.json#/$defs/lineage"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_url": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_route_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "capture": {
+      "$ref": "common.json#/$defs/key"
+    },
+    "language": {
+      "$ref": "common.json#/$defs/language"
+    },
+    "name": {
+      "allOf": [
+        {
+          "$ref": "common.json#/$defs/field"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
     "link_up": {
       "description": "Set when this record is a link-up of other routes: value = their names as written. Optional; absent or null = not a link-up.",
-      "anyOf": [{"type": "null"},
-                {"allOf": [{"$ref": "common.json#/$defs/field"},
-                           {"properties": {"value": {"type": "array", "minItems": 2, "items": {"type": "string", "minLength": 1}}}}]}]
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "common.json#/$defs/field"
+            },
+            {
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
     },
-    "crag": {"$ref": "common.json#/$defs/text_field"},
-    "sector": {"$ref": "common.json#/$defs/text_field"},
-    "grade": {"$ref": "common.json#/$defs/grade_field"},
-    "length": {"$ref": "common.json#/$defs/length_field"},
-    "heights": {"$ref": "common.json#/$defs/heights"},
-    "pitch_count": {"$ref": "common.json#/$defs/int_field"},
-    "pitches": {"type": "array", "items": {"$ref": "common.json#/$defs/pitch"}},
-    "gear": {"$ref": "common.json#/$defs/text_field"},
-    "protection": {"$ref": "common.json#/$defs/protection"},
-    "approach": {"$ref": "common.json#/$defs/section"},
-    "parking": {"$ref": "common.json#/$defs/section"},
-    "descent": {"$ref": "common.json#/$defs/descent"},
-    "access_text": {"$ref": "common.json#/$defs/text_field"},
-    "restriction_text": {"$ref": "common.json#/$defs/text_field"},
-    "first_ascent": {"$ref": "common.json#/$defs/text_field"},
-    "history": {"description": "The source's own account of the route's history beyond the first ascent (who tried, later free ascents, how it got its name), verbatim. Absent on records written before 2026-12-04.", "$ref": "common.json#/$defs/text_field"},
-    "rock_type": {"description": "The rock the source names for the route (granite, calcaire, gneiss ...), in its own words.", "$ref": "common.json#/$defs/text_field"},
-    "climbing_type": {"description": "The kind of climbing the source names for the route, in its own words (sport, trad, deportiva, grande voie, terrain d'aventure ...). Never worked out from the grade, the gear or the area.", "$ref": "common.json#/$defs/text_field"},
-    "description": {"$ref": "common.json#/$defs/text_field"},
-    "pictures": {"type": "array", "items": {"$ref": "common.json#/$defs/picture_ref"}},
+    "crag": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "sector": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "grade": {
+      "$ref": "common.json#/$defs/grade_field"
+    },
+    "length": {
+      "$ref": "common.json#/$defs/length_field"
+    },
+    "heights": {
+      "$ref": "common.json#/$defs/heights"
+    },
+    "pitch_count": {
+      "$ref": "common.json#/$defs/int_field"
+    },
+    "pitches": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/pitch"
+      }
+    },
+    "gear": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "protection": {
+      "$ref": "common.json#/$defs/protection"
+    },
+    "conditions": {
+      "$ref": "common.json#/$defs/conditions"
+    },
+    "approach": {
+      "$ref": "common.json#/$defs/section"
+    },
+    "parking": {
+      "$ref": "common.json#/$defs/section"
+    },
+    "descent": {
+      "$ref": "common.json#/$defs/descent"
+    },
+    "access_text": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "restriction_text": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "first_ascent": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "history": {
+      "description": "The source's own account of the route's history beyond the first ascent (who tried, later free ascents, how it got its name), verbatim. Absent on records written before 2026-12-04.",
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "rock_type": {
+      "description": "The rock the source names for the route (granite, calcaire, gneiss ...), in its own words.",
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "climbing_type": {
+      "description": "The kind of climbing the source names for the route, in its own words (sport, trad, deportiva, grande voie, terrain d'aventure ...). Never worked out from the grade, the gear or the area.",
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "description": {
+      "$ref": "common.json#/$defs/text_field"
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/picture_ref"
+      }
+    },
     "alternate_names": {
       "description": "Other names the source gives for this route (of=route) or its crag/summit (of=crag): other-language titles, name:<lang>, alt_name, old_name... language from the source's key where it gives one.",
-      "type": "array", "items": {"type": "object", "additionalProperties": false,
-        "required": ["of", "value", "language", "as_written", "evidence"],
-        "properties": {"of": {"enum": ["route", "crag"]}, "value": {"type": "string", "minLength": 1},
-                       "language": {"anyOf": [{"type": "null"}, {"$ref": "common.json#/$defs/language"}]},
-                       "as_written": {"type": "string"},
-                       "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "common.json#/$defs/evidence"}}}}
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "of",
+          "value",
+          "language",
+          "as_written",
+          "evidence"
+        ],
+        "properties": {
+          "of": {
+            "enum": [
+              "route",
+              "crag"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.json#/$defs/language"
+              }
+            ]
+          },
+          "as_written": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.json#/$defs/evidence"
+            }
+          }
+        }
+      }
     },
     "other_stated": {
       "description": "Structured sources: values the source states under keys that have no record field or whose meaning is not the field's (height gain, elevation, other ratings), kept with their key.",
-      "type": "array", "items": {"type": "object", "additionalProperties": false,
-        "required": ["key", "value", "as_written", "evidence"],
-        "properties": {"key": {"type": "string", "minLength": 1}, "value": {}, "as_written": {"type": "string"},
-                       "label": {"type": "string", "description": "plain meaning of the key, e.g. height of the climbing section (vertical)"},
-                       "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "common.json#/$defs/evidence"}}}}
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value",
+          "as_written",
+          "evidence"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {},
+          "as_written": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "plain meaning of the key, e.g. height of the climbing section (vertical)"
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.json#/$defs/evidence"
+            }
+          }
+        }
+      }
     },
     "leftovers": {
       "description": "Climbing facts on the page the record had no field for (the leftovers check).",
-      "type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["fact", "evidence"],
-        "properties": {"fact": {"type": "string"}, "evidence": {"$ref": "common.json#/$defs/evidence"}}}
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact",
+          "evidence"
+        ],
+        "properties": {
+          "fact": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "common.json#/$defs/evidence"
+          }
+        }
+      }
     }
   }
 }

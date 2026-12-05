@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from research import climbtypes as C
+from research import conditions as K
 from research import grades as G
 from research.stages import extract as X
 
@@ -106,7 +107,7 @@ def markdown() -> str:
     add("")
     add("> **This page is made from the code, not written by hand.** Every table below is printed from the")
     add("> objects the research app runs on (`research/climbtypes.py`, `research/grades.py`,")
-    add("> `research/grades_ladder.json`, `research/stages/extract.py`, `research/core/schemas/`). A test")
+    add("> `research/conditions.py`, `research/grades_ladder.json`, `research/stages/extract.py`, `research/core/schemas/`). A test")
     add("> (`research/tests/test_ontology.py`) fails when this page and the code differ, so the two cannot")
     add("> drift apart. To change a value, change the code and run `python -m research.ontology`.")
     add("")
@@ -275,8 +276,39 @@ def markdown() -> str:
     add("")
     o += table(["Number", "Words read as it"], [[n, words(ws.split())] for n, ws in sorted(X.NUMBER_WORDS.items())])
 
+    # conditions ------------------------------------------------------------------------
+    add("## 9. Conditions and hazards")
+    add("")
+    add(common["conditions"]["description"])
+    add("")
+    o += table(["Question", "What the statement says", "Tags code attaches"],
+               [[f"`{p}`", what, K.TAG_FAMILY.get(p, "none")] for p, what in K.PARTS.items()])
+    add(common["condition_fact"]["description"])
+    add("")
+    add("**Aspect: compass points.** Two-word points are read before one-word ones, so \"sud-est\" is never")
+    add("south and east.")
+    add("")
+    o += table(["Code", "Words that name it (accents folded)"], [[f"`{k}`", words(ws)] for k, ws in K.ASPECTS.items()])
+    o += table(["Rule", "Detail"],
+               [["Compass letters as printed", words(f"`{x}`" for x in K.LETTERS) + ", capitals standing alone"],
+                ["`O`, `SO`, `NO`", "west in " + words(K.O_IS_WEST) + "; east in " + words(K.O_IS_EAST)
+                 + "; not read when the record's language is neither"],
+                ["Words with another everyday meaning", words(f"`{w}` = {c}" for w, c in K.AMBIGUOUS.items())
+                 + ", read only right after: " + words(K.CUES)]])
+    add("**Sun.** Codes are the dictionary's `sun_window`.")
+    add("")
+    o += table(["Code", "In dictionary", "Words that name it"],
+               [[f"`{k}`", "yes" if k in dictionary_codes("sun_window") else "NO", words(ws)] for k, ws in K.SUN.items()])
+    add("**Hazards.** Codes are the dictionary's `hazard`.")
+    add("")
+    o += table(["Code", "In dictionary", "Words that name it"],
+               [[f"`{k}`", "yes" if k in dictionary_codes("hazard") else "NO", words(ws)] for k, ws in K.HAZARDS.items()])
+    add("Dictionary hazard codes that are not recognised from words (they come from the record's own")
+    add("sections, or from a person): " + words(f"`{c}`" for c in K.NOT_FROM_WORDS) + ".")
+    add("")
+
     # 9 record fields -------------------------------------------------------------------
-    add("## 9. The fields of a record read from one source")
+    add("## 10. The fields of a record read from one source")
     add("")
     add("From `research/core/schemas/native-record.json`. The wider list of every property of a climb, and")
     add("which of them the app does not read yet, is in [climb-properties](climb-properties.md).")

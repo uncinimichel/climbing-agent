@@ -126,6 +126,9 @@ def _fields(rec: dict) -> dict:
     for part, facts in (rec.get("protection") or {}).items():   # stated per source, never merged
         for i, f in enumerate(facts or [], 1):
             out[f"protection.{part}.{i}"] = ("stated", f)
+    for part, facts in (rec.get("conditions") or {}).items():   # stated per source, never merged
+        for i, f in enumerate(facts or [], 1):
+            out[f"conditions.{part}.{i}"] = ("stated", f)
     for st in d.get("steps", []):
         out[f"descent.step.{st['number']}"] = ("prose", st.get("text"))
     if d.get("map_features"):
@@ -332,7 +335,8 @@ def labels(members: dict) -> dict:
     `how` says whether it names a word of the source ("words"), a database's coded value
     ("site value") or is worked out by a rule ("derived")."""
     from research import climbtypes
-    out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "length_m": None, "pitches": None}
+    out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "aspects": [], "hazards": [],
+           "length_m": None, "pitches": None}
     lengths, counts = [], []
 
     def add(family, code, key, how, words):
@@ -362,6 +366,10 @@ def labels(members: dict) -> dict:
             k = climbtypes.kind_from_protection(style)
             if k and not any(x["code"] == "trad" and x["record"] == key for x in out["kinds"]):
                 add("kinds", "trad", key, "derived", k["derived_from"])
+        for part, family in (("aspect", "aspects"), ("hazards", "hazards"), ("seepage", "hazards"), ("tide", "hazards")):
+            for f in (rec.get("conditions") or {}).get(part) or []:
+                for t in f.get("tags") or []:
+                    add(family, t["value"], key, "words", [t["keyword"]])
         m = match.metres((rec.get("length") or {}).get("value"))
         if m is not None:
             lengths.append(m)

@@ -22,6 +22,7 @@ import json
 import re
 import unicodedata
 
+from research import conditions as cond
 from research import grades
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action
@@ -332,6 +333,22 @@ class Checker:
             out[part] = facts
         return out if any(out.values()) else None
 
+    def conditions(self, c, what, language=None):
+        """When the route is good to climb and what threatens it: each statement must be
+        the source's own words in its quote. Tags are attached here by code from keywords
+        (research/conditions.py), never by the agent."""
+        if c is None:
+            return None
+        out = {}
+        for part in cond.PARTS:
+            facts = []
+            for i, f in enumerate(c.get(part) or [], 1):
+                got = self.as_words(f, f"{what} {part} {i}")
+                if got is not None:
+                    facts.append({**got, "tags": cond.tags(part, got["value"], language)})
+            out[part] = facts
+        return out if any(out.values()) else None
+
     def grade(self, f, what):
         """The grade keeps the passage as printed (`original`), then its parts. A part is
         kept only when it is a whole token of that passage; nothing is converted."""
@@ -512,6 +529,7 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "pitches": pitches,
            "gear": ck.verbatim(route.get("gear"), f"{rn} gear"),
            "protection": ck.protection(route.get("protection"), f"{rn} protection"),
+           "conditions": ck.conditions(route.get("conditions"), f"{rn} conditions", language),
            "approach": ck.section(route.get("approach"), f"{rn} approach"),
            "parking": ck.section(route.get("parking"), f"{rn} parking"),
            "descent": descent,
@@ -691,9 +709,9 @@ def page_input(rid: str, e: dict, entries: dict[str, dict]) -> dict:
                                "captures": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}},
                                "limit": {"type": "integer", "minimum": 1},
                                "leftovers": {"type": "boolean"},
-                               "reader": {"enum": ["single", "topics"], "description": "single (default): the one extraction agent. topics: the independent topic agents (description, grades, sizes, descent, approach, protection), joined by route name"},
-                               "topics": {"type": "array", "items": {"enum": ["description", "grades", "sizes", "descent", "approach", "protection"]},
-                                          "description": "reader=topics only: run just these topic agents (default all six)"},
+                               "reader": {"enum": ["single", "topics"], "description": "single (default): the one extraction agent. topics: the independent topic agents (description, grades, sizes, descent, approach, protection, conditions), joined by route name"},
+                               "topics": {"type": "array", "items": {"enum": ["description", "grades", "sizes", "descent", "approach", "protection", "conditions"]},
+                                          "description": "reader=topics only: run just these topic agents (default all)"},
                                "label_pictures": {"type": "boolean"},
                                "ungated": {"type": "boolean", "description": "run although the extraction (or picture) agent has not passed its test-split eval; every record is stamped gate=ungated"}}})
 def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False,
