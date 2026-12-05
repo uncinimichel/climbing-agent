@@ -1,4 +1,4 @@
-// Plain help: the nine stages in one line each, the two inks, and what "ungated" means.
+// Plain help: the stages in one line each, the two inks, and what "ungated" means.
 import { h, clear, srcTag, curTag, chip } from './dom.js';
 
 export const STAGE_HELP = [
@@ -10,6 +10,7 @@ export const STAGE_HELP = [
   ['Match', 'An agent groups records from different sources that are the same route. You confirm.', 'agent + you'],
   ['Normalise', 'Drafts in metres and one grade ladder, with an English reading aid beside the original.', 'code + translation'],
   ['Review', 'You decide every field. The descent is yours alone: quoted from a source, or entered by you.', 'you'],
+  ['Verify', 'Every descent fact, belay and pitch length is checked against its page by a second model, compared across sources and cross-checked. You clear each red row with a reason before publishing.', 'agent + you'],
   ['Publish', 'You publish a new version of the curated record the trip planner reads.', 'you'],
 ];
 

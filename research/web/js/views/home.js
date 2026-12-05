@@ -31,7 +31,7 @@ export async function render({ rid, main, isCurrent }) {
   if (!rid) {
     main.append(railEl, h('section', { class: 'pane center', style: { gridColumn: '2 / -1' } }, h('div', { class: 'firstrun' },
       h('div', { class: 'eyebrow' }, 'First run'), h('h1', {}, 'From a place name to a curated route'),
-      h('p', { class: 'lead' }, 'A research follows one place through nine stages. Agents do the searching and reading; you approve what is fetched, confirm matches, decide every field and publish. Nothing about a descent is ever filled in for you.'),
+      h('p', { class: 'lead' }, 'A research follows one place through ten stages. Agents do the searching and reading; you approve what is fetched, confirm matches, decide every field, clear the safety check and publish. Nothing about a descent is ever filled in for you.'),
       h('p', {}, h('a', { class: 'btn primary', href: '#/new' }, 'Start a new research')),
       helpBody())));
     setKeys([]);
