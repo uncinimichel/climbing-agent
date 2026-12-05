@@ -214,6 +214,20 @@ climbing is never worked out from a grade, gear or area). Camptocamp's own field
 the gold where the page shows them (rock type on 125 pages, route type on 143, a history
 section on 114); pass marks 0.9 each.
 
+**Kinds of climbing and of rock** (`research/climbtypes.py`, 2026-12-05). There are far
+more kinds than trad and sport. The catalogue names 18 (trad, sport, mixed_trad, aid,
+top_rope, boulder, deep_water_solo, free_solo, big_wall, alpine, ice, mixed, dry_tooling,
+via_ferrata, scrambling, winter, single_pitch, multi_pitch) and 19 rocks, each with the
+words that name it in English, French, Italian, German and Spanish. `kinds_of(words)` and
+`rocks_of(words)` recognise them in a source's own words; `from_site(site, field, value)`
+reads a database's coded value (Camptocamp's `climbing_outdoor_type` and `activities`,
+OpenStreetMap's `climbing:*` tags, UKC's two confirmed grade types). Names are kept narrow
+so an everyday word ("clean" rock, "dry" weather, an "alpine" hut) is never a kind. Written
+from Wikipedia's list of climbing types, OpenStreetMap's climbing tagging and Camptocamp's
+published field lists; theCrag and UKC refuse automated reads of their help pages and were
+not read. Not used yet: Normalise does not tag drafts with the kind, and UKC route pages
+do not print trad or sport in their text, so that comes from UKC's data, not from an agent.
+
 **Protection** is a new section of the native record (`protection`: `style`,
 `fixed_gear`, `belays`), a safety section like the descent: each statement is the page's
 own words with its quote, tags (bolt, piton, thread, chain, own_gear) are attached by

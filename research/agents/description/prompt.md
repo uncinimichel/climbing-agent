@@ -30,8 +30,13 @@ Return one entry for every route the page describes (rules below), named exactly
 - `rock_type`: the rock the page names for this route or its crag ("granite", "calcaire",
   "gneiss", "Kalk"), in the page's words, with its quote. Null when the page names none.
 - `climbing_type`: the kind of climbing the page names for this route, in the page's own
-  words, with its quote ("sport", "trad", "deportiva", "grande voie", "via lunga",
-  "terrain d'aventure", "Alpinklettern"). **Only a word the page uses.** Never work it out
+  words, with its quote. Kinds a page may name: trad ("terrain d'aventure", "clásica"),
+  sport ("deportiva", "sportiva"), partly bolted ("semiequipada"), aid ("artificial"),
+  top rope ("moulinette"), boulder, deep water solo ("psicobloc"), free solo, big wall,
+  alpine ("alpinisme", "Alpinklettern"), ice ("cascade de glace"), mixed, dry tooling,
+  via ferrata ("Klettersteig"), scrambling, winter, single pitch ("couenne") and
+  multi-pitch ("grande voie", "via lunga", "Mehrseillängen"). When the page names two
+  ("multi-pitch sport"), copy the passage that holds both. **Only a word the page uses.** Never work it out
   from the grade, the gear, the bolts or the area: a page that does not name it gives null.
 - `history`: the page's account of the route's history, copied verbatim as one contiguous
   passage (who attempted it, later ascents, how it got its name). The first ascent itself

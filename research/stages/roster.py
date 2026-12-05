@@ -348,6 +348,11 @@ def _c2c(raw, capture, crag, route):
                 parts[name] = str(obj[k])
         g = rec["grade"]["value"]
         g["original"], g["parts"] = g["value"], parts   # a data field, not a printed line
+    # the site's own fields for the rock and the kind of route, under their universal names
+    if obj.get("rock_types"):
+        rec["rock_type"] = _fld(capture, base, "rock_types", obj["rock_types"], ", ".join(obj["rock_types"]))
+    if obj.get("climbing_outdoor_type"):
+        rec["climbing_type"] = _fld(capture, base, "climbing_outdoor_type", obj["climbing_outdoor_type"])
     rec["other_stated"] = other
     rec["alternate_names"] = alts
     return rec

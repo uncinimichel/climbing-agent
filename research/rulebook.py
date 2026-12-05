@@ -310,7 +310,10 @@ def grade_scales() -> dict:
     from research.stages.extract import HEIGHT_KEYS
     schema = json.loads((HERE / "core" / "schemas" / "common.json").read_text())["$defs"]["heights"]["properties"]
     holders = {sc: sorted(p for p, allowed in grades.PART_SCALES.items() if sc in allowed) for sc in grades.SCALES}
-    return {"scales": [{"id": k, "example": note, "pattern": rx, "parts": holders[k] or ["other"]}
+    from research import climbtypes
+    return {"kinds": [{"id": k, "meaning": m, "names": list(n)} for k, (m, n) in climbtypes.KINDS.items()],
+            "rocks": [{"id": k, "names": list(n)} for k, n in climbtypes.ROCKS.items()],
+            "scales": [{"id": k, "example": note, "pattern": rx, "parts": holders[k] or ["other"]}
                        for k, (rx, note) in grades.SCALES.items()],
             "parts": [{"id": k, "meaning": v} for k, v in grades.PART_NOTES.items()],
             "heights": [{"id": k, "meaning": schema[k]["description"]} for k in HEIGHT_KEYS],

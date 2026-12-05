@@ -122,6 +122,13 @@ export async function render({ main }) {
     const t = table(['Setting', 'Change', 'Why', 'Who and when'], hrows);
     block('changes', 'Changes made on this screen', `${Object.keys(r.overrides.active).length} settings differ from the code now. Every change is kept here, newest first. (${r.overrides.where})`, hrows.length ? t.node : h('p', { class: 'muted' }, 'Nothing has been changed from the code.'), t.rows); }
 
+  // 9. kinds of climbing and kinds of rock the code recognises
+  { const g = r.grades;
+    const rows = g.kinds.map(x => ({ cells: [chip('kind of climbing', 'lang'), h('span', { class: 'mono' }, x.id), x.meaning, h('span', { class: 'rules-where' }, x.names.join(', '))], text: `kind ${x.id} ${x.meaning} ${x.names.join(' ')}` }))
+      .concat(g.rocks.map(x => ({ cells: [chip('rock', 'lang'), h('span', { class: 'mono' }, x.id), '', h('span', { class: 'rules-where' }, x.names.join(', '))], text: `rock ${x.id} ${x.names.join(' ')}` })));
+    const t = table(['', 'Name', 'What it is', 'Words that name it (English, French, Italian, German, Spanish)'], rows);
+    block('kinds', 'Kinds of climbing and of rock', 'The record keeps the words a source uses. This catalogue says which kind those words name, so sites and languages can be compared. A kind is only ever recognised from its word, never worked out from a grade, the gear or the area. (research/climbtypes.py)', t.node, t.rows); }
+
   // how values are changed
   const how = h('div', { class: 'note' }, h('b', {}, 'How a value is changed. '),
     Object.entries(r.how_to_change).map(([k, v]) => h('div', {}, setChip(k), ' ', v)));

@@ -300,3 +300,5 @@ def test_rules_screen_lists_every_setting_with_its_live_value(monkeypatch):
     assert {"alpine", "british_adjectival", "yds", "aid"} <= {x["id"] for x in r["grades"]["scales"]}
     assert "climbing_height" in {x["id"] for x in r["grades"]["heights"]}
     assert "obligatory" in {x["id"] for x in r["grades"]["parts"]}
+    assert {"trad", "sport", "mixed_trad", "via_ferrata", "multi_pitch"} <= {x["id"] for x in r["grades"]["kinds"]}
+    assert "limestone" in {x["id"] for x in r["grades"]["rocks"]}
