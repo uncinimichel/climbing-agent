@@ -147,13 +147,16 @@
      the record): the shape of the terrain (ridge, pillar, face, couloir, goulotte,
      glacier), the style of the rock (slab, vertical, overhang, roof, crack or corner),
      the shape of the outing (loop, traverse, return the same way), glacier gear.
-- **Kinds of climbing and of rock** (2026-12-05). The record keeps the source's own words
-  for the kind of climbing and the rock. A catalogue in code (`research/climbtypes.py`)
-  says which of 18 kinds the words name (trad, sport, partly bolted, aid, top rope,
-  boulder, deep water solo, free solo, big wall, alpine, ice, mixed, dry tooling, via
-  ferrata, scrambling, winter, single pitch, multi-pitch) and which of 19 rocks, in five
-  languages, so sites can be compared. A kind is never worked out from a grade, the
-  gear or the area.
+- **Kinds of climbing, forms and rocks** (2026-12-05). The record keeps the source's own
+  words. A catalogue in code (`research/climbtypes.py`) names them with the codes of the
+  project's data dictionary: the kind (trad, sport, bouldering, aid, top rope, deep water
+  solo, alpine, ice, mixed, snow, via ferrata, scrambling), the form, which is a property
+  and not a kind (single pitch, multi-pitch, big wall), and the rock. A kind is recognised
+  from its word. One value is derived by Michel's rule: a route the guide says to bring
+  nuts and cams for is trad, with or without some protection already in place.
+- **All properties of a climb** are listed in `knowledge/data/climb-properties.md`. The
+  research app does not yet read conditions (aspect, sun, wind, tide, seepage, season) or
+  hazards; a conditions and hazards agent is proposed there.
 - **The schema grows during discovery.** When a source prints a kind of value there is
   no field for, a named field is added (with a human's yes) instead of forcing the value
   into an existing field. The aim is one schema that can hold every site's way of

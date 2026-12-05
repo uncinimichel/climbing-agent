@@ -29,15 +29,14 @@ Return one entry for every route the page describes (rules below), named exactly
 - `crag` and `sector`: the crag, tower, peak or cliff the route is on and the sector, face or part of it, as the page names them, each with its quote.
 - `rock_type`: the rock the page names for this route or its crag ("granite", "calcaire",
   "gneiss", "Kalk"), in the page's words, with its quote. Null when the page names none.
-- `climbing_type`: the kind of climbing the page names for this route, in the page's own
-  words, with its quote. Kinds a page may name: trad ("terrain d'aventure", "clásica"),
-  sport ("deportiva", "sportiva"), partly bolted ("semiequipada"), aid ("artificial"),
-  top rope ("moulinette"), boulder, deep water solo ("psicobloc"), free solo, big wall,
-  alpine ("alpinisme", "Alpinklettern"), ice ("cascade de glace"), mixed, dry tooling,
-  via ferrata ("Klettersteig"), scrambling, winter, single pitch ("couenne") and
-  multi-pitch ("grande voie", "via lunga", "Mehrseillängen"). When the page names two
-  ("multi-pitch sport"), copy the passage that holds both. **Only a word the page uses.** Never work it out
-  from the grade, the gear, the bolts or the area: a page that does not name it gives null.
+- `climbing_type`: what the page calls the climbing on this route, in the page's own words,
+  with its quote. It may name the kind (trad or "terrain d'aventure", sport or "deportiva",
+  bouldering, aid or "artificial", top rope, deep water solo or "psicobloc", alpine, ice,
+  mixed, snow, via ferrata or "Klettersteig", scrambling) and whether it is one pitch or
+  several ("couenne", "grande voie", "via lunga", "Mehrseillängen", "big wall"). When the
+  page names two things ("multi-pitch sport"), copy the passage that holds both.
+  **Only words the page uses.** Never work it out from the grade, the gear, the bolts or
+  the area: a page that does not name it gives null.
 - `history`: the page's account of the route's history, copied verbatim as one contiguous
   passage (who attempted it, later ascents, how it got its name). The first ascent itself
   goes in `first_ascent`. Null when the page has none.

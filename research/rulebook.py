@@ -311,8 +311,13 @@ def grade_scales() -> dict:
     schema = json.loads((HERE / "core" / "schemas" / "common.json").read_text())["$defs"]["heights"]["properties"]
     holders = {sc: sorted(p for p, allowed in grades.PART_SCALES.items() if sc in allowed) for sc in grades.SCALES}
     from research import climbtypes
-    return {"kinds": [{"id": k, "meaning": m, "names": list(n)} for k, (m, n) in climbtypes.KINDS.items()],
-            "rocks": [{"id": k, "names": list(n)} for k, n in climbtypes.ROCKS.items()],
+    return {"kinds": [{"id": k, "meaning": m, "names": list(n), "group": "kind of climbing"} for k, (m, n) in climbtypes.KINDS.items()]
+            + [{"id": k, "meaning": m, "names": list(n), "group": "form (a property)"} for k, (m, n) in climbtypes.FORMS.items()]
+            + [{"id": k, "meaning": m, "names": list(n), "group": "kind, proposed"} for k, (m, n) in climbtypes.PROPOSED.items()],
+            "rocks": [{"id": k, "names": list(n)} for k, n in climbtypes.ROCKS.items()]
+            + [{"id": k, "names": list(n), "proposed": True} for k, n in climbtypes.PROPOSED_ROCKS.items()],
+            "protection_words": {"bring (leader protection)": list(climbtypes.RACK_WORDS), "in place": list(climbtypes.FIXED_WORDS),
+                                 "partly equipped": list(climbtypes.PARTLY_WORDS)},
             "scales": [{"id": k, "example": note, "pattern": rx, "parts": holders[k] or ["other"]}
                        for k, (rx, note) in grades.SCALES.items()],
             "parts": [{"id": k, "meaning": v} for k, v in grades.PART_NOTES.items()],

@@ -124,10 +124,11 @@ export async function render({ main }) {
 
   // 9. kinds of climbing and kinds of rock the code recognises
   { const g = r.grades;
-    const rows = g.kinds.map(x => ({ cells: [chip('kind of climbing', 'lang'), h('span', { class: 'mono' }, x.id), x.meaning, h('span', { class: 'rules-where' }, x.names.join(', '))], text: `kind ${x.id} ${x.meaning} ${x.names.join(' ')}` }))
-      .concat(g.rocks.map(x => ({ cells: [chip('rock', 'lang'), h('span', { class: 'mono' }, x.id), '', h('span', { class: 'rules-where' }, x.names.join(', '))], text: `rock ${x.id} ${x.names.join(' ')}` })));
+    const rows = g.kinds.map(x => ({ cells: [chip(x.group, 'lang'), h('span', { class: 'mono' }, x.id), x.meaning, h('span', { class: 'rules-where' }, x.names.join(', '))], text: `${x.group} ${x.id} ${x.meaning} ${x.names.join(' ')}` }))
+      .concat(Object.entries(g.protection_words).map(([k, v]) => ({ cells: [chip('protection, derived', 'lang'), h('span', { class: 'mono' }, k), k.startsWith('bring') ? 'named in the gear to carry: the route needs leader protection (trad). With protection in place as well: trad with some protection already there.' : k === 'in place' ? 'protection already on the route' : 'the page says so itself', h('span', { class: 'rules-where' }, v.join(', '))], text: `protection ${k} ${v.join(' ')}` })))
+      .concat(g.rocks.map(x => ({ cells: [chip(x.proposed ? 'rock, proposed' : 'rock', 'lang'), h('span', { class: 'mono' }, x.id), '', h('span', { class: 'rules-where' }, x.names.join(', '))], text: `rock ${x.id} ${x.names.join(' ')}` })));
     const t = table(['', 'Name', 'What it is', 'Words that name it (English, French, Italian, German, Spanish)'], rows);
-    block('kinds', 'Kinds of climbing and of rock', 'The record keeps the words a source uses. This catalogue says which kind those words name, so sites and languages can be compared. A kind is only ever recognised from its word, never worked out from a grade, the gear or the area. (research/climbtypes.py)', t.node, t.rows); }
+    block('kinds', 'Kinds of climbing and of rock', 'The record keeps the words a source uses. This catalogue says which kind those words name, using the codes of the project data dictionary (knowledge/data/taxonomy.md), so sites and languages can be compared. One pitch or several is a property of the route, not a kind. A kind is recognised from its word; the one derived value is how the route is protected, from the gear the page says to bring and the protection it says is in place, and it is always shown with the words it came from. (research/climbtypes.py)', t.node, t.rows); }
 
   // how values are changed
   const how = h('div', { class: 'note' }, h('b', {}, 'How a value is changed. '),
