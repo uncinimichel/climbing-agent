@@ -748,7 +748,9 @@ def second_pass(call=None, log=print) -> dict:
             entry = {**(x["label"] or {k: v for k, v in (c[t] or {}).items() if k != "confirmed"}),
                      "confirmed": bool(x["sure"]), "by": "second reader" if x["sure"] else None,
                      "needs_you": None if x["sure"] else (x["why"] or ("not sure" if x["label"] is not None else None)),
-                     "audit": bool(x["sure"] and in_audit(c["id"], t))}
+                     # an accepted approach rests on the page's own heading, which needs no audit;
+                     # an accepted descent rests on a model's reading, so one in ten is audited
+                     "audit": bool(x["sure"] and t == "descent" and in_audit(c["id"], t))}
             lab[t] = entry
             counts[t]["accepted" if x["sure"] else "needs_you"] += 1
             counts[t]["audit"] += entry["audit"]
