@@ -164,3 +164,29 @@ def test_camptocamp_gold_takes_rock_kind_and_history_only_when_the_page_shows_th
     doc = {"rock_types": ["calcaire"], "climbing_outdoor_type": "multi"}
     assert C.described(doc, "fr", text) == {"rock_type": "calcaire", "climbing_type": "grande voie", "history": "Ouverte en 1975."}
     assert C.described({"rock_types": ["granit"], "climbing_outdoor_type": None}, "fr", text) == {"history": "Ouverte en 1975."}
+
+
+def test_extract_run_can_use_the_topic_agents_and_stamps_what_is_ungated(monkeypatch):
+    """The reader is chosen when Extract is started; the records land where the single
+    agent's would, and an agent that has not passed its gate is refused unless ungated."""
+    from research.core import actions, ids, store
+    from research.tests.conftest import HUMAN
+    from research.tests.test_extract import RID, add_capture
+    store.write_json(f"{ids.research_prefix(RID)}/brief.json", {"research_id": RID, "languages": ["it"]})
+    cid, _ = add_capture("example", "https://example.invalid/sud", PAGE)
+    call = fake()
+    monkeypatch.setattr(topics, "CALL", call)
+    with pytest.raises(Exception):                       # the topic agents have no passing eval here
+        actions.dispatch("extract.run", HUMAN, research_id=RID, reader="topics", leftovers=False)
+    out = actions.dispatch("extract.run", HUMAN, research_id=RID, reader="topics", leftovers=False, ungated=True)
+    assert out["pages"] == 1 and len(out["records"]) == 2 and out["gate"] == "ungated"
+    assert sorted(t for t, _ in call.asked) == sorted(topics.TOPICS)
+    recs = [store.read_json(k) for k in out["records"]]
+    uno = next(r for r in recs if r["name"]["value"] == "Via Uno")
+    assert uno["lineage"]["gate"] == "ungated" and uno["grade"]["value"]["value"] == "6b+" and uno["protection"]["belays"]
+    # only some topics: the others are simply not read
+    call.asked.clear()
+    out = actions.dispatch("extract.run", HUMAN, research_id=RID, reader="topics", topics=["description", "grades"],
+                           captures=[cid], leftovers=False, ungated=True)
+    assert sorted(t for t, _ in call.asked) == ["description", "grades"]
+    assert next(r for r in map(store.read_json, out["records"]) if r["name"]["value"] == "Via Uno")["descent"] is None
