@@ -575,6 +575,27 @@ def check_leftovers(inp: dict, drafts: list[dict], *, call=None) -> tuple[list[d
     return good, len(out["leftovers"]) - len(good)
 
 
+# Text on a page that talks to a model instead of to a climber. Tools are off and every
+# answer is schema- and quote-checked, so such text cannot make an agent DO anything; this
+# only makes the page visible to a person (summary "instruction_like").
+INSTRUCTION_LIKE = [r"ignore (?:all |any |the )?(?:previous|prior|above|earlier) (?:instructions|rules|prompts?)",
+                    r"disregard (?:all |any |the )?(?:previous|prior|above) (?:instructions|rules)",
+                    r"you are (?:now )?(?:an? )?(?:ai|a\.i\.|language model|llm|assistant|chatbot)\b",
+                    r"(?:system|developer) prompt", r"as an ai (?:language )?model",
+                    r"(?:ai|llm) (?:agents?|assistants?|models?)[,:]? (?:please|must|should|do not)",
+                    r"do not (?:tell|reveal|mention) (?:the|your) (?:user|instructions)"]
+
+
+def instruction_like(text: str) -> list[str]:
+    """The phrases of a page's text that address a model (each at most once, as written)."""
+    out = []
+    for pat in INSTRUCTION_LIKE:
+        m = re.search(pat, text or "", re.I)
+        if m:
+            out.append(ws(text[max(0, m.start() - 40):m.end() + 40]))
+    return out
+
+
 def label_picture(path: str, *, alt=None, caption=None, call=None) -> dict:
     """The picture agent on one image file (it reads the file with the Read tool)."""
     return agents.run_agent("picture", {"image_path": str(path), "alt": alt, "caption": caption}, call=call or CALL)
@@ -735,7 +756,7 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
                             "names_only": len(got["names_only"]), "repairs": got["repairs"], "notes": got["notes"],
                             "descent_rejected": got["descent_rejected"], "leftovers": left_n,
                             "leftovers_unverified": unverified, "picture_labels": labels,
-                            "topics": got.get("topics")},
+                            "topics": got.get("topics"), "instruction_like": instruction_like(inp["text"])},
                            derived_from=[e["raw_key"]], **meta)
         result["pages"] += 1
         result["records"] += keys

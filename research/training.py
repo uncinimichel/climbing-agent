@@ -627,6 +627,11 @@ def _gate_reason(st: dict) -> str:
         return {"fail": "Its latest test on the held-back half did not meet every pass mark.",
                 "no gold yet": "It has no known answers to be tested on yet.",
                 "no pass marks": "It has no pass marks yet."}.get(m.group(1), f"Its latest test says: {m.group(1)}.")
+    if r.startswith("its prompt or schemas were changed"):
+        return "Its instructions were changed after its latest test: it must be tested again."
+    if r.startswith("its scorer, gold, verdicts or pass marks were changed"):
+        return ("What it is judged by (its gold, your verdicts, its pass marks or its scorer) changed after its latest test: "
+                "press \"Score the stored run again\"; if pages were added to the gold, run the test.")
     if "changed on the Rules screen" in r:
         return "Its model or pass marks were changed on the Rules screen after its latest test: it must be tested again."
     return r
@@ -759,6 +764,15 @@ def overview(actor) -> dict:
             "pipeline": pipeline(rows), "running": testruns.running()}
 
 
+def held_back_runs(name: str) -> int:
+    """How many times this agent has read the held-back half (real runs, not re-scorings).
+    Every run on the same pages makes the test a little less fair: whoever tunes learns
+    from each verdict, even without reading a page."""
+    rx = re.compile(r"^\d{4}-\d{2}-\d{2}-.+-test(?:-\d+)?\.md$")
+    return sum(1 for k in store.list_keys(f"_evals/{name}")
+               if rx.match(k.rsplit("/", 1)[1]) and b"rescored from:" not in store.read_bytes(k))
+
+
 def _runs(name: str) -> list[dict]:
     from research.core import gate
     out = []
@@ -864,5 +878,6 @@ def agent(name: str) -> dict:
             "role": _role(name), "controls": _controls(a), "test_rules": _test_rules(name),
             "gold": _gold_by_site(name), "prompt": _prompt(name), "settings": _stage_settings((stage or {}).get("id")),
             "test": {"can_run": has_scorer, "job": testruns.job(name), "running": testruns.running(),
+                     "held_back_runs": held_back_runs(name),
                      "pages": {h: testruns.pages(name, h) for h in testruns.HALVES} if has_scorer else {},
                      "halves": testruns.HALVES}}

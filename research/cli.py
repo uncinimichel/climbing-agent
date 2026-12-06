@@ -65,6 +65,11 @@ def resolve_actor(kind: str | None, name: str | None, *, env=None, interactive=N
             return None, ("no actor given: pass --actor-kind agent (or human) and --actor-name, or set "
                           "RESEARCH_ACTOR_KIND / RESEARCH_ACTOR_NAME; only an interactive terminal defaults to human")
         kind = "human"
+    if kind == "human":
+        from research import humankey
+        if humankey.is_set() and not humankey.check(env.get("RESEARCH_HUMAN_KEY")):
+            return None, ("a human key is set (research/humankey.py): acting as a person needs RESEARCH_HUMAN_KEY "
+                          "set to it in your own terminal; an agent passes --actor-kind agent")
     return {"kind": kind, "name": name}, None
 
 

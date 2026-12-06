@@ -45,6 +45,7 @@ metrics, error) beside it as <same stem>.items.jsonl. Tuning reads dev files onl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -207,6 +208,7 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
             f"{agent} eval stopped at item {len(rows) + 1} of {len(items)}; no report written. {e}") from e
     result["errors"] += [f"{r['id']}: {r['error']}" for r in rows if r["error"]]
     result.update(_judge_cfg(rows, cfg))
+    result["versions"] = {"reader": reader_version(agent, model, agents_dir), "judge": judge_version(agent, agents_dir)}
     result["report"] = _report(result)
     result["items_file"] = _items(result["report"], rows)
     return result
@@ -245,6 +247,68 @@ def _groups(rows: list[dict], field: str, marks: dict, min_items: int) -> dict:
         out[g] = {"n": len(rs), "share": round(len(rs) / n, 4) if n else 0.0, "metrics": sm,
                   "judged": judged, "failed": failed, "verdict": verdict,
                   "sources": sorted({r.get("source") or UNKNOWN for r in rs})}
+    return out
+
+
+# --- versions: what an eval report was made with -------------------------------------------
+# A gate opened by a report says "this agent, as it is now, passed". That only holds while
+# what produced the answers (prompt, schemas, model: the READER version) and what judged
+# them (scorer, gold, verdicts, pass marks and judging rules: the JUDGE version) are the
+# same as when the report was written. Both are short hashes written into every report;
+# research.core.gate closes a gate whose latest report carries another one.
+_HASHED: dict = {}
+_SHARED_SCORERS = ("routes_gold/scorer.py", "_base.py")
+_VERSION_LINE = re.compile(r"^- (reader|judge) version: ([0-9a-f]{12})$", re.M)
+
+
+def _file_hash(p: Path) -> str:
+    try:
+        st = p.stat()
+    except OSError:
+        return "-"
+    sig = (str(p), st.st_mtime_ns, st.st_size)
+    if sig not in _HASHED:
+        if len(_HASHED) > 500:
+            _HASHED.clear()
+        _HASHED[sig] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return _HASHED[sig]
+
+
+def _digest(parts) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def reader_version(agent: str, model: str | None = None, agents_dir: Path | None = None) -> str:
+    """What produces the agent's answers: its prompt, its schemas, its model, and how
+    prompts are put together."""
+    a = agents.load(agent, agents_dir)
+    d = a["dir"]
+    return _digest({"render": agents.RENDER_VERSION, "model": model or a["config"].get("model"),
+                    "files": {f: _file_hash(d / f) for f in ("prompt.md", "input.schema.json", "output.schema.json")}})
+
+
+def judge_version(agent: str, agents_dir: Path | None = None) -> str:
+    """What judges the answers: the agent's scorer (and the scorers it builds on), its
+    gold and split files, a person's verdicts on disputed answers, its pass marks and the
+    judging rules."""
+    a = agents.load(agent, agents_dir)
+    d, cfg = a["dir"], a["config"]
+    items, split = _gold_paths(agent, agents_dir)
+    files = {"scorer.py": _file_hash(d / "scorer.py"), **{f: _file_hash(d.parent / f) for f in _SHARED_SCORERS},
+             "items": _file_hash(items) if items else "-", "split": _file_hash(split) if split else "-",
+             "verdicts": _file_hash(store.root() / "_gold" / "disputes.json")}
+    rules = {k: cfg.get(k) for k in ("pass_marks", "min_source_items", "max_source_share", "min_kind_sources",
+                                     "met_when_unreported", "holdout_sources", "holdout_seen")}
+    rules.update(shared=[MIN_SOURCE_ITEMS, MAX_SOURCE_SHARE, MIN_KIND_SOURCES])
+    return _digest({"files": files, "rules": rules})
+
+
+def report_versions(report_key: str) -> dict:
+    """{"reader": hash or None, "judge": hash or None} as written in a report (None: the
+    report is older than version recording)."""
+    out = {"reader": None, "judge": None}
+    if store.exists(report_key):
+        out.update(dict(_VERSION_LINE.findall(store.read_bytes(report_key).decode("utf-8", "replace"))))
     return out
 
 
@@ -355,6 +419,16 @@ def rescore(agent: str, items_key: str, *, agents_dir: Path | None = None, write
               "errors": [f"{r['id']}: {r['error']}" for r in rows if r.get("error")],
               "rescored_from": items_key}
     result.update(_judge_cfg(rows, cfg))
+    # the answers are the stored ones: they keep the reader version of the run that made
+    # them (none when that run is older than version recording); the judging is today's
+    result["versions"] = {"reader": report_versions(items_key[:-len(".items.jsonl")] + ".md")["reader"],
+                          "judge": judge_version(agent, agents_dir)}
+    if scorer is not None:
+        unanswered = len(gold) - len(rows)
+        if unanswered > 0:      # pages added to this half since the run: nothing stored to score
+            result["status"], result["passed"] = "fail", False
+            result["reasons"] = list(result.get("reasons") or []) + [
+                f"{unanswered} page(s) of this half have no stored answer (added after the run): run the test again"]
     if write:
         result["report"] = _report(result)
         result["items_file"] = _items(result["report"], rows)
@@ -413,6 +487,9 @@ def _report(r: dict) -> str:
              f"- items: {r['n']}", f"- status: **{r['status']}**"]
     if r.get("rescored_from"):
         lines.append(f"- rescored from: {r['rescored_from']} (stored per-item metrics, no agent call)")
+    for which in ("reader", "judge"):
+        if (r.get("versions") or {}).get(which):
+            lines.append(f"- {which} version: {r['versions'][which]}")
     lines.append("")
     if r.get("dominated_by"):
         b = r["by_source"][r["dominated_by"]]

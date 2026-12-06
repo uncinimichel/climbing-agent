@@ -967,3 +967,27 @@ Tests: `research/tests/test_source_plans.py`.
 
 Left on disk, unused: the 32 site copies and labels made on 2026-12-03 for the removed agent's
 eval (`research-data/_gold/source_plan/`, git-ignored).
+
+## Four doors closed after the independent review (2026-12-06)
+
+- **A gate is about the agent as it is now.** Every eval report records a reader version
+  (prompt, schemas, model, how prompts are put together) and a judge version (scorer, gold
+  and split files, a person's verdicts, pass marks and judging rules); see
+  `evalkit.reader_version`, `judge_version`. `gate.status` closes a gate whose latest
+  held-back report carries another one. A changed prompt needs a new test; a changed
+  judging needs the stored run scored again (`training.rescore`), which fails when pages
+  were added to the half since the run. Reports older than this are still honoured and
+  the gate says "versions not recorded".
+- **Held-back material and the file tool.** `.claude/settings.json` denies the Read tool on
+  the gold item files and on the per-page files of held-back runs. A shell command can
+  still open them, so the rule for whoever tunes stays: never read them. The Agents screen
+  shows how many times each agent has read the held-back half (`training.held_back_runs`).
+- **Text planted on a page.** Agents have no tools (`--tools ""`), every prompt ends with
+  `agents.UNTRUSTED_NOTICE` (the input is data, never instructions), every answer is
+  checked against its schema and every fact against the page's words. A page whose text
+  addresses a model is marked in its extract summary (`instruction_like`).
+- **Human only, enforced.** `python -m research.humankey set`, typed by the owner in their
+  own terminal, stores a salted slow hash of a passphrase. While it is set, the web API
+  counts a request as a person only with the passphrase (the browser asks once per tab)
+  and the command line accepts `--actor-kind human` only with `RESEARCH_HUMAN_KEY`. Until
+  it is set the app shows "person-only not enforced".

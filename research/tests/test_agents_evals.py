@@ -209,3 +209,40 @@ def test_an_agent_without_tools_gets_none(monkeypatch):
     agents.claude_call("p", "haiku", ["Read"])
     assert seen[0][seen[0].index("--tools") + 1] == "" and "--allowedTools" not in seen[0]
     assert seen[1][seen[1].index("--tools") + 1] == "Read" and seen[1][seen[1].index("--allowedTools") + 1] == "Read"
+
+
+def test_gate_closes_when_the_prompt_or_the_judging_changes_after_the_test(agent_dir, monkeypatch):
+    """A report opens the gate only for the agent as it was tested: its reader version
+    (prompt, schemas, model) and judge version (scorer, gold, pass marks) are written into
+    the report and compared with today's."""
+    from research.core import gate
+    monkeypatch.setattr(agents, "AGENTS_DIR", agent_dir)
+    r = evalkit.run_eval("echo", exact, fn=lambda i: {"double": i["n"] * 2}, agents_dir=agent_dir)
+    assert r["status"] == "pass" and set(evalkit.report_versions(r["report"]).values()) == set(r["versions"].values())
+    st = gate.status("echo")
+    assert st["open"] and "versions" not in st
+    prompt = agent_dir / "echo" / "prompt.md"
+    old = prompt.read_text()
+    prompt.write_text(old + "\nAlso be brief.\n")
+    assert not gate.status("echo")["open"] and "prompt" in gate.status("echo")["reason"]
+    prompt.write_text(old)
+    assert gate.status("echo")["open"]
+    cfg = json.loads((agent_dir / "echo" / "agent.json").read_text())
+    (agent_dir / "echo" / "agent.json").write_text(json.dumps({**cfg, "pass_marks": {"exact": 0.5}}))
+    assert not gate.status("echo")["open"] and "score the stored run again" in gate.status("echo")["reason"]
+    again = evalkit.rescore("echo", r["items_file"], agents_dir=agent_dir)       # no agent call
+    assert again["versions"]["reader"] == r["versions"]["reader"] and again["versions"]["judge"] != r["versions"]["judge"]
+    assert gate.status("echo")["open"]
+    # a report from before versions were recorded still opens the gate, and says so
+    store.write_bytes("_evals/echo/2099-01-01-fake-model-test.md", b"# Eval\n\n- status: **pass**\n")
+    assert gate.status("echo")["open"] and "not recorded" in gate.status("echo")["versions"]
+
+
+def test_rescoring_fails_when_pages_were_added_to_the_half_after_the_run(agent_dir):
+    r = evalkit.run_eval("echo", exact, fn=lambda i: {"double": i["n"] * 2}, agents_dir=agent_dir)
+    split = Path(json.loads((agent_dir / "echo" / "agent.json").read_text())["gold"]["split"])
+    items = split.parent / "echo.jsonl"
+    items.write_text(items.read_text() + "\n" + json.dumps({"id": "d", "input": {"n": 4}, "expected": {"double": 8}}))
+    split.write_text(json.dumps({"dev": ["a"], "test": ["b", "c", "d"]}))
+    again = evalkit.rescore("echo", r["items_file"], agents_dir=agent_dir, scorer=exact)
+    assert again["status"] == "fail" and any("no stored answer" in x for x in again["reasons"])

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./research-data/_gold/**/items.jsonl)",
+      "Read(./research-data/_gold/**/*-items.jsonl)",
+      "Read(./research-data/_gold/**/items.*.jsonl)",
+      "Read(./research-data/_evals/**/*-test.items.jsonl)",
+      "Read(./research-data/_evals/**/*-test-*.items.jsonl)"
+    ]
+  }
+}

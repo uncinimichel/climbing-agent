@@ -268,7 +268,9 @@ export async function route() {
 function tickLive() {
   const el = $('#live');
   clear(el);
-  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), ' · local API') : 'API not reached']);
+  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), ' · local API',
+    state.me.human_key ? h('span', { title: 'A human key is set: person-only actions ask for your passphrase once per tab.' }, ' · human key on')
+      : h('span', { title: 'No human key is set, so anything on this computer that calls the app counts as a person. Set one in your own terminal: agent/.venv/bin/python -m research.humankey set' }, ' · person-only not enforced')) : 'API not reached']);
 }
 
 // the reviewer's name: asked once, kept in this browser, sent with every call

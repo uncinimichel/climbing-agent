@@ -61,7 +61,18 @@ def status(agent: str) -> dict:
     if r["status"] != "pass":
         return {"agent": agent, "open": False, "report": r["key"],
                 "reason": f"latest test-split eval status is {r['status']}"}
-    return {"agent": agent, "open": True, "reason": "passed", "report": r["key"]}
+    # the report must be about the agent as it is now (research.core.evalkit, "versions")
+    from research.core import evalkit
+    v = evalkit.report_versions(r["key"])
+    if v["reader"] and v["reader"] != evalkit.reader_version(agent):
+        return {"agent": agent, "open": False, "report": r["key"],
+                "reason": "its prompt or schemas were changed after the latest test: run the test again"}
+    if v["judge"] and v["judge"] != evalkit.judge_version(agent):
+        return {"agent": agent, "open": False, "report": r["key"],
+                "reason": "its scorer, gold, verdicts or pass marks were changed after the latest test: "
+                          "score the stored run again, or run the test if pages were added"}
+    return {"agent": agent, "open": True, "reason": "passed", "report": r["key"],
+            **({} if v["reader"] and v["judge"] else {"versions": "not recorded: tested before versions were written into reports"})}
 
 
 def check(agent: str, ungated: bool = False) -> str | None:

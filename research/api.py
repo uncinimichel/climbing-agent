@@ -43,6 +43,7 @@ app = FastAPI(title="Research app")
 
 
 USER_HEADER = "x-research-user"
+KEY_HEADER = "x-research-key"   # the human key (research/humankey.py), when one is set
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._'-]{0,39}$")
 
 
@@ -56,6 +57,10 @@ def current_actor(request: Request) -> dict:
         if not NAME_RE.match(sent):
             raise HTTPException(400, "X-Research-User must be a plain name: letters, digits, space . _ ' -, at most 40 characters")
         name = sent
+    from research import humankey
+    if humankey.is_set() and not humankey.check(request.headers.get(KEY_HEADER)):
+        # a human key is set and this request does not carry it: not a person
+        return {"kind": "agent", "name": f"no-key:{name}"}
     return {"kind": "human", "name": name}
 
 
@@ -73,7 +78,8 @@ async def localhost_only(request: Request, call_next):
 @app.get("/api/actions")
 def list_actions(request: Request):
     actor = current_actor(request)
-    return {"actor": actor,
+    from research import humankey
+    return {"actor": actor, "human_key": humankey.is_set(),
             "actions": [{**a, "allowed": actor["kind"] in a["actors"]} for a in actions.list_actions()]}
 
 

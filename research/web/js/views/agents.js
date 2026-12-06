@@ -218,6 +218,8 @@ function testSection(a, redraw, isCurrent) {
     t.can_run ? h('div', { class: 'row wrap ag-test-btns' }, runBtn('test'), runBtn('dev'),
       h('button', { class: 'btn', disabled: !a.runs.length, title: 'Uses the answers the agent already gave. No agent is called.', onclick: act('training.rescore', { agent: a.agent }, 'Scored again: the gate reads the new report') }, 'Score the stored run again'))
       : h('p', { class: 'note' }, 'This agent has no scorer yet, so there is no test to run. It needs known answers and a scorer first.'),
+    t.held_back_runs >= 3 ? h('p', { class: 'note' }, `This agent has read the held-back half ${t.held_back_runs} times. Each run on the same pages makes the test a little less fair, because whoever tunes learns from every verdict even without reading a page. A fresh batch of held-back pages is the cure.`)
+      : t.held_back_runs ? h('p', { class: 'muted', style: { fontSize: '12.5px' } }, `It has read the held-back half ${t.held_back_runs === 1 ? 'once' : `${t.held_back_runs} times`}.`) : null,
     otherBusy ? h('p', { class: 'note' }, 'A test of ', h('a', { href: `#/agents/a/${busy.agent}` }, busy.agent), ' is running. One runs at a time, so the subscription is not flooded.') : null,
     status,
     h('h3', { class: 'ag-h3' }, 'How the test is judged'),
