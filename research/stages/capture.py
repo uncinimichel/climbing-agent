@@ -901,6 +901,8 @@ def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, source_plan: di
                 "fetched_at", "http_status", "content_type", "bytes", "sha256", "raw_key", "text_key", "text_status")},
                 **{k: sm[k] for k in RECORDED if k in sm},
                 "status": "ok"}, derived_from=[sk])
+            if sm.get("content_type") in ("text/html", "application/xhtml+xml") and sm.get("text_mode") != DEFAULT_CLEAN_MODE:
+                m = _own_text(ctx, own_k, m)
     if m is None:
         m = _fetch_and_store(ctx, url, base, own_k, selector)
     elif context and m.get("status") == "ok" and any(m.get(k) != context.get(k) for k in ("alt", "caption", "nearby")):
@@ -917,6 +919,23 @@ def capture_url(ctx: Ctx, url: str, *, lead: dict | None = None, source_plan: di
             pics.append(capture_url(ctx, im["url"], lead=lead, source_plan=source_plan, content=False,
                                     parent=cid, source=source, context=im)["manifest"])
     return {"manifest": m, "raw": raw, "images": pics}
+
+
+def _own_text(ctx: Ctx, own_k: str, m: dict) -> dict:
+    """A page reused from another research whose text was cleaned in an older mode: this
+    research gets its own text, made from the same raw bytes in today's mode. The other
+    research's text is left alone (its quotes were checked against it). Found 2026-12-06:
+    a reused page still had the "trimmed" text, which lacks the page's fact box."""
+    d = derive(store.read_bytes(m["raw_key"]), m.get("content_type"), m["url"])
+    if d["text"] is None:
+        return m
+    key = own_k.removesuffix(".capture.json") + ".clean.txt"
+    lineage.write_bytes(key, d["text"].encode(), research_id=ctx.research_id, run=ctx.run, stage=STAGE,
+                        actor=ctx.actor, derived_from=[m["raw_key"]])
+    new = {**m, "text_key": key, "text_status": d["text_status"], **_record_fields(d)}
+    validate("capture", new)
+    store.write_json(own_k, new)   # keeps its lineage object
+    return new
 
 
 def _fetch_and_store(ctx: Ctx, url: str, base: dict, own_k: str, selector) -> dict:

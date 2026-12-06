@@ -15,7 +15,8 @@ from research.tests.test_evaldisputes import runs  # noqa: F401  (the fixture)
 
 def test_each_proposed_change_says_what_the_page_shows_and_what_would_be_built():
     L = actions.dispatch("changes.list", AGENT)
-    assert [c["id"] for c in L["changes"]] == ["project", "approximate", "descent-options", "terrain"] == L["waiting"]
+    assert [c["id"] for c in L["changes"]] == [c["id"] for c in P.CHANGES] == L["waiting"]
+    assert L["waiting"][:4] == ["project", "approximate", "descent-options", "terrain"]
     for c in L["changes"]:
         assert all(c[k] for k in ("title", "asked", "page", "today", "then", "touches")) and c["decision"] is None
     assert {c["id"] for c in L["changes"] if c["safety"]} == {"approximate", "descent-options"}
@@ -30,7 +31,7 @@ def test_only_a_person_decides_a_change_and_saying_no_needs_a_reason():
     with pytest.raises(ActionError, match="no proposed change"):
         actions.dispatch("changes.decide", HUMAN, id="nope", decision="accept")
     r = actions.dispatch("changes.decide", HUMAN, id="project", decision="accept")
-    assert r["waiting"] == ["approximate", "descent-options", "terrain"]
+    assert r["waiting"] == [c["id"] for c in P.CHANGES if c["id"] != "project"]
     assert P.changes()["accepted"] == ["project"]
     c = training.counts()["changes"]
     assert (c["waiting"], c["done"], c["all"]) == (3, 1, 4)

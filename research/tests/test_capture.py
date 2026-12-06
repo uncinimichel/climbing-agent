@@ -283,3 +283,23 @@ def test_inline_elements_side_by_side_are_not_glued_into_one_word():
         text = clean_html(html, "https://x.example/p", mode=mode)
         assert "L1 6b" in text and "L2 7b+ 35 m" in text and "L16b" not in text, mode
         assert "6a+" in text and "boldtext" in text and "a b." in text      # text glued to an element stays as the page wrote it
+
+
+def test_reused_page_cleaned_in_an_older_mode_gets_its_own_fresh_text(site):
+    """A page another research fetched is not fetched again, but text made by an older
+    cleaning mode is not reused: this research gets its own text from the same raw bytes."""
+    a = capture.capture_url(ctx(RID), "https://climb.example/crag/alpha", content=False)["manifest"]
+    ak = capture.manifest_key(RID, "climb-example", a["capture_id"])
+    store.write_bytes(a["text_key"], b"OLD TRIMMED TEXT")                 # as an older mode left it
+    store.write_json(ak, {k: v for k, v in store.read_json(ak).items() if k != "text_mode"})
+    n = len(site.page_requests())
+    b = capture.capture_url(ctx(RID2), "https://climb.example/crag/alpha", content=False)["manifest"]
+    assert len(site.page_requests()) == n and b["raw_key"] == a["raw_key"]
+    assert b["text_key"] != a["text_key"] and b["text_mode"] == capture.DEFAULT_CLEAN_MODE
+    assert store.read_bytes(b["text_key"]) != b"OLD TRIMMED TEXT"
+    assert store.read_bytes(a["text_key"]) == b"OLD TRIMMED TEXT"         # the first research's text is untouched
+    assert store.read_json(capture.manifest_key(RID2, "climb-example", b["capture_id"]))["text_key"] == b["text_key"]
+    # a page already in today's mode is shared whole, text included
+    c = capture.capture_url(ctx(RID), "https://climb.example/crags", content=False)["manifest"]
+    d = capture.capture_url(ctx(RID2), "https://climb.example/crags", content=False)["manifest"]
+    assert d["text_key"] == c["text_key"]
