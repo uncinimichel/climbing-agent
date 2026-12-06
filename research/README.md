@@ -183,27 +183,32 @@ side by side on the same cleaned page text and joins their answers by route name
 
 | Agent | Its one job | Gold today |
 |---|---|---|
-| `description` | which routes the page describes, crag, sector, description, first ascent and history, rock type, kind of climbing, access, link-ups, names only listed | extraction gold (route names; rock type, kind of climbing and history from Camptocamp's own fields) |
-| `grades` | route and pitch grades with their parts | extraction gold |
-| `sizes` | length, heights, pitch count, pitch lengths | extraction gold |
+| `description` | which routes the page describes, crag, sector, description, first ascent and history, rock type, kind of climbing, access, link-ups, names only listed | routes gold (route names; rock type, kind of climbing and history from Camptocamp's own fields) |
+| `grades` | route and pitch grades with their parts | routes gold |
+| `sizes` | length, heights, pitch count, pitch lengths | routes gold |
 | `descent` | ways down, abseils, rope length, stations | sections from site structure; numbers once a person confirms them |
 | `approach` | approach and parking | sections from site structure |
 | `protection` | how the route is protected, belays, fixed gear, gear to carry | gear section from site structure; statements once a person confirms them |
 | `conditions` | aspect, sun, wind, tide, seepage, season and hazards, as the page's own words; code tags them by keyword (`research/conditions.py`) | aspect from Camptocamp's own orientation row (one site only, so its gate cannot open yet); nothing for the other six questions |
 
 Each folder under `research/agents/` holds its own prompt, schemas, `scorer.py` (the
-extraction scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
-another's answer. The joined route goes through the same checks as the single agent's
-(`extract.to_native`: every quote in the page, the descent rule), so the record has the
-same shape. `extract.run reader="topics"` uses them (`topics=[...]` picks some);
-`topics.evaluate(<agent>, split)` is one agent's eval gate. The single extraction agent
-stays the default reader until ALL the topic agents have passed their gates, then Extract
-switches in one step (Michel, 2026-12-04). All of them run on Haiku, the safety topics
-included (Michel, 2026-12-04): their facts still go through Verify and a person.
+routes scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
+another's answer. The joined route goes through the checks of `extract.to_native` (every
+quote in the page, the descent rule). They are the only reader of the Extract stage
+(Michel, 2026-12-06: the single extraction agent is deleted; `extract.run topics=[...]`
+picks some of the seven). `topics.evaluate(<agent>, split)` is one agent's eval gate. While
+a topic agent's gate is closed, `extract.run` needs `ungated=true` and everything it writes
+is stamped as not tested. All of them run on Haiku, the safety topics included (Michel,
+2026-12-04): their facts still go through Verify and a person. After the seven, the
+`leftovers` agent lists the facts no field holds; it has no gold and no test yet.
 
-Why this design: `research/experiments/split_baseline.py` compared four on 37 tuning-half
-pages (single agent; topic agents joined by name; a routes list first; a page splitter
-first). Joined-by-name matched the single agent on Haiku and Sonnet at about the same
+The shared gold of the description, grades and sizes agents (the "routes gold",
+`_gold/routes/`) is built by the tools in `research/agents/routes_gold/`, which also holds
+the routes scorer their scorers narrow down. That folder is not an agent.
+
+Why this design: an experiment on 37 tuning-half pages compared four designs (one agent
+for everything; topic agents joined by name; a routes list first; a page splitter
+first). Joined-by-name matched the one-agent design on Haiku and Sonnet at about the same
 cost on Haiku; the other two cost more and were no better. Only three of those pages
 hold several routes, so the comparison is to be repeated on the hand-labelled
 multi-route pages (`gold_multi.py`).
@@ -285,7 +290,7 @@ Decided by Michel on 2026-12-04. Not one of the line of stages: it runs once per
 Not built yet: the per-site labelling sheet that turns a study into gold (the two sheets
 of 2026-12-04 are the pattern), tuning the topic agents per site from the profile, and
 carrying the "unproven" mark per topic into Review and Verify (today Review shows the
-older per-site mark of `research/sources.py`, which follows the single extraction agent).
+older per-site mark of `research/sources.py`, which follows the description agent's test report).
 The source-study agent has no gold of its own, so `study.run` needs `ungated=true`.
 
 ### Gold for descent, approach and protection (`research/agents/gold_topics.py`)
@@ -381,7 +386,7 @@ labelling sheet, held only `6b+`. Three standing checks came out of it:
   assigns the symbol: it only says the reading is incomplete.
 - **Gold.** `gold_parts.audit` runs in every `build_gold.py`: for each route it looks at
   every place the page prints the route's grade, and when more grade words stand beside
-  it than the gold lists, the route is flagged in `_gold/extraction/grade-audit.json` and
+  it than the gold lists, the route is flagged in `_gold/routes/grade-audit.json` and
   its grade parts are taken out of the scoring until a person lists them all. Sources
   whose parts come from the site's own fields (Camptocamp) are complete by construction.
 - **Eval.** Grade parts are scored, and "invented" parts counted, only on routes whose
@@ -421,7 +426,7 @@ Folder `research/agents/<name>/`: `prompt.md` (`{{input}}`, `{{output_schema}}`
 placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 
 ```json
-{"name": "extraction", "model": "sonnet", "tools": [], "pass_marks": {"f1": 0.9},
+{"name": "grades", "model": "haiku", "tools": [], "pass_marks": {"grade": 0.9},
  "gold": {"items": "~/dev/costa-blanca-climbing/.../gold.jsonl", "split": ".../split.json"}}
 ```
 
@@ -503,9 +508,9 @@ Private gold stays in the private repo; point `agent.json` at it, never copy it 
   domain is measured with at least N scored test items. The review mark "source not
   measured" reads it.
 
-Extraction gold (`research/agents/extraction/`) is built, never committed:
-`agent/.venv/bin/python research/agents/extraction/build_gold.py [--offline]` runs both
-builders and writes the merged `research-data/_gold/extraction/{items.jsonl,split.json}`:
+Extraction gold (`research/agents/routes_gold/`) is built, never committed:
+`agent/.venv/bin/python research/agents/routes_gold/build_gold.py [--offline]` runs both
+builders and writes the merged `research-data/_gold/routes/{items.jsonl,split.json}`:
 `gold.py` (the private-repo items; kept as they are when that repo is absent) plus
 `gold_c2c.py` (camptocamp.org route pages, CC BY-SA). The camptocamp items pair each page's
 readable text for one language (title, labelled facts, the site's own rendered prose, run
@@ -514,8 +519,8 @@ the rendered pitch table, only when the value is in the text; arguable pages are
 (reasons in `c2c-skipped.json`). Items carry a `tags` list (two grades, no pitch list,
 linked pitches...), which the harness ignores. Their split is a hash of the route id, so
 every language version of a route is on the same side. Any other site builder that leaves
-`_gold/extraction/<site>-items.jsonl` + `<site>-split.json` is merged as it is. API responses are cached in
-`_gold/extraction/c2c-cache/` (one request per second at most, stops on 403/429). Running
+`_gold/routes/<site>-items.jsonl` + `<site>-split.json` is merged as it is. API responses are cached in
+`_gold/routes/c2c-cache/` (one request per second at most, stops on 403/429). Running
 `gold.py` alone rewrites items.jsonl with the private items only: use `build_gold.py`.
 
 ## Citation audit and self-improvement loops
@@ -622,10 +627,10 @@ on the agent's scores from other sites. Two rules make that visible (`research/s
 `research/stages/labels.py`):
 
 - **The mark.** Every draft candidate carries `source_check` (optional; `common.json#/$defs/source_check`):
-  `measured` (the page's registrable domain has its own score in the latest extraction TEST
-  report, `evalkit.measured("extraction")`), `kind measured` (no score for the domain, but its
+  `measured` (the page's registrable domain has its own score in the description agent's latest TEST
+  report, `evalkit.measured("description")`), `kind measured` (no score for the domain, but its
   kind of source is covered), `source not measured`, or `by scraper` (a database scraper's
-  record: the extraction agent never read it). Normalise stores it with the candidate;
+  record: no agent ever read it). Normalise stores it with the candidate;
   `review.get` shows it (computed then, with `stored: false`, for drafts written before the
   mark existed); a decision value and the curated value's attribution carry it; `publish.route
   check=true` lists every non-measured value under `source_checks` (blocks nothing). The web
@@ -636,13 +641,13 @@ on the agent's scores from other sites. Two rules make that visible (`research/s
   git-ignored table `_sources/domain-kinds.json` (`{"domains": {"example.org": "blog"}}`, the
   same table `evalkit` reads), else unknown.
 - **Labelling requests.** When one domain supplies more than `sources.LABEL_THRESHOLD` (30)
-  current records written by the extraction agent in a research and is not measured,
+  current records written by the topic agents in a research and is not measured,
   `labels.request` (run by `normalise.run` too; agents allowed: it only asks) stores one
   request per domain in `research/<id>/label-requests.json`; `inbox.list` shows each as
   "Label 15 pages from <domain> so it gets its own score" until the domain is measured.
 - **Sampler:** `python -m research.stages.labels sample <domain> [--research RID] [--n 15] [--seed 0]`
   picks captured pages of that domain (stable seed, no agent, no fetching) and appends DRAFT
-  items to `research-data/_gold/extraction/requests/<domain>/drafts.jsonl`:
+  items to `research-data/_gold/routes/requests/<domain>/drafts.jsonl`:
   `{"id", "source", "domain", "kind", "url", "capture", "text", "expected": {"routes": [{"name": null,
   "grade": null, "length_m": null, "pitches": null, "pitch_grades": null}]}, "status": "draft"}`.
   Items already there are never changed. Tests: `research/tests/test_source_check.py`.
@@ -652,7 +657,7 @@ on the agent's scores from other sites. Two rules make that visible (`research/s
 Builders that read real pages through the app's own polite reader (`research.fetch.Fetcher`:
 site permission + robots, one request per second per host, no cookies or logins; a refusal
 raises `gold_web.Blocked` and stops that site). Raw pages are cached and items written under
-git-ignored `research-data/_gold/extraction/`; every item has a top-level `"source"` slug.
+git-ignored `research-data/_gold/routes/`; every item has a top-level `"source"` slug.
 Text is always `capture.clean_html` (selector `"body"` where the default picks the wrong
 element). `--offline` builds from the cache.
 
@@ -701,8 +706,8 @@ without a mode and keep `trimmed`. Old captures are never rewritten automaticall
 saved raw pages, report the evidence quotes the new text would lose and rewrite only pages
 that lose none.
 
-Measured loop (dev only): `python -m research.loops.cleanmodes [--workers 3] [--limit N]`
-runs the real extraction agent (extract.process + the extraction scorer) on the UKC and
+Measured loop (run on 2026-12-03 with the reader of that time; the script was removed with
+that reader on 2026-12-06): it ran the reader and the routes scorer on the UKC and
 theCrag DEV gold pages and the prose DRAFTS (unapproved; never multi-pitch, never test) with
 each mode's text. Replies are cached by prompt hash in `_loops/cleanmodes/cache/` (a rerun
 costs nothing); a usage-limit reply stops the run with `progress.json` and no report.
@@ -816,8 +821,7 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
 The overview lists the agents by stage of the pipeline (`training.PIPELINE`: Survey, Study a
 site, Roster, Capture, Extract, Match, Normalise, Review, Check, Publish, and the helpers
 beside it). A stage without an agent is listed too. Every agent folder must be in exactly
-one stage (a test fails otherwise). The Extract block says which reader works today and how
-many of the seven topic agents pass.
+one stage (a test fails otherwise).
 
 One agent's page (`#/agents/a/<name>`, `training.agent`) holds everything about it:
 
@@ -878,7 +882,7 @@ window.
   Every save is human only (`permissions.json`).
 - **Who decided, when**: the sheets' own label files carry no time, so the screen keeps
   `_gold/agents-screen-decided.json` beside them. Prose decisions are kept per page in
-  `_gold/extraction/prose-decisions.json` (the old exported file's format). "Approve this
+  `_gold/routes/prose-decisions.json` (the old exported file's format). "Approve this
   page" calls `gold_prose.approve` with every page approved on the screen (as it was
   approved) plus this one, because `approve` rewrites `prose-items.jsonl` from what it is
   given; it refuses when `prose-items.jsonl` holds pages approved from an exported file

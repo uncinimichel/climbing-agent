@@ -78,7 +78,7 @@ def variant(agent: str, prompt: str, items: list[dict], agents_dir: Path | None 
     """A temporary agents folder holding a copy of `agent` with `prompt` as its prompt and
     a gold set of exactly `items` (dev items, split file without test ids). While it is
     active, agents.AGENTS_DIR points at it so stages that call run_agent(agent) without
-    an agents_dir (extract.process) use the variant too. Yields the temp agents dir."""
+    an agents_dir (topics.process) use the variant too. Yields the temp agents dir."""
     src = agents.load(agent, agents_dir)["dir"]
     saved = agents.AGENTS_DIR
     with tempfile.TemporaryDirectory(prefix="loop-") as tmp:
@@ -101,13 +101,12 @@ def variant(agent: str, prompt: str, items: list[dict], agents_dir: Path | None 
 
 
 def eval_fn(agent: str, call, model, root: Path):
-    """How one gold input is run for `agent`. Extraction is scored on what the extract
-    stage keeps after its quote checks (as extract.evaluate does)."""
-    if agent == "extraction":
-        from research.stages import extract
-
+    """How one gold input is run for `agent`. A topic agent is scored on what the extract
+    stage keeps after its quote checks (as topics.evaluate does)."""
+    from research.stages import topics
+    if agent in topics.TOPICS:
         def fn(inp):
-            return extract.process(inp, source="gold", call=call, model=model)
+            return topics.process(inp, source="gold", call=call, model=model, topics=(agent,))
         return fn
 
     def fn(inp):
@@ -153,7 +152,7 @@ def failures(row: dict, marks: dict) -> list[str]:
 
 def _summary(agent: str, output) -> object:
     """A compact view of an agent output for the improver."""
-    if agent == "extraction" and isinstance(output, dict):
+    if isinstance(output, dict) and isinstance(output.get("records"), list):
         def v(f):
             return None if not f else f.get("value")
         recs = [{"name": v(r.get("name")), "grade": (v(r.get("grade")) or {}).get("value"),

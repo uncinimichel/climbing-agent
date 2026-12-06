@@ -1,15 +1,15 @@
-"""Build the extraction gold set at run time from the private repo.
+"""Build the routes gold set at run time from the private repo.
 
 Reads $PRIVATE_EVALS (default ~/dev/costa-blanca-climbing/evals)/extract/{items,gold-dev,
 gold-test}.jsonl and split.json (old route-record shape) and writes the harness format
 into the store, git-ignored:
 
-    _gold/extraction/items.jsonl   {"id", "source": "costa-blanca", "kind", "domain", "input": <agent input>,
+    _gold/routes/items.jsonl   {"id", "source": "costa-blanca", "kind", "domain", "input": <agent input>,
                                     "expected": {"routes": [...]}}
-    _gold/extraction/split.json    {"dev": [...], "test": [...]}
+    _gold/routes/split.json    {"dev": [...], "test": [...]}
 
 Nothing from the private repo is ever written into this repo. Run:
-    agent/.venv/bin/python research/agents/extraction/gold.py
+    agent/.venv/bin/python research/agents/routes_gold/gold.py
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ if __name__ == "__main__":
 from research.core import evalkit, store  # noqa: E402
 
 PRIVATE = Path(os.environ.get("PRIVATE_EVALS", "~/dev/costa-blanca-climbing/evals")).expanduser()
-OUT = "_gold/extraction"
+OUT = "_gold/routes"
 SOURCE = "costa-blanca"  # evalkit's per-item source slug
 
 

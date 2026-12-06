@@ -2,7 +2,8 @@
 
 Actions: extract.run, extract.get.
 
-The extraction agent (research/agents/extraction/) returns a compact draft; this module
+The seven topic agents (research/stages/topics.py) each read the page for one kind of
+fact and code joins their answers by route name into one draft per route; this module
 checks every quote against the page's cleaned text (whitespace-normalised) and builds
 native records from what survives. A field whose quote is not found is dropped and
 counted in `repairs`. Descent rule: if any descent fact fails its check, the whole
@@ -101,7 +102,6 @@ def protection_tags(words: str) -> list[dict]:
     return out
 
 
-READER = "single"   # which reader extract.run uses unless told otherwise: "single" or "topics"
 
 # Heights and altitudes a page states, each under its own name. None is the route length.
 HEIGHT_KEYS = ("elevation_gain", "elevation_loss", "climbing_height", "approach_height",
@@ -128,8 +128,8 @@ def derived_pitch_count(pitches) -> int | None:
 
     n only when the listed pitch numbers are exactly 1..n (no gap, no duplicate): a
     partial list ("pitch 4 crux", or 1, 2, 5) is not a count. Pure; never used for
-    anything in the descent section (descent is never derived). Shared by the extraction
-    scorer and normalise; the extraction agent itself never derives a count."""
+    anything in the descent section (descent is never derived). Shared by the routes
+    scorer and normalise; no agent ever derives a count."""
     nums = [p.get("number") if isinstance(p, dict) else None for p in pitches or []]
     if not nums or not all(type(n) is int for n in nums):
         return None
@@ -567,63 +567,9 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
     return rec, problems
 
 
-def process(inp: dict, *, source: str, call=None, model: str | None = None) -> dict:
-    """Run the extraction agent on one page input and keep what the text supports."""
-    out = agents.run_agent("extraction", inp, call=call or CALL, model=model)
-    ck = Checker(inp["text"], inp["capture"], [p["picture"] for p in inp["pictures"]],
-                 {p["picture"]: p.get("caption") for p in inp["pictures"]})
-    lang = out.get("language") or inp.get("language_hint") or "und"
-    records, kept, rejected = [], [], []
-    for r in out["routes"]:
-        try:
-            rec, problems = to_native(r, ck, source=source, url=inp["url"], language=lang)
-        except SchemaError as err:
-            ck.fail(r["name"]["value"], f"record not schema-valid, dropped: {str(err)[:120]}")
-            continue
-        if rec is None:
-            continue
-        records.append(rec)
-        kept.append(r)
-        if problems:
-            rejected.append({"route": rec["name"]["value"], "problems": problems})
-    names = []
-    for n in out["names_only"]:
-        if ck.found(n["quote"], f"names_only {n['value']}") and loose(n["value"]) in loose(n["quote"]):
-            names.append({"name": n["value"], "quote": ws(n["quote"])})
-    return {"records": records, "drafts": kept, "names_only": names, "language": lang,
-            "repairs": ck.repairs, "notes": ck.notes, "descent_rejected": rejected}
-
-
-def run_prompt(agent: str, variant: str, input_doc, *, call=None, model: str | None = None):
-    """Run a second prompt kept in an agent folder (<variant>.md with
-    <variant>.input/output.schema.json), with the same check-and-retry as run_agent."""
-    a = agents.load(agent)
-    d = a["dir"]
-    in_s = json.loads((d / f"{variant}.input.schema.json").read_text())
-    out_s = json.loads((d / f"{variant}.output.schema.json").read_text())
-    bad = errors(in_s, input_doc)
-    if bad:
-        raise SchemaError(f"{agent}/{variant}: invalid input: {'; '.join(bad[:5])}")
-    prompt = agents.render((d / f"{variant}.md").read_text(), input_doc, out_s)
-    call, model = call or CALL or agents.claude_call, model or a["config"]["model"]
-    problem = None
-    for attempt in (1, 2):
-        p = prompt if attempt == 1 else prompt + f"\n\n## Your previous reply was rejected\n\n{problem}\n\nReply again with valid JSON only."
-        try:
-            doc = agents.parse(call(p, model, []))
-        except (json.JSONDecodeError, IndexError) as e:
-            problem = f"Not valid JSON: {e}"
-            continue
-        bad = errors(out_s, doc)
-        if not bad:
-            return doc
-        problem = "Schema errors: " + "; ".join(bad[:10])
-    raise agents.AgentError(f"{agent}/{variant}: invalid output after retry: {problem}")
-
-
 def check_leftovers(inp: dict, drafts: list[dict], *, call=None) -> tuple[list[dict], int]:
-    """The leftovers check. Returns (verified leftovers, unverified count)."""
-    out = run_prompt("extraction", "leftovers", {"url": inp["url"], "text": inp["text"], "records": drafts}, call=call)
+    """The leftovers check (the leftovers agent). Returns (verified leftovers, unverified count)."""
+    out = agents.run_agent("leftovers", {"url": inp["url"], "text": inp["text"], "records": drafts}, call=call or CALL)
     text = ws(inp["text"])
     good = [x for x in out["leftovers"] if ws(x["quote"]) and ws(x["quote"]) in text]
     return good, len(out["leftovers"]) - len(good)
@@ -636,41 +582,22 @@ def label_picture(path: str, *, alt=None, caption=None, call=None) -> dict:
 
 # --- evals -------------------------------------------------------------------------
 
-def evaluate(agent: str, split: str = "test", *, limit: int | None = None, call=None, model=None) -> dict:
-    """Run the eval gate for "extraction" or "picture" with its folder's scorer.py.
-    Extraction is scored on what this stage keeps after its quote checks.
-    `limit` scores only the first n items of the split (a cheap smoke run, never a gate):
-    the agent folder is copied to a temp dir with a cut-down split file."""
+def evaluate(agent: str = "picture", split: str = "test", *, call=None, model=None) -> dict:
+    """Run the eval gate of the picture agent with its folder's scorer.py. (The topic
+    agents that read the routes are evaluated by research.stages.topics.evaluate.)"""
     import importlib.util
-    import shutil
-    import tempfile
-    from pathlib import Path
 
     from research.core import evalkit
+    if agent != "picture":
+        raise LookupError(f"extract.evaluate runs the picture agent only; for a topic agent use topics.evaluate ({agent!r})")
     a = agents.load(agent)
     spec = importlib.util.spec_from_file_location(f"{agent}_scorer", a["dir"] / "scorer.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    fn = None
-    if agent == "extraction":
-        def fn(inp):
-            return process(inp, source="gold", call=call, model=model)
-    if not limit:
-        return evalkit.run_eval(agent, mod.score, split=split, fn=fn, model=model, call=call or CALL)
-    items_p, split_p = evalkit._gold_paths(agent, None)
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp) / agent
-        shutil.copytree(a["dir"], d)
-        cut = json.loads(split_p.read_text())
-        cut[split] = cut[split][:limit]
-        (Path(tmp) / "split.json").write_text(json.dumps(cut))
-        cfg = dict(a["config"], gold={"items": str(items_p), "split": str(Path(tmp) / "split.json")})
-        (d / "agent.json").write_text(json.dumps(cfg))
-        return evalkit.run_eval(agent, mod.score, split=split, fn=fn, model=model, call=call or CALL,
-                                agents_dir=Path(tmp))
+    return evalkit.run_eval(agent, mod.score, split=split, model=model, call=call or CALL)
 
 
-# --- captures ----------------------------------------------------------------------
+# --- stage ---------------------------------------------------------------------------
 
 def manifest(rid: str) -> dict[str, dict]:
     """Every capture manifest entry of a research, by capture id
@@ -731,15 +658,13 @@ def page_input(rid: str, e: dict, entries: dict[str, dict]) -> dict:
                                "captures": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}},
                                "limit": {"type": "integer", "minimum": 1},
                                "leftovers": {"type": "boolean"},
-                               "reader": {"enum": ["single", "topics"], "description": "single (default): the one extraction agent. topics: the independent topic agents (description, grades, sizes, descent, approach, protection, conditions), joined by route name"},
                                "topics": {"type": "array", "items": {"enum": ["description", "grades", "sizes", "descent", "approach", "protection", "conditions"]},
-                                          "description": "reader=topics only: run just these topic agents (default all)"},
+                                          "description": "run just these topic agents (default: all seven, joined by route name)"},
                                "label_pictures": {"type": "boolean"},
-                               "ungated": {"type": "boolean", "description": "run although the extraction (or picture) agent has not passed its test-split eval; every record is stamped gate=ungated"}}})
-def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False,
-        reader=READER, topics=None):
+                               "ungated": {"type": "boolean", "description": "run although a topic agent (or the picture agent) has not passed its test-split eval; every record is stamped gate=ungated"}}})
+def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False, topics=None):
     from research.stages import topics as topic_agents
-    readers = list(topics or topic_agents.TOPICS) if reader == "topics" else ["extraction"]
+    readers = list(topics or topic_agents.TOPICS)
     g = gate.check_all(readers + (["picture"] if label_pictures else []), ungated)
     p = ids.research_prefix(research_id)
     entries = manifest(research_id)
@@ -766,8 +691,7 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
     for e in todo:
         try:
             inp = page_input(research_id, e, entries)
-            got = (topic_agents.process(inp, source=e["source"], topics=tuple(readers)) if reader == "topics"
-                   else process(inp, source=e["source"]))
+            got = topic_agents.process(inp, source=e["source"], call=CALL, topics=tuple(readers))
         except (agents.AgentError, SchemaError) as err:
             result["failed"].append({"capture_id": e["capture_id"], "error": str(err)[:300]})
             continue

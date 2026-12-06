@@ -33,7 +33,7 @@ feet, a grade-citation list that disagrees with the pitch table, or Tre Cime / V
 Sella. Discovery walks the area tree from country pages by link (never guessed URLs).
 Split: stable hash of the leaf area id, so a crag page and its route pages share a side.
 
-    agent/.venv/bin/python research/agents/extraction/gold_thecrag.py [--offline] [--max-requests N]
+    agent/.venv/bin/python research/agents/routes_gold/gold_thecrag.py [--offline] [--max-requests N]
 """
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ if __name__ == "__main__":
 
 from bs4 import BeautifulSoup  # noqa: E402
 
-from research.agents.extraction import gold_web as W  # noqa: E402
-from research.agents.extraction.gold_c2c import (  # noqa: E402
+from research.agents.routes_gold import gold_web as W  # noqa: E402
+from research.agents.routes_gold.gold_c2c import (  # noqa: E402
     COUNT, GRADE_WORD, LENGTH_WORD, PITCH_REF, PROSE_GRADE, PROSE_PITCH_LIST, TOTAL_COUNT, _NUM_WORDS)
 from research.stages.capture import clean_html  # noqa: E402
 from research.stages.extract import ws  # noqa: E402

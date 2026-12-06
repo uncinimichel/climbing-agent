@@ -98,7 +98,7 @@ def evaluate(agent: str, half: str, call) -> dict:
     from research.stages import extract, topics
     if agent in topics.TOPICS:
         return topics.evaluate(agent, half, call=call)
-    if agent in ("extraction", "picture"):
+    if agent == "picture":
         return extract.evaluate(agent, half, call=call)
     return evalkit.run_eval(agent, _scorer(agent), split=half, call=call)
 

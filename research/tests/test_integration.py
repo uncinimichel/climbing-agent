@@ -19,7 +19,7 @@ from research.core import actions, gate, ids, lineage, store
 from research.core.actions import PermissionDenied
 from research.core.schemas import validate
 from research.stages import brief, capture, extract, match, normalise, roster, survey
-from research.tests.conftest import AGENT, HUMAN, clear_safety
+from research.tests.conftest import AGENT, HUMAN, as_topics, clear_safety
 from research.tests.test_brief import fake_geocoder
 
 FIX = Path(__file__).parent / "fixtures"
@@ -146,7 +146,7 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(capture, "SEARCH_API", None)
     monkeypatch.setenv("RESEARCH_SOURCE_PLANS_DIR", str(tmp_path / "source_plans"))
     monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
-    monkeypatch.setattr(extract, "CALL", extraction)
+    monkeypatch.setattr(extract, "CALL", as_topics(extraction))
     monkeypatch.setattr(match, "CALL", matcher)
     monkeypatch.setattr(normalise, "TRANSLATE", translate)
     SEEN.clear()

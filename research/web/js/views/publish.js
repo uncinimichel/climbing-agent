@@ -52,10 +52,10 @@ export async function render({ rid, main, rest }) {
         }),
         other.length ? h('div', { class: 'check fail' }, h('span', { class: 'ic' }, '×'), h('div', {}, h('b', {}, 'Other'), h('ul', {}, other.map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))))) : null,
         chk.source_checks?.length ? h('div', { class: 'signoff-note' },
-          h('b', {}, `${chk.source_checks.length} value${chk.source_checks.length === 1 ? '' : 's'} from sites the extraction agent was never scored on. `),
+          h('b', {}, `${chk.source_checks.length} value${chk.source_checks.length === 1 ? '' : 's'} from sites the reading agents were never scored on. `),
           'This blocks nothing. Check these against their quotes before you sign.',
           h('ul', {}, chk.source_checks.slice(0, 12).map(x => h('li', {}, h('span', { class: 'mono' }, x.target), ' · ', x.domain || 'upload', ' ',
-            x.state === 'source not measured' ? h('span', { class: 'chip unmeasured', title: 'The extraction agent has never been scored on pages from this site. Check the quote.' }, 'source not measured')
+            x.state === 'source not measured' ? h('span', { class: 'chip unmeasured', title: 'The reading agents have never been scored on pages from this site. Check the quote.' }, 'source not measured')
               : h('span', { class: 'mmark' }, `kind measured · ${x.kind}`)))),
           chk.source_checks.length > 12 ? h('div', { class: 'muted' }, `and ${chk.source_checks.length - 12} more`) : null) : null,
         chk.ungated?.length ? h('div', { class: 'warnbox', style: { marginTop: '16px' } },

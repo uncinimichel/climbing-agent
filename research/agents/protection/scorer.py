@@ -21,7 +21,7 @@ import importlib.util
 import re
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("extraction_scorer", Path(__file__).resolve().parents[1] / "extraction" / "scorer.py")
+_spec = importlib.util.spec_from_file_location("routes_scorer", Path(__file__).resolve().parents[1] / "routes_gold" / "scorer.py")
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 PARTS = ("style", "fixed_gear", "belays")

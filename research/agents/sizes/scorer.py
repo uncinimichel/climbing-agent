@@ -1,4 +1,4 @@
-"""sizes agent scorer: the extraction scorer, restricted to this agent's own facts.
+"""sizes agent scorer: the routes scorer, restricted to this agent's own facts.
 
 score(expected, output) compares only ['length', 'heights', 'pitches'] (and the route names) and counts as
 "invented" only values of those facts that the gold does not have. A fact another agent
@@ -10,7 +10,7 @@ import importlib.util
 from pathlib import Path
 
 FIELDS = ['length', 'heights', 'pitches']
-_spec = importlib.util.spec_from_file_location("extraction_scorer", Path(__file__).resolve().parents[1] / "extraction" / "scorer.py")
+_spec = importlib.util.spec_from_file_location("routes_scorer", Path(__file__).resolve().parents[1] / "routes_gold" / "scorer.py")
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 

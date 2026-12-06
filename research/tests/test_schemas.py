@@ -142,7 +142,7 @@ def test_unknown_kind():
 # -- optional "source not measured" fields (research/sources.py) ---------------------------------
 
 CHECK = {"state": "source not measured", "domain": "aforum.de", "kind": None, "kind_from": None,
-         "domain_n": None, "kind_sources": None, "agent": "extraction", "at": "2026-12-03T10:00:00+0000"}
+         "domain_n": None, "kind_sources": None, "agent": "description", "at": "2026-12-03T10:00:00+0000"}
 
 
 def test_source_check_on_draft_candidate_and_curated_value():

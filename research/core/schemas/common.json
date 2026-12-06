@@ -948,7 +948,7 @@
       "required": [
         "state"
       ],
-      "description": "whether the extraction agent had been scored on this value's source when the value was reviewed (research/sources.py); informational only, it never changes a suggestion or the descent section",
+      "description": "whether the reading agents had been scored on this value's source when the value was reviewed (research/sources.py); informational only, it never changes a suggestion or the descent section",
       "properties": {
         "state": {
           "enum": [

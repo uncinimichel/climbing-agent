@@ -5,7 +5,7 @@ import pytest
 
 from research.core import actions, store
 from research.core.actions import ActionError
-from research.tests.conftest import AGENT, HUMAN
+from research.tests.conftest import TOPICS, AGENT, HUMAN
 
 RID = "italy/veneto/tre-cime-ab12"
 P = f"research/{RID}"
@@ -195,12 +195,12 @@ def test_picture_refuses_path_traversal_and_other_places(data_dir):
 def test_gates_and_stage_plan():
     _seed()
     g = call("web.gates")
-    assert g["stages"]["extract.run"] == ["extraction"] and g["stages"]["roster.build"] == []
-    assert g["agents"]["extraction"]["open"] is False  # no eval report in an empty store
+    assert g["stages"]["extract.run"] == list(TOPICS) and g["stages"]["roster.build"] == []
+    assert g["agents"]["grades"]["open"] is False  # no eval report in an empty store
     plan = call("web.stage_plan", research_id=RID, stage="extract.run")
-    assert plan["needs_ungated"] and plan["gates"][0]["agent"] == "extraction" and plan["cost"]
+    assert plan["needs_ungated"] and plan["gates"][0]["agent"] == "description" and plan["cost"]
     from research.tests.conftest import pass_gate
-    pass_gate("extraction")
+    pass_gate(*TOPICS)
     plan = call("web.stage_plan", research_id=RID, stage="extract.run")
     assert plan["gated"] and not plan["needs_ungated"]
     assert call("web.stage_plan", research_id=RID, stage="roster.build")["needs_ungated"] is False
@@ -293,7 +293,7 @@ def test_rules_screen_lists_every_setting_with_its_live_value(monkeypatch):
     assert "LINK_DENSE" in other                                        # constants without an entry are still shown
     assert any("Descent" in x["name"] for x in r["hard_rules"])
     assert {"match.confirm", "review.decide", "publish.route"} <= set(r["permissions"]["human_only"])
-    assert {a["agent"] for a in r["agents"]} >= {"extraction", "matching", "translation", "picture", "survey"}
+    assert {a["agent"] for a in r["agents"]} >= {"description", "descent", "leftovers", "matching", "translation", "picture", "survey"}
     assert all("pass_marks" in a and "gate_open" in a for a in r["agents"])
     assert any(s["site"] == "ukclimbing.com" and s["status"] == "allowed" for s in r["sites"]["sites"])
     assert any(t["id"] == "route+crag" for t in r["searches"]["templates"])

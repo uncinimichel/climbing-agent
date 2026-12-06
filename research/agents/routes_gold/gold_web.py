@@ -1,4 +1,4 @@
-"""Shared plumbing for the extraction gold builders that read real web pages.
+"""Shared plumbing for the routes gold builders that read real web pages.
 
 Used by gold_thecrag.py, gold_ukc.py and gold_multipitch.py (one entry point per site).
 Only infrastructure lives here; each site's judgement (what its markup means, what makes
@@ -9,10 +9,10 @@ a page arguable) stays in its own builder.
   request per second per host, a generic User-Agent, no cookies, no logins. A refusal
   (401/403/429, robots, or a site permission other than "allowed") raises Blocked: the
   build stops for that site and says so; it is never worked around.
-- Raw pages are cached under research-data/_gold/extraction/<site>-cache/ (git-ignored);
+- Raw pages are cached under research-data/_gold/routes/<site>-cache/ (git-ignored);
   a rebuild reads the cache and fetches only what is missing.
 - Text is always capture.clean_html, the cleaning every captured page goes through.
-- Each builder writes _gold/extraction/<site>-items.jsonl, <site>-split.json and
+- Each builder writes _gold/routes/<site>-items.jsonl, <site>-split.json and
   <site>-skipped.json. Every item carries a top-level "source": "<site slug>".
 """
 from __future__ import annotations
@@ -25,10 +25,10 @@ from research import fetch as fetchmod
 from research.core import store
 from research.stages.extract import ws
 
-OUT = "_gold/extraction"
+OUT = "_gold/routes"
 
 # Routes kept for the separate integration check (and the Sella group around Pordoi):
-# never in any extraction gold set.
+# never in any routes gold set.
 EXCLUDED_NAMES = re.compile(r"lavaredo|tre cime|drei zinnen|vajolet|sella|ciavazes|pordoi|piz miara|"
                             r"\bboe\b|sass da ciampac", re.I)
 EXCLUDED_BOXES = [(46.60, 12.26, 46.64, 12.34),   # Tre Cime di Lavaredo

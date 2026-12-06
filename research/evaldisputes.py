@@ -39,8 +39,8 @@ from datetime import datetime, timezone
 from research.core import agents, store
 
 STORE = "_gold/disputes.json"
-# agent -> the gold it is scored on (grades and sizes share the extraction gold)
-FAMILY = {"grades": "extraction", "sizes": "extraction", "descent": "descent"}
+# agent -> the gold it is scored on (grades and sizes share the routes gold)
+FAMILY = {"grades": "routes", "sizes": "routes", "descent": "descent"}
 VERDICTS = {
     "agent_right": "The page says this for this route: the gold takes the agent's answer",
     "gold_right": "The agent is wrong: the gold stands",

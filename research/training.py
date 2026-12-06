@@ -32,7 +32,7 @@ from research.core import store
 HIDDEN = "held-back page: shown to a person only"
 AGENTS_DIR = agentsmod.AGENTS_DIR
 DECIDED = "_gold/agents-screen-decided.json"      # who saved a card on this screen, and when
-PROSE_DECISIONS = "_gold/extraction/prose-decisions.json"
+PROSE_DECISIONS = "_gold/routes/prose-decisions.json"
 RUNS_SHOWN = 6
 
 # One plain sentence per agent: what it does (from each prompt.md and the README).
@@ -43,7 +43,7 @@ DOES = {
     "conditions": "Reads a climbing page and copies out which way each route faces, sun, wind, tide, seepage, season and the dangers it names.",
     "descent": "Reads a climbing page and copies out how to get down from each route: ways down, abseils, rope length and stations.",
     "description": "Reads a climbing page and says which routes it describes, where each one is, and the page's own description of it.",
-    "extraction": "Reads a climbing page and lists every route on it with its grade, length and pitches, exactly as written. Today's main reader.",
+    "leftovers": "Reads a page beside the records made from it and lists every climbing fact no field holds, for a person to see.",
     "grades": "Reads a climbing page and copies out each route's grade and each pitch's grade, with the parts of the grade.",
     "matching": "Decides whether route records from different sites describe one and the same route.",
     "picture": "Looks at a picture from a page and says what kind of climbing picture it is, for example a topo.",
@@ -65,14 +65,14 @@ QUEUES = {
               "opens": ["descent", "approach", "protection"],
               "next": "Run the gold build so the confirmed pages become test questions: agent/.venv/bin/python research/agents/gold_topics.py build"},
     "pages": {"title": "Label {n} page{s} with several routes", "unit": "pages", "one": "page",
-              "opens": ["extraction", "description", "grades", "sizes"],
-              "next": "Run the gold build so the confirmed pages join the gold: agent/.venv/bin/python research/agents/extraction/gold_multi.py build, then research/agents/extraction/build_gold.py"},
+              "opens": ["description", "grades", "sizes"],
+              "next": "Run the gold build so the confirmed pages join the gold: agent/.venv/bin/python research/agents/routes_gold/gold_multi.py build, then research/agents/routes_gold/build_gold.py"},
     "grades": {"title": "List every grade printed for {n} route{s}", "unit": "routes", "one": "route",
-               "opens": ["extraction", "grades"],
-               "next": "Run the gold build so the confirmed grade parts are scored: agent/.venv/bin/python research/agents/extraction/build_gold.py"},
+               "opens": ["grades"],
+               "next": "Run the gold build so the confirmed grade parts are scored: agent/.venv/bin/python research/agents/routes_gold/build_gold.py"},
     "prose": {"title": "Approve drafts for {n} prose page{s}", "unit": "pages", "one": "page",
-              "opens": ["extraction", "description", "grades", "sizes"],
-              "next": "Run the gold build so the approved pages join the gold: agent/.venv/bin/python research/agents/extraction/build_gold.py"},
+              "opens": ["description", "grades", "sizes"],
+              "next": "Run the gold build so the approved pages join the gold: agent/.venv/bin/python research/agents/routes_gold/build_gold.py"},
     "changes": {"title": "Decide on {n} proposed change{s} to the route record", "unit": "changes", "one": "change", "opens": [],
                 "next": "An accepted change is built with a code change: python -m research.proposals prints what has been decided."},
     "corrections": {"title": "Say whether {n} correction{s} of yours should teach the agents", "unit": "corrections", "one": "correction", "opens": [],
@@ -95,8 +95,8 @@ PIPELINE = [
      "about": "Lists the crags and routes of the place from the approved sources. Code only: no agent."},
     {"id": "capture", "title": "Capture", "agents": [],
      "about": "Fetches each page politely, at most one a second per site, and stores its text and pictures. Code only: no agent."},
-    {"id": "extract", "title": "Extract", "agents": ["extraction", "description", "grades", "sizes", "descent", "approach", "protection", "conditions", "picture"],
-     "about": "Reads the routes off each stored page, word for word, with a quote for every fact. Code then checks every quote against the page."},
+    {"id": "extract", "title": "Extract", "agents": ["description", "grades", "sizes", "descent", "approach", "protection", "conditions", "leftovers", "picture"],
+     "about": "Seven agents each read every stored page for one kind of fact, word for word, with a quote for every fact. Code joins their answers by route name and checks every quote against the page."},
     {"id": "match", "title": "Match", "agents": ["matching"],
      "about": "Proposes which records from different sites are the same route. You confirm every match."},
     {"id": "normalise", "title": "Normalise", "agents": ["translation"],
@@ -227,7 +227,7 @@ def _topic_cards() -> list[dict]:
     def make():
         try:
             return G.cards()
-        except (KeyError, FileNotFoundError):        # no extraction gold built yet
+        except (KeyError, FileNotFoundError):        # no routes gold built yet
             return []
     return _cached("facts", _key_stat(G.SOURCE_ITEMS, G.SOURCE_SPLIT, G.LABELS, aid.CACHE), make)
 
@@ -248,12 +248,12 @@ def _facts_state(c: dict) -> str:
 
 def _multi_cards() -> list[dict]:
     from research.agents import reading_aid as aid
-    from research.agents.extraction import gold_multi as M
+    from research.agents.routes_gold import gold_multi as M
     return _cached("pages", _key_stat(M.PAGES, M.LABELS, aid.CACHE), M.cards)
 
 
 def _parts_rows() -> list[dict]:
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
 
     def make():
         try:
@@ -281,8 +281,8 @@ def _prose_decisions() -> dict:
 
 
 def _prose_drafts() -> list[dict]:
-    from research.agents.extraction import gold_prose as R
-    from research.agents.extraction import gold_web as W
+    from research.agents.routes_gold import gold_prose as R
+    from research.agents.routes_gold import gold_web as W
 
     def make():
         out = []
@@ -387,7 +387,7 @@ def pages(actor, state="waiting", offset=0, limit=20) -> dict:
 
 
 def grades(actor, state="waiting", offset=0, limit=20) -> dict:
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     decided = _decided()
     cards = []
     for r in _parts_rows():
@@ -431,7 +431,7 @@ def save_facts(actor, entry: dict) -> dict:
 
 
 def save_pages(actor, entry: dict) -> dict:
-    from research.agents.extraction import gold_multi as M
+    from research.agents.routes_gold import gold_multi as M
     if entry.get("id") not in {c["id"] for c in _multi_cards()}:
         raise TrainingError(f"no such page in the several-routes queue: {entry.get('id')}")
     M.save(entry)
@@ -440,7 +440,7 @@ def save_pages(actor, entry: dict) -> dict:
 
 
 def save_grades(actor, entry: dict) -> dict:
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     if entry.get("key") not in {r["key"] for r in _parts_rows()}:
         raise TrainingError(f"no such grade in the grade parts queue: {entry.get('key')}")
     P.save(entry)
@@ -486,7 +486,7 @@ def approve_prose(actor, item_id: str) -> dict:
     """"Approve this page": the existing gold_prose.approve over every page approved on this
     screen so far plus this one. approve() rewrites prose-items.jsonl from the decisions it is
     given, so it is given exactly the approved pages; its logic is not changed."""
-    from research.agents.extraction import gold_prose as R
+    from research.agents.routes_gold import gold_prose as R
     drafts = [d for d in R.read_drafts()]
     if item_id not in {d["id"] for d in drafts}:
         raise TrainingError(f"no such draft in the prose queue: {item_id}")
@@ -501,7 +501,7 @@ def approve_prose(actor, item_id: str) -> dict:
     if outside:
         raise TrainingError(f"{len(outside)} page(s) in prose-items.jsonl were approved from an exported decisions file, "
                             "not on this screen; approving here would drop them. Run "
-                            "`agent/.venv/bin/python research/agents/extraction/gold_prose.py approve <that file>` instead, "
+                            "`agent/.venv/bin/python research/agents/routes_gold/gold_prose.py approve <that file>` instead, "
                             f"or copy its items into {PROSE_DECISIONS} with an approved_at time.")
     decisions = {"reviewer": actor.get("name"), "exported_at": _now(),
                  # every other page as it was approved; this page as decided now
@@ -717,15 +717,9 @@ def stage_of(name: str) -> dict | None:
 
 
 def _role(name: str) -> dict:
-    """Whether the agent works in the pipeline today, in plain words."""
-    from research.stages import extract
-    topics_on = extract.READER == "topics"
-    if name == "extraction":
-        return ({"id": "waiting", "words": "Not used: the seven topic agents read the pages"} if topics_on else
-                {"id": "working", "words": "Reads the pages today, until the seven topic agents take over"})
+    """What the agent does in the pipeline, in plain words."""
     if name in TOPIC_AGENTS:
-        return ({"id": "working", "words": "Reads the pages today, with the other topic agents"} if topics_on else
-                {"id": "waiting", "words": "Takes over from extraction, in one step, when all seven topic agents pass"})
+        return {"id": "working", "words": "One of the seven agents that read the pages"}
     if name == "prompt-improver":
         return {"id": "helper", "words": "Used only when an agent is tuned; a person accepts or rejects what it suggests"}
     if name == "vocabulary":
@@ -734,21 +728,13 @@ def _role(name: str) -> dict:
 
 
 def pipeline(rows: list[dict]) -> list[dict]:
-    """The stages in order, each with its agents' names, how many gates are open, and for
-    Extract which reader is in use."""
-    from research.stages import extract
+    """The stages in order, each with its agents' names and how many gates are open."""
     by = {r["agent"]: r for r in rows}
     out = []
     for s in PIPELINE:
         names = [n for n in s["agents"] if n in by]
-        st = {"id": s["id"], "title": s["title"], "about": s["about"], "agents": names,
-              "open": sum(1 for n in names if by[n]["gate_open"])}
-        if s["id"] == "extract":
-            topics_ = [n for n in names if n in TOPIC_AGENTS]
-            st["switch"] = {"reader": extract.READER, "key": "research.stages.extract.READER",
-                            "topics": len(topics_), "topics_open": sum(1 for n in topics_ if by[n]["gate_open"]),
-                            "waiting_on": [n for n in topics_ if not by[n]["gate_open"]]}
-        out.append(st)
+        out.append({"id": s["id"], "title": s["title"], "about": s["about"], "agents": names,
+                    "open": sum(1 for n in names if by[n]["gate_open"])})
     return out
 
 

@@ -743,7 +743,6 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .ag-stage-h{display:flex;align-items:center;gap:10px;margin:0 0 2px}
 .ag-stage-h h3{margin:0;font-size:15px}
 .ag-stage .ag-rows{margin-top:8px}
-.ag-switch{margin:6px 0 0}
 .ag-nav-st{font-size:11.5px;color:var(--muted);margin:8px 8px 0;font-weight:500}
 /* one agent: the control panel */
 .ag-jump{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px}

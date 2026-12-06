@@ -2,10 +2,12 @@ import pytest
 
 from research.core import store
 
+TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
+
 
 # Stage tests are about the stage, not the eval gate (test_gate.py covers that): in these
 # modules the agents the stage uses count as having passed their test-split eval.
-GATES_OPEN = {"test_extract": ("extraction", "picture"), "test_survey": ("survey",),
+GATES_OPEN = {"test_extract": (*TOPICS, "picture"), "test_survey": ("survey",),
               "test_match": ("matching",), "test_normalise": ("matching", "translation"),
               "test_source_plans": ()}
 
@@ -47,3 +49,46 @@ def clear_safety(**route_args):
     for r in actions.dispatch("verify.get", HUMAN, **route_args)["rows"]:
         if r["open"]:
             actions.dispatch("verify.decide", HUMAN, **route_args, row=r["id"], reason="checked by the tester against the page")
+
+
+def as_topics(call):
+    """Wrap a fake model call that answers with ONE joined draft per page ({"language",
+    "routes": [...], "names_only": [...]}, each route holding every field) so that each of
+    the seven topic agents gets its own share of it: the inverse of topics.join. Calls
+    that are not a topic agent's (leftovers, picture, ...) pass through unchanged."""
+    import json
+
+    from research.core import agents
+
+    def wrapped(prompt, model, tools):
+        topic = next((t for t in TOPICS if prompt.startswith(agents.load(t)["prompt"][:60])), None)
+        reply = call(prompt, model, tools)
+        if topic is None:
+            return reply
+        try:
+            doc = json.loads(reply)
+        except (TypeError, ValueError):
+            return reply
+        if not isinstance(doc, dict) or "routes" not in doc:
+            return reply
+        schema = agents.load(topic)["output_schema"]
+        rp = schema["properties"]["routes"]["items"]["properties"]
+        pp = (rp.get("pitches") or {}).get("items", {}).get("properties")
+        routes = []
+        for r in doc["routes"]:
+            name = r.get("name") or {}
+            out = {"name": name.get("value"), "name_quote": name.get("quote")}
+            for f in rp:
+                if f in ("name", "name_quote"):
+                    continue
+                out[f] = ([{k: p.get(k) for k in pp} for p in r.get("pitches") or []] if f == "pitches" and pp
+                          else r.get(f, [] if rp[f].get("type") == "array" else None))
+            routes.append(out)
+        ans = {"routes": routes}
+        for k in schema["properties"]:
+            if k != "routes":
+                ans[k] = doc.get(k, [] if k == "names_only" else None)
+        return json.dumps(ans, ensure_ascii=False)
+    for k, v in vars(call).items():
+        setattr(wrapped, k, v)
+    return wrapped

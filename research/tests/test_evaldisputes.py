@@ -29,13 +29,13 @@ def runs():
                                             "pitch_grades": {"1": "5c", "2": "6a"}}]}}
     des = {**item, "expected": {"route": "Voie Test", "stated": True, "section": "Descente en 3 rappels (30 m, 20 m, puis 50 m).",
                                 "validated": True, "abseil_count": None, "rope_length_m": None, "abseils": {}}}
-    for fam, it in (("extraction", ext), ("descent", des)):
+    for fam, it in (("routes", ext), ("descent", des)):
         store.write_bytes(f"_gold/{fam}/items.jsonl", (json.dumps(it) + "\n").encode())
         store.write_json(f"_gold/{fam}/split.json", {"dev": [], "test": ["p-1"]})
     for agent, it in (("grades", ext), ("sizes", ext), ("descent", des)):
         row = {"id": "p-1", "expected": it["expected"], "output": {"records": [RECORD]}, "metrics": {}, "hard_fail": False, "error": None}
         store.write_bytes(f"_evals/{agent}/2026-01-02-haiku-test.items.jsonl", (json.dumps(row) + "\n").encode())
-    return {"pitch": "extraction|p-1|voie test|pitch_grade:3", "abseils": "descent|p-1|voie test|abseil_count"}
+    return {"pitch": "routes|p-1|voie test|pitch_grade:3", "abseils": "descent|p-1|voie test|abseil_count"}
 
 
 def test_a_value_the_gold_lacks_is_listed_with_the_words_around_it(runs):
@@ -62,7 +62,7 @@ def test_only_a_person_judges_and_leaving_out_needs_a_reason(runs):
     with pytest.raises(ActionError, match="arguable"):
         actions.dispatch("disputes.decide", HUMAN, key=runs["pitch"], verdict="leave_out")
     with pytest.raises(ActionError, match="no such case"):
-        actions.dispatch("disputes.decide", HUMAN, key="extraction|p-1|voie test|pitch_grade:9", verdict="gold_right")
+        actions.dispatch("disputes.decide", HUMAN, key="routes|p-1|voie test|pitch_grade:9", verdict="gold_right")
     assert len(D.waiting()) == 2 and not store.exists(D.STORE)
 
 

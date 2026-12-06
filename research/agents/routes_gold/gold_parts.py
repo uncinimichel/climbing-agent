@@ -9,7 +9,7 @@ The Costa Blanca items are hand-made gold whose grade is one string ("6b/A2", "V
             Libre 6b+ Obligado 6a") gets a card of its own, where symbols can be added.
             Each card shows a proposed split, the passage of the page around the grade
             and a link to the page. Every change is saved at once
-            to research-data/_gold/extraction/costa-blanca-parts.json (git-ignored).
+            to research-data/_gold/routes/costa-blanca-parts.json (git-ignored).
     apply   is called by build_gold.py: a CONFIRMED label becomes the route's
             expected "grade_parts"; an unconfirmed one is ignored (not scored).
 
@@ -17,7 +17,7 @@ The proposal is only a starting point (first reading of each symbol by the catal
 research/grades.py); the gold is what the person confirms. The page holds text of
 private captures: it is served locally and never written into the repo.
 
-    agent/.venv/bin/python research/agents/extraction/gold_parts.py [--port 8765] [--dev-only]
+    agent/.venv/bin/python research/agents/routes_gold/gold_parts.py [--port 8765] [--dev-only]
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ if __name__ == "__main__":
 from research import grades  # noqa: E402
 from research.core import store  # noqa: E402
 
-OUT = "_gold/extraction"
+OUT = "_gold/routes"
 LABELS = f"{OUT}/costa-blanca-parts.json"
 SOURCE = "costa-blanca"
 PARTS = ("free", "obligatory", "aid", "alpine", "british_adjectival", "commitment",

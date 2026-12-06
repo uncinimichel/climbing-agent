@@ -1,6 +1,6 @@
 """Reading a page with independent topic agents (decided 2026-12-04).
 
-Instead of one extraction agent that returns everything, seven small agents each read the
+Seven small agents each read the
 same cleaned page text for ONE kind of fact and name the routes themselves:
 
     description   which routes the page describes, their crag and sector, the page's own
@@ -16,14 +16,13 @@ same cleaned page text for ONE kind of fact and name the routes themselves:
 
 They do not depend on each other: none sees another's answer, any one can be run, tuned,
 scored and replaced alone. Code joins their answers by route name and then runs exactly
-the checks the single agent's answer goes through (every quote in the page, the descent
-rule), so a record made this way has the same shape and the same guarantees.
+the checks in research/stages/extract.py (every quote in the page, the descent rule).
 
-    process(inp, source=..., topics=...)   the extract stage's reader "topics"
+    process(inp, source=..., topics=...)   the extract stage's reader
     evaluate(topic, split)                 one agent's eval gate, on its own facts only
 
-The baseline behind the choice (research/experiments/split_baseline.py, 37 tuning-half
-pages): this design matched the single agent on both models and cost about the same on
+The baseline behind the choice (an experiment on 37 tuning-half pages, 2026-12-04):
+this design matched one agent reading everything on both models and cost about the same on
 the cheaper one; a routes-list step and a page splitter were no better and cost more.
 """
 from __future__ import annotations
@@ -38,7 +37,7 @@ from research.stages import extract
 CALL = None
 TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
 WORKERS = 7
-# what each agent contributes to a route (keys of the single agent's route shape)
+# what each agent contributes to a route (keys of the joined route draft)
 OWNS = {
     "description": ("link_up", "crag", "sector", "first_ascent", "history", "rock_type", "climbing_type", "description",
                     "access_text", "restriction_text", "pictures"),
@@ -61,7 +60,7 @@ def norm(name) -> str:
 
 
 def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
-    """Topic answers -> routes in the single agent's shape, joined on the route name.
+    """Topic answers -> one draft per route, joined on the route name.
     Returns (routes, report): the report says which agents named each route, so a route
     only one agent saw is visible instead of silently thin."""
     by: dict[str, dict] = {}
@@ -109,8 +108,9 @@ def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
 
 
 def process(inp: dict, *, source: str, call=None, model: str | None = None, topics=TOPICS) -> dict:
-    """Run the topic agents on one page and keep what the text supports. Same result
-    shape as extract.process, plus "topics": who named what and which agent failed."""
+    """Run the topic agents on one page and keep what the text supports. Returns records,
+    drafts, names_only, language, repairs, notes, descent_rejected and "topics": who named
+    what and which agent failed."""
     call = call or CALL
     failed: dict[str, str] = {}
 

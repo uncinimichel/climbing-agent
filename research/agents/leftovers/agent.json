@@ -1,0 +1,7 @@
+{
+  "name": "leftovers",
+  "model": "sonnet",
+  "tools": [],
+  "pass_marks": {},
+  "notes": "The second call of the Extract stage: it reads the page and the records the topic agents made from it and lists every climbing fact no field holds. Code keeps a leftover only when its quote is word for word on the page. It has no gold and no scorer yet, so it has no test and its gate is closed; nothing it writes enters a route record (leftovers are a list for a person)."
+}

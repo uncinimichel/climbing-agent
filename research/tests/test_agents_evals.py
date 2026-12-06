@@ -70,7 +70,7 @@ def test_run_agent_rejects_bad_input(agent_dir):
 
 
 def test_real_agent_folders_load():
-    for name in ("survey", "extraction", "picture", "matching"):
+    for name in ("survey", "description", "picture", "matching"):
         a = agents.load(name)
         assert a["config"]["model"] and "pass_marks" in a["config"]
 
@@ -139,7 +139,7 @@ def test_no_gold_yet(agent_dir):
 def test_gold_paths_follow_the_data_root(data_dir):
     """agent.json gold paths resolve under RESEARCH_DATA_DIR wherever it is set, both the
     "data:" form and the older ../../../research-data/ form."""
-    for name in ("extraction", "picture", "survey", "matching"):
+    for name in ("picture", "survey", "matching"):
         gold = agents.load(name)["config"]["gold"]
         for k in ("items", "split"):
             assert Path(gold[k]).is_relative_to(data_dir), (name, k, gold[k])

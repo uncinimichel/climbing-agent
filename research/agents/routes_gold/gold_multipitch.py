@@ -24,7 +24,7 @@ disagree with the topo data, a stated pitch count or length that disagrees, pitc
 grades in prose that disagree, an alternative route's prose giving pitch grades, the
 climbs kept for the integration check (26, 43) and Tre Cime / Vajolet / Sella / Pordoi.
 
-    agent/.venv/bin/python research/agents/extraction/gold_multipitch.py [--offline]
+    agent/.venv/bin/python research/agents/routes_gold/gold_multipitch.py [--offline]
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ if __name__ == "__main__":
 
 from bs4 import BeautifulSoup  # noqa: E402
 
-from research.agents.extraction import gold_web as W  # noqa: E402
-from research.agents.extraction.gold_c2c import (  # noqa: E402
+from research.agents.routes_gold import gold_web as W  # noqa: E402
+from research.agents.routes_gold.gold_c2c import (  # noqa: E402
     COUNT, LENGTH_WORD, PITCH_REF, PROSE_GRADE, TOTAL_COUNT, _NUM_WORDS)
 from research.integration_eval import parse_pitches, records_dir, strip_html  # noqa: E402
 from research.stages.capture import clean_html  # noqa: E402

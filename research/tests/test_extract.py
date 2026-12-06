@@ -9,8 +9,8 @@ import pytest
 
 from research.core import actions, evalkit, ids, store
 from research.core.schemas import validate
-from research.stages import extract
-from research.tests.conftest import HUMAN
+from research.stages import extract, topics
+from research.tests.conftest import HUMAN, as_topics
 
 RID = "italy/veneto/test-crag-ab12"
 AGENTS = Path(__file__).resolve().parents[1] / "agents"
@@ -78,6 +78,10 @@ LEFT = json.dumps({"leftovers": [{"fact": "shade: in shade after 2pm", "quote": 
                                  {"fact": "made up", "quote": "not on the page", "route": None}]})
 
 
+def read(inp_, *, source, call):
+    return topics.process(inp_, source=source, call=as_topics(call))
+
+
 def fake(extraction_reply):
     calls = []
 
@@ -118,7 +122,7 @@ def inp(text=PAGE, pics=("pic/a.jpg",)):
 # --- quote checks ------------------------------------------------------------------
 
 def test_good_record_keeps_every_field_and_is_valid():
-    got = extract.process(inp(), source="ex", call=fake(reply([sogni()])))
+    got = read(inp(), source="ex", call=fake(reply([sogni()])))
     assert got["repairs"] == 0 and got["descent_rejected"] == []
     r = got["records"][0]
     validate("native-record", r)
@@ -134,7 +138,7 @@ def test_good_record_keeps_every_field_and_is_valid():
 
 def test_quote_check_is_whitespace_normalised():
     r = sogni(gear="Materiale:\n  12 rinvii,   friends medi.")
-    got = extract.process(inp(), source="ex", call=fake(reply([r])))
+    got = read(inp(), source="ex", call=fake(reply([r])))
     assert got["repairs"] == 0 and got["records"][0]["gear"] is not None
 
 
@@ -143,7 +147,7 @@ def test_unfound_quotes_are_dropped_and_counted():
               grade={"value": "7a", "system": None, "original": "7a", "parts": {}, "quote": "Via dei Sogni, 6b+ (6a obl.)"},  # value not in quote
               gear="Materiale: 14 rinvii.",                                               # paraphrase
               pitches=[{"number": 1, "length": None, "grade": None, "description": None, "pictures": ["pic/zz.jpg"]}])
-    got = extract.process(inp(), source="ex", call=fake(reply([r])))
+    got = read(inp(), source="ex", call=fake(reply([r])))
     rec = got["records"][0]
     assert rec["length"] is None and rec["grade"] is None and rec["gear"] is None
     assert rec["pitches"][0]["pictures"] == []
@@ -152,7 +156,7 @@ def test_unfound_quotes_are_dropped_and_counted():
 
 
 def test_record_without_a_supported_name_is_dropped():
-    got = extract.process(inp(), source="ex", call=fake(reply([route("Ghost Route", "Ghost Route, 7a")])))
+    got = read(inp(), source="ex", call=fake(reply([route("Ghost Route", "Ghost Route, 7a")])))
     assert got["records"] == [] and got["repairs"] == 1
 
 
@@ -167,7 +171,7 @@ def test_record_without_a_supported_name_is_dropped():
     {"text": "Discesa a piedi per il sentiero."},                                      # invented line
 ])
 def test_descent_rejected_whole_on_any_bad_fact(bad):
-    got = extract.process(inp(), source="ex", call=fake(reply([sogni(descent=descent(**bad))])))
+    got = read(inp(), source="ex", call=fake(reply([sogni(descent=descent(**bad))])))
     rec = got["records"][0]
     assert rec["descent"] is None
     assert got["descent_rejected"] and got["descent_rejected"][0]["route"] == "Via dei Sogni"
@@ -177,7 +181,7 @@ def test_descent_rejected_whole_on_any_bad_fact(bad):
 def test_descent_with_quoted_abseils_is_kept():
     ab = [{"number": n, "quote": "3 doppie da 30 m", "anchor": "soste attrezzate",
            "length": {"value": 30, "unit": "m", "quote": "3 doppie da 30 m"}} for n in (1, 2, 3)]
-    got = extract.process(inp(), source="ex", call=fake(reply([sogni(descent=descent(abseils=ab))])))
+    got = read(inp(), source="ex", call=fake(reply([sogni(descent=descent(abseils=ab))])))
     d = got["records"][0]["descent"]
     assert [a["number"] for a in d["abseils"]] == [1, 2, 3] and d["abseils"][0]["length"]["value"]["value"] == 30
 
@@ -188,7 +192,7 @@ def test_link_up_is_its_own_flagged_record():
     lu = route("Sogni + Incubi", "Concatenamento Sogni + Incubi: 9 tiri",
                link_up={"of": ["Via dei Sogni", "Incubi"], "quote": "Concatenamento Sogni + Incubi"},
                pitch_count=q(9, "Sogni + Incubi: 9 tiri"))
-    got = extract.process(inp(), source="ex", call=fake(reply([sogni(), lu])))
+    got = read(inp(), source="ex", call=fake(reply([sogni(), lu])))
     recs = {r["name"]["value"]: r for r in got["records"]}
     assert recs["Sogni + Incubi"]["link_up"]["value"] == ["Via dei Sogni", "Incubi"]
     assert recs["Via dei Sogni"]["link_up"] is None
@@ -197,13 +201,13 @@ def test_link_up_is_its_own_flagged_record():
 
 def test_link_up_without_found_quote_is_not_kept_as_a_plain_route():
     lu = route("Sogni + Incubi", "Concatenamento Sogni + Incubi", link_up={"of": ["A", "B"], "quote": "a link-up of A and B"})
-    got = extract.process(inp(), source="ex", call=fake(reply([lu])))
+    got = read(inp(), source="ex", call=fake(reply([lu])))
     assert got["records"] == []
 
 
 def test_names_only_verified():
     names = [q("Spigolo Rosso", "Altre vie: Spigolo Rosso"), q("Via Fantasma", "Altre vie: Spigolo Rosso")]
-    got = extract.process(inp(), source="ex", call=fake(reply([], names)))
+    got = read(inp(), source="ex", call=fake(reply([], names)))
     assert [n["name"] for n in got["names_only"]] == ["Spigolo Rosso"]
 
 
@@ -211,7 +215,7 @@ def test_names_only_verified():
 
 @pytest.fixture
 def research(monkeypatch):
-    monkeypatch.setattr(extract, "CALL", fake(reply([sogni()])))
+    monkeypatch.setattr(extract, "CALL", as_topics(fake(reply([sogni()]))))
     store.write_json(f"{ids.research_prefix(RID)}/brief.json", {"research_id": RID, "languages": ["it", "en"]})
     a = add_capture("example", "https://example.invalid/sogni", PAGE, pictures=["a.jpg"])
     b = add_capture("example", "https://example.invalid/other", PAGE)
@@ -257,7 +261,7 @@ def test_run_records_agent_failure_and_retries_later(research, monkeypatch):
     monkeypatch.setattr(extract, "CALL", lambda p, m, t: "not json")
     out = actions.dispatch("extract.run", HUMAN, research_id=RID)
     assert out["pages"] == 0 and len(out["failed"]) == 2
-    monkeypatch.setattr(extract, "CALL", fake(reply([sogni()])))
+    monkeypatch.setattr(extract, "CALL", as_topics(fake(reply([sogni()]))))
     assert actions.dispatch("extract.run", HUMAN, research_id=RID)["pages"] == 2
 
 
@@ -271,18 +275,18 @@ def _module(path):
 
 
 def test_agent_schemas_are_valid():
-    for name in ("extraction", "picture"):
+    for name in ("description", "leftovers", "picture"):
         d = AGENTS / name
         for f in d.glob("*.schema.json"):
             jsonschema.Draft202012Validator.check_schema(json.loads(f.read_text()))
         cfg = json.loads((d / "agent.json").read_text())
-        assert cfg["pass_marks"] and (d / "prompt.md").read_text().count("{{input}}") == 1
+        assert (cfg["pass_marks"] or name == "leftovers") and (d / "prompt.md").read_text().count("{{input}}") == 1
     assert "Read" in json.loads((AGENTS / "picture" / "agent.json").read_text())["tools"]
 
 
 def test_extraction_scorer_arithmetic():
-    sc = _module(AGENTS / "extraction" / "scorer.py")
-    got = extract.process(inp(), source="ex", call=fake(reply([sogni()])))
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
+    got = read(inp(), source="ex", call=fake(reply([sogni()])))
     expected = {"routes": [{"name": "Via dei Sogni", "grade": "6b+", "length_m": 180, "pitches": 5,
                             "pitch_grades": {"1": "V+", "2": "6a"}},
                            {"name": "Via Lunga", "grade": "5c", "length_m": None, "pitches": None, "pitch_grades": {}}]}
@@ -299,8 +303,8 @@ def test_extraction_scorer_arithmetic():
 
 
 def test_extraction_scorer_hard_fails_on_unquoted_descent():
-    sc = _module(AGENTS / "extraction" / "scorer.py")
-    rec = extract.process(inp(), source="ex", call=fake(reply([sogni()])))["records"][0]
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
+    rec = read(inp(), source="ex", call=fake(reply([sogni()])))["records"][0]
     rec["descent"]["rope_length"]["value"]["value"] = 50  # altered after the fact
     m = sc.score({"routes": [{"name": "Via dei Sogni", "grade": None, "length_m": None, "pitches": None}]},
                  {"records": [rec]})
@@ -344,12 +348,12 @@ def test_gold_converters_on_a_fake_private_repo(tmp_path):
     (ev / "images" / "gold-dev.jsonl").write_text(json.dumps({"key": "http://k", "kind": "approach", "legible": 3}) + "\n")
     (ev / "images" / "gold-test.jsonl").write_text("")
     (ev / "images" / "split.json").write_text(json.dumps({"dev": ["http://k"], "test": []}))
-    _module(AGENTS / "extraction" / "gold.py").convert(ev)
+    _module(AGENTS / "routes_gold" / "gold.py").convert(ev)
     _module(AGENTS / "picture" / "gold.py").convert(ev)
-    e = json.loads(store.read_bytes("_gold/extraction/items.jsonl").decode().splitlines()[0])
+    e = json.loads(store.read_bytes("_gold/routes/items.jsonl").decode().splitlines()[0])
     assert e["expected"]["routes"][0] == {"name": "Via dei Sogni", "grade": "6b+", "length_m": 180, "pitches": 5,
                                           "pitch_grades": {"1": "V+"}}
-    jsonschema.validate(e["input"], json.loads((AGENTS / "extraction" / "input.schema.json").read_text()))
+    jsonschema.validate(e["input"], json.loads((AGENTS / "description" / "input.schema.json").read_text()))
     p = json.loads(store.read_bytes("_gold/picture/items.jsonl").decode().splitlines()[0])
     assert p["expected"] == {"kind": "approach_photo", "legibility": 3} and p["input"]["image_path"].endswith("img/1.jpg")
     assert store.read_json("_gold/picture/split.json")["dev"] == ["img-1"]
@@ -384,7 +388,7 @@ def de_descent(**kw):
 
 
 def run_de(desc):
-    return extract.process(inp(PAGE_DE, ()), source="ex", call=fake(reply([de_route(desc)], [])))
+    return read(inp(PAGE_DE, ()), source="ex", call=fake(reply([de_route(desc)], [])))
 
 
 def test_interpreted_category_rejects_the_descent():
@@ -448,7 +452,7 @@ def test_descent_map_feature_kind_comes_from_words():
 
 
 def test_scorer_hard_fails_on_category_or_unbacked_tag():
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
     rec = run_de(de_descent(methods=[q("zu Fuß über das Band nach Norden", "zu Fuß über das Band nach Norden")]))["records"][0]
     gold = {"routes": [{"name": "Via Erfunden", "grade": None, "length_m": None, "pitches": None}]}
     assert not sc.score(gold, {"records": [rec]})["hard_fail"]
@@ -481,7 +485,7 @@ def test_derived_pitch_count(pitches, want):
 
 
 def test_extraction_scorer_counts_pitches_only_from_a_complete_list():
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
     rec = {"pitch_count": None, "pitches": _pl(1, 2, 3)}
     assert sc.pitch_count(rec) == 3
     assert sc.pitch_count({"pitch_count": None, "pitches": _pl(4)}) is None     # was max() = 4
@@ -547,7 +551,7 @@ def test_grade_passage_not_in_the_page_falls_back_to_the_grade_as_written():
 
 
 def test_scorer_counts_grade_parts_and_invented_parts():
-    scorer = _module(AGENTS / "extraction" / "scorer.py")
+    scorer = _module(AGENTS / "routes_gold" / "scorer.py")
     parts = {"free": [{"value": "6a", "system": None}], "obligatory": "5c", "aid": None, "alpine": "TD",
              "british_adjectival": None, "commitment": None, "objective_danger": None, "equipment": None,
              "exposure": "E1", "other": []}
@@ -564,7 +568,7 @@ def test_heights_are_kept_under_their_own_names_with_their_quotes():
         "climbing_height": {"value": 200, "unit": "m", "quote": "Dénivelé des difficultés: 200 m"},
         "elevation_gain": {"value": 1072, "unit": "m", "quote": "Dénivelé positif: 1072 m"},
         "elevation_max": {"value": 999, "unit": "m", "quote": "Altitude maximale: 2923 m"}})   # number not in its quote
-    got = extract.process(inp(text, pics=()), source="ex", call=fake(reply([r])))
+    got = read(inp(text, pics=()), source="ex", call=fake(reply([r])))
     rec = got["records"][0]
     validate("native-record", rec)
     assert rec["length"] is None                                  # never filled from a height
@@ -574,7 +578,7 @@ def test_heights_are_kept_under_their_own_names_with_their_quotes():
 
 
 def test_ukc_gold_grade_parts_come_from_the_sites_own_grade_type():
-    from research.agents.extraction import gold_ukc as U
+    from research.agents.routes_gold import gold_ukc as U
     trad = {"gradetype": 2, "gradesystem": 2, "techgrade": "5a"}
     assert U.grade_parts(trad, "HVS 5a") == {"british_adjectival": "HVS", "free": "5a"}
     assert U.grade_parts({"gradetype": 2, "gradesystem": 2, "techgrade": None}, "VD") == {"british_adjectival": "VD"}
@@ -585,7 +589,7 @@ def test_ukc_gold_grade_parts_come_from_the_sites_own_grade_type():
 
 
 def test_hand_labelled_grade_parts_apply_only_when_confirmed():
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     assert P.symbols("6b/A2") == ["6b", "A2"] and P.symbols("V+, A0") == ["V+", "A0"] and P.symbols("6b+ (6a obl.)") == ["6b+", "6a", "obl"]
     assert [P.propose(s)["part"] for s in P.symbols("III, PD")] == ["free", "alpine"]
     assert P.propose("A2") == {"symbol": "A2", "part": "aid", "system": None}
@@ -606,7 +610,7 @@ def test_hand_labelled_grade_parts_apply_only_when_confirmed():
 
 
 def test_a_route_whose_page_prints_more_than_the_gold_grade_gets_its_own_label():
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     page = "Vía Arad\nFicha\nGrado (guía)\n6b+ (6a obl.)\nLibre\n6b+\nObligado\n6a\nLongitud 200 m"
     plain = "Diables\nGrado\n6b+\nLongitud 150 m"
     assert "obl" in P.says_more(page, "Vía Arad", "6b+") and P.says_more(plain, "Diables", "6b+") == []
@@ -643,7 +647,7 @@ def test_every_grade_printed_must_be_listed_what_is_left_over_is_recorded():
 
 
 def test_gold_audit_flags_routes_whose_page_prints_more_grades_than_the_gold_lists():
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     rich = "Vía Arad\nGrado (guía)\n6b+ (6a obl.)\nLibre\n6b+\nObligado\n6a"
     items = [{"id": "a", "source": "ukc", "input": {"text": rich},
               "expected": {"routes": [{"name": "Vía Arad", "grade": "6b+", "grade_parts": {"free": "6b+"}}]}},
@@ -660,7 +664,7 @@ def test_gold_audit_flags_routes_whose_page_prints_more_grades_than_the_gold_lis
 
 
 def test_sheet_prefills_grades_a_fact_box_gives_on_their_own_rows():
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     box = "Ficha\nGrado (guía)\nV/A2\nLibre\nV\nArtificial\nA2\nObligado\n6a\nLongitud\n110 m"
     have = [P.propose(s) for s in P.symbols("V")]
     assert P.labelled_rows(box, have) == [{"symbol": "6a", "part": "obligatory", "system": None},
@@ -670,7 +674,7 @@ def test_sheet_prefills_grades_a_fact_box_gives_on_their_own_rows():
 
 def test_scorer_reads_a_combined_gold_grade_against_the_printed_passage():
     """Gold "6b/A2" and a record with value "6b", original "6b/A2" are the same reading."""
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
 
     def rec(value, original):
         return {"name": {"value": "Voie"}, "grade": {"value": {"value": value, "system": None, "original": original}}}
@@ -686,7 +690,7 @@ def test_scorer_reads_a_combined_gold_grade_against_the_printed_passage():
 
 def test_multi_route_gold_sheet_saves_cleans_and_builds_confirmed_pages_only(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
-    from research.agents.extraction import gold_multi as M
+    from research.agents.routes_gold import gold_multi as M
     from research.core import store
     a, b = M.page_id("https://blog.example/a"), M.page_id("https://blog.example/b")
     store.write_json(M.PAGES, {a: {"url": "https://blog.example/a", "domain": "blog.example", "text": "Via Uno 6a 120 m",
@@ -708,7 +712,7 @@ def test_multi_route_gold_sheet_saves_cleans_and_builds_confirmed_pages_only(tmp
 
 
 def test_scorer_does_not_score_or_count_pitch_grades_the_gold_did_not_label():
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
     rec = {"name": {"value": "Voie"}, "pitches": [{"number": 1, "grade": {"value": {"value": "6a", "system": None}}}]}
     assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": None}]}, {"records": [rec]})["invented"] == 0.0
     assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": {}}]}, {"records": [rec]})["invented"] == 1.0
@@ -717,7 +721,7 @@ def test_scorer_does_not_score_or_count_pitch_grades_the_gold_did_not_label():
 def test_scorer_calls_only_a_stated_pitch_count_invented():
     """Code works a count out from a complete pitch list. Where the gold has no count,
     that derived count is not the agent's claim; a count the agent stated is."""
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
     listed = {"name": {"value": "Voie"}, "pitches": [{"number": 1}, {"number": 2}]}
     stated = {**listed, "pitch_count": {"value": 2}}
     gold = {"routes": [{"name": "Voie", "pitches": None, "pitch_grades": None}]}
@@ -733,7 +737,7 @@ def test_a_word_is_never_kept_as_a_grade_and_an_extra_height_is_not_called_inven
     f, ck = _grade("Esposizioni: E 6a", {"value": "6a", "system": None, "original": "E 6a", "quote": "Esposizioni: E 6a",
                                           "parts": {"free": [{"value": "6a", "system": None}], "exposure": "E"}})
     assert f["value"]["parts"]["exposure"] is None                   # East is not an exposure grade
-    sc = _module(AGENTS / "extraction" / "scorer.py")
+    sc = _module(AGENTS / "routes_gold" / "scorer.py")
     rec = {"name": {"value": "Voie"}, "heights": {"climbing_height": {"value": {"value": 480, "unit": "m"}},
                                                   "climbing_start_elevation": {"value": {"value": 3100, "unit": "m"}}}}
     m = sc.score({"routes": [{"name": "Voie", "heights_m": {"climbing_height": 480}}]}, {"records": [rec]})

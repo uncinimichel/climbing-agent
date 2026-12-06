@@ -39,7 +39,7 @@ from research import grades
 from research.core import agents, gate, ids, store
 from research.core.actions import dispatch
 
-LIMITS = {"page_fetches": 25, "pages_per_site": 5, "extract_calls": 20, "match_calls": 20,
+LIMITS = {"page_fetches": 25, "pages_per_site": 5, "extract_calls": 80, "match_calls": 20,
           "translate_calls": 20, "max_leads": 25}
 RADIUS_KM = 3
 EXCLUDED_DOMAINS = ("multi-pitch.com",)
@@ -611,7 +611,7 @@ def run_pipeline(gold: dict, actor: dict, places=()) -> dict:
     info = {"steps": {}, "errors": [], "calls": {}, "limits_hit": []}
     caps = {"search": CallCap(search.AGENT_CALL, None, "web search"),
             "survey": CallCap(survey.AGENT_CALL or agents.claude_call, None, "survey"),
-            "extract": CallCap(extract.CALL or agents.claude_call, LIMITS["extract_calls"], "extraction"),
+            "extract": CallCap(extract.CALL or agents.claude_call, LIMITS["extract_calls"], "extract"),
             "match": CallCap(match.CALL or agents.claude_call, None, "matching"),
             "translate": CallCap(normalise.TRANSLATE, LIMITS["translate_calls"], "translation")}
     saved = {"search": search.AGENT_CALL, "serp": search.BACKENDS["serpapi"], "survey": survey.AGENT_CALL,
@@ -621,7 +621,9 @@ def run_pipeline(gold: dict, actor: dict, places=()) -> dict:
     search.BACKENDS["serpapi"] = _no_serpapi
     extract.CALL, match.CALL, normalise.TRANSLATE = caps["extract"], caps["match"], caps["translate"]
     capture.MAX_IMAGES = 0   # pictures off: every request is a page, so the fetch cap counts pages
-    gates = {a: gate.status(a)["open"] for a in ("survey", "extraction", "matching", "translation")}
+    from research.stages import topics
+    gates = {a: gate.status(a)["open"] for a in ("survey", "matching", "translation")}
+    gates["extract"] = all(gate.status(t)["open"] for t in topics.TOPICS)   # the readers of the Extract stage
     info["gates"] = gates
 
     def step(name, fn):
@@ -688,12 +690,12 @@ def run_pipeline(gold: dict, actor: dict, places=()) -> dict:
                 continue
             if caps["extract"].n >= LIMITS["extract_calls"]:
                 ex["not_extracted"] += 1
-                if f"extraction call cap {LIMITS['extract_calls']}" not in info["limits_hit"]:
-                    info["limits_hit"].append(f"extraction call cap {LIMITS['extract_calls']}")
+                if f"extract call cap {LIMITS['extract_calls']}" not in info["limits_hit"]:
+                    info["limits_hit"].append(f"extract call cap {LIMITS['extract_calls']}")
                 continue
             r = step(f"extract.run {cid}", lambda: dispatch("extract.run", actor, research_id=rid, captures=[cid],
                                                             leftovers=False,
-                                                            **({} if gates["extraction"] else {"ungated": True})))
+                                                            **({} if gates["extract"] else {"ungated": True})))
             info["steps"].pop(f"extract.run {cid}", None)
             if r:
                 ex["pages"] += r["pages"]

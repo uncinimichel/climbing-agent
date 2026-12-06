@@ -203,9 +203,9 @@ def test_held_out_pages_already_read_are_tuning_pages(agent_dir):
 def test_only_the_builders_debugging_pages_are_marked_as_read():
     """Nobody widens the list quietly: an agent's "holdout_seen" holds only the pages the
     multi-pitch.com gold builder was debugged on."""
-    from research.agents.extraction import gold_multipitch as MP
+    from research.agents.routes_gold import gold_multipitch as MP
     from research.core import agents
-    for name in ("extraction", "description", "grades", "sizes", "descent", "approach", "protection"):
+    for name in ("description", "grades", "sizes", "descent", "approach", "protection"):
         cfg = agents.load(name)["config"]
         assert "multi-pitch" in cfg["holdout_sources"]
         assert set(cfg["holdout_seen"]) == set(MP.DEBUGGED)

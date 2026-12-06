@@ -1,9 +1,9 @@
-"""Gold for the conditions agent, made mechanically from the extraction gold pages.
+"""Gold for the conditions agent, made mechanically from the routes gold pages.
 
 Camptocamp prints the route's orientations as its own labelled row ("Orientations: SE, S",
 "Esposizioni: W"). That row is the site's coded value, so the aspect needs no person:
     expected = {"route", "aspect": ["SE", "S"], "aspect_row": "Orientations: SE, S"}
-The split is the extraction gold's split, so a page held back there is held back here.
+The split is the routes gold's split, so a page held back there is held back here.
 Written to the git-ignored research-data/_gold/conditions/ (scraped text stays private).
 
     python research/agents/conditions/gold.py
@@ -33,8 +33,8 @@ def aspect_of(text: str) -> tuple[list[str], str] | None:
 
 
 def build() -> dict:
-    items = [json.loads(x) for x in store.read_bytes(f"{GOLD}/extraction/items.jsonl").decode().splitlines() if x.strip()]
-    split = store.read_json(f"{GOLD}/extraction/split.json")
+    items = [json.loads(x) for x in store.read_bytes(f"{GOLD}/routes/items.jsonl").decode().splitlines() if x.strip()]
+    split = store.read_json(f"{GOLD}/routes/split.json")
     rows = []
     for it in items:
         if it.get("source") != "camptocamp":

@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from research.agents.extraction import gold_multipitch as MP
-from research.agents.extraction import gold_prose as P
-from research.agents.extraction import gold_thecrag as TC
-from research.agents.extraction import gold_ukc as UKC
-from research.agents.extraction import gold_web as W
+from research.agents.routes_gold import gold_multipitch as MP
+from research.agents.routes_gold import gold_prose as P
+from research.agents.routes_gold import gold_thecrag as TC
+from research.agents.routes_gold import gold_ukc as UKC
+from research.agents.routes_gold import gold_web as W
 from research.core import store
 
 

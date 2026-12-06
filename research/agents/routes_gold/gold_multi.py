@@ -4,12 +4,12 @@ The other gold is almost all one route per page (database pages), while the web 
 Extract stage really reads mostly hold several. This builder makes that missing gold:
 
     propose  cleans each candidate page (a stored copy from the site crawl; no fetching)
-             and asks today's extraction agent once for a first list of its routes.
+             and asks the topic agents once for a first list of its routes.
              The list is only a starting point for the person.
     serve    a local page (127.0.0.1 only): per candidate page, a link to the live page,
              the cleaned text the agents will read, and an editable table of routes
              (name, grade as printed, length in metres, pitch count). Every change is
-             saved at once to research-data/_gold/extraction/multi-labels.json.
+             saved at once to research-data/_gold/routes/multi-labels.json.
     build    writes multi-items.jsonl + multi-split.json from the CONFIRMED pages only;
              build_gold.py picks them up like any other site builder's items.
 
@@ -19,9 +19,9 @@ labelled, so they are marked unknown (`pitch_grades: null`) and not scored. A bl
 length or pitch count means "the page does not state it". The text is from private
 captures: served locally, never written into the repo.
 
-    agent/.venv/bin/python research/agents/extraction/gold_multi.py propose
-    agent/.venv/bin/python research/agents/extraction/gold_multi.py serve [--port 8766]
-    agent/.venv/bin/python research/agents/extraction/gold_multi.py build
+    agent/.venv/bin/python research/agents/routes_gold/gold_multi.py propose
+    agent/.venv/bin/python research/agents/routes_gold/gold_multi.py serve [--port 8766]
+    agent/.venv/bin/python research/agents/routes_gold/gold_multi.py build
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ if __name__ == "__main__":
 
 from research.core import agents, evalkit, store  # noqa: E402
 
-OUT = "_gold/extraction"
+OUT = "_gold/routes"
 CANDIDATES = f"{OUT}/multi-candidates.json"     # [{"url", "file" (stored page copy), "domain"}]
 PAGES = f"{OUT}/multi-pages.json"               # {id: {"url", "domain", "text", "proposal": [...]}}
 LABELS = f"{OUT}/multi-labels.json"             # {id: {"routes": [...], "confirmed", "note"}}
@@ -50,7 +50,7 @@ def page_id(url: str) -> str:
 
 def _routes_of(records: list[dict]) -> list[dict]:
     """Native records -> the four things the person checks."""
-    from research.agents.extraction import gold_web  # noqa: F401  (keeps the builder family together)
+    from research.agents.routes_gold import gold_web  # noqa: F401  (keeps the builder family together)
     out = []
     for r in records:
         g = (r.get("grade") or {}).get("value") or {}
@@ -64,7 +64,7 @@ def _routes_of(records: list[dict]) -> list[dict]:
 
 def propose(call=None, model: str | None = None, log=print) -> dict:
     """Clean every candidate page and get a first route list; resumable (done pages are kept)."""
-    from research.stages import extract
+    from research.stages import topics
     from research.stages.capture import clean_html
     pages = store.read_json(PAGES) if store.exists(PAGES) else {}
     for c in store.read_json(CANDIDATES):
@@ -74,7 +74,7 @@ def propose(call=None, model: str | None = None, log=print) -> dict:
         text = clean_html(Path(c["file"]).read_bytes(), c["url"], mode="minimal")
         inp = {"capture": f"{OUT}/{pid}", "url": c["url"], "language_hint": None, "text": text, "pictures": []}
         try:
-            got = extract.process(inp, source="gold", call=call, model=model)
+            got = topics.process(inp, source="gold", call=call, model=model)
             proposal = _routes_of(got["records"])
         except agents.UsageLimitError:
             raise

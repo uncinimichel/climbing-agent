@@ -4,7 +4,7 @@ Actions: labels.request (humans and agents: it only ASKS, it blocks nothing),
 leads.set_kind (human only: a person says what kind of source a lead is).
 
 When one registrable domain supplies more than sources.LABEL_THRESHOLD current native
-records written by the extraction agent in a research, and that domain is not "measured"
+records the topic agents wrote in a research, and that domain is not "measured"
 in the latest extraction TEST report, a request is stored in
 research/<id>/label-requests.json, one per domain, never twice. inbox.list shows each
 open request as its own item: "Label 15 pages from <domain> so it gets its own score".
@@ -16,7 +16,7 @@ Sampler (no agent, no fetching; reads captures already on disk):
 
 picks N captured pages of that domain (stable: sorted capture ids, seeded by seed and
 domain) and writes DRAFT label items to the git-ignored data root,
-_gold/extraction/requests/<domain>/drafts.jsonl, one JSON object per line:
+_gold/routes/requests/<domain>/drafts.jsonl, one JSON object per line:
     {"id", "source", "domain", "kind", "url", "capture", "text",
      "expected": {"routes": [{"name": null, "grade": null, "length_m": null,
                               "pitches": null, "pitch_grades": null}]},
@@ -53,7 +53,7 @@ def title(domain: str, n: int = sources.LABEL_PAGES) -> str:
 
 
 def domain_counts(rid: str) -> Counter:
-    """Current native records written by the extraction agent, by registrable domain."""
+    """Current native records written by the topic agents, by registrable domain."""
     from research.stages import extract
     c = Counter()
     for k, rec in extract.current_records(rid).items():
@@ -158,7 +158,7 @@ def sample(domain: str, *, research_id: str | None = None, n: int = sources.LABE
 
 def write_drafts(domain: str, *, research_id: str | None = None, n: int = sources.LABEL_PAGES, seed: int = 0) -> dict:
     from research.stages import extract
-    key = f"_gold/extraction/requests/{domain}/drafts.jsonl"
+    key = f"_gold/routes/requests/{domain}/drafts.jsonl"
     have = {x["id"] for x in store.read_jsonl(key)} if store.exists(key) else set()
     markers: dict[str, sources.Marker] = {}
     added = []

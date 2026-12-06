@@ -117,7 +117,7 @@ function waitingRows(o) {
 }
 
 const ROLE = { working: 's-captured', waiting: 's-parked', helper: '' };
-const roleChip = a => a.role ? h('span', { class: `chip ${ROLE[a.role.id] || ''}`, title: a.role.words }, a.role.id === 'working' ? 'in use' : a.role.id === 'waiting' ? 'not in use yet' : 'helper') : null;
+const roleChip = a => a.role ? h('span', { class: `chip ${ROLE[a.role.id] || ''}`, title: a.role.words }, a.role.id === 'working' ? 'in use' : 'helper') : null;
 
 function agentRow(a) {
   return h('a', { class: 'ag-row', href: `#/agents/a/${encodeURIComponent(a.agent)}` },
@@ -136,14 +136,10 @@ function rail(o) {
 
 function stageBlock(s, o) {
   const rows = s.agents.map(n => o.agents.find(a => a.agent === n));
-  const sw = s.switch;
   return h('section', { class: 'ag-stage', id: `ag-st-${s.id}` },
     h('div', { class: 'ag-stage-h' }, h('h3', {}, s.title),
       rows.length ? chip(`${s.open} of ${rows.length} ${rows.length === 1 ? 'gate' : 'gates'} open`, s.open === rows.length ? 's-captured' : s.open ? 's-found' : 's-failed') : chip('no agent', '')),
     h('p', { class: 'muted ag-about' }, s.about),
-    sw ? h('p', { class: 'note ag-switch' }, sw.reader === 'topics' ? 'The seven topic agents read the pages.' :
-      ['Today one agent, ', h('b', {}, 'extraction'), ', reads the pages. The seven topic agents take over together, in one step, when all of them pass: ',
-        h('b', {}, `${sw.topics_open} of ${sw.topics} pass`), sw.waiting_on.length ? `. Still to pass: ${sw.waiting_on.join(', ')}.` : '. All pass: the switch is yours to make on the Rules screen (READER).']) : null,
     rows.length ? h('div', { class: 'ag-rows' }, rows.map(agentRow)) : null);
 }
 

@@ -9,10 +9,10 @@
     "history": 0.9
   },
   "gold": {
-    "items": "data:_gold/extraction/items.jsonl",
-    "split": "data:_gold/extraction/split.json"
+    "items": "data:_gold/routes/items.jsonl",
+    "split": "data:_gold/routes/split.json"
   },
-  "notes": "One of the independent topic agents that replace the single extraction agent (decided 2026-12-04; research/stages/topics.py runs them side by side and joins their answers by route name). Scored on the extraction gold, on its own facts only (scorer.py).",
+  "notes": "One of the seven independent topic agents that read the routes off a page (decided 2026-12-04; the only reader since 2026-12-06; research/stages/topics.py runs them side by side and joins their answers by route name). Scored on the routes gold, on its own facts only (scorer.py).",
   "holdout_sources": [
     "multi-pitch"
   ],

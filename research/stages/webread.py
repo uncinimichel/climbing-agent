@@ -26,6 +26,7 @@ import posixpath
 
 from research.core import ids, lineage, store
 from research.core.actions import action
+from research.stages import topics
 
 TEXT_CAP = 400_000  # characters of capture text returned at most
 _RID = {"research_id": {"type": "string"}}
@@ -223,10 +224,10 @@ IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a
 IMAGE_EXT = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 PICTURE_CAP = 12_000_000  # bytes served at most
 PUBLISHABLE_RIGHTS = ("own", "open_licence", "permission_held")
-AGENTS = ("survey", "extraction", "picture", "matching", "translation")
+AGENTS = ("survey", *topics.TOPICS, "picture", "matching", "translation")
 # which agent(s) each startable stage runs behind; extract adds "picture" only with label_pictures
 STAGE_AGENTS = {"survey.run": ["survey"], "roster.build": [], "capture.run": [],
-                "extract.run": ["extraction"], "match.run": ["matching"], "normalise.run": ["translation"]}
+                "extract.run": list(topics.TOPICS), "match.run": ["matching"], "normalise.run": ["translation"]}
 
 
 def _in_capture(research_id: str, key: str) -> None:
@@ -392,8 +393,8 @@ def _stage_plan(research_id: str, stage: str) -> dict:
     if stage == "extract.run":
         entries = extract.manifest(research_id)
         waiting = extract.waiting(research_id, entries)
-        return {"does": "The extraction agent reads each captured page that has not been extracted yet and writes native records, every value with its quote.",
-                "cost": [f"{len(waiting)} pages waiting", f"about {2 * len(waiting)} extraction-agent calls (records and the leftovers check)"],
+        return {"does": "The seven topic agents each read every captured page that has not been extracted yet, for one kind of fact; code joins their answers into native records, every value with its quote.",
+                "cost": [f"{len(waiting)} pages waiting", f"about {(len(topics.TOPICS) + 1) * len(waiting)} agent calls ({len(topics.TOPICS)} topic agents and the leftovers check on each page)"],
                 "todo": len(waiting)}
     if stage == "match.run":
         recs = extract.current_records(research_id)

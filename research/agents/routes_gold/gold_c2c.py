@@ -28,13 +28,13 @@ Items carry a "tags" list (harness ignores it) naming what makes them hard. The 
 a stable hash of the route's document id, so the language versions of one route all land
 on the same side (no route is in both dev and test).
 
-Raw API responses are cached under research-data/_gold/extraction/c2c-cache/ (git-ignored);
+Raw API responses are cached under research-data/_gold/routes/c2c-cache/ (git-ignored);
 a rebuild reads the cache and fetches only what is missing, at most one request per
 second, with the ingest adapter's User-Agent. A refusal (HTTP 403/429) stops the build.
 
-    agent/.venv/bin/python research/agents/extraction/gold_c2c.py [--max-requests N]
+    agent/.venv/bin/python research/agents/routes_gold/gold_c2c.py [--max-requests N]
 
-writes only _gold/extraction/c2c-items.jsonl (+ c2c-split.json); build_gold.py merges it
+writes only _gold/routes/c2c-items.jsonl (+ c2c-split.json); build_gold.py merges it
 with the private-repo items into items.jsonl / split.json.
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ from research.core import store  # noqa: E402
 from research.stages.capture import clean_html  # noqa: E402
 from research.stages.extract import NUMBER_WORDS, derived_pitch_count, loose, ws  # noqa: E402
 
-OUT = "_gold/extraction"
+OUT = "_gold/routes"
 CACHE = f"{OUT}/c2c-cache"
 SITE = "https://www.camptocamp.org"
 LANGS = ("it", "fr", "de", "es", "en")

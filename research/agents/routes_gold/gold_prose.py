@@ -1,9 +1,9 @@
 """Extraction gold from real PROSE pages (blogs, forum trip reports, guidebook-style
 pages, magazine articles) in it, de, en, fr, es. No mechanical truth: a person approves.
 
-Three steps, all data git-ignored under research-data/_gold/extraction/:
+Three steps, all data git-ignored under research-data/_gold/routes/:
 
-1. drafts   `python research/agents/extraction/gold_prose.py drafts`
+1. drafts   `python research/agents/routes_gold/gold_prose.py drafts`
             Reads hand-written draft specs (prose-specs/*.json: one page each, every value
             with the exact quote from the page that states it) and the page text the app's
             own reader produced (prose-texts/<key>.txt: the polite fetcher + capture
@@ -11,12 +11,12 @@ Three steps, all data git-ignored under research-data/_gold/extraction/:
             Checks each quote is verbatim in the text and each value is visible in its
             quote, expands pitch lines given as a pattern, and writes prose-drafts.jsonl
             ("status": "draft"). Nothing about descent is ever drafted.
-2. review   `python research/agents/extraction/gold_prose.py page`
+2. review   `python research/agents/routes_gold/gold_prose.py page`
             Writes prose-review.html: one self-contained page (light and dark) showing each
             item's link, the page text with the quotes highlighted, every draft value with
             Approve / Correct / Not stated, the original language kept and an English
             reading aid behind a click, and an "Export decisions" button (a JSON download).
-3. approve  `python research/agents/extraction/gold_prose.py approve decisions.json`
+3. approve  `python research/agents/routes_gold/gold_prose.py approve decisions.json`
             Turns an exported decisions file into gold items (prose-items.jsonl +
             prose-split.json), each with "source": "prose-<domain>". Only items whose every
             value has a decision become gold; corrected values must still be in the text.
@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from research.agents.extraction import gold_web as W  # noqa: E402
+from research.agents.routes_gold import gold_web as W  # noqa: E402
 from research.core import store  # noqa: E402
 from research.stages.extract import ws  # noqa: E402
 

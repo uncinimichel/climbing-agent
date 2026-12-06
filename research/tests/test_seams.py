@@ -116,23 +116,23 @@ def test_upload_is_one_path(tmp_path, monkeypatch):
 
 def test_gate_reads_latest_test_report_for_the_configured_model():
     def report(stem, status):
-        store.write_bytes(f"_evals/extraction/{stem}.md", f"# Eval\n\n- status: **{status}**\n".encode())
-    assert gate.status("extraction")["open"] is False
-    report("2026-11-01-sonnet-dev", "pass")                 # dev split never opens the gate
-    assert gate.status("extraction")["open"] is False
-    report("2026-11-02-sonnet-test", "pass")
-    assert gate.status("extraction")["open"] is True
-    report("2026-11-03-sonnet-test", "fail")                # the latest test result decides
-    assert gate.status("extraction")["open"] is False
-    report("2026-11-03-sonnet-test-2", "pass")
-    assert gate.status("extraction")["open"] is True
+        store.write_bytes(f"_evals/grades/{stem}.md", f"# Eval\n\n- status: **{status}**\n".encode())
+    assert gate.status("grades")["open"] is False
+    report("2026-11-01-haiku-dev", "pass")                 # dev split never opens the gate
+    assert gate.status("grades")["open"] is False
+    report("2026-11-02-haiku-test", "pass")
+    assert gate.status("grades")["open"] is True
+    report("2026-11-03-haiku-test", "fail")                # the latest test result decides
+    assert gate.status("grades")["open"] is False
+    report("2026-11-03-haiku-test-2", "pass")
+    assert gate.status("grades")["open"] is True
     report("2026-11-04-opus-test", "pass")                  # another model than agent.json's
-    assert gate.status("extraction")["open"] is False
+    assert gate.status("grades")["open"] is False
     with pytest.raises(gate.GateClosed):
-        gate.check("extraction")
-    assert gate.check("extraction", ungated=True) == "ungated"
-    report("2026-11-05-sonnet-test", "pass")
-    assert gate.check("extraction") is None
+        gate.check("grades")
+    assert gate.check("grades", ungated=True) == "ungated"
+    report("2026-11-05-haiku-test", "pass")
+    assert gate.check("grades") is None
 
 
 def test_legacy_descent_category_is_never_a_source_statement():

@@ -127,7 +127,7 @@ def inbox(actor, research_id):
     from research.stages import labels
     for r in labels.open_requests(rid):   # one item per domain: asks for labels, blocks nothing
         items.append(_item("extract", "label_request", r["title"], [r["domain"]],
-                           f"a score of the extraction agent on {r['domain']} ({r['records']} records here rest on other sites' scores)",
+                           f"a score of the reading agents on {r['domain']} ({r['records']} records here rest on other sites' scores)",
                            "labels.sample (command line)",
                            {"who": "human", "domain": r["domain"], "records": r["records"], "source_kind": r.get("kind"),
                             "command": r["command"], "blocks": False}))

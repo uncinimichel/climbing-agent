@@ -1,7 +1,7 @@
 """The camptocamp gold builder: hand-made documents only, no network, nothing fetched."""
 import json
 
-from research.agents.extraction import build_gold, gold_c2c as g
+from research.agents.routes_gold import build_gold, gold_c2c as g
 from research.core import store
 
 
@@ -157,25 +157,25 @@ def test_merge_keeps_both_sets():
     c2c = [{"id": "c2c-1-fr", "input": {}, "expected": {"routes": []}, "tags": ["x"]}]
     out = build_gold.merge(priv, {"dev": ["ext-01"], "test": []}, c2c, {"dev": [], "test": ["c2c-1-fr"]})
     assert out["items"] == 2
-    assert store.read_json("_gold/extraction/split.json") == {"dev": ["ext-01"], "test": ["c2c-1-fr"]}
-    ids = [json.loads(x)["id"] for x in store.read_bytes("_gold/extraction/items.jsonl").decode().splitlines()]
+    assert store.read_json("_gold/routes/split.json") == {"dev": ["ext-01"], "test": ["c2c-1-fr"]}
+    ids = [json.loads(x)["id"] for x in store.read_bytes("_gold/routes/items.jsonl").decode().splitlines()]
     assert ids == ["ext-01", "c2c-1-fr"]
 
 
 def test_merge_picks_up_other_site_builders():
     """A gold_<site>.py that leaves <site>-items.jsonl + <site>-split.json is merged as is."""
-    store.write_bytes("_gold/extraction/thecrag-items.jsonl",
+    store.write_bytes("_gold/routes/thecrag-items.jsonl",
                       (json.dumps({"id": "tc-1", "source": "thecrag", "input": {}, "expected": {}}) + "\n").encode())
-    store.write_json("_gold/extraction/thecrag-split.json", {"dev": [], "test": ["tc-1"]})
-    store.write_bytes("_gold/extraction/c2c-items.jsonl", b"")   # built by build(), not picked up
-    store.write_json("_gold/extraction/c2c-split.json", {"dev": [], "test": []})
-    store.write_bytes("_gold/extraction/half-items.jsonl", b"")  # no split file: ignored
+    store.write_json("_gold/routes/thecrag-split.json", {"dev": [], "test": ["tc-1"]})
+    store.write_bytes("_gold/routes/c2c-items.jsonl", b"")   # built by build(), not picked up
+    store.write_json("_gold/routes/c2c-split.json", {"dev": [], "test": []})
+    store.write_bytes("_gold/routes/half-items.jsonl", b"")  # no split file: ignored
     parts = build_gold.builder_parts()
     assert list(parts) == ["thecrag"]
     priv = [{"id": "ext-01", "source": "costa-blanca", "input": {}, "expected": {}}]
     out = build_gold.merge(priv, {"dev": ["ext-01"], "test": []}, [], {}, list(parts.values()))
     assert out["by_source"] == {"costa-blanca": 1, "thecrag": 1}
-    assert store.read_json("_gold/extraction/split.json") == {"dev": ["ext-01"], "test": ["tc-1"]}
+    assert store.read_json("_gold/routes/split.json") == {"dev": ["ext-01"], "test": ["tc-1"]}
 
 
 def test_harness_ignores_the_tags_key(tmp_path):
@@ -245,7 +245,7 @@ def test_grade_inside_the_title_is_left_out():
 
 
 def test_a_name_ending_in_sl_is_not_a_pitch_count():
-    from research.agents.extraction import gold_c2c
+    from research.agents.routes_gold import gold_c2c
     assert not gold_c2c.COUNT.search("Erstbegeher: Seisl und Gefährten")
     assert gold_c2c.COUNT.search("sei SL im festen Fels")
     assert gold_c2c.COUNT.search("6SL") and gold_c2c.COUNT.search("6 Seillängen")

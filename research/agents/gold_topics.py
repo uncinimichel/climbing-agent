@@ -24,7 +24,7 @@ a person corrects and confirms each page and topic. Only confirmed values are sc
     agent/.venv/bin/python research/agents/gold_topics.py serve [--port 8767]
 
 build writes research-data/_gold/<topic>/items.jsonl + split.json (git-ignored) for
-descent, approach and protection, with the split of the extraction gold (camptocamp) and
+descent, approach and protection, with the split of the routes gold (camptocamp) and
 multi-pitch always held back. The sheet shows text of private captures: local only.
 """
 from __future__ import annotations
@@ -42,8 +42,8 @@ from research.core import store  # noqa: E402
 from research.stages import extract  # noqa: E402
 
 GOLD = "_gold"
-SOURCE_ITEMS = f"{GOLD}/extraction/items.jsonl"
-SOURCE_SPLIT = f"{GOLD}/extraction/split.json"
+SOURCE_ITEMS = f"{GOLD}/routes/items.jsonl"
+SOURCE_SPLIT = f"{GOLD}/routes/split.json"
 LABELS = f"{GOLD}/topics-labels.json"
 TOPICS = ("descent", "approach", "protection")
 HEADS = {
@@ -196,13 +196,13 @@ def read_labels() -> dict:
 
 
 def _mp_record(item: dict) -> dict | None:
-    from research.agents.extraction import gold_multipitch as M
+    from research.agents.routes_gold import gold_multipitch as M
     cid = str((item.get("meta") or {}).get("climb_id") or "")
     return M.local_records().get(cid)
 
 
 def facts_of(item: dict) -> dict | None:
-    """The mechanical truth for one extraction gold item: route name, the three sections,
+    """The mechanical truth for one routes gold item: route name, the three sections,
     and what the builder proposes inside them. None for a source without such structure."""
     text = item["input"]["text"]
     name = item["expected"]["routes"][0]["name"]
@@ -262,11 +262,11 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
 
 
 def more_multipitch(have: set[str]) -> list[dict]:
-    """multi-pitch.com pages the extraction gold left out for reasons that do not touch
+    """multi-pitch.com pages the routes gold left out for reasons that do not touch
     these topics (a pitch numbering it could not use, a grade shown in another system).
     Read from the builder's page cache, never fetched here; all held back."""
-    from research.agents.extraction import gold_multipitch as M
-    from research.agents.extraction import gold_web as W
+    from research.agents.routes_gold import gold_multipitch as M
+    from research.agents.routes_gold import gold_web as W
     from research.stages.capture import clean_html
     out = []
     try:

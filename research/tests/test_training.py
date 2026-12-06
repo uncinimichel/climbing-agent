@@ -46,21 +46,21 @@ def _rec(name, grade, quote, pitches=()):
 
 
 def build_fixtures():
-    """A small invented data folder: extraction gold (camptocamp-like and hand gold), the
+    """A small invented data folder: routes gold (camptocamp-like and hand gold), the
     topic gold built from it, one labelled page needing a person on each half, a
     several-routes page, two prose drafts (one per half) and two eval runs."""
     from research.agents import gold_topics as G
     from research.agents import reading_aid as aid
-    from research.agents.extraction import gold_multi as M
-    from research.agents.extraction import gold_prose as R
-    from research.agents.extraction import gold_web as W
+    from research.agents.routes_gold import gold_multi as M
+    from research.agents.routes_gold import gold_prose as R
+    from research.agents.routes_gold import gold_web as W
     items = [_item("c2c-101-fr", "camptocamp", C2C_DEV, "https://www.camptocamp.org/routes/101/fr", [_route("Voie des Essais", "5c", {"1": "5b", "2": "5c"})]),
              _item("c2c-102-fr", "camptocamp", C2C_TEST, "https://www.camptocamp.org/routes/102/fr", [_route("Arête Inventée", "6a", {"1": "6a"})]),
              _item("cb-1", "costa-blanca", CB_DEV, "https://guide.example.es/via-prueba", [_route("Vía Prueba", "6b+")], "guidebook"),
              _item("cb-2", "costa-blanca", CB_TEST, "https://guide.example.es/espolon", [_route("Espolón Ficticio", "V+/A0", {"1": "V", "2": "V+"})], "guidebook"),
              _item("cb-3", "costa-blanca", CB_DEV2, "https://guide.example.es/placa", [_route("Placa Soñada", "V+/A0")], "guidebook")]
-    store.write_bytes("_gold/extraction/items.jsonl", "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items).encode())
-    store.write_json("_gold/extraction/split.json", {"dev": ["c2c-101-fr", "cb-1", "cb-3"], "test": ["c2c-102-fr", "cb-2"]})
+    store.write_bytes("_gold/routes/items.jsonl", "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items).encode())
+    store.write_json("_gold/routes/split.json", {"dev": ["c2c-101-fr", "cb-1", "cb-3"], "test": ["c2c-102-fr", "cb-2"]})
     G.build()
     why = {"needs_you": "the pattern reads 3 abseils, the second reader 2", "by": None, "audit": False}
     store.write_json(G.LABELS, {
@@ -221,7 +221,7 @@ def test_facts_held_back_pages_are_hidden_from_agents(fx):
 
 
 def test_pages_queue_lists_and_saves(fx):
-    from research.agents.extraction import gold_multi as M
+    from research.agents.routes_gold import gold_multi as M
     L = d("training.pages_list", AGENT)
     (c,) = L["cards"]
     assert c["half"] == "tuning" and c["state"] == "waiting" and [r["name"] for r in c["routes"]] == ["Alpha Line", "Beta Crack"]
@@ -235,7 +235,7 @@ def test_pages_queue_lists_and_saves(fx):
 
 
 def test_grades_queue_lists_saves_and_hides_held_back(fx):
-    from research.agents.extraction import gold_parts as P
+    from research.agents.routes_gold import gold_parts as P
     human = {c["id"]: c for c in d("training.grades_list")["cards"]}
     own = next(c for c in human.values() if c["own"])
     assert own["grade"] == "6b+" and "obl" in " ".join(own["more"]) and own["half"] == "tuning"
@@ -252,7 +252,7 @@ def test_grades_queue_lists_saves_and_hides_held_back(fx):
 
 
 def test_prose_queue_saves_per_page_and_approves_through_the_builder(fx):
-    from research.agents.extraction import gold_prose as R
+    from research.agents.routes_gold import gold_prose as R
     human = {c["half"]: c for c in d("training.prose_list")["cards"]}
     assert set(human) == {"tuning", "held back"}
     agent = {c["half"]: c for c in d("training.prose_list", AGENT)["cards"]}
@@ -298,7 +298,7 @@ def test_prose_queue_saves_per_page_and_approves_through_the_builder(fx):
 
 
 def test_prose_approval_never_drops_pages_approved_outside_the_screen(fx):
-    from research.agents.extraction import gold_prose as R
+    from research.agents.routes_gold import gold_prose as R
     store.write_bytes(f"{R.OUT}/prose-items.jsonl", (json.dumps({"id": "prose-elsewhere-1"}) + "\n").encode())
     c = d("training.prose_list")["cards"][0]
     d("training.prose_save", id=c["id"], skip=True)
@@ -351,10 +351,10 @@ def test_overview_lists_the_stages_in_order_with_their_agents(fx):
     o = d("training.overview")
     assert [s["id"] for s in o["pipeline"]] == [s["id"] for s in training.PIPELINE]
     ex = next(s for s in o["pipeline"] if s["id"] == "extract")
-    assert ex["agents"][0] == "extraction" and ex["switch"]["reader"] == "single" and ex["switch"]["topics"] == 7
+    assert ex["agents"][:7] == list(training.TOPIC_AGENTS) and "leftovers" in ex["agents"] and "switch" not in ex
     assert next(s for s in o["pipeline"] if s["id"] == "review")["agents"] == []
     rows = {r["agent"]: r for r in o["agents"]}
-    assert rows["extraction"]["role"]["id"] == "working" and rows["descent"]["role"]["id"] == "waiting"
+    assert rows["descent"]["role"]["id"] == "working" and "extraction" not in rows
     assert rows["matching"]["stage"] == "match" and rows["prompt-improver"]["role"]["id"] == "helper"
 
 
@@ -365,7 +365,7 @@ def test_agent_page_is_a_control_panel(fx):
     assert {m["key"] for m in c["marks"]} == {f"agent:grades:pass_marks.{m}" for m in a["pass_marks"]}
     assert [r["name"] for r in a["test_rules"]["numbers"]] == ["min_source_items", "max_source_share", "min_kind_sources"]
     assert a["stage"]["id"] == "extract" and a["prompt"]["text"] and a["test"]["can_run"]
-    assert any(x["name"] == "READER" for x in a["settings"])
+    assert any(x["name"] == "WORKERS" for x in a["settings"])
     g = a["gold"]
     assert g["has_gold"] and g["tuning"] + g["held_back"] == sum(s["tuning"] + s["held_back"] for s in g["sites"])
     assert a["test"]["pages"] == {"test": g["held_back"], "dev": g["tuning"]}

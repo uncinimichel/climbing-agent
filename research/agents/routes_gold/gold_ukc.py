@@ -26,7 +26,7 @@ the heading grade not matching table_data, or a Tre Cime / Vajolet / Sella route
 Crags come from a fixed list of crag pages (no search, no API: UKC's crag_search needs a
 browser). Split: stable hash of the UKC route id.
 
-    agent/.venv/bin/python research/agents/extraction/gold_ukc.py [--offline] [--max-requests N]
+    agent/.venv/bin/python research/agents/routes_gold/gold_ukc.py [--offline] [--max-requests N]
 """
 from __future__ import annotations
 
@@ -41,8 +41,8 @@ if __name__ == "__main__":
 
 from bs4 import BeautifulSoup  # noqa: E402
 
-from research.agents.extraction import gold_web as W  # noqa: E402
-from research.agents.extraction.gold_c2c import COUNT, PITCH_REF, TOTAL_COUNT, _NUM_WORDS  # noqa: E402
+from research.agents.routes_gold import gold_web as W  # noqa: E402
+from research.agents.routes_gold.gold_c2c import COUNT, PITCH_REF, TOTAL_COUNT, _NUM_WORDS  # noqa: E402
 from research.stages.capture import clean_html  # noqa: E402
 from research.stages.extract import ws  # noqa: E402
 

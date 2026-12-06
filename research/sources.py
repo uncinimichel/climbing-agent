@@ -1,9 +1,9 @@
-"""Has the extraction agent been measured on this value's source? (the "source not measured" mark)
+"""Have the agents that read routes off a page been measured on this value's source? (the "source not measured" mark)
 
 An eval gate judges an AGENT on its gold. A page from a site with no gold of its own rides on
 the agent's scores from other sites. This module says, for one native record, which of three
-states its source is in, against the latest extraction TEST report
-(`research.core.evalkit.measured("extraction")`):
+states its source is in, against the latest TEST report of the description agent, the topic
+agent that names the routes and whose gold spans every site (`research.core.evalkit.measured("description")`):
 
     measured             the page's registrable domain has its own score;
     kind measured        the domain has none, but its kind of source (database, blog,
@@ -11,7 +11,7 @@ states its source is in, against the latest extraction TEST report
     source not measured  otherwise.
 
 Records a database scraper wrote (extract/<source>/<id>.json, no agent involved) get
-state "by scraper": the extraction agent never read them.
+state "by scraper": no agent ever read them.
 
 The kind of a real page's domain is never guessed: the lead's `source_kind` (set by a
 person in Survey with leads.set_kind), else the table `_sources/domain-kinds.json` under
@@ -29,11 +29,11 @@ from urllib.parse import urlparse
 
 from research.core import ids, lineage, store
 
-AGENT = "extraction"
+AGENT = "description"
 KINDS = ("database", "blog", "guidebook", "forum", "scan")
 MEASURED, KIND_MEASURED, NOT_MEASURED, BY_SCRAPER = "measured", "kind measured", "source not measured", "by scraper"
 STATES = (MEASURED, KIND_MEASURED, NOT_MEASURED, BY_SCRAPER)
-NOT_MEASURED_TITLE = "The extraction agent has never been scored on pages from this site. Check the quote."
+NOT_MEASURED_TITLE = "The reading agents have never been scored on pages from this site. Check the quote."
 KIND_TABLE = "_sources/domain-kinds.json"
 
 # Rule 2: a domain supplying MORE than this many extracted records in one research, and not
@@ -116,7 +116,7 @@ def state_of(domain: str | None, kind: str | None, table: dict) -> dict:
 
 
 def is_agent_record(key: str) -> bool:
-    """extract/<source>/<capture_id>/<run>/<stem>.json: written by the extraction agent.
+    """extract/<source>/<capture_id>/<run>/<stem>.json: written by the topic agents.
     Flat extract/<source>/<id>.json records come from a database scraper."""
     return bool(re.search(r"/extract/[^/]+/[0-9a-f]{16}/[^/]+/[^/]+\.json$", key or ""))
 

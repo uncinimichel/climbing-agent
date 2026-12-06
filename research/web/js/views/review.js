@@ -19,18 +19,18 @@ function mtAid(c, original) {
   return c.english_note ? h('div', { class: 'dq-mt none' }, h('span', { class: 'mt-lab' }, c.english_note)) : null;
 }
 
-// Has the extraction agent been scored on this value's site? (research/sources.py) Words, not
+// Have the reading agents been scored on this value's site? (research/sources.py) Words, not
 // colour: "source not measured" is a small neutral chip; the other two states are quiet text.
 // It is a note to read the quote; it never changes what can be picked, least of all the descent.
-const KIND_NOTE = 'The extraction agent has no score on this site, but it has one on its kind of source';
+const KIND_NOTE = 'The reading agents have no score on this site, but they have one on its kind of source';
 export function measuredMark(chk) {
   if (!chk || chk.state === 'by scraper') return null;
   const when = chk.stored === false ? ' (worked out now; the draft predates the mark)' : '';
   if (chk.state === 'source not measured')
-    return h('span', { class: 'chip unmeasured', title: (chk.title || 'The extraction agent has never been scored on pages from this site. Check the quote.') + when }, 'source not measured');
+    return h('span', { class: 'chip unmeasured', title: (chk.title || 'The reading agents have never been scored on pages from this site. Check the quote.') + when }, 'source not measured');
   if (chk.state === 'kind measured')
     return h('span', { class: 'mmark', title: `${KIND_NOTE} (${chk.kind}).${when}` }, `kind measured · ${chk.kind}`);
-  return h('span', { class: 'mmark', title: `The extraction agent has its own score on ${chk.domain}${chk.domain_n ? ` (${chk.domain_n} test pages)` : ''}.${when}` }, 'measured');
+  return h('span', { class: 'mmark', title: `The reading agents have their own score on ${chk.domain}${chk.domain_n ? ` (${chk.domain_n} test pages)` : ''}.${when}` }, 'measured');
 }
 
 const srcOfKey = k => (k.match(/\/(?:extract|capture)\/([^/]+)\//) || [])[1] || '?';
@@ -625,7 +625,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       if (!ways.length) parts.push(h('div', { class: 'dgroup' }, h('h4', {}, 'Ways down the sources state'), h('p', {}, 'No source states a way down in so many words.')));
       parts.push(...group('Abseil stations and anchors mentioned', 'These say that stations or anchors exist. They are not a statement that the way down is by abseil.', stations, 'stations'));
       parts.push(...group('Descent text, abseils and rope', null, rest));
-      parts.push(...group('From an earlier extraction', 'A category the extraction agent once assigned. It is not the source’s words and cannot be chosen.', legacy, 'old'));
+      parts.push(...group('From an earlier extraction', 'A category an earlier reading agent once assigned. It is not the source’s words and cannot be chosen.', legacy, 'old'));
     }
     else {
       const ns = sec.not_stated;

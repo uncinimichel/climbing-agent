@@ -23,7 +23,7 @@ CID = "0123456789abcdef"
 
 
 def akey(source, name, cid=CID):
-    """Where the extraction agent writes a record: extract/<source>/<capture>/<run>/<stem>.json"""
+    """Where the topic agents' record is written: extract/<source>/<capture>/<run>/<stem>.json"""
     return f"research/{RID}/extract/{source}/{cid}/extract-1/{name}.json"
 
 
@@ -55,7 +55,7 @@ def test_three_states(research):
     assert st("https://nobody.example/x")["state"] == sources.NOT_MEASURED     # kind unknown
     assert st("https://nobody.example/x")["kind"] is None                      # never guessed
     assert st("https://tiny.org/x")["state"] == sources.NOT_MEASURED           # too few items to count
-    # a database scraper's record: the extraction agent never read it
+    # a database scraper's record: no agent ever read it
     flat = f"research/{RID}/extract/camptocamp/123.json"
     assert st("https://nobody.example/x", flat)["state"] == sources.BY_SCRAPER
     for chk in (st("https://aforum.de/t/1"), st("https://www.camptocamp.org/routes/1")):
@@ -232,7 +232,7 @@ def test_sampler_is_stable_and_writes_drafts(research):
     assert len(a) == 15 and a == [e["capture_id"] for _r, e in labels.sample("x.org")]
     assert a != [e["capture_id"] for _r, e in labels.sample("x.org", seed=1)]
     out = labels.write_drafts("x.org", research_id=RID)
-    assert out["key"] == "_gold/extraction/requests/x.org/drafts.jsonl" and len(out["added"]) == 15
+    assert out["key"] == "_gold/routes/requests/x.org/drafts.jsonl" and len(out["added"]) == 15
     items = store.read_jsonl(out["key"])
     assert {i["status"] for i in items} == {"draft"} and {i["domain"] for i in items} == {"x.org"}
     assert items[0]["text"].startswith("page ") and items[0]["expected"] == {"routes": [labels.EMPTY_ROUTE]}

@@ -7,7 +7,7 @@ import pytest
 from research.core import actions, lineage, store
 from research.core.schemas import SchemaError, validate
 from research.stages import capture, extract, inbox
-from research.tests.conftest import AGENT, pass_gate
+from research.tests.conftest import AGENT, TOPICS, as_topics, pass_gate
 from research.tests.test_capture import ctx, lead, site, write_leads  # noqa: F401  (fixture)
 
 RID = "italy/veneto/test-crag-ab12"
@@ -167,9 +167,9 @@ def test_tagged_capture_is_kept_but_never_extracted_and_shows_in_inbox_and_leads
     validate("leads", store.read_json(f"research/{RID}/leads.json"))
     # Extract never runs the agent on it; it lists it instead
     calls = []
-    pass_gate("extraction")
-    monkeypatch.setattr(extract, "CALL", lambda p, m, t: calls.append(p) or json.dumps(
-        {"language": "en", "routes": [], "names_only": []}))
+    pass_gate(*TOPICS)
+    monkeypatch.setattr(extract, "CALL", as_topics(lambda p, m, t: calls.append(p) or json.dumps(
+        {"language": "en", "routes": [], "names_only": []})))
     r = actions.dispatch("extract.run", AGENT, research_id=RID, captures=[spa["capture_id"]])
     assert r["pages"] == 0 and r["needs_browser"] == [spa["capture_id"]] and calls == []
     r = actions.dispatch("extract.run", AGENT, research_id=RID, leftovers=False)
@@ -189,49 +189,3 @@ def test_shared_capture_carries_the_tag(site):  # noqa: F811
                             content=False)["manifest"]
     assert a["needs_browser"] and b["needs_browser"] and b["text_status"] == "needs_browser"
     assert lineage.read(capture.manifest_key("italy/veneto/other-place-cd34", "climb-example", b["capture_id"]))
-
-
-# -- PART 2: the measured loop (no model: canned replies) -------------------------------------
-
-def test_cleanmodes_loop_scores_counts_absent_values_and_clutter_quotes():
-    from research.loops import cleanmodes as C
-    page = {"id": "fixture-1", "source": "prose-climb.example", "group": "prose", "url": URL, "raw": PAGE,
-            "expected": {"routes": [{"name": "Spigolo Giallo", "grade": "VI", "length_m": 330, "pitches": 12,
-                                     "pitch_grades": {}}]},
-            "probes": [("name", "quote", "# Spigolo Giallo"), ("grade", "quote", "Grade VI, 330 m"),
-                       ("length", "metres", 330), ("pitches", "count", 12), ("grade", "quote", "SIDEBARTEXT")]}
-    texts = {m: capture.clean_html(PAGE, URL, mode=m) for m in C.MODES}
-    reply = {"language": "en", "names_only": [], "routes": [{
-        "name": {"value": "Spigolo Giallo", "quote": "Spigolo Giallo"}, "link_up": None,
-        "crag": {"value": "SIDEBARTEXT", "quote": "Sidebar: SIDEBARTEXT"}, "sector": None,
-        "grade": {"value": "VI", "system": None, "original": "VI", "parts": {}, "quote": "Grade VI, 330 m"},
-        "length": {"value": 330, "unit": "m", "quote": "Grade VI, 330 m"},
-        "pitch_count": {"value": 12, "quote": "12 pitches"}, "pitches": [], "gear": None, "approach": None,
-        "parking": None, "descent": None, "access_text": None, "restriction_text": None, "first_ascent": None,
-        "description": None, "pictures": []}]}
-
-    class Canned(C.Caller):
-        def __call__(self, prompt, model, tools):
-            self.calls += 1
-            return json.dumps(reply)
-    caller = Canned()
-    rows = [C.run_page(page, m, texts, caller, "sonnet") for m in C.MODES]
-    t, mi, fb = rows
-    assert [x["field"] for x in t["absent"]] == ["grade"] and mi["absent"] == []   # SIDEBARTEXT only in minimal
-    assert t["metrics"]["name"] == 1.0 and t["metrics"]["grade"] == 1.0 and t["metrics"]["pitches"] == 1.0
-    assert t["clutter_quotes"] == [] and [q["where"] for q in mi["clutter_quotes"]] == ["Spigolo Giallo.crag"]
-    assert fb["chosen"] == "minimal" and mi["chars"] > t["chars"]
-    s = C.summarise(rows)
-    assert s["minimal"]["prose"]["clutter_quotes"] == 1 and s["trimmed"]["all"]["absent"] == 1
-    assert "| trimmed | all | 1 |" in C.markdown(s, {"date": "d", "model": "m", "pages": 1, "calls": 3, "cached": 0})
-
-
-def test_cleanmodes_caller_reads_the_cache_and_stops_on_the_usage_limit():
-    from research.loops import cleanmodes as C
-    c = C.Caller()
-    store.write_json(c.key("p", "sonnet"), {"result": "{}", "seconds": 1})
-    assert c("p", "sonnet", []) == "{}" and c.cached == 1
-    c.stop = "usage limit: reached"
-    with pytest.raises(C.UsageLimit):
-        c("another prompt", "sonnet", [])
-    assert C.LIMIT_WORDS.search("Claude AI usage limit reached|1764")

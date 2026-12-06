@@ -1,16 +1,16 @@
-"""Build the whole extraction gold set: private-repo items, camptocamp items, and every
+"""Build the whole routes gold set: private-repo items, camptocamp items, and every
 other site builder's items.
 
-    agent/.venv/bin/python research/agents/extraction/build_gold.py [--offline] [--max-requests N]
+    agent/.venv/bin/python research/agents/routes_gold/build_gold.py [--offline] [--max-requests N]
 
 1. gold.py converts the private-repo items (needs $PRIVATE_EVALS). When the private repo
    is not on this machine, the private items already in items.jsonl are kept as they are.
    A person's confirmed labels (gold_parts.py, a local sheet) add the grade parts to
    these hand-made items; a grade string nobody confirmed is not scored for parts.
 2. gold_c2c.py builds the camptocamp items (from its cache; fetches only what is missing).
-3. Any other builder (gold_<site>.py) that wrote _gold/extraction/<site>-items.jsonl and
+3. Any other builder (gold_<site>.py) that wrote _gold/routes/<site>-items.jsonl and
    <site>-split.json is picked up as it is (this script never runs it).
-4. All are merged into _gold/extraction/items.jsonl and split.json (git-ignored). Each
+4. All are merged into _gold/routes/items.jsonl and split.json (git-ignored). Each
    builder keeps its own split; none can clobber another's items. Every item carries a
    top-level "source" slug (evalkit; a builder that sets none is "unknown"), plus "domain"
    (from the page url) and "kind" (from the domain table) when the builder left them out.
@@ -24,7 +24,7 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from research.agents.extraction import gold, gold_c2c, gold_parts  # noqa: E402
+from research.agents.routes_gold import gold, gold_c2c, gold_parts  # noqa: E402
 from research.core import evalkit, store  # noqa: E402
 
 OUT = gold.OUT

@@ -301,7 +301,7 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
 
 
 def source_checks(rec: dict) -> list[dict]:
-    """The sign-off list: every value going into the record whose source the extraction agent
+    """The sign-off list: every value going into the record whose source the reading agents
     was never scored on, or only on its kind (research/sources.py). It blocks nothing."""
     out = []
     targets = [(f, cf) for f, cf in rec["fields"].items()]
