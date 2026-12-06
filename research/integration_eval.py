@@ -223,6 +223,18 @@ def _v(f):
     return f.get("value") if isinstance(f, dict) else None
 
 
+def _methods(d: dict) -> list[dict]:
+    """A record's ways down: the list the reader fills (descent.methods), or the single
+    category older records hold (descent.method)."""
+    return [m for m in d.get("methods") or [] if isinstance(m, dict)] or ([d["method"]] if d.get("method") else [])
+
+
+def _method_name(m: dict):
+    """The category when an explicit keyword tagged the words, else the page's words."""
+    tag = m.get("tag")
+    return (tag.get("value") if isinstance(tag, dict) else tag) or _v(m)
+
+
 def _ev(f) -> tuple[str | None, str | None]:
     ev = ((f or {}).get("evidence") or [{}])[0]
     return ev.get("quote"), ev.get("capture")
@@ -379,8 +391,9 @@ def score_descent(dfacts: list[dict], recs: dict) -> list[dict]:
             d = rec.get("descent") or {}
             if not d:
                 continue
-            if k == "method" and d.get("method"):
-                srcs.append(_cand(key, rec, d["method"], _v(d["method"])))
+            if k == "method":
+                for m in _methods(d):
+                    srcs.append(_cand(key, rec, m, _method_name(m)))
             elif k == "abseil_count" and d.get("abseil_count"):
                 n = _v(d["abseil_count"])
                 srcs.append(_cand(key, rec, d["abseil_count"], n))
@@ -421,8 +434,9 @@ def extras(gold: dict, recs: dict) -> list[dict]:
             if _v(rec.get(f)):
                 add(f, rec[f], _v(rec[f])[:120])
         d = rec.get("descent") or {}
-        if d.get("method") and _v(d["method"]) not in gold_methods:
-            add("descent method not in the trusted record", d["method"], _v(d["method"]))
+        for m in _methods(d):
+            if _method_name(m) not in gold_methods:
+                add("descent method not in the trusted record", m, _method_name(m))
         if d.get("abseil_count") and not any(f["kind"] == "abseil_count" for f in gold["descent"]):
             add("abseil count (trusted record states none as a number)", d["abseil_count"], _v(d["abseil_count"]))
         for p in rec.get("pitches") or []:
@@ -671,6 +685,7 @@ def run_pipeline(gold: dict, actor: dict, places=()) -> dict:
         info["leads"] = {"found": len(leads), "rejected_excluded": len(reject), "approved": len(approved),
                          "skipped": skipped}
         cap = step("capture.run", lambda: dispatch("capture.run", actor, research_id=rid, search=False,
+                                                   site_pages=1,   # the lead's own page only: no site crawl
                                                    max_fetches=LIMITS["page_fetches"]))
         if cap and "cap" in str(cap.get("stopped")):
             info["limits_hit"].append(f"capture: {cap['stopped']}")

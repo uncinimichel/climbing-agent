@@ -97,7 +97,10 @@ def render(prompt: str, input_doc, output_schema: dict) -> str:
 
 
 def claude_call(prompt: str, model: str, tools: list[str]) -> str:
-    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json"]
+    # --tools names every built-in tool the agent has: "" is none. Without it `claude -p`
+    # keeps its default tools, so an agent given no tools could still open files (seen
+    # 2026-12-06: two topic agents quoted the raw page file instead of the text they were given).
+    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json", "--tools", ",".join(tools)]
     if tools:
         argv += ["--allowedTools", ",".join(tools)]
     # stdin is closed on purpose: `claude -p` reads anything on standard input as more prompt,

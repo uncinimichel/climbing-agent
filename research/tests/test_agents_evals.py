@@ -193,3 +193,19 @@ def test_a_reply_with_a_remark_after_its_json_still_parses():
     import pytest as _p
     with _p.raises(_j.JSONDecodeError):
         agents.parse("no json here")
+
+
+def test_an_agent_without_tools_gets_none(monkeypatch):
+    """`claude -p` keeps its default tools unless told otherwise: an agent whose agent.json
+    lists no tools must not be able to open files (2026-12-06: two topic agents quoted the
+    raw page file). --tools names every built-in tool it has; "" is none."""
+    import subprocess
+    seen = []
+
+    class Done:
+        returncode, stdout, stderr = 0, '{"result": "ok"}', ""
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: seen.append(argv) or Done())
+    agents.claude_call("p", "haiku", [])
+    agents.claude_call("p", "haiku", ["Read"])
+    assert seen[0][seen[0].index("--tools") + 1] == "" and "--allowedTools" not in seen[0]
+    assert seen[1][seen[1].index("--tools") + 1] == "Read" and seen[1][seen[1].index("--allowedTools") + 1] == "Read"

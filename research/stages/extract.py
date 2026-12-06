@@ -734,7 +734,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
                             "url": e["url"], "language": got["language"], "records": keys,
                             "names_only": len(got["names_only"]), "repairs": got["repairs"], "notes": got["notes"],
                             "descent_rejected": got["descent_rejected"], "leftovers": left_n,
-                            "leftovers_unverified": unverified, "picture_labels": labels},
+                            "leftovers_unverified": unverified, "picture_labels": labels,
+                            "topics": got.get("topics")},
                            derived_from=[e["raw_key"]], **meta)
         result["pages"] += 1
         result["records"] += keys
