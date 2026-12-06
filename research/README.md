@@ -750,15 +750,15 @@ that is gone).
 ### Proposed words of the vocabulary (`research/vocabulary.py`)
 
 A value the catalogues recognise that is not in the project's data dictionary
-(`climbtypes.PROPOSED`, `PROPOSED_ROCKS`) is a proposal, shown at the top of the Rules
-screen and flagged in every research's inbox ("Proposed climbing words to approve").
+(`climbtypes.PROPOSED`, `PROPOSED_ROCKS`) is a proposal, shown on the Agents screen
+(`#/agents/words`) and flagged in every research's inbox ("Proposed climbing words to approve").
 
 - **`vocabulary.check`** (agents and humans) runs the `vocabulary` agent (Haiku, web
   search only, it opens no page) on the waiting proposals. It reports whether the term is
   established, what the search results say it means, which of its words hold, and which
   dictionary codes it overlaps. Code applies one rule (`settle`): "established" needs
   sources from two different sites, otherwise it becomes "unsure".
-- **`vocabulary.decide`** (human only): accept, reject, or ask for more with a note. A
+- **`vocabulary.decide`** (human only, on the Agents screen): accept, reject, or ask for more with a note. A
   note is required to reject or to ask; the agent reads it on its next look.
 - The report is advice. An accepted value enters the dictionary and the catalogues by a
   code change (`python -m research.vocabulary` prints what has been decided).
@@ -779,7 +779,7 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
 - `find(agent)` lists the cases of the agent's newest tuning and held-back runs (grades,
   sizes: a value where the gold has none; descent: a number that differs from validated
   gold, and a descent on a page the gold says has none), each with the page's words around
-  the agent's quote. The Rules screen shows them as cards ("Test answers to judge"), the
+  the agent's quote. The Agents screen shows them as cards (`#/agents/answers`), the
   inbox flags them (`test_answers_to_judge`, blocks nothing).
 - `disputes.decide` (human only): `agent_right` puts the value into the gold, so every
   later answer must hold it (a miss in the gold becomes a standing check); `gold_right`
@@ -793,6 +793,62 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
 - A pitch count that code works out from a complete pitch list is no longer called
   invented where the gold has no count: only a count the agent stated can be.
 - Tests: `research/tests/test_evaldisputes.py`.
+
+## The Agents screen (`research/training.py`)
+
+Decided by Michel on 2026-12-06: one screen, independent of any research, where a person
+sees how the agents are tested and makes every gold decision. `#/agents` in the web app
+(the "Agents" button beside "Rules"); it works with no research open and on a narrow
+window.
+
+- **The loop strip**: five boxes with live numbers: known answers (distinct gold pages over
+  every agent's gold), the two halves (tuning / held back), how many agents have a held-back
+  run, how many pass marks and how many allow no mistake, how many gates are open. Each box
+  opens its paragraph of "How this works" (open on the first visit, then remembered closed
+  in `localStorage` `rd-agents-primer`), followed by "Your part" and a glossary; a term's
+  first use in a section carries its glossary sentence (dotted underline).
+- **Waiting for you**: one row per queue with what it opens, the queue that helps the most
+  agents first. Six queues, one anatomy (what you are asked, what your answer does, a filter,
+  cards with the evidence first; `j`/`k` move between cards; saving is immediate and the
+  toast names what was saved; a decided card says who and when and stays editable):
+
+| Route | Queue | Data and save |
+|---|---|---|
+| `#/agents/answers` | test answers to judge (moved from the Rules screen) | `disputes.list`, `disputes.decide`, `disputes.rescore` |
+| `#/agents/facts` | descent, approach and protection (was the sheet on port 8767) | `training.facts_list`, `training.facts_save` -> `gold_topics.save` |
+| `#/agents/pages` | pages with several routes (was port 8766) | `training.pages_list`, `training.pages_save` -> `gold_multi.save` |
+| `#/agents/grades` | every grade printed (was port 8765) | `training.grades_list`, `training.grades_save` -> `gold_parts.save` |
+| `#/agents/prose` | prose drafts (was the static `prose-review.html`) | `training.prose_list`, `training.prose_save`, `training.prose_approve` -> `gold_prose.approve` |
+| `#/agents/words` | proposed climbing words (moved from the Rules screen) | `vocabulary.list`, `vocabulary.decide`, `vocabulary.check` |
+
+- **The agents**: one row per agent folder: what it does (`training.DOES`; a test fails when
+  a folder has no sentence), model, gate and its reason in plain words, a bar per pass mark
+  from the latest held-back run judged again under today's rules (`evalkit.rescore(...,
+  write=False)`: no agent call, nothing written; a no-mistake mark has a solid end and counts
+  failing pages), and "what stands in the way", each reason tagged with who can move it:
+  `you` (a queue that helps), `Claude` (tuning, running the test) or `more gold needed`.
+  `#/agents/a/<name>` adds scores by site, by kind and the last runs. Totals only: never a
+  per-page result of a held-back run. Actions: `training.overview`, `training.agent`.
+- **Held-back pages are for a person's eyes only.** Every `training.*_list` action returns a
+  card of a held-back page in full only to a human actor; an agent gets the same row (id,
+  site, half, state) with the page text, passages, quotes and answers removed and
+  `"hidden": "held-back page: shown to a person only"`. Counts are the same for everybody.
+  Every save is human only (`permissions.json`).
+- **Who decided, when**: the sheets' own label files carry no time, so the screen keeps
+  `_gold/agents-screen-decided.json` beside them. Prose decisions are kept per page in
+  `_gold/extraction/prose-decisions.json` (the old exported file's format). "Approve this
+  page" calls `gold_prose.approve` with every page approved on the screen (as it was
+  approved) plus this one, because `approve` rewrites `prose-items.jsonl` from what it is
+  given; it refuses when `prose-items.jsonl` holds pages approved from an exported file
+  outside the screen, rather than drop them.
+- **Inbox**: one shared item `gold_to_label` (cards waiting in the four gold queues, blocks
+  nothing, links to `#/agents`). `#/rules?at=vocabulary` and `?at=disputes` redirect to the
+  new routes; the Rules screen keeps one line with a link.
+- **The old sheets** (`gold_topics.py serve`, `gold_multi.py serve`, `gold_parts.py`,
+  `gold_prose.py page`) still work and save to the same files; they are no longer needed
+  and can be removed once the screen has been used for a while.
+- Large files are read through a cache keyed on the files' size and time. Tests:
+  `research/tests/test_training.py` (invented pages only).
 
 ## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 
