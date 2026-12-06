@@ -79,7 +79,7 @@ def test_rocks_in_five_languages():
                         ("pouding", "conglomerate"), ("Schiefer", "schist"), ("gritstone", "gritstone"), ("ardoise", "slate")):
         assert C.rocks_of(words) == [rock], words
     assert C.rocks_of("calcaire, gneiss") == ["limestone", "gneiss"] and C.rocks_of("good rock") == []
-    assert C.rocks_of("trachyte") == ["trachyte"] and C.rocks_of("trachyte", proposed=False) == []
+    assert C.rocks_of("trachyte") == ["trachyte"] == C.rocks_of("trachyte", proposed=False)     # accepted 2026-12-06
 
 
 def test_a_databases_own_coded_value_gives_its_code():

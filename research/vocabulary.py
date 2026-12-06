@@ -73,8 +73,8 @@ def listing() -> dict:
 def _open(row: dict) -> bool:
     """Still needs the person: no decision, or they asked for more and a newer check came in."""
     d, c = row.get("decision"), row.get("check")
-    if not d:
-        return True
+    if not d or d["at"] < climbtypes.REPROPOSED.get(row.get("id"), ""):
+        return True          # never decided, or proposed again since with a changed meaning
     return d["decision"] == "more_context" and bool(c) and c["at"] > d["at"]
 
 

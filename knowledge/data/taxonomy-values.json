@@ -1,6 +1,6 @@
 {
- "generated": "2026-07-16",
- "note": "Live enum values exported from Postgres (decision #35). Semantic definitions & tagging rules: taxonomy.md. Managed via the Curation Studio; regenerate with db/tools/export_taxonomy.py.",
+ "generated": "2026-12-06",
+ "note": "Live enum values exported from the JSON record (decision #39). Semantic definitions & tagging rules: taxonomy.md. Managed via the Curation Studio's Taxonomy page.",
  "families": {
   "discipline": [
    {
@@ -26,6 +26,11 @@
    {
     "code": "deepwatersolo",
     "meaning": "Ropeless over water (DWS).",
+    "usage": 0
+   },
+   {
+    "code": "free-solo",
+    "meaning": "Climbed alone with no rope or protection.",
     "usage": 0
    },
    {
@@ -77,6 +82,11 @@
     "code": "via-ferrata",
     "meaning": "Protected cabled route.",
     "usage": 0
+   },
+   {
+    "code": "winter",
+    "meaning": "A rock or mixed route climbed in winter conditions (snow, ice).",
+    "usage": 0
    }
   ],
   "feature": [
@@ -98,12 +108,12 @@
    {
     "code": "corner",
     "meaning": "An inside angle where two faces meet (dihedral / open book) — the opposite of an arête.",
-    "usage": 47
+    "usage": 48
    },
    {
     "code": "crack",
     "meaning": "A fissure taking jams and natural protection — the classic trad medium.",
-    "usage": 65
+    "usage": 66
    },
    {
     "code": "face",
@@ -158,7 +168,7 @@
    {
     "code": "slab",
     "meaning": "Rock below vertical — friction and balance rather than pulling.",
-    "usage": 37
+    "usage": 38
    },
    {
     "code": "tufa",
@@ -175,7 +185,7 @@
    {
     "code": "delicate",
     "meaning": "Balance/friction climbing; precision under little security.",
-    "usage": 15
+    "usage": 16
    },
    {
     "code": "exposed",
@@ -451,6 +461,22 @@
     "usage": 13
    },
    {
+    "code": "migmatite",
+    "friction_dry": null,
+    "seeps": null,
+    "fragile_when_wet": null,
+    "notes": "Part metamorphic, part igneous: older rock partly melted, with granitic bands.",
+    "usage": 0
+   },
+   {
+    "code": "molasse",
+    "friction_dry": null,
+    "seeps": null,
+    "fragile_when_wet": null,
+    "notes": "A sequence of sandstones, shales and conglomerates laid down at the foot of a mountain range (Alpine foreland).",
+    "usage": 0
+   },
+   {
     "code": "phonolite",
     "friction_dry": null,
     "seeps": false,
@@ -497,6 +523,14 @@
     "fragile_when_wet": false,
     "notes": "Non-porous — drains instantly but slick when wet; positive edges; quarried faces.",
     "usage": 1
+   },
+   {
+    "code": "trachyte",
+    "friction_dry": null,
+    "seeps": null,
+    "fragile_when_wet": null,
+    "notes": "Fine-grained, light-coloured volcanic rock, mainly alkali feldspar.",
+    "usage": 0
    },
    {
     "code": "volcanic",
@@ -555,6 +589,18 @@
     "usage": 5
    },
    {
+    "code": "UNSPECIFIED",
+    "meaning": "Protection not yet assessed — the honest default.",
+    "sort_order": null,
+    "usage": 171
+   },
+   {
+    "code": "X",
+    "meaning": "Extreme — ground-fall / death potential.",
+    "sort_order": 4,
+    "usage": 0
+   },
+   {
     "code": "runout",
     "meaning": "A stretch with no protection below you (OpenBeta SafetyEnum).",
     "sort_order": null,
@@ -564,18 +610,6 @@
     "code": "terrain",
     "meaning": "Danger from the terrain itself, not fall distance.",
     "sort_order": null,
-    "usage": 0
-   },
-   {
-    "code": "UNSPECIFIED",
-    "meaning": "Protection not yet assessed — the honest default.",
-    "sort_order": null,
-    "usage": 170
-   },
-   {
-    "code": "X",
-    "meaning": "Extreme — ground-fall / death potential.",
-    "sort_order": 4,
     "usage": 0
    }
   ]

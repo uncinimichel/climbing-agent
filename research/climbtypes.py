@@ -67,6 +67,10 @@ KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
                     ("via ferrata", "ferrata", "klettersteig", "vía ferrata", "via ferrada")),
     "scrambling": ("easy climbing where the hands are used, usually without a rope",
                    ("scramble", "scrambling", "grimpée", "kraxeln", "trepada", "facile arrampicata")),
+    # accepted by Michel on the Agents screen, 2026-12-06, and added to the dictionary
+    "free-solo": ("climbed alone without a rope or protection", ("free solo", "free soloing", "solo intégral", "solo integral")),
+    "winter": ("a rock or mixed route climbed in winter conditions",
+               ("winter climbing", "winter route", "scottish winter", "hivernale", "invernale", "winterbegehung")),
 }
 
 # A property of the route, not a kind: how long it is in rope lengths.
@@ -84,11 +88,14 @@ FORMS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # Recognised, but NOT yet in the data dictionary: proposed additions for a person to accept.
 PROPOSED: dict[str, tuple[str, tuple[str, ...]]] = {
-    "dry-tooling": ("bare rock climbed with ice tools", ("dry tooling", "drytooling", "dry-tooling")),
-    "free-solo": ("climbed alone without a rope or protection", ("free solo", "free soloing", "solo intégral", "solo integral")),
-    "winter": ("a rock or mixed route climbed in winter conditions",
-               ("winter climbing", "winter route", "scottish winter", "hivernale", "invernale", "winterbegehung")),
+    # proposed again on 2026-12-06 with Michel's own meaning (he rejected the first, thinner one)
+    "dry-tooling": ("climbing with ice axes and crampons where there is no ice: outdoors mostly on rock walls and in "
+                    "large caves, indoors on walls with special holds",
+                    ("dry tooling", "drytooling", "dry-tooling")),
 }
+# A proposal put to the person again after this date: an earlier decision on it no longer
+# settles it (research/vocabulary.py), because what is proposed has changed.
+REPROPOSED = {"kind:dry-tooling": "2026-12-06T12:00:00Z"}
 
 # --- how a route is protected: the dictionary's `protectionStyle` ---------------------------
 # gear | bolted | mixed (| none). Unlike a kind, this is DERIVED, by Michel's rule of
@@ -166,14 +173,15 @@ ROCKS: dict[str, tuple[str, ...]] = {
     "phonolite": ("phonolite", "phonolith", "fonolite"),
     "chalk": ("chalk", "craie", "kreide", "creta"),
     "volcanic": ("volcanic", "volcanique", "vulcanico", "vulkanisch", "volcánica", "tuff", "tufo"),
-}
-# named by Camptocamp's own rock list but not in the data dictionary: proposed additions
-PROPOSED_ROCKS: dict[str, tuple[str, ...]] = {
+    # accepted by Michel on the Agents screen, 2026-12-06, and added to the dictionary
     "trachyte": ("trachyte", "trachite", "trachyt", "traquita"),
     "migmatite": ("migmatite", "migmatit"),
     "molasse": ("molasse", "mollasse", "mollasse calcaire", "mollasse_calcaire"),
-    "artificial": ("artificial", "artificiel", "artificiale", "künstlich"),
 }
+# named by Camptocamp's own rock list but not in the data dictionary: proposed additions
+PROPOSED_ROCKS: dict[str, tuple[str, ...]] = {}
+# "artificial" was proposed (Camptocamp lists it as a rock) and rejected by Michel on
+# 2026-12-06: it describes a climbing wall, not a rock. It is not recognised as a rock.
 
 # a database's own coded values (never the agent's reading): site -> field -> value -> kinds
 SITE_VALUES = {

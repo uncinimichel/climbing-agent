@@ -32,14 +32,14 @@ How a route is climbed and protected. The codes are the project's data dictionar
 | `snow` | snow climbing | yes | snow climbing, snow route, course de neige, via di neve, schneetour, firnflanke |
 | `via-ferrata` | a route fixed with cables, rungs and ladders | yes | via ferrata, ferrata, klettersteig, vía ferrata, via ferrada |
 | `scrambling` | easy climbing where the hands are used, usually without a rope | yes | scramble, scrambling, grimpée, kraxeln, trepada, facile arrampicata |
+| `free-solo` | climbed alone without a rope or protection | yes | free solo, free soloing, solo intégral, solo integral |
+| `winter` | a rock or mixed route climbed in winter conditions | yes | winter climbing, winter route, scottish winter, hivernale, invernale, winterbegehung |
 
 ### Proposed kinds (recognised, not yet accepted into the dictionary)
 
 | Code | What it is | In dictionary | Words that name it |
 |---|---|---|---|
-| `dry-tooling` | bare rock climbed with ice tools | no | dry tooling, drytooling, dry-tooling |
-| `free-solo` | climbed alone without a rope or protection | no | free solo, free soloing, solo intégral, solo integral |
-| `winter` | a rock or mixed route climbed in winter conditions | no | winter climbing, winter route, scottish winter, hivernale, invernale, winterbegehung |
+| `dry-tooling` | climbing with ice axes and crampons where there is no ice: outdoors mostly on rock walls and in large caves, indoors on walls with special holds | no | dry tooling, drytooling, dry-tooling |
 
 ## 2. Form: one pitch or several
 
@@ -116,15 +116,14 @@ One statement about how a route is protected: value = the source's own words, wi
 | `phonolite` | yes | phonolite, phonolith, fonolite |
 | `chalk` | yes | chalk, craie, kreide, creta |
 | `volcanic` | yes | volcanic, volcanique, vulcanico, vulkanisch, volcánica, tuff, tufo |
+| `trachyte` | yes | trachyte, trachite, trachyt, traquita |
+| `migmatite` | yes | migmatite, migmatit |
+| `molasse` | yes | molasse, mollasse, mollasse calcaire, mollasse_calcaire |
 
 ### Proposed rocks (named by Camptocamp's rock list, not yet in the dictionary)
 
 | Code | In dictionary | Words that name it |
 |---|---|---|
-| `trachyte` | no | trachyte, trachite, trachyt, traquita |
-| `migmatite` | no | migmatite, migmatit |
-| `molasse` | no | molasse, mollasse, mollasse calcaire, mollasse_calcaire |
-| `artificial` | no | artificial, artificiel, artificiale, künstlich |
 
 ## 5. Coded values of the databases
 

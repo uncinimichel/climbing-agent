@@ -17,6 +17,16 @@ REPORT = {"verdict": "established", "definition": "Climbing bare rock with ice t
           "words": [{"word": "dry tooling", "verdict": "used", "note": None}], "same_as": [], "remarks": None}
 
 
+@pytest.fixture(autouse=True)
+def proposed(monkeypatch):
+    """Words made up for these tests, so they do not depend on what happens to be proposed
+    today (the real proposals are accepted into the catalogue or rejected over time)."""
+    monkeypatch.setattr(climbtypes, "PROPOSED", {"tst-winter": ("a route climbed in winter", ("tst winter",)),
+                                                 "tst-solo": ("climbed alone", ("tst solo",))})
+    monkeypatch.setattr(climbtypes, "PROPOSED_ROCKS", {"tst-rock": ("tst rock",)})
+    monkeypatch.setattr(climbtypes, "REPROPOSED", {})
+
+
 @pytest.fixture
 def reply(monkeypatch):
     said = {"out": REPORT, "prompts": []}
@@ -38,51 +48,51 @@ def test_the_proposals_are_the_catalogues_proposed_values_and_none_is_in_the_dic
 
 def test_only_a_person_decides_and_rejecting_or_asking_needs_a_note():
     with pytest.raises(PermissionDenied):
-        actions.dispatch("vocabulary.decide", AGENT, id="kind:winter", decision="accept")
+        actions.dispatch("vocabulary.decide", AGENT, id="kind:tst-winter", decision="accept")
     for d in ("reject", "more_context"):
         with pytest.raises(ActionError, match="note"):
-            actions.dispatch("vocabulary.decide", HUMAN, id="kind:winter", decision=d)
+            actions.dispatch("vocabulary.decide", HUMAN, id="kind:tst-winter", decision=d)
     with pytest.raises(ActionError, match="not a proposed value"):
         actions.dispatch("vocabulary.decide", HUMAN, id="kind:trad", decision="accept")
-    actions.dispatch("vocabulary.decide", HUMAN, id="kind:winter", decision="accept")
+    actions.dispatch("vocabulary.decide", HUMAN, id="kind:tst-winter", decision="accept")
     got = actions.dispatch("vocabulary.list", AGENT)
-    assert "kind:winter" not in got["waiting"] and got["accepted_not_in_code"] == ["kind:winter"]
+    assert "kind:tst-winter" not in got["waiting"] and got["accepted_not_in_code"] == ["kind:tst-winter"]
     assert store.read_json(vocabulary.FILE)["history"][0]["actor"]["name"] == "tester"
     # accepting changes no catalogue: the value is still only proposed
-    assert "winter" in climbtypes.PROPOSED and "winter" not in climbtypes.KINDS
+    assert "tst-winter" in climbtypes.PROPOSED and "tst-winter" not in climbtypes.KINDS
 
 
 def test_the_check_needs_the_gate_and_an_ungated_report_says_so(reply):
     with pytest.raises(GateClosed):
-        actions.dispatch("vocabulary.check", AGENT, ids=["kind:dry-tooling"])
-    out = actions.dispatch("vocabulary.check", AGENT, ids=["kind:dry-tooling"], ungated=True)
-    assert out["checked"] == ["kind:dry-tooling"] and out["gate"] == "ungated"
-    row = next(p for p in vocabulary.listing()["proposals"] if p["id"] == "kind:dry-tooling")
+        actions.dispatch("vocabulary.check", AGENT, ids=["kind:tst-solo"])
+    out = actions.dispatch("vocabulary.check", AGENT, ids=["kind:tst-solo"], ungated=True)
+    assert out["checked"] == ["kind:tst-solo"] and out["gate"] == "ungated"
+    row = next(p for p in vocabulary.listing()["proposals"] if p["id"] == "kind:tst-solo")
     assert row["check"]["verdict"] == "established" and row["check"]["gate"] == "ungated"
     assert row["check"]["sites"] == ["one.example", "two.example"]
-    assert row["decision"] is None and "kind:dry-tooling" in vocabulary.waiting()   # a report decides nothing
+    assert row["decision"] is None and "kind:tst-solo" in vocabulary.waiting()   # a report decides nothing
     prompt, model, tools = reply["prompts"][0]
-    assert tools == ["WebSearch"] and '"dry-tooling"' in prompt and '"trad"' in prompt   # the dictionary's codes go along
+    assert tools == ["WebSearch"] and '"tst-solo"' in prompt and '"trad"' in prompt   # the dictionary's codes go along
 
 
 def test_established_on_one_site_is_lowered_to_unsure(reply):
     pass_gate("vocabulary")
     reply["out"] = {**REPORT, "sources": [REPORT["sources"][0], {"url": "https://one.example/other", "says": "again"}]}
-    actions.dispatch("vocabulary.check", HUMAN, ids=["rock:trachyte"])
-    c = next(p for p in vocabulary.listing()["proposals"] if p["id"] == "rock:trachyte")["check"]
+    actions.dispatch("vocabulary.check", HUMAN, ids=["rock:tst-rock"])
+    c = next(p for p in vocabulary.listing()["proposals"] if p["id"] == "rock:tst-rock")["check"]
     assert c["verdict"] == "unsure" and "2 are needed" in c["lowered"] and c["gate"] == "passed"
     assert vocabulary.settle({"verdict": "not_established", "sources": []})["verdict"] == "not_established"
 
 
 def test_asking_for_more_sends_the_note_to_the_agent_and_a_new_report_reopens_it(reply, monkeypatch):
     pass_gate("vocabulary")
-    actions.dispatch("vocabulary.decide", HUMAN, id="kind:winter", decision="more_context", note="is it a kind or a season?")
-    assert "kind:winter" not in vocabulary.waiting()            # waits for the agent now, not for the person
+    actions.dispatch("vocabulary.decide", HUMAN, id="kind:tst-winter", decision="more_context", note="is it a kind or a season?")
+    assert "kind:tst-winter" not in vocabulary.waiting()            # waits for the agent now, not for the person
     clock = iter(["2030-01-01T00:00:00Z"])
     monkeypatch.setattr(vocabulary, "_now", lambda: next(clock))
-    actions.dispatch("vocabulary.check", AGENT, ids=["kind:winter"])
+    actions.dispatch("vocabulary.check", AGENT, ids=["kind:tst-winter"])
     assert "is it a kind or a season?" in reply["prompts"][-1][0]
-    assert "kind:winter" in vocabulary.waiting()
+    assert "kind:tst-winter" in vocabulary.waiting()
 
 
 def test_a_failed_lookup_is_reported_and_keeps_the_others(reply, monkeypatch):
@@ -90,12 +100,12 @@ def test_a_failed_lookup_is_reported_and_keeps_the_others(reply, monkeypatch):
     real = agents.run_agent
 
     def flaky(name, inp, **kw):
-        if inp["code"] == "free-solo":
+        if inp["code"] == "tst-solo":
             raise agents.AgentError("no reply")
         return real(name, inp, **kw)
     monkeypatch.setattr(agents, "run_agent", flaky)
-    out = actions.dispatch("vocabulary.check", AGENT, ids=["kind:free-solo", "kind:winter"])
-    assert out["checked"] == ["kind:winter"] and out["failed"][0]["id"] == "kind:free-solo"
+    out = actions.dispatch("vocabulary.check", AGENT, ids=["kind:tst-solo", "kind:tst-winter"])
+    assert out["checked"] == ["kind:tst-winter"] and out["failed"][0]["id"] == "kind:tst-solo"
 
 
 def test_the_inbox_flags_the_words_that_wait_and_the_rule_book_lists_them():
@@ -133,3 +143,23 @@ def test_the_scorer_and_the_gold():
     for s in ("dev", "test"):   # both families, real and invented, in both splits
         assert {(i.split(":")[0], next(r["expected"]["real"] for r in rows if r["id"] == i)) for i in split[s]} == {
             ("kind", True), ("kind", False), ("rock", True), ("rock", False)}
+
+
+def test_a_word_proposed_again_with_a_new_meaning_waits_again(monkeypatch):
+    """Michel rejected "dry-tooling" because the meaning was too thin (2026-12-06). It is
+    proposed again with his meaning: the old decision is shown but no longer settles it."""
+    actions.dispatch("vocabulary.decide", HUMAN, id="kind:tst-winter", decision="reject", note="the meaning is too thin")
+    assert "kind:tst-winter" not in vocabulary.waiting()
+    monkeypatch.setattr(climbtypes, "REPROPOSED", {"kind:tst-winter": "2999-01-01T00:00:00Z"})
+    row = next(p for p in vocabulary.listing()["proposals"] if p["id"] == "kind:tst-winter")
+    assert "kind:tst-winter" in vocabulary.waiting() and row["decision"]["decision"] == "reject"
+    actions.dispatch("vocabulary.decide", HUMAN, id="kind:tst-winter", decision="accept")
+    monkeypatch.setattr(climbtypes, "REPROPOSED", {"kind:tst-winter": "2000-01-01T00:00:00Z"})
+    assert "kind:tst-winter" not in vocabulary.waiting()          # decided after it was proposed again
+
+
+def test_the_real_catalogue_keeps_proposed_and_accepted_words_apart(monkeypatch):
+    monkeypatch.undo()
+    assert not set(climbtypes.PROPOSED) & (set(climbtypes.KINDS) | set(climbtypes.FORMS))
+    assert not set(climbtypes.PROPOSED_ROCKS) & set(climbtypes.ROCKS)
+    assert all(k.split(":", 1)[1] in climbtypes.PROPOSED or k.split(":", 1)[1] in climbtypes.PROPOSED_ROCKS for k in climbtypes.REPROPOSED)
