@@ -11,10 +11,12 @@ import { setKeys } from '../app.js';
 export const QUEUE_NAMES = {
   answers: 'Judge test answers', facts: 'Descent, approach and protection', pages: 'Pages with several routes',
   grades: 'Every grade printed', prose: 'Prose pages', words: 'Proposed climbing words',
+  changes: 'Changes to the route record', corrections: 'Your corrections',
 };
 const TITLE = {
   answers: 'Judge test answers', facts: 'Confirm descent, approach and protection', pages: 'Label pages that describe several routes',
   grades: 'List every grade printed', prose: 'Approve drafts for prose pages', words: 'Decide on proposed climbing words',
+  changes: 'Decide on proposed changes to the route record', corrections: 'Say which of your corrections should teach the agents',
 };
 const ASK = {
   answers: 'An agent returned a grade, a size or a descent number that the known answer does not hold, or holds differently. Code cannot tell whether the gold forgot it or the agent put a printed value on the wrong route or pitch. Read the page\'s words around the agent\'s quote and say who is right.',
@@ -23,6 +25,8 @@ const ASK = {
   grades: 'Say what each symbol of a grade is (free, obligatory, aid...). Where the page prints more than the known answer holds, add what is missing.',
   prose: 'For every drafted value: approve it if its quote states it for that route, correct it as the page writes it, or mark it not stated. Then approve the page.',
   words: 'Decide whether a climbing word the app recognises belongs in the data dictionary. An agent looked it up on the web; its report is advice and decides nothing.',
+  changes: 'Each card is something a page says that the route record cannot hold today. It shows the words of the page, what the record holds now, and what it would hold. What a record can hold is never changed without your say.',
+  corrections: 'While you review a research you sometimes type a value over what the sources gave. Each card is one of those. Say whether it shows a mistake the agents should learn from, or something particular to that route.',
 };
 const DOES = {
   answers: '"The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable, leave out" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent.',
@@ -31,8 +35,10 @@ const DOES = {
   grades: 'A confirmed card says what each symbol of the grade is. When the gold is built, the agents must give those parts; an unconfirmed card is not scored.',
   prose: 'Each decision is saved as you make it. "Approve this page" turns the decided values into gold; until then nothing on the page is scored.',
   words: 'An accepted word enters the data dictionary with the next code change. Rejecting or asking for more needs a note: the vocabulary agent reads it on its next look.',
+  changes: 'An accepted change is built by Claude: the record, the checks, the agents and the screens it names. Nothing changes until you accept. Rejecting or asking for more needs a note.',
+  corrections: 'A lesson is used only to improve an agent on the tuning half. It never becomes a test page, so the test stays fair. Nothing here changes the route you corrected.',
 };
-const UNIT = { answers: ['answer', 'answers'], facts: ['page', 'pages'], pages: ['page', 'pages'], grades: ['route', 'routes'], prose: ['page', 'pages'], words: ['word', 'words'] };
+const UNIT = { answers: ['answer', 'answers'], facts: ['page', 'pages'], pages: ['page', 'pages'], grades: ['route', 'routes'], prose: ['page', 'pages'], words: ['word', 'words'], changes: ['change', 'changes'], corrections: ['correction', 'corrections'] };
 const LIMIT = 20;
 const halfChip = half => half === 'held back' ? h('span', { class: 'chip s-parked', title: 'A page of the held-back half: shown to a person only. Nobody who improves an agent reads it.' }, 'held-back page')
   : h('span', { class: 'chip', title: 'A page of the tuning half: Claude may read it to improve the agents.' }, 'tuning page');
@@ -296,8 +302,14 @@ function dispute(group, reload) {
             h('p', { class: 'muted', style: { fontSize: '12.5px' } }, '"The page says this" means the page does describe a way down. "The agent is wrong" means these words are not a descent.'))
         : h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written ? c.written : (c.got === null || c.got === undefined ? 'nothing' : /length|rope|abseil \d/.test(c.what) ? `${c.got} m` : String(c.got))), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
       words,
-      d ? h('p', { class: 'ag-decided' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out' }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
-      h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)));
+      d ? h('p', { class: 'ag-decided' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out', corrected: `The right value is ${d.value}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+      h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)),
+      c.fact === 'stated' ? null : (() => {
+        const right = h('input', { class: 'inp', type: 'text', style: { maxWidth: '220px', flex: '0 1 220px', minWidth: '140px' }, placeholder: 'The right value', value: d?.verdict === 'corrected' ? String(d.value ?? '') : '', 'aria-label': `The right value for ${c.what}` });
+        return h('div', { class: 'vocab-act' }, h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Neither is right? Type what the page gives (for example V+/6a):'), right,
+          h('button', { class: `btn small${d?.verdict === 'corrected' ? ' primary' : ''}`, onclick: async e => { e.target.disabled = true;
+            try { await call('disputes.decide', { key: c.key, verdict: 'corrected', note: note.value, value: right.value }); toast(`Saved: ${c.route}, ${c.what}: the right value is ${right.value}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, 'Save the right value'));
+      })());
   });
   return h('article', { class: 'box vocab disp ag-card', tabindex: '-1', 'aria-label': `${c0.route}, ${c0.agent} agent` },
     h('div', { class: 'ag-card-top' }, chip(`${c0.agent} agent`, 'lang'), halfChip(c0.split === 'test' ? 'held back' : 'tuning'),
@@ -337,6 +349,43 @@ function proposal(p, v, reload) {
     h('div', { class: 'vocab-act' }, note, act('accept', 'Accept'), act('reject', 'Reject'), act('more_context', 'Ask for more'), again));
 }
 
+// ===================================================================== proposed changes to the route record
+function changeCard(c, reload) {
+  const d = c.decision;
+  const state = !d ? chip('waiting for you', 's-found') : d.decision === 'accept' ? chip('accepted', 's-captured') : d.decision === 'reject' ? chip('rejected', 's-failed') : chip('you asked for more', 's-found');
+  const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note: why, or what you want to know (needed to reject or to ask for more)', 'aria-label': `Note for ${c.title}` });
+  const act = (decision, label) => h('button', { class: 'btn small' + (decision === 'accept' ? ' primary' : ''), onclick: async () => {
+    try { await call('changes.decide', { id: c.id, decision, note: note.value }); toast(`Saved: ${c.title}: ${label.toLowerCase()}`); reload(); } catch (e) { toast(e.message, true); } } }, label);
+  return h('article', { class: 'box vocab ag-card', tabindex: '-1', 'aria-label': c.title },
+    h('div', { class: 'ag-card-top' }, c.safety ? chip('touches a safety fact', 's-failed') : chip('not a safety fact', ''), h('b', { class: 'ag-card-name' }, c.title), state),
+    h('dl', { class: 'kv ag-change' },
+      h('dt', {}, 'What you said'), h('dd', {}, c.asked),
+      h('dt', {}, 'What a page says'), h('dd', { class: 'disp-pass' }, c.page),
+      h('dt', {}, 'The record today'), h('dd', {}, c.today),
+      h('dt', {}, 'If you accept'), h('dd', {}, c.then),
+      h('dt', {}, 'What is built'), h('dd', {}, h('ul', { class: 'disp-ret' }, c.touches.map(t => h('li', {}, t))))),
+    d ? h('p', { class: 'ag-decided' }, `${d.decision === 'accept' ? 'Accepted' : d.decision === 'reject' ? 'Rejected' : 'More asked'} by ${d.actor?.name || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+    h('div', { class: 'vocab-act' }, note, act('accept', 'Accept: build it'), act('reject', 'Reject'), act('more_context', 'Ask for more')));
+}
+
+// ===================================================================== corrections made on live researches
+const showVal = v => v === null || v === undefined ? 'nothing' : typeof v === 'object' ? (v.value !== undefined && v.unit ? `${v.value} ${v.unit}` : v.value !== undefined ? String(v.value) : JSON.stringify(v)) : String(v);
+function correctionCard(c, reload) {
+  const d = c.decision;
+  const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note (optional): what the agent should have seen', 'aria-label': `Note for ${c.route}` });
+  const act = (use, label) => h('button', { class: 'btn small' + (d?.use === use ? ' primary' : ''), onclick: async () => {
+    try { await call('corrections.decide', { key: c.key, use, note: note.value }); toast(`Saved: ${c.route}, ${c.field}: ${label.toLowerCase()}`); reload(); } catch (e) { toast(e.message, true); } } }, label);
+  return h('article', { class: 'box vocab ag-card', tabindex: '-1', 'aria-label': `${c.route}, ${c.field}` },
+    h('div', { class: 'ag-card-top' }, chip(c.pitch ? `${c.field}, pitch ${c.pitch}` : c.field, 'lang'), h('b', { class: 'ag-card-name' }, c.route),
+      h('span', { class: 'muted mono' }, c.research || ''), !d ? chip('waiting for you', 's-found') : chip(d.use === 'tuning' ? 'a lesson' : 'not a lesson', d.use === 'tuning' ? 's-captured' : '')),
+    h('p', {}, 'You typed ', h('b', { class: 'mono' }, c.yours.map(showVal).join(' and ')), c.note ? `, with the note: ${c.note}` : '', '.'),
+    c.candidates.length ? h('div', {}, h('p', { class: 'muted', style: { fontSize: '12.5px' } }, 'What the sources gave for this field:'),
+      h('ul', { class: 'disp-ret' }, c.candidates.map(x => h('li', {}, h('b', { class: 'mono' }, showVal(x.value)), ` from ${x.source || 'a source'}`, x.quote ? h('span', { class: 'muted' }, ` · “${x.quote}”`) : null))))
+      : h('p', { class: 'muted' }, 'No source gave a value for this field.'),
+    d ? h('p', { class: 'ag-decided' }, `${d.use === 'tuning' ? 'Marked as a lesson' : 'Marked as particular to this route'} by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+    h('div', { class: 'vocab-act' }, note, act('tuning', 'A lesson for the agents'), act('not_a_lesson', 'Particular to this route')));
+}
+
 function hiddenCard(c, extra) {
   return h('article', { class: 'box ag-card', tabindex: '-1' }, h('div', { class: 'ag-card-top' }, halfChip(c.half), c.source ? h('span', { class: 'chip' }, c.source) : null, h('span', { class: 'mono muted' }, c.id), extra ? h('span', { class: 'muted' }, extra) : null),
     h('p', { class: 'muted' }, c.hidden));
@@ -365,6 +414,18 @@ async function load(queue, st, o) {
     const all = v.proposals.map(p => ({ id: p.id, p, state: v.waiting.includes(p.id) ? 'waiting' : 'done' }));
     const shownCards = st.state === 'all' ? all : all.filter(c => c.state === st.state);
     return { cards: shownCards.slice(st.offset, st.offset + LIMIT), shown: shownCards.length, counts: { waiting: v.waiting.length, done: all.length - v.waiting.length, all: all.length }, vocab: v };
+  }
+  if (queue === 'changes') {
+    const v = await call('changes.list', {});
+    const all = v.changes.map(c => ({ id: c.id, c, state: v.waiting.includes(c.id) ? 'waiting' : 'done' }));
+    const shownCards = st.state === 'all' ? all : all.filter(c => c.state === st.state);
+    return { cards: shownCards.slice(st.offset, st.offset + LIMIT), shown: shownCards.length, counts: { waiting: v.waiting.length, done: all.length - v.waiting.length, all: all.length } };
+  }
+  if (queue === 'corrections') {
+    const v = await call('corrections.list', {});
+    const all = v.corrections.map(c => ({ id: c.key, c, state: v.waiting.includes(c.key) ? 'waiting' : 'done' }));
+    const shownCards = st.state === 'all' ? all : all.filter(c => c.state === st.state);
+    return { cards: shownCards.slice(st.offset, st.offset + LIMIT), shown: shownCards.length, counts: { waiting: v.waiting.length, done: all.length - v.waiting.length, all: all.length } };
   }
   throw new Error(`no queue called ${queue}`);
 }
@@ -403,7 +464,8 @@ export async function renderQueue({ main, queue, overview, query, isCurrent }) {
     if (keepScroll) center.scrollTop = y;
   };
   const card = c => queue === 'facts' ? factsCard(c, ctx) : queue === 'pages' ? pagesCard(c, ctx) : queue === 'grades' ? gradesCard(c, ctx, meta)
-    : queue === 'prose' ? proseCard(c, ctx) : queue === 'answers' ? dispute(c.group, () => reload()) : proposal(c.p, meta.vocab, () => reload());
+    : queue === 'prose' ? proseCard(c, ctx) : queue === 'answers' ? dispute(c.group, () => reload())
+    : queue === 'changes' ? changeCard(c.c, () => reload()) : queue === 'corrections' ? correctionCard(c.c, () => reload()) : proposal(c.p, meta.vocab, () => reload());
   function add(r) {
     const nodes = r.cards.map(card);
     cards.push(...nodes);

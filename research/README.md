@@ -867,6 +867,32 @@ window.
 - Large files are read through a cache keyed on the files' size and time. Tests:
   `research/tests/test_training.py` (invented pages only).
 
+### Proposed changes to the record, and corrections from live work (`research/proposals.py`)
+
+Two more queues on the Agents screen, both settled by a person only.
+
+- **Changes to the route record** (`#/agents/changes`, `changes.list`, `changes.decide`).
+  What a record can hold is never changed on an agent's or a tuner's say. A gap a page
+  shows is written into `proposals.CHANGES` with the person's own words, the words of a
+  page, what the record holds today, what it would hold and what would be built; the
+  person accepts, rejects or asks for more (a note is needed to say no). An accepted
+  change is then built by a code change (`python -m research.proposals` prints the
+  decisions). The first four, from Michel's comments of 2026-12-06: a route nobody has
+  climbed ("Proyecto"), a number the page calls approximate ("circa 7"), a descent with
+  two ways down, and terrain words (slab, overhanging...).
+- **Corrections** (`#/agents/corrections`, `corrections.list`, `corrections.decide`).
+  When the person types a value over the sources' candidates in Review, the field is
+  listed with what the sources gave, and the person says whether it is a lesson for the
+  agents or particular to that route. Confirmed lessons (`proposals.tuning_cases()`,
+  `_gold/live-cases.json`) are tuning material only: the tuner reads them, no gate ever
+  scores them and they are never written into a gold file, so the held-back half stays
+  clean although the three researches' areas are excluded from gold.
+- **The right value on a test answer** (`disputes.decide` verdict `corrected`, with
+  `value`): when neither the agent nor the gold is right ("V+/6a, not just V+") the gold
+  takes the typed value and the agent's answer is scored as a wrong value, not as an
+  invented one.
+- Tests: `research/tests/test_proposals.py`.
+
 ### Reddit through its public archive (`search.arctic_backend`)
 
 reddit.com refuses crawlers and a web search for `site:reddit.com` returns other sites, so

@@ -33,11 +33,12 @@ def list_(actor):
         params={"type": "object", "additionalProperties": False, "required": ["key", "verdict"],
                 "properties": {"key": {"type": "string", "minLength": 5},
                                "verdict": {"enum": list(evaldisputes.VERDICTS)},
-                               "note": {"type": "string"}}})
-def decide(actor, key, verdict, note=None):
+                               "note": {"type": "string"},
+                               "value": {"description": "with verdict corrected: the value the page gives, as you would write it", "type": ["string", "number"]}}})
+def decide(actor, key, verdict, note=None, value=None):
     require_human(actor, "judging a disputed test answer")
     try:
-        return evaldisputes.decide(actor, key, verdict, note)
+        return evaldisputes.decide(actor, key, verdict, note, value)
     except evaldisputes.DisputeError as e:
         raise ActionError(str(e)) from e
 

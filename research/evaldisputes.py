@@ -13,6 +13,8 @@ Each such case is listed here with the passage of the page, and a person gives a
     agent_right   the gold takes the agent's answer; every later answer must hold it too
                   (a miss in the gold becomes a standing check)
     gold_right    the gold stands; the case stays a failure
+    corrected     neither is right ("V+/6a, not just V+"): the gold takes the value the
+                  person types, and the agent's answer is then scored as a wrong value
     leave_out     the page is arguable there; the fact is no longer scored
 
 Until a person decides, a case counts against the agent exactly as before: nothing is
@@ -43,6 +45,7 @@ VERDICTS = {
     "agent_right": "The page says this for this route: the gold takes the agent's answer",
     "gold_right": "The agent is wrong: the gold stands",
     "leave_out": "The page is arguable here: do not score this fact",
+    "corrected": "Neither is right: the gold takes the value you type",
 }
 AROUND = 320
 SECTION = 1200      # of a descent section shown when the agent returned nothing to quote
@@ -81,6 +84,8 @@ def amended(agent: str, items: list[dict]) -> list[dict]:
         return items
     by_item: dict[str, dict] = {}
     for (_, item_id, route, fact), v in decided:
+        if v["verdict"] == "corrected":     # the gold takes the typed value: the agent's own answer is then scored as wrong
+            v = {**v, "verdict": "agent_right", "got": v.get("value")}
         by_item.setdefault(item_id, {})[(route, fact)] = v
     mod = scorer(agent)
     return [{**it, "expected": mod.amend(it["expected"], by_item[it["id"]])} if it["id"] in by_item else it for it in items]
@@ -180,7 +185,24 @@ def waiting() -> list[str]:
     return [c["key"] for c in listing()["cases"] if not c["decision"]]
 
 
-def decide(actor: dict, key_: str, verdict: str, note: str | None = None) -> dict:
+def _typed_value(fact: str, value):
+    """The value a person typed, as the gold holds that fact: a number for sizes and
+    descent numbers, the grade as written otherwise."""
+    text = str(value if value is not None else "").strip()
+    if not text:
+        raise DisputeError("type the value the page gives")
+    if fact == "stated":
+        raise DisputeError("a typed value does not fit this question: choose one of the other answers")
+    if fact in ("length", "pitches", "abseil_count", "rope_length_m") or fact.startswith("abseil "):
+        try:
+            n = float(text.replace(",", ".").removesuffix("m").strip())
+        except ValueError:
+            raise DisputeError(f"{fact_words(fact)} is a number: type it without words") from None
+        return int(n) if n == int(n) else n
+    return text
+
+
+def decide(actor: dict, key_: str, verdict: str, note: str | None = None, value=None) -> dict:
     if verdict not in VERDICTS:
         raise DisputeError(f"verdict must be one of {', '.join(VERDICTS)}")
     note = (note or "").strip()
@@ -189,10 +211,13 @@ def decide(actor: dict, key_: str, verdict: str, note: str | None = None) -> dic
     case = next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
     if case is None:
         raise DisputeError(f"no such case in the latest runs: {key_}")
+    right = _typed_value(case["fact"], value) if verdict == "corrected" else None
     doc = load()
     doc[key_] = {"verdict": verdict, "note": note or None, "by": actor.get("name"),
                  "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                  "agent": case["agent"], "gold": case["gold"], "got": case["got"], "quote": case["quote"]}
+    if verdict == "corrected":
+        doc[key_]["value"] = right
     store.write_json(STORE, doc)
     return {"key": key_, **doc[key_], "waiting": len(waiting())}
 

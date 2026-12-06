@@ -298,5 +298,19 @@
   ],
   "training.prose_approve": [
     "human"
+  ],
+  "changes.list": [
+    "human",
+    "agent"
+  ],
+  "changes.decide": [
+    "human"
+  ],
+  "corrections.list": [
+    "human",
+    "agent"
+  ],
+  "corrections.decide": [
+    "human"
   ]
 }

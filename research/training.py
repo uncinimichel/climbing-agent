@@ -71,6 +71,10 @@ QUEUES = {
     "prose": {"title": "Approve drafts for {n} prose page{s}", "unit": "pages", "one": "page",
               "opens": ["extraction", "description", "grades", "sizes"],
               "next": "Run the gold build so the approved pages join the gold: agent/.venv/bin/python research/agents/extraction/build_gold.py"},
+    "changes": {"title": "Decide on {n} proposed change{s} to the route record", "unit": "changes", "one": "change", "opens": [],
+                "next": "An accepted change is built with a code change: python -m research.proposals prints what has been decided."},
+    "corrections": {"title": "Say whether {n} correction{s} of yours should teach the agents", "unit": "corrections", "one": "correction", "opens": [],
+                    "next": "Corrections you type while reviewing a research appear here. Confirmed lessons are tuning material only: no gate ever scores them."},
     "words": {"title": "Decide on {n} proposed climbing word{s}", "unit": "words", "one": "word", "opens": ["vocabulary"],
               "next": "An accepted word enters the dictionary with a code change: python -m research.vocabulary prints what has been decided."},
 }
@@ -272,6 +276,14 @@ def counts() -> dict:
     out["prose"] = {"waiting": prose.count("waiting"), "done": prose.count("done"), "all": len(prose)}
     v = vocabulary.listing()
     out["words"] = {"waiting": len(v["waiting"]), "done": len(v["proposals"]) - len(v["waiting"]), "all": len(v["proposals"])}
+    from research import proposals
+    ch = proposals.changes()
+    out["changes"] = {"waiting": len(ch["waiting"]), "done": len(ch["changes"]) - len(ch["waiting"]), "all": len(ch["changes"])}
+    try:
+        co = proposals.corrections()
+        out["corrections"] = {"waiting": len(co["waiting"]), "done": len(co["corrections"]) - len(co["waiting"]), "all": len(co["corrections"])}
+    except Exception as e:      # a broken draft must not take the screen down
+        out["corrections"] = {"waiting": 0, "done": 0, "all": 0, "error": f"{type(e).__name__}: {e}"}
     return out
 
 

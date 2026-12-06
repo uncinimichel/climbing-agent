@@ -106,8 +106,9 @@ function waitingRows(o) {
   if (!rows.length) return [h('p', { class: 'empty' }, 'Nothing waits for you. The agents below show what Claude is working on.')];
   const max = Math.max(1, ...rows.map(q => q.count));
   return rows.map(q => h('a', { class: 'ibr ag-ibr', href: q.route },
-    h('span', { class: 'stage' }, 'gold'),
-    h('div', {}, h('div', { class: 't' }, q.title), h('div', { class: 'd' }, q.opens.length ? `Opens: the gate${q.opens.length === 1 ? '' : 's'} of ${q.opens.join(', ')}` : 'Opens: no gate directly'),
+    h('span', { class: 'stage' }, q.id === 'changes' ? 'record' : q.id === 'corrections' ? 'tuning' : 'gold'),
+    h('div', {}, h('div', { class: 't' }, q.title), h('div', { class: 'd' }, q.opens.length ? `Opens: the gate${q.opens.length === 1 ? '' : 's'} of ${q.opens.join(', ')}`
+      : q.id === 'changes' ? 'Lets the record hold what pages say and it cannot hold today' : q.id === 'corrections' ? 'Gives Claude real mistakes to tune the agents on' : 'Opens: no gate directly'),
       q.error ? h('div', { class: 'd', style: { color: 'var(--conf)' } }, `Could not be read: ${q.error}`) : null),
     h('div', { class: 'unb' }, h('span', { class: 'n' }, String(q.count), h('small', {}, q.unit)), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * q.count / max)}%` } }))),
     h('div', { class: 'who' }, h('b', {}, 'Only you'), h('span', {}, q.all ? `${q.done} of ${q.all} done` : ''))));

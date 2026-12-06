@@ -1,0 +1,198 @@
+"""Two things a person settles on the Agents screen, beside the gold queues.
+
+1. PROPOSED CHANGES to what a route record can hold. A change to the record is never made
+   on an agent's or a tuner's own say (the owner's rule): it is written here as a proposal,
+   with the words of the page that showed the gap, what the record holds today and what it
+   would hold, and the person accepts it, rejects it or asks for more. An accepted change
+   is then built by a code change; `python -m research.proposals` prints what was decided.
+
+2. CORRECTIONS made while working on a research (Michel, 2026-12-06: corrections on live
+   researches become tuning cases, never test pages). When the person types a value over
+   what the sources' candidates held, that is a place where an agent or the gold was not
+   good enough. Each one is listed and the person says whether it is a lesson for the
+   agents ("use for tuning") or particular to that route ("not a lesson"). Confirmed
+   cases are tuning material only: whoever tunes an agent reads them, no gate ever scores
+   them, so the held-back half stays clean and the research's own area stays out of it.
+
+    changes()                    the proposals with the decision on each
+    decide_change(actor, ...)    human only
+    corrections()                typed-over values of every research, with the decision
+    decide_correction(actor,...) human only
+    tuning_cases()               the confirmed lessons, for the tuner
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from research.core import store
+
+CHANGES_FILE = "_proposals/changes.json"
+CORRECTIONS_FILE = "_gold/live-cases.json"
+DECISIONS = {"accept": "Accept: build it", "reject": "Reject", "more_context": "Ask for more"}
+USES = {"tuning": "A lesson for the agents: use it for tuning", "not_a_lesson": "Particular to this route: not a lesson"}
+MIN_NOTE = 5
+
+# Each proposal: what you said, what the page shows, what the record holds today and would
+# hold, what changes for agents and screens, and whether it touches a safety fact.
+CHANGES = [
+    {"id": "project",
+     "title": "A route nobody has climbed yet (\"Proyecto\")",
+     "asked": "Michel, 2026-12-06, on a Costa Blanca sector table: \"Proyecto is project, which means that someone has created this route but it is a project because no one has climbed it yet, so leave it as project: it is a climbing term\".",
+     "page": "A row of a route table reads: 12. Proyecto ... 8a?",
+     "today": "The grade field holds only a grade. The agent either drops the row or records \"8a\" as if the route had been climbed and graded.",
+     "then": "The route gets status: project, with the page's word (\"Proyecto\", \"project\", \"projet\", \"progetto\", \"Projekt\") and its quote. A grade printed beside it is kept as a proposed grade, apart from the grade field, and is never used as the route's grade.",
+     "touches": ["the route record (one new field)", "the description agent (it returns the word)", "the data dictionary (a new value: project)", "the review screen (a \"project\" mark)"],
+     "safety": False},
+    {"id": "approximate",
+     "title": "A number the page says is approximate (\"circa 7 pitches\")",
+     "asked": "Michel, 2026-12-06: \"circa, so it says 7 but it is not sure, so we should keep the circa or a symbol to identify that\".",
+     "page": "\"circa 7 tiri\", \"ca. 250 m\", \"about 45 minutes\", \"env. 30 m\"",
+     "today": "The record holds 7, 250, 45 and 30 as if the page were exact. The word beside the number is only in the quote.",
+     "then": "Every number (length, heights, pitch count, pitch length, approach time, abseil length, rope length) can carry approximate, set by code when one of a fixed list of words stands right beside the number in its quote (circa, ca., about, approx., roughly, env., environ, etwa, unos, casi, quasi, ~). No agent decides it. Screens show \"about 7\". For an abseil or a rope length the mark is shown in the safety check and is never dropped.",
+     "touches": ["the route record (one optional mark on number fields)", "the extract checks (code sets the mark)", "the review, safety-check and published pages (\"about\")", "no agent prompt"],
+     "safety": True},
+    {"id": "descent-options",
+     "title": "A descent with two ways down, each with its own numbers",
+     "asked": "Michel, 2026-12-06: \"2 rápeles or 1 of 50 m, that is what I get from the website\".",
+     "page": "\"en 2 rápeles en la misma vía, o en un rápel de 50 m justo justo\"; \"5 abseils on the Jean Aubert route ... or descend in 4 raps from there\"",
+     "today": "The descent holds one abseil count, one rope length and one list of abseils. With two ways down the agent leaves the numbers empty (which is safe) and they are lost; the gold was written with the first way's numbers.",
+     "then": "The descent can hold options: each way down in the page's words with its own abseil count, rope length and abseils, each number with its quote. When the page gives a choice, the numbers live inside the options and the top-level numbers stay empty. Nothing is merged or chosen by code: the safety check shows every option and you decide.",
+     "touches": ["the route record (descent.options)", "the descent agent and its checks (zero tolerance holds for each option)", "the descent gold and scorer", "the review and safety-check screens"],
+     "safety": True},
+    {"id": "terrain",
+     "title": "Terrain words: slab, overhanging, crack, chimney...",
+     "asked": "Michel, 2026-12-06: \"it also mentions leggermente inclinato, that means more slab, which is a nice thing to capture ... you have stuff like slab, overhanging and what else\".",
+     "page": "\"placca leggermente inclinata\", \"dalle compacte\", \"overhanging crack\", \"Kamin\"",
+     "today": "The description agent already copies each pitch's description in the page's words. Nothing reads the terrain out of it, so routes cannot be filtered by it.",
+     "then": "Code tags the route's and each pitch's description with terrain codes from a word catalogue in five languages (slab, wall, overhang, roof, crack, chimney, corner, arete, ridge), the way hazards and aspects are tagged today: a tag is a filter, never a claim, and unknown words stay untagged. The data dictionary's feature family is used; a code it lacks is proposed as a word on this screen first.",
+     "touches": ["a new word catalogue (code, with tests)", "the route record (tags beside descriptions)", "the review filters", "no new agent, no agent prompt"],
+     "safety": False},
+]
+
+
+class ProposalError(Exception):
+    pass
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# --- proposed changes --------------------------------------------------------------
+
+def _changes_doc() -> dict:
+    return store.read_json(CHANGES_FILE) if store.exists(CHANGES_FILE) else {"decisions": {}, "history": []}
+
+
+def changes() -> dict:
+    dec = _changes_doc()["decisions"]
+    rows = [{**c, "decision": dec.get(c["id"])} for c in CHANGES]
+    waiting = [r["id"] for r in rows if not r["decision"] or r["decision"]["decision"] == "more_context" and r["decision"].get("answered")]
+    return {"changes": rows, "waiting": waiting, "decisions": DECISIONS, "where": CHANGES_FILE,
+            "accepted": [r["id"] for r in rows if r["decision"] and r["decision"]["decision"] == "accept"]}
+
+
+def decide_change(actor: dict, id_: str, decision: str, note: str | None = None) -> dict:
+    if id_ not in {c["id"] for c in CHANGES}:
+        raise ProposalError(f"no proposed change called {id_!r}")
+    if decision not in DECISIONS:
+        raise ProposalError(f"decision must be one of {', '.join(DECISIONS)}")
+    note = (note or "").strip()
+    if decision != "accept" and len(note) < MIN_NOTE:
+        raise ProposalError("say in a few words why, or what you want to know")
+    doc = _changes_doc()
+    entry = {"decision": decision, "note": note or None, "actor": actor, "at": _now()}
+    doc["decisions"][id_] = entry
+    doc["history"].append({"id": id_, **entry})
+    store.write_json(CHANGES_FILE, doc)
+    return {"id": id_, **entry, "waiting": changes()["waiting"]}
+
+
+# --- corrections made on live researches ----------------------------------------------
+
+def _typed(values) -> list:
+    """The values of a decision the person typed (review._typed marks them)."""
+    return [v for v in values or [] if isinstance(v, dict) and v.get("entered_by_curator")]
+
+
+def _decision_files() -> list[str]:
+    return sorted(k for k in store.list_keys("research") if k.endswith(".decisions.json") and "/draft/" in k)
+
+
+def _candidates(draft: dict | None, field: str, pitch) -> list[dict]:
+    """What the sources held for this field: each candidate's value, its site and its quote."""
+    from research.stages import review
+    if not draft:
+        return []
+    try:
+        df = review.draft_field(draft, field, pitch)
+    except LookupError:
+        return []
+    out = []
+    for c in df.get("candidates") or []:
+        rec = c.get("record") or ""
+        site = rec.split("/extract/", 1)[1].split("/", 1)[0] if "/extract/" in rec else None
+        ev = review.evidence_of(c.get("original"))
+        out.append({"value": c.get("value"), "source": site, "record": rec,
+                    "quote": next((e.get("quote") for e in ev or [] if e.get("quote")), None)})
+    return out
+
+
+def corrections() -> dict:
+    """Every field of every research where the person typed a value (review.decide with
+    choice "type", or a typed value among "several"), beside what the sources' candidates
+    held, with the decision on whether it is a lesson."""
+    doc = store.read_json(CORRECTIONS_FILE) if store.exists(CORRECTIONS_FILE) else {}
+    rows = []
+    for k in _decision_files():
+        dec = store.read_json(k)
+        fields = dec.get("fields") if isinstance(dec, dict) else None
+        if not isinstance(fields, dict):
+            continue
+        draft_key = dec.get("draft")
+        draft = store.read_json(draft_key) if draft_key and store.exists(draft_key) else None
+        for target, d in fields.items():
+            if not isinstance(d, dict) or d.get("choice") not in ("type", "several"):
+                continue
+            typed = _typed(d.get("values"))
+            if not typed:
+                continue
+            key = f"{k}|{target}"
+            rows.append({"key": key, "research": dec.get("research_id"), "draft": draft_key,
+                         "route": (draft or {}).get("route") or (draft_key or "").rsplit("/", 1)[-1].removesuffix(".json"),
+                         "crag": (draft or {}).get("crag"),
+                         "field": d.get("field"), "pitch": d.get("pitch"),
+                         "yours": [v.get("value") for v in typed], "note": d.get("note"),
+                         "by": (d.get("actor") or {}).get("name"), "at": d.get("at"),
+                         "candidates": _candidates(draft, d.get("field"), d.get("pitch")),
+                         "decision": doc.get(key)})
+    rows.sort(key=lambda r: r["at"] or "", reverse=True)
+    return {"corrections": rows, "waiting": [r["key"] for r in rows if not r["decision"]], "uses": USES, "where": CORRECTIONS_FILE}
+
+
+def decide_correction(actor: dict, key: str, use: str, note: str | None = None) -> dict:
+    if use not in USES:
+        raise ProposalError(f"use must be one of {', '.join(USES)}")
+    row = next((r for r in corrections()["corrections"] if r["key"] == key), None)
+    if row is None:
+        raise ProposalError(f"no such correction: {key}")
+    doc = store.read_json(CORRECTIONS_FILE) if store.exists(CORRECTIONS_FILE) else {}
+    doc[key] = {"use": use, "note": (note or "").strip() or None, "by": actor.get("name"), "at": _now(),
+                "research": row["research"], "route": row["route"], "field": row["field"], "pitch": row["pitch"],
+                "yours": row["yours"], "candidates": row["candidates"]}
+    store.write_json(CORRECTIONS_FILE, doc)
+    return {"key": key, **doc[key], "waiting": len(corrections()["waiting"])}
+
+
+def tuning_cases() -> list[dict]:
+    """The lessons a person confirmed: tuning material only, never scored by a gate."""
+    doc = store.read_json(CORRECTIONS_FILE) if store.exists(CORRECTIONS_FILE) else {}
+    return [{"key": k, **v} for k, v in doc.items() if v.get("use") == "tuning"]
+
+
+if __name__ == "__main__":
+    import json
+    c = changes()
+    print(json.dumps({"changes": {r["id"]: (r["decision"] or {}).get("decision") for r in c["changes"]},
+                      "notes": {r["id"]: r["decision"].get("note") for r in c["changes"] if r["decision"] and r["decision"].get("note")},
+                      "tuning_cases": tuning_cases()}, indent=1, ensure_ascii=False))
