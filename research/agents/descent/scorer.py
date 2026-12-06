@@ -94,24 +94,88 @@ def coordinate_marks(expected: dict, got: list[float]) -> tuple[dict, bool]:
     return m, hard
 
 
+def _numbers(expected: dict, d) -> tuple[dict, dict, dict]:
+    """(what the agent returned, what the gold states, the field behind each returned
+    number), keyed "abseil_count", "rope_length_m", "abseil <n>". Keys a person called
+    arguable (expected "unscored") are left out of both."""
+    d = d or {}
+    got = {"abseil_count": _base._val(d.get("abseil_count")), "rope_length_m": metres(d.get("rope_length"))}
+    fields = {"abseil_count": d.get("abseil_count"), "rope_length_m": d.get("rope_length")}
+    for a in d.get("abseils") or []:
+        got[f"abseil {a.get('number')}"] = metres(a.get("length"))
+        fields[f"abseil {a.get('number')}"] = a.get("length")
+    gold = {"abseil_count": expected.get("abseil_count"), "rope_length_m": expected.get("rope_length_m")}
+    gold.update({f"abseil {n}": v for n, v in (expected.get("abseils") or {}).items()})
+    for k in expected.get("unscored") or []:
+        got.pop(k, None)
+        gold.pop(k, None)
+    return got, gold, fields
+
+
+def disputes(expected: dict, output) -> list[dict]:
+    """Where the agent and the gold disagree on a zero-tolerance descent mark, for a person
+    to judge: a descent number that differs, is missing or stands where the gold has none
+    (validated gold only), and a descent returned on a page the gold says never mentions
+    one. [{"route", "fact", "gold", "got", "quote"}]; `fact` is a number's key or "stated"."""
+    rec = record_for(expected, output)
+    d = (rec or {}).get("descent")
+    out = []
+    off = set(expected.get("unscored") or [])
+    if expected.get("stated") is False and quotes(d) and "stated" not in off:
+        out.append({"route": expected.get("route"), "fact": "stated", "gold": False, "got": True, "quote": quotes(d)[0]})
+    if expected.get("validated"):
+        got, gold, fields = _numbers(expected, d)
+        for k in sorted(set(got) | set(gold)):
+            if got.get(k) != gold.get(k):
+                q = next((e.get("quote") for e in (fields.get(k) or {}).get("evidence") or [] if e.get("quote")), None)
+                out.append({"route": expected.get("route"), "fact": k, "gold": gold.get(k), "got": got.get(k), "quote": q})
+    return out
+
+
+def amend(expected: dict, verdicts: dict) -> dict:
+    """The gold after a person's verdicts ({(route name normalised, fact): {"verdict",
+    "got"}}). "agent_right": the gold takes the agent's answer (a number, or none);
+    "leave_out": the fact is arguable and no longer scored; "gold_right" changes nothing."""
+    e = {**expected}
+    for (route, fact), v in verdicts.items():
+        if route != _base.norm(expected.get("route")):
+            continue
+        if v["verdict"] == "leave_out":
+            e["unscored"] = sorted(set(e.get("unscored") or []) | {fact})
+        elif v["verdict"] == "agent_right":
+            if fact == "stated":
+                e["stated"] = None                     # the page does mention a descent: not judged
+            elif fact.startswith("abseil "):
+                ab = {**(e.get("abseils") or {})}
+                n = fact.split(" ", 1)[1]
+                if v["got"] is None:
+                    ab.pop(n, None)
+                else:
+                    ab[n] = v["got"]
+                e["abseils"] = ab
+            else:
+                e[fact] = v["got"]
+    return e
+
+
+norm = _base.norm
+
+
 def score(expected: dict, output) -> dict:
     rec = record_for(expected, output)
     d = (rec or {}).get("descent")
     q = quotes(d)
     m, hard = {}, bool(rec and _base.descent_problems(rec))
+    off = set(expected.get("unscored") or [])
     if expected.get("stated") is True:
         m["found"] = 1.0 if q else 0.0
         if q and expected.get("section"):
             sec = ws(expected["section"])
             m["in_section"] = sum(1 for x in q if x in sec) / len(q)
-    elif expected.get("stated") is False:
+    elif expected.get("stated") is False and "stated" not in off:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("validated"):
-        got = {"abseil_count": _base._val((d or {}).get("abseil_count")), "rope_length_m": metres((d or {}).get("rope_length"))}
-        for a in (d or {}).get("abseils") or []:
-            got[f"abseil {a.get('number')}"] = metres(a.get("length"))
-        gold = {"abseil_count": expected.get("abseil_count"), "rope_length_m": expected.get("rope_length_m")}
-        gold.update({f"abseil {n}": v for n, v in (expected.get("abseils") or {}).items()})
+        got, gold, _ = _numbers(expected, d)
         stated_n = [k for k, v in gold.items() if v is not None]
         if stated_n:
             m["numbers"] = sum(1 for k in stated_n if got.get(k) == gold[k]) / len(stated_n)

@@ -139,6 +139,13 @@ def inbox(actor, research_id):
                            "those words in the data dictionary and on the public vocabulary page",
                            "vocabulary.decide", {"blocks": False}))
 
+    from research import evaldisputes
+    cases = evaldisputes.waiting()
+    if cases:   # shared too: an agent's gate stays closed until a person has judged these
+        items.append(_item("rules", "test_answers_to_judge", "Test answers only a person can judge", cases,
+                           "the gates of the grades, sizes and descent agents (each case counts as a failure until judged)",
+                           "disputes.decide", {"blocks": False}))
+
     to_review, ready = _drafts(rid, actor)
     if to_review:
         items.append(_item("review", "drafts_to_review", "Drafts with open decisions", [k for k, _ in to_review],

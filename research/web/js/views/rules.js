@@ -68,6 +68,33 @@ function proposal(p, v, redraw) {
     h('div', { class: 'vocab-act' }, note, act('accept', 'Accept'), act('reject', 'Reject'), act('more_context', 'Ask for more'), again));
 }
 
+// disputed test answers of one page and route: what the agent returned, what the gold holds,
+// the page's words around the quote, and the person's verdict on each
+const VERDICT_BTN = [['agent_right', 'The page says this'], ['gold_right', 'The agent is wrong'], ['leave_out', 'Arguable, leave out']];
+const shown = v => v === null || v === undefined ? 'nothing' : v === true ? 'a descent' : v === false ? 'no descent' : String(v);
+function dispute(group, redraw) {
+  const c0 = group[0];
+  let lastQuote = null;
+  const rows = group.map(c => {
+    const d = c.decision;
+    const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note (needed to leave it out)', 'aria-label': `note for ${c.what}` });
+    const act = ([verdict, label]) => h('button', { class: `btn small${d?.verdict === verdict ? ' primary' : ''}`, onclick: async e => { e.target.disabled = true;
+      try { await call('disputes.decide', { key: c.key, verdict, note: note.value }); toast(`${c.route}, ${c.what}: recorded`); redraw(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, label);
+    const same = c.quote && c.quote === lastQuote; lastQuote = c.quote;
+    const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
+      : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
+    return h('div', { class: 'disp-row' },
+      h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written || shown(c.got)), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
+      words,
+      d ? h('p', { class: 'note' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out' }[d.verdict]}: decided by ${d.by || '?'} on ${(d.at || '').slice(0, 10)}${d.note ? ': ' + d.note : ''}.`) : null,
+      h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)));
+  });
+  return h('div', { class: 'box vocab disp' },
+    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(`${c0.agent} agent`, 'lang'), chip(c0.split === 'test' ? 'held-back page' : 'tuning page', c0.split === 'test' ? 's-parked' : ''),
+      h('b', {}, c0.route), c0.url ? ext(c0.url, 'open the page') : null, h('span', { class: 'muted mono', style: { fontSize: '11.5px' } }, `${c0.item} · ${c0.source || ''}`)),
+    rows);
+}
+
 export async function render({ main, query }) {
   const redraw = () => { clear(main); render({ main, query }); };
   const r = await call('web.rules', {});
@@ -97,6 +124,19 @@ export async function render({ main, query }) {
     if (rows.length) block('vocabulary', `Proposed words · ${v.waiting.length} waiting for you`,
       `Words the app recognises on pages that are not in the data dictionary yet. An independent agent searched the web for each one and reports what it found; it decides nothing. It reads search results, not the pages, so each passage is what the search showed: follow the link to read the page. You accept, reject, or ask for more with a note (the agent reads your note on its next look). ${v.gate_open ? '' : 'The agent has not passed its eval yet (' + (v.gate_reason || '') + '), so read its reports with that in mind. '}(${v.where})`,
       h('div', {}, rows.map(x => x.node)), rows); }
+
+  // 0b. test answers only a person can judge
+  { const v = r.disputes || { cases: [], waiting: 0, by_agent: {} };
+    const groups = new Map();
+    for (const c of v.cases) { const k = `${c.agent}|${c.item}|${c.route}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+    const sorted = [...groups.values()].sort((a, b) => Number(a.every(c => c.decision)) - Number(b.every(c => c.decision)));
+    const rows = sorted.map(g => ({ node: dispute(g, redraw), text: `test answer judge ${g[0].agent} ${g[0].route} ${g[0].item} ${g.map(c => c.what).join(' ')}`.toLowerCase() }));
+    const again = h('button', { class: 'btn small', onclick: async e => { e.target.disabled = true; e.target.textContent = 'Scoring…';
+      try { const out = await call('disputes.rescore', {}); toast(Object.entries(out).map(([k, x]) => `${k}: ${x.status}`).join(' · ')); redraw(); } catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = 'Score the stored runs again'; } } }, 'Score the stored runs again');
+    const per = Object.entries(v.by_agent).map(([a, n]) => `${a} ${n.waiting}`).join(', ');
+    if (rows.length) block('disputes', `Test answers to judge · ${v.waiting} waiting for you`,
+      `Some pass marks allow no mistake: an agent must never return a grade, a size or a descent number the gold does not hold. Every value an agent keeps already has its quote on the page, so when the gold is silent or differs, code cannot tell whether the gold forgot it or the agent put it on the wrong route or pitch. Each case shows the page's words with the agent's quote marked. "The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent. Waiting: ${per}.${v.error ? ' Could not be read: ' + v.error : ''} (${v.where || ''})`,
+      h('div', {}, h('div', { class: 'row', style: { marginBottom: '8px' } }, again, h('span', { class: 'muted', style: { fontSize: '12px' } }, 'No agent is called: the answers already stored are scored against the gold with your verdicts.')), rows.map(x => x.node)), rows); }
 
   // 1. hard rules
   { const t = table(['Rule', 'What it means', 'Where it is enforced'], r.hard_rules.map(x => ({

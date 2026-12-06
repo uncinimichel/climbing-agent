@@ -655,3 +655,5 @@ button.av{border:0;cursor:pointer}
 .vocab-report{border-left:2px solid var(--line-2);padding:2px 0 2px 12px;margin:8px 0}
 .vocab-src{margin:6px 0 0;padding-left:18px;font-size:12.5px}.vocab-src li{margin:4px 0;overflow-wrap:anywhere}
 .vocab-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.vocab-act .inp{flex:1;min-width:260px}
+.disp-row{border-top:1px solid var(--line-2);padding:10px 0 4px;margin-top:10px}
+.disp-pass{font-size:13px;line-height:1.55;border-left:2px solid var(--line-2);padding:2px 0 2px 12px;overflow-wrap:anywhere}

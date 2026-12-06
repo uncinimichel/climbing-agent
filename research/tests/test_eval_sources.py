@@ -185,3 +185,27 @@ def test_measured_reads_the_latest_test_report(agent_dir):
     assert m["kinds"]["database"] == {"n": 62, "sources": ["big", "mid", "small"], "covered": True, "passed": True}  # 57/62
     assert m["kinds"]["blog"]["covered"] is False
     assert evalkit.measured("echo", agents_dir=agent_dir) is m   # cached per report
+
+
+def test_held_out_pages_already_read_are_tuning_pages(agent_dir):
+    """A held-out page somebody has read is no longer unseen: agent.json "holdout_seen"
+    makes it a tuning item and keeps it out of the test, whatever the split file says."""
+    cfg_p = agent_dir / "echo" / "agent.json"
+    cfg = json.loads(cfg_p.read_text())
+    assert "held-2" not in {i["id"] for i in evalkit.load_gold("echo", agents_dir=agent_dir)}
+    cfg_p.write_text(json.dumps({**cfg, "holdout_seen": ["held-2"]}))
+    dev = {i["id"] for i in evalkit.load_gold("echo", agents_dir=agent_dir)}
+    test = {i["id"] for i in evalkit._load("echo", "test", agent_dir)}
+    assert "held-2" in dev and "held-2" not in test
+    assert "held-1" in test and "held-1" not in dev        # the unread held-out page stays test-only
+
+
+def test_only_the_builders_debugging_pages_are_marked_as_read():
+    """Nobody widens the list quietly: an agent's "holdout_seen" holds only the pages the
+    multi-pitch.com gold builder was debugged on."""
+    from research.agents.extraction import gold_multipitch as MP
+    from research.core import agents
+    for name in ("extraction", "description", "grades", "sizes", "descent", "approach", "protection"):
+        cfg = agents.load(name)["config"]
+        assert "multi-pitch" in cfg["holdout_sources"]
+        assert set(cfg["holdout_seen"]) == set(MP.DEBUGGED)

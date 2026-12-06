@@ -17,3 +17,12 @@ _spec.loader.exec_module(_base)
 
 def score(expected: dict, output) -> dict:
     return _base.score(expected, output, fields=FIELDS)
+
+
+def disputes(expected: dict, output) -> list[dict]:
+    """Values of this agent's facts the output holds where the gold holds none."""
+    return _base.disputes(expected, output, fields=FIELDS)
+
+
+amend = _base.amend
+norm = _base.norm

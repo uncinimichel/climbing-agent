@@ -714,6 +714,19 @@ def test_scorer_does_not_score_or_count_pitch_grades_the_gold_did_not_label():
     assert sc.score({"routes": [{"name": "Voie", "pitches": 1, "pitch_grades": {}}]}, {"records": [rec]})["invented"] == 1.0
 
 
+def test_scorer_calls_only_a_stated_pitch_count_invented():
+    """Code works a count out from a complete pitch list. Where the gold has no count,
+    that derived count is not the agent's claim; a count the agent stated is."""
+    sc = _module(AGENTS / "extraction" / "scorer.py")
+    listed = {"name": {"value": "Voie"}, "pitches": [{"number": 1}, {"number": 2}]}
+    stated = {**listed, "pitch_count": {"value": 2}}
+    gold = {"routes": [{"name": "Voie", "pitches": None, "pitch_grades": None}]}
+    assert sc.score(gold, {"records": [listed]})["invented"] == 0.0
+    assert sc.score(gold, {"records": [stated]})["invented"] == 1.0
+    # and a gold count is still met by the derived one
+    assert sc.score({"routes": [{"name": "Voie", "pitches": 2, "pitch_grades": None}]}, {"records": [listed]})["pitches"] == 1.0
+
+
 def test_a_word_is_never_kept_as_a_grade_and_an_extra_height_is_not_called_invented():
     f, ck = _grade("L4 Marche vers le relais", {"value": "Marche", "system": None, "original": "Marche", "quote": "L4 Marche", "parts": {}})
     assert f is None and any("not a grade" in n for n in ck.notes)

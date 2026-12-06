@@ -138,12 +138,65 @@ def descent_problems(rec) -> list[str]:
     return out
 
 
-def score(expected: dict, output, fields=None) -> dict:
+def _quote(field) -> str | None:
+    return next((e.get("quote") for e in (field or {}).get("evidence") or [] if e.get("quote")), None)
+
+
+def disputes(expected: dict, output, fields=None) -> list[dict]:
+    """Every value the output holds where the gold holds none (what `score` counts as
+    "invented"): [{"route", "fact", "gold": None, "got", "quote"}]. Each kept value already
+    has its quote on the page, so a person must say which it is: the page prints it for
+    this route and the gold forgot it, or the agent put it on the wrong route or pitch.
+    `fact` is "grade", "length", "pitches", "part:<key>" or "pitch_grade:<n>"."""
+    found: list[dict] = []
+    score(expected, output, fields=fields, collect=found)
+    return found
+
+
+def amend(expected: dict, verdicts: dict) -> dict:
+    """The gold after a person's verdicts ({(route name normalised, fact): {"verdict",
+    "got"}}). "agent_right": the gold takes the value, so every later answer must hold it
+    too. "leave_out": the fact is arguable and is neither scored nor called invented.
+    "gold_right" changes nothing."""
+    out = {**expected, "routes": []}
+    for g in expected["routes"]:
+        g = {**g}
+        for (route, fact), v in verdicts.items():
+            if route != norm(g["name"]):
+                continue
+            if v["verdict"] == "leave_out":
+                g["unscored"] = sorted(set(g.get("unscored") or []) | {fact})
+            elif v["verdict"] == "agent_right":
+                kind, _, sub = fact.partition(":")
+                if kind == "grade":
+                    g["grade"] = v["got"]
+                elif kind == "length":
+                    g["length_m"] = v["got"]
+                elif kind == "pitches":
+                    g["pitches"] = v["got"]
+                elif kind == "part":
+                    g["grade_parts"] = {**(g.get("grade_parts") or {}), sub: v["got"]}
+                elif kind == "pitch_grade":
+                    g["pitch_grades"] = {**(g.get("pitch_grades") or {}), sub: v["got"]}
+        out["routes"].append(g)
+    return out
+
+
+def score(expected: dict, output, fields=None, collect: list | None = None) -> dict:
     """`fields` (a topic agent's scorer): compare only these facts (grade, grade_parts,
     length, heights, pitches, pitch_grade) and count "invented" only among them; a fact
-    left out reports 1.0. Route names are always compared."""
+    left out reports 1.0. Route names are always compared. A fact named in a gold route's
+    "unscored" (a person called it arguable) is skipped. `collect` receives each value
+    counted as invented (see `disputes`)."""
     def on(f):
         return fields is None or f in fields
+
+    def extra(g, fact, got, field):
+        if collect is not None:
+            v = _val(field)
+            written = v.get("value") if isinstance(v, dict) and fact.startswith(("grade", "pitch_grade")) else None
+            collect.append({"route": g["name"], "fact": fact, "gold": None, "got": got, "written": written, "quote": _quote(field)})
+        return 1
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
     by_name = {norm(_val(r["name"])): r for r in records}
     c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
@@ -157,23 +210,28 @@ def score(expected: dict, output, fields=None) -> dict:
         pairs = {"grade": (ngrade(g.get("grade")), q and grade_as_gold(g.get("grade"), _val(q.get("grade")))),
                  "length": (g.get("length_m"), q and length_m(q)),
                  "pitches": (g.get("pitches"), q and pitch_count(q))}
+        off = set(g.get("unscored") or [])
         for f, (gv, qv) in pairs.items():
-            if not on(f):
+            if not on(f) or f in off:
                 continue
             if gv is not None:
                 c[f][1] += 1
                 c[f][0] += qv == gv
-            elif qv is not None:
-                invented += 1
+            elif qv is not None and not (f == "pitches" and _val(q.get("pitch_count")) is None):
+                # a count code worked out from the agent's complete pitch list is the code's
+                # reading, not a count the agent claimed: only a STATED count can be invented
+                invented += extra(g, f, qv, q.get({"grade": "grade", "length": "length", "pitches": "pitch_count"}[f]))
         if g.get("grade_parts") is not None and on("grade_parts"):   # gold that knows every printed part
             qparts = parts_of(q)
             for k in PART_KEYS:
                 gv, qv = ngrade(g["grade_parts"].get(k)), qparts.get(k)
+                if f"part:{k}" in off:
+                    continue
                 if gv is not None:
                     c["grade_parts"][1] += 1
                     c["grade_parts"][0] += qv == gv
                 elif qv is not None:
-                    invented += 1
+                    invented += extra(g, f"part:{k}", qv, q.get("grade"))
         if g.get("heights_m") is not None and on("heights"):    # gold that knows every printed height
             qh = heights_m(q)
             for k in set(g["heights_m"]) | set(qh):
@@ -204,10 +262,12 @@ def score(expected: dict, output, fields=None) -> dict:
         if (g.get("pitch_grades") is None and "pitch_grades" in g) or not on("pitch_grade"):
             qp, gp = {}, {}   # not labelled in the gold, or not this agent's fact: neither scored nor "invented"
         for n, gg in gp.items():
-            if gg is not None:
+            if gg is not None and f"pitch_grade:{n}" not in off:
                 c["pitch_grade"][1] += 1
                 c["pitch_grade"][0] += qp.get(n) == gg
-        invented += sum(1 for n, qq in qp.items() if qq is not None and gp.get(n) is None)
+        for n, qq in qp.items():
+            if qq is not None and gp.get(n) is None and f"pitch_grade:{n}" not in off:
+                invented += extra(g, f"pitch_grade:{n}", qq, next(p for p in q["pitches"] if p["number"] == n).get("grade"))
         if q is not None:
             hard += descent_problems(q)
             gd = g.get("descent")  # optional gold descent facts: {"abseil_count", "rope_length_m"}

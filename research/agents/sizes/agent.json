@@ -16,5 +16,6 @@
   "notes": "One of the independent topic agents that replace the single extraction agent (decided 2026-12-04; research/stages/topics.py runs them side by side and joins their answers by route name). Scored on the extraction gold, on its own facts only (scorer.py).",
   "holdout_sources": [
     "multi-pitch"
-  ]
+  ],
+  "holdout_seen": ["mp-1", "mp-2", "mp-15", "mp-17", "mp-24"]
 }

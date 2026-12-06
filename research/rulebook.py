@@ -342,12 +342,22 @@ def _vocabulary() -> dict:
     return {**vocabulary.listing(), "gate_open": bool(st.get("open")), "gate_reason": st.get("reason")}
 
 
+def _disputes() -> dict:
+    """Test answers waiting for a person's verdict (research/evaldisputes.py)."""
+    from research import evaldisputes
+    try:
+        return evaldisputes.listing()
+    except Exception as e:      # a broken report must not take the Rules screen down
+        return {"cases": [], "waiting": 0, "verdicts": evaldisputes.VERDICTS, "by_agent": {}, "error": f"{type(e).__name__}: {e}"}
+
+
 def build() -> dict:
     return {"hard_rules": [{"name": n, "meaning": m, "where": w} for n, m, w in HARD_RULES],
             "sections": settings(), "agents": agents_table(), "permissions": permissions(),
             "sites": sites(), "searches": searches(), "grades": grade_scales(),
             "overrides": _overrides(),
             "vocabulary": _vocabulary(),
+            "disputes": _disputes(),
             "how_to_change": {"here": "A person can change any setting, and any agent's model or pass marks, on this screen, with a note. It takes effect at once, is kept in the history below and is written into the log of every run started while it is active. Changing an agent's model or pass marks closes its gate until its eval is run again.",
                               "per run": "Set when starting the stage: the web app's start dialog, the API or MCP.",
                               "file": "Edit the named config file in the repo.",

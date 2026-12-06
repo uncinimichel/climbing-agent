@@ -16,5 +16,6 @@
   "holdout_sources": [
     "multi-pitch"
   ],
+  "holdout_seen": ["mp-1", "mp-2", "mp-15", "mp-17", "mp-24"],
   "pass_marks_status": "accepted by Michel 2026-12-04: marks at 90% and above; what an agent misses is flagged in the app for a person at that stage and feeds back as a test case"
 }

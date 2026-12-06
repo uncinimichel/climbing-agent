@@ -248,5 +248,16 @@
   ],
   "vocabulary.decide": [
     "human"
+  ],
+  "disputes.list": [
+    "human",
+    "agent"
+  ],
+  "disputes.decide": [
+    "human"
+  ],
+  "disputes.rescore": [
+    "human",
+    "agent"
   ]
 }

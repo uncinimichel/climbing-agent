@@ -473,8 +473,13 @@ Private gold stays in the private repo; point `agent.json` at it, never copy it 
 - Hold-out: `agent.json` `"holdout_sources": [...]`: those sources' items are always test
   (never dev, never in `load_gold` or the loops), whatever the split file says; the report
   names the held-out source per kind.
+  `"holdout_seen": [ids]` is the one exception: held-out pages somebody has already read
+  (the five pages the multi-pitch.com gold builder was debugged on). A page that was read
+  is no longer unseen, so it is a tuning item and is never scored in the test. A test
+  keeps the list equal to the builder's `DEBUGGED`.
 - `evalkit.rescore(agent, "<stem>.items.jsonl")` re-judges stored per-item results under
   the current rules (labels from the current gold, no agent call) and writes a new report.
+  With `scorer=...` each stored answer is also scored again against the gold as it is now.
 - `evalkit.measured(agent) -> {"domains": {domain: {"n", "kind", "measured", "passed"}},
   "kinds": {kind: {"n", "sources", "covered", "passed"}}}` from the latest test report's
   per-item results joined with the gold (cached per report; empty dicts without one). A
@@ -760,6 +765,34 @@ screen and flagged in every research's inbox ("Proposed climbing words to approv
 - **Gold** (`research/agents/vocabulary/gold.py`) is mechanical: the values already in
   the dictionary are real terms the agent must confirm, invented words are terms it must
   refuse. A proposal is never gold.
+
+### Test answers only a person can judge (`research/evaldisputes.py`)
+
+Some pass marks allow no mistake: an agent must never return a grade, a size or a descent
+number the gold does not hold. But every value an agent keeps already has its quote on the
+page, so when the gold is silent or differs code cannot tell which is wrong: the gold
+(the page prints the value for this route and the gold forgot it) or the agent (it put a
+printed value on the wrong route or pitch). On 2026-12-06 every such case of the tuning
+half turned out to be a value the page prints (a pitch grade in the prose beside a pitch
+table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
+
+- `find(agent)` lists the cases of the agent's newest tuning and held-back runs (grades,
+  sizes: a value where the gold has none; descent: a number that differs from validated
+  gold, and a descent on a page the gold says has none), each with the page's words around
+  the agent's quote. The Rules screen shows them as cards ("Test answers to judge"), the
+  inbox flags them (`test_answers_to_judge`, blocks nothing).
+- `disputes.decide` (human only): `agent_right` puts the value into the gold, so every
+  later answer must hold it (a miss in the gold becomes a standing check); `gold_right`
+  leaves the failure standing; `leave_out` (note required) takes an arguable fact out of
+  the scoring (`"unscored"` in the gold item). **Until a person decides, a case counts
+  against the agent exactly as before.**
+- Verdicts live in `_gold/disputes.json` and are applied whenever the harness loads the
+  gold (`evalkit._load`), not written into the built gold files, so rebuilding gold keeps
+  them. `disputes.rescore` scores the stored runs again with no agent call.
+- Nobody tuning an agent reads the held-back cases: the person does, on the screen.
+- A pitch count that code works out from a complete pitch list is no longer called
+  invented where the gold has no count: only a count the agent stated can be.
+- Tests: `research/tests/test_evaldisputes.py`.
 
 ## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 

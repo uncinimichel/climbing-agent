@@ -36,7 +36,7 @@ export const INBOX_LINK = {
   books_to_buy: 'leads?kind=book_to_buy', search_budget: 'roster',
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
-  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',  vocabulary_to_approve: '#/rules?at=vocabulary',   // shared by every research: its own screen
+  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',  vocabulary_to_approve: '#/rules?at=vocabulary', test_answers_to_judge: '#/rules?at=disputes',   // shared by every research: its own screen
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };

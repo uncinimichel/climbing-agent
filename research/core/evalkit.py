@@ -30,7 +30,8 @@ synthetic); "domain", the registrable domain of its page or null. Missing = "unk
     (default 2; "unknown" never is); a one-site kind is "one site only: not covered"
     and the run passes only if at least one covered kind passes (0 switches this off).
 The overall average is reported but no longer decides.
-agent.json "holdout_sources": items from those sources are always test, never dev.
+agent.json "holdout_sources": items from those sources are always test, never dev
+(except the few ids in "holdout_seen": pages already read by hand, which are tuning items).
 `measured(agent)` answers, from the latest test report, which domains and kinds were
 measured and passed (for the review screen).
 
@@ -116,18 +117,31 @@ def _gold_paths(agent: str, agents_dir: Path | None) -> tuple[Path | None, Path 
     return resolve(gold.get("items")), resolve(gold.get("split"))
 
 
-def _load(agent: str, split: str, agents_dir: Path | None) -> list[dict] | None:
+def _load(agent: str, split: str, agents_dir: Path | None, amend: bool = True) -> list[dict] | None:
     """Items of one split. Items of a held-out source (agent.json "holdout_sources") are
-    always test, whatever the split file says: never dev, always test."""
+    always test, whatever the split file says: never dev, always test. The one exception
+    is agent.json "holdout_seen": ids of held-out items a person or a tuner has already
+    read (a builder's debugging pages). A page that was read is no longer unseen, so it
+    is a tuning item and is never scored in the test.
+
+    A person's verdicts on disputed answers (research/evaldisputes.py) are applied to the
+    gold of the app's own agents unless amend=False."""
     items_p, split_p = _gold_paths(agent, agents_dir)
     if not items_p or not split_p or not items_p.exists() or not split_p.exists():
         return None
-    held = set(agents.load(agent, agents_dir)["config"].get("holdout_sources") or [])
+    cfg = agents.load(agent, agents_dir)["config"]
+    held = set(cfg.get("holdout_sources") or [])
+    seen = set(cfg.get("holdout_seen") or [])
     wanted = set(json.loads(split_p.read_text()).get(split, []))
     items = [json.loads(line) for line in items_p.read_text().splitlines() if line.strip()]
     if split == "test":
-        return [it for it in items if it["id"] in wanted or source_of(it) in held]
-    return [it for it in items if it["id"] in wanted and source_of(it) not in held]
+        items = [it for it in items if (it["id"] in wanted or source_of(it) in held) and it["id"] not in seen]
+    else:
+        items = [it for it in items if it["id"] in seen or (it["id"] in wanted and source_of(it) not in held)]
+    if amend and agents_dir is None:
+        from research import evaldisputes
+        items = evaldisputes.amended(agent, items)
+    return items
 
 
 def load_gold(agent: str, split: str = "dev", *, agents_dir: Path | None = None) -> list[dict] | None:
@@ -307,17 +321,29 @@ def _rows_with_labels(agent: str, items_key: str, agents_dir: Path | None) -> li
     return [{**r, **gold.get(r["id"], labels(r))} for r in rows]
 
 
-def rescore(agent: str, items_key: str, *, agents_dir: Path | None = None, write: bool = True) -> dict:
+def rescore(agent: str, items_key: str, *, agents_dir: Path | None = None, write: bool = True,
+            scorer: Callable[[object, object], dict] | None = None) -> dict:
     """Judge an earlier run's per-item results file (<stem>.items.jsonl) again under the
     current rules, with no agent call: the stored metrics are kept, each row's source is
     taken from the current gold by id. With write=True a new report is written (the gate
-    reads it like any other)."""
+    reads it like any other). With `scorer`, each stored answer is also scored again
+    against the gold as it is now (after a person's verdicts on disputed answers); a row
+    whose item left the split, or that crashed, keeps its stored metrics."""
     cfg = agents.load(agent, agents_dir)["config"]
     m = re.match(r"^\d{4}-\d{2}-\d{2}-(.+)-(dev|test)(?:-\d+)?\.items\.jsonl$", items_key.rsplit("/", 1)[1])
     if not m:
         raise ValueError(f"not a per-item results file: {items_key}")
     model, split = m.groups()
     rows = _rows_with_labels(agent, items_key, agents_dir)
+    if scorer is not None:
+        gold = {it["id"]: it for it in (_load(agent, split, agents_dir) or [])}
+        rows = [r for r in rows if r["id"] in gold]        # an item moved out of this split is not scored in it
+        for r in rows:
+            if r.get("error") or r.get("output") is None:
+                continue
+            scores = dict(scorer(gold[r["id"]]["expected"], r["output"]))
+            r["hard_fail"] = bool(scores.pop("hard_fail", False))
+            r["metrics"], r["expected"] = scores, gold[r["id"]]["expected"]
     result = {"agent": agent, "split": split, "model": model, "pass_marks": cfg.get("pass_marks") or {},
               "errors": [f"{r['id']}: {r['error']}" for r in rows if r.get("error")],
               "rescored_from": items_key}
