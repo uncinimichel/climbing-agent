@@ -334,3 +334,93 @@ def test_inbox_without_gold_has_no_gold_item():
     rid = d("brief.open", place="Emptyplace", radius_km=5)["research_id"]
     assert "gold_to_label" not in {i["kind"] for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
     assert T.counts()["facts"] == {"waiting": 0, "done": 0, "all": 0}
+
+
+# --- the pipeline and the control panel of one agent -------------------------------------
+
+training = T
+
+
+def test_every_agent_is_in_exactly_one_stage_of_the_pipeline():
+    placed = [n for s in training.PIPELINE for n in s["agents"]]
+    assert sorted(placed) == training.agent_names()
+    assert set(training.TOPIC_AGENTS) <= set(placed)
+
+
+def test_overview_lists_the_stages_in_order_with_their_agents(fx):
+    o = d("training.overview")
+    assert [s["id"] for s in o["pipeline"]] == [s["id"] for s in training.PIPELINE]
+    ex = next(s for s in o["pipeline"] if s["id"] == "extract")
+    assert ex["agents"][0] == "extraction" and ex["switch"]["reader"] == "single" and ex["switch"]["topics"] == 7
+    assert next(s for s in o["pipeline"] if s["id"] == "review")["agents"] == []
+    rows = {r["agent"]: r for r in o["agents"]}
+    assert rows["extraction"]["role"]["id"] == "working" and rows["descent"]["role"]["id"] == "waiting"
+    assert rows["matching"]["stage"] == "match" and rows["prompt-improver"]["role"]["id"] == "helper"
+
+
+def test_agent_page_is_a_control_panel(fx):
+    a = d("training.agent", name="grades")
+    c = a["controls"]
+    assert c["model"]["key"] == "agent:grades:model" and not c["model"]["changed"]
+    assert {m["key"] for m in c["marks"]} == {f"agent:grades:pass_marks.{m}" for m in a["pass_marks"]}
+    assert [r["name"] for r in a["test_rules"]["numbers"]] == ["min_source_items", "max_source_share", "min_kind_sources"]
+    assert a["stage"]["id"] == "extract" and a["prompt"]["text"] and a["test"]["can_run"]
+    assert any(x["name"] == "READER" for x in a["settings"])
+    g = a["gold"]
+    assert g["has_gold"] and g["tuning"] + g["held_back"] == sum(s["tuning"] + s["held_back"] for s in g["sites"])
+    assert a["test"]["pages"] == {"test": g["held_back"], "dev": g["tuning"]}
+    # a changed pass mark shows as changed, with the code's value beside it
+    d("rules.set", key="agent:grades:pass_marks.name", value=0.95, note="trying a stricter mark")
+    m = next(m for m in d("training.agent", name="grades")["controls"]["marks"] if m["mark"] == "name")
+    assert m["value"] == 0.95 and m["changed"] and m["code"] != 0.95
+    d("rules.reset", key="agent:grades:pass_marks.name")
+
+
+def test_a_test_is_started_by_a_person_only_one_at_a_time(fx, monkeypatch):
+    from research import testruns
+    from research.core.actions import ActionError
+    import os
+    spawned = []
+    real = testruns.start
+    monkeypatch.setattr(testruns, "start", lambda actor, agent, half="test": real(actor, agent, half, spawn=lambda cmd, out: spawned.append(cmd) or os.getpid()))
+    with pytest.raises(PermissionDenied):
+        d("training.test_start", AGENT, agent="grades")
+    j = d("training.test_start", agent="grades")
+    assert j["state"] == "running" and j["pages"] > 0 and spawned[0][-3:] == ["research.testruns", "grades", "test"]
+    assert d("training.test_status", AGENT)["running"]["agent"] == "grades"
+    with pytest.raises(ActionError, match="one runs at a time"):
+        d("training.test_start", agent="sizes")
+    with pytest.raises(PermissionDenied):
+        d("training.test_stop", AGENT, agent="grades")
+    monkeypatch.setattr(testruns.os, "killpg", lambda *a: None)
+    assert d("training.test_stop", agent="grades")["state"] == "stopped"
+    assert d("training.test_status")["running"] is None
+    with pytest.raises(ActionError, match="no agent"):
+        d("training.test_start", agent="nobody")
+
+
+def test_the_separate_process_runs_the_harness_and_keeps_counts_only(fx, monkeypatch):
+    from research import testruns
+    seen = {}
+
+    def fake(agent, half, call):
+        seen["args"] = (agent, half)
+        call("p", "haiku", [])
+        call("p", "haiku", [])
+        return {"status": "fail", "report": "_evals/grades/x-test.md", "n": 3, "hard_fails": ["a"], "errors": []}
+    monkeypatch.setattr(testruns, "evaluate", fake)
+    j = testruns.run("grades", "test", call=lambda p, m, t: "{}")
+    assert seen["args"] == ("grades", "test")
+    assert (j["state"], j["status"], j["calls"], j["hard_fails"], j["n"]) == ("done", "fail", 2, 1, 3)
+    assert set(testruns.job("grades")) <= {"agent", "half", "state", "pages", "calls", "started", "ts", "by", "model", "pid",
+                                           "status", "report", "n", "hard_fails", "errors", "finished", "error"}
+    monkeypatch.setattr(testruns, "evaluate", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert testruns.run("grades", "test")["state"] == "failed"
+
+
+def test_a_run_whose_process_is_gone_is_reported_as_stopped(fx):
+    from research import testruns
+    from research.core import store
+    store.write_json(testruns._key("grades"), {"agent": "grades", "half": "test", "state": "running", "pid": 2 ** 22 + 12345, "calls": 4, "pages": 9})
+    j = testruns.job("grades")
+    assert j["state"] == "stopped" and "without a result" in j["error"]

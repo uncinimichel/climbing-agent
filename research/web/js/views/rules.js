@@ -21,7 +21,7 @@ const parse = (text, like) => {
   return t;
 };
 // the "Now" cell of an editable value: the value, an edit control, and a reset when changed
-function editable(key, value, like, changed, redraw) {
+export function editable(key, value, like, changed, redraw) {
   const box = h('div', { class: 'rules-edit' });
   const show = () => { clear(box); box.append(h('b', { class: 'mono rules-val' }, val(value)),
     changed ? h('span', { class: 'chip s-found', title: `in the code: ${val(like)}` }, 'changed') : null,

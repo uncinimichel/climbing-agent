@@ -811,6 +811,31 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
   invented where the gold has no count: only a count the agent stated can be.
 - Tests: `research/tests/test_evaldisputes.py`.
 
+## The Agents screen as the control panel (2026-12-06)
+
+The overview lists the agents by stage of the pipeline (`training.PIPELINE`: Survey, Study a
+site, Roster, Capture, Extract, Match, Normalise, Review, Check, Publish, and the helpers
+beside it). A stage without an agent is listed too. Every agent folder must be in exactly
+one stage (a test fails otherwise). The Extract block says which reader works today and how
+many of the seven topic agents pass.
+
+One agent's page (`#/agents/a/<name>`, `training.agent`) holds everything about it:
+
+- **Status**: its gate, its marks on the latest held-back run, what stands in the way, scores by site.
+- **Controls**: its model and each pass mark, changed in place through `rules.set` (human
+  only, a note is required, kept in the settings history). A changed model closes the gate
+  until a real test on that model; a changed pass mark only needs the stored run scored again.
+- **Its test** (`research/testruns.py`): `training.test_start` (human only) runs the same
+  test the command line runs, in a separate process, on the held-back half (`test`) or the
+  tuning half (`dev`); one test at a time; `training.test_stop` (human only) stops it;
+  `training.test_status` reads where it stands; `training.rescore` scores the newest stored
+  runs again with no agent call. The job file `_jobs/tests/<agent>.json` holds counts and
+  the verdict only. The rules the test is judged by are listed, and the three shared numbers
+  can be changed in place.
+- **Its gold**: pages on each half by site (counts only), with the queues that add to it.
+- **Its instructions**: the prompt, read only.
+- **Settings of its stage**: the plain settings of the stage's code files, changed in place.
+
 ## The Agents screen (`research/training.py`)
 
 Decided by Michel on 2026-12-06: one screen, independent of any research, where a person

@@ -19,6 +19,8 @@ quotes and answers (`hidden`). Counts are the same for everybody.
 """
 from __future__ import annotations
 
+import importlib
+
 import json
 import re
 import time
@@ -79,6 +81,47 @@ QUEUES = {
               "next": "An accepted word enters the dictionary with a code change: python -m research.vocabulary prints what has been decided."},
 }
 GOLD_QUEUES = ("facts", "pages", "grades", "prose")
+
+# The pipeline, stage by stage, with the agents that work in each one (Michel, 2026-12-06:
+# the Agents screen reflects every agent of every stage and is where each one is tuned,
+# tested and set). A stage without an agent is listed too, so the picture is whole.
+# A test fails when an agent folder is in no stage.
+PIPELINE = [
+    {"id": "survey", "title": "Survey", "agents": ["survey"],
+     "about": "Searches the web for the place and lists the sources worth reading. You approve each source before anything is fetched."},
+    {"id": "study", "title": "Study a site", "agents": ["source-study"],
+     "about": "Before a new site is read, a sample of its pages is studied once to learn where that site writes each kind of fact."},
+    {"id": "roster", "title": "Roster", "agents": [],
+     "about": "Lists the crags and routes of the place from the approved sources. Code only: no agent."},
+    {"id": "capture", "title": "Capture", "agents": [],
+     "about": "Fetches each page politely, at most one a second per site, and stores its text and pictures. Code only: no agent."},
+    {"id": "extract", "title": "Extract", "agents": ["extraction", "description", "grades", "sizes", "descent", "approach", "protection", "conditions", "picture"],
+     "about": "Reads the routes off each stored page, word for word, with a quote for every fact. Code then checks every quote against the page."},
+    {"id": "match", "title": "Match", "agents": ["matching"],
+     "about": "Proposes which records from different sites are the same route. You confirm every match."},
+    {"id": "normalise", "title": "Normalise", "agents": ["translation"],
+     "about": "Puts values in one shape and translates text into English, keeping the original beside it."},
+    {"id": "review", "title": "Review", "agents": [],
+     "about": "You decide every field of every route, with the sources side by side. No agent decides anything here."},
+    {"id": "audit", "title": "Check", "agents": ["audit"],
+     "about": "Before publishing, each stored value is checked once more against the quote and the page it came from."},
+    {"id": "publish", "title": "Publish", "agents": [],
+     "about": "Only you publish a route. No agent."},
+    {"id": "helpers", "title": "Beside the pipeline", "agents": ["vocabulary", "prompt-improver"],
+     "about": "Agents that help keep the dictionary and tune the other agents. They read no route page of a research."},
+]
+TOPIC_AGENTS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
+MODELS = ("haiku", "sonnet", "opus")
+# the settings shown on an agent's page: the code files of the stage it works in
+STAGE_CODE = {"survey": ("research/stages/survey.py", "research/search.py"), "study": ("research/stages/study.py",),
+              "extract": ("research/stages/extract.py", "research/stages/topics.py"), "match": ("research/stages/match.py",),
+              "normalise": ("research/stages/normalise.py",), "audit": ("research/stages/audit.py", "research/stages/verify.py"),
+              "helpers": ("research/vocabulary.py",)}
+TEST_RULES = [
+    ("min_source_items", "research.core.evalkit.MIN_SOURCE_ITEMS", "A site is judged on its own only when it has at least this many held-back pages. With fewer it cannot pass or fail a mark."),
+    ("max_source_share", "research.core.evalkit.MAX_SOURCE_SHARE", "When one site gives more than this share of the held-back pages, two sites must pass on their own, so one site cannot carry the agent."),
+    ("min_kind_sources", "research.core.evalkit.MIN_KIND_SOURCES", "A kind of site (database, blog, guidebook...) counts as covered only with known answers from this many different sites."),
+]
 STATES = ("waiting", "done", "all")
 
 
@@ -669,12 +712,56 @@ def gold_counts() -> dict:
     return _cached("gold_counts", tuple(_stat(f) for f in sorted(set(map(str, files)))) + _key_stat(settings.FILE), make)
 
 
+def stage_of(name: str) -> dict | None:
+    return next((s for s in PIPELINE if name in s["agents"]), None)
+
+
+def _role(name: str) -> dict:
+    """Whether the agent works in the pipeline today, in plain words."""
+    from research.stages import extract
+    topics_on = extract.READER == "topics"
+    if name == "extraction":
+        return ({"id": "waiting", "words": "Not used: the seven topic agents read the pages"} if topics_on else
+                {"id": "working", "words": "Reads the pages today, until the seven topic agents take over"})
+    if name in TOPIC_AGENTS:
+        return ({"id": "working", "words": "Reads the pages today, with the other topic agents"} if topics_on else
+                {"id": "waiting", "words": "Takes over from extraction, in one step, when all seven topic agents pass"})
+    if name == "prompt-improver":
+        return {"id": "helper", "words": "Used only when an agent is tuned; a person accepts or rejects what it suggests"}
+    if name == "vocabulary":
+        return {"id": "helper", "words": "Pre-checks a proposed word; a person decides"}
+    return {"id": "working", "words": "Works in this stage"}
+
+
+def pipeline(rows: list[dict]) -> list[dict]:
+    """The stages in order, each with its agents' names, how many gates are open, and for
+    Extract which reader is in use."""
+    from research.stages import extract
+    by = {r["agent"]: r for r in rows}
+    out = []
+    for s in PIPELINE:
+        names = [n for n in s["agents"] if n in by]
+        st = {"id": s["id"], "title": s["title"], "about": s["about"], "agents": names,
+              "open": sum(1 for n in names if by[n]["gate_open"])}
+        if s["id"] == "extract":
+            topics_ = [n for n in names if n in TOPIC_AGENTS]
+            st["switch"] = {"reader": extract.READER, "key": "research.stages.extract.READER",
+                            "topics": len(topics_), "topics_open": sum(1 for n in topics_ if by[n]["gate_open"]),
+                            "waiting_on": [n for n in topics_ if not by[n]["gate_open"]]}
+        out.append(st)
+    return out
+
+
 def overview(actor) -> dict:
     from research import rulebook
     table = rulebook.agents_table()
     qrows = queues()
     wa = _waiting_answers()
+    from research import testruns
     rows = [_row(a, qrows, wa) for a in table]
+    for r in rows:
+        r["stage"] = (stage_of(r["agent"]) or {}).get("id")
+        r["role"] = _role(r["agent"])
     marks = [m for r in rows for m in r["marks"]]
     g = gold_counts()
     strip = {"known_answers": {"pages": g["pages"]},
@@ -682,7 +769,8 @@ def overview(actor) -> dict:
              "the_test": {"tested": sum(1 for r in rows if r["tested"]), "agents": len(rows)},
              "pass_marks": {"marks": len(marks), "no_mistake": sum(1 for m in marks if m["no_mistake"])},
              "the_gate": {"open": sum(1 for r in rows if r["gate_open"]), "agents": len(rows)}}
-    return {"strip": strip, "queues": qrows, "agents": rows, "waiting": sum(q["count"] for q in qrows)}
+    return {"strip": strip, "queues": qrows, "agents": rows, "waiting": sum(q["count"] for q in qrows),
+            "pipeline": pipeline(rows), "running": testruns.running()}
 
 
 def _runs(name: str) -> list[dict]:
@@ -701,6 +789,76 @@ def _runs(name: str) -> list[dict]:
     return [{k: v for k, v in r.items() if k != "_order"} for r in out[:RUNS_SHOWN]]
 
 
+def _controls(a: dict) -> dict:
+    """What a person can set for one agent, with the value in the code beside it."""
+    name = a["agent"]
+    return {"model": {"key": f"agent:{name}:model", "value": a["model"], "code": a["code_model"],
+                      "changed": a["model"] != a["code_model"], "choices": list(MODELS)},
+            "marks": [{"mark": m, "key": f"agent:{name}:pass_marks.{m}", "value": v, "code": a["code_pass_marks"].get(m, v),
+                       "changed": a["code_pass_marks"].get(m) != v, "no_mistake": v >= 1.0} for m, v in a["pass_marks"].items()]}
+
+
+def _test_rules(name: str) -> dict:
+    """The rules this agent's test is judged by: the three numbers (the agent's own value
+    when its agent.json sets one, else the value every agent shares) and its lists."""
+    from research import settings as st
+    cfg = agentsmod.load(name)["config"]
+    st.apply()
+    rows = []
+    for field, key, meaning in TEST_RULES:
+        shared = getattr(importlib.import_module(key.rsplit(".", 1)[0]), key.rsplit(".", 1)[1])
+        own = field in cfg
+        rows.append({"name": field, "value": cfg[field] if own else shared, "meaning": meaning, "own": own,
+                     "key": None if own else key, "default": st.default_of(key), "changed": (not own) and key in st.values()})
+    return {"numbers": rows,
+            "holdout_sources": cfg.get("holdout_sources") or [], "holdout_seen": len(cfg.get("holdout_seen") or []),
+            "met_when_unreported": cfg.get("met_when_unreported") or [], "where": f"research/agents/{name}/agent.json"}
+
+
+def _gold_by_site(name: str) -> dict:
+    """How many gold pages this agent has on each half, by site. Counts only."""
+    from research.core import evalkit
+    items, split = _gold_files(name)
+    if items is None or split is None or not Path(items).exists() or not Path(split).exists():
+        return {"sites": [], "tuning": 0, "held_back": 0, "has_gold": False}
+
+    def make():
+        by: dict[str, dict] = {}
+        for half, col in (("dev", "tuning"), ("test", "held_back")):
+            try:
+                loaded = evalkit._load(name, half, None, amend=False) or []
+            except Exception:
+                loaded = []
+            for it in loaded:
+                site = evalkit.labels(it).get("source") or "unknown"
+                by.setdefault(site, {"site": site, "tuning": 0, "held_back": 0})[col] += 1
+        sites = sorted(by.values(), key=lambda r: -(r["tuning"] + r["held_back"]))
+        return {"sites": sites, "tuning": sum(r["tuning"] for r in sites), "held_back": sum(r["held_back"] for r in sites), "has_gold": True}
+    from research import settings
+    return _cached(f"gold_by_site:{name}", (_stat(items), _stat(split)) + _key_stat(settings.FILE), make)
+
+
+def _prompt(name: str) -> dict | None:
+    p = AGENTS_DIR / name / "prompt.md"
+    if not p.exists():
+        return None
+    text = p.read_text()
+    return {"text": text, "where": f"research/agents/{name}/prompt.md", "lines": text.count("\n") + 1}
+
+
+def _stage_settings(stage_id: str | None) -> list[dict]:
+    from research import rulebook
+    files = STAGE_CODE.get(stage_id or "", ())
+    if not files:
+        return []
+    out = []
+    for sec in rulebook.settings():
+        for it in sec["items"]:
+            if it.get("key") and any(it["where"].startswith(f) for f in files):
+                out.append({k: it.get(k) for k in ("name", "value", "meaning", "key", "default", "overridden", "where")})
+    return out
+
+
 def agent(name: str) -> dict:
     if name not in agent_names():
         raise TrainingError(f"no agent called {name!r}")
@@ -710,6 +868,15 @@ def agent(name: str) -> dict:
     res = latest_result(name) or {}
     sites = [{"site": s, "pages": b["n"], "verdict": b["verdict"], "failed": b["failed"],
               "metrics": {m: b["metrics"].get(m) for m in a["pass_marks"]}} for s, b in (res.get("by_source") or {}).items()]
+    from research import testruns
+    stage = stage_of(name)
+    has_scorer = (AGENTS_DIR / name / "scorer.py").exists()
     return {**row, "pass_marks": a["pass_marks"], "by_site": sites,
             "kinds": [{"kind": k, **b} for k, b in (res.get("by_kind") or {}).items()],
-            "runs": _runs(name), "rules_link": "#/rules?at=agents"}
+            "runs": _runs(name), "rules_link": "#/rules?at=agents",
+            "stage": None if stage is None else {k: stage[k] for k in ("id", "title", "about")},
+            "role": _role(name), "controls": _controls(a), "test_rules": _test_rules(name),
+            "gold": _gold_by_site(name), "prompt": _prompt(name), "settings": _stage_settings((stage or {}).get("id")),
+            "test": {"can_run": has_scorer, "job": testruns.job(name), "running": testruns.running(),
+                     "pages": {h: testruns.pages(name, h) for h in testruns.HALVES} if has_scorer else {},
+                     "halves": testruns.HALVES}}

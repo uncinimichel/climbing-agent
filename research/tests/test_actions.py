@@ -89,7 +89,7 @@ def test_real_permission_table_covers_spec():
                   "review.decide", "publish.route", "verify.decide", "verify.report", "rules.set", "rules.reset",
                   "vocabulary.decide", "disputes.decide", "changes.decide", "corrections.decide",
                   "training.facts_save", "training.pages_save", "training.grades_save", "training.prose_save",
-                  "training.prose_approve"}
+                  "training.prose_approve", "training.test_start", "training.test_stop"}
     assert {n for n, who in perms.items() if who == ["human"]} == human_only
     assert all(set(who) <= {"human", "agent"} and "human" in who for who in perms.values())
     actions.load_stages()

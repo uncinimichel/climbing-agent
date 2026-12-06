@@ -135,3 +135,50 @@ def prose_save(actor, id, routes=None, skip=False):
 def prose_approve(actor, id):
     require_human(actor, "approving gold")
     return _err(training.approve_prose, actor, id)
+
+
+@action("training.test_status", stage=STAGE,
+        summary="Where the tests started from the Agents screen stand: which agent, which half, how many agent calls so far, and the verdict when done (counts only; read only)",
+        params={"type": "object", "additionalProperties": False, "properties": {"agent": {"type": "string", "minLength": 2}}})
+def test_status(actor, agent=None):
+    from research import testruns
+    return {"jobs": [j for j in testruns.jobs() if not agent or j["agent"] == agent], "running": testruns.running()}
+
+
+@action("training.test_start", stage=STAGE,
+        summary="Human only: run one agent's test now, on the held-back half (test) or the tuning half (dev). It runs beside the app, "
+                "one at a time; every page is a model call on the subscription. The gate reads the new report when it ends",
+        params={"type": "object", "additionalProperties": False, "required": ["agent"],
+                "properties": {"agent": {"type": "string", "minLength": 2}, "half": {"enum": ["test", "dev"]}}})
+def test_start(actor, agent, half="test"):
+    require_human(actor, "starting an agent's test")
+    from research import testruns
+    try:
+        return testruns.start(actor, agent, half)
+    except testruns.TestRunError as e:
+        raise ActionError(str(e)) from e
+
+
+@action("training.test_stop", stage=STAGE, summary="Human only: stop the running test of one agent (nothing is written to its results)",
+        params={"type": "object", "additionalProperties": False, "required": ["agent"],
+                "properties": {"agent": {"type": "string", "minLength": 2}}})
+def test_stop(actor, agent):
+    require_human(actor, "stopping an agent's test")
+    from research import testruns
+    try:
+        return testruns.stop(actor, agent)
+    except testruns.TestRunError as e:
+        raise ActionError(str(e)) from e
+
+
+@action("training.rescore", stage=STAGE,
+        summary="Score one agent's newest stored runs again under today's pass marks, test rules and verdicts. No agent is called; "
+                "a new report is written and the gate reads it",
+        params={"type": "object", "additionalProperties": False, "required": ["agent"],
+                "properties": {"agent": {"type": "string", "minLength": 2}}})
+def rescore(actor, agent):
+    from research import testruns
+    try:
+        return testruns.rescore(agent)
+    except testruns.TestRunError as e:
+        raise ActionError(str(e)) from e

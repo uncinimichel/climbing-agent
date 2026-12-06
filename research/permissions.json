@@ -312,5 +312,19 @@
   ],
   "corrections.decide": [
     "human"
+  ],
+  "training.test_status": [
+    "human",
+    "agent"
+  ],
+  "training.rescore": [
+    "human",
+    "agent"
+  ],
+  "training.test_start": [
+    "human"
+  ],
+  "training.test_stop": [
+    "human"
   ]
 }
