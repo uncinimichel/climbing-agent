@@ -136,6 +136,8 @@ def test_agent_rows_explain_the_gate_and_what_stands_in_the_way(fx):
     assert {m["mark"] for m in g["marks"]} == {"name", "grade", "grade_parts", "pitch_grade", "no_invented"}
     inv = next(m for m in g["marks"] if m["mark"] == "no_invented")
     assert inv["no_mistake"] and inv["failing"] == 1 and inv["met"] is False
+    gr = next(m for m in g["marks"] if m["mark"] == "grade")
+    assert gr["unjudged"] and gr["met"] is None and gr["score"] == 1.0          # too few pages on any site to judge
     whos = {(w["who"], w["link"]) for w in g["in_the_way"]}
     assert ("you", "#/agents/answers") in whos                     # a case waits for a person
     assert ("more gold needed", None) in whos
@@ -282,6 +284,17 @@ def test_prose_queue_saves_per_page_and_approves_through_the_builder(fx):
     with pytest.raises(actions.ActionError, match="not in the page text"):
         d("training.prose_approve", id=other["id"])
     assert len(store.read_bytes(f"{R.OUT}/prose-items.jsonl").decode().splitlines()) == 1     # the first page stays
+    # a change after approval waits for a new approval; meanwhile the gold keeps what was approved
+    changed = [{**routes[0], "fields": {**routes[0]["fields"], "grade": {"action": "not_stated"}}}]
+    d("training.prose_save", id=c["id"], routes=changed)
+    assert next(x for x in d("training.prose_list", state="all")["cards"] if x["id"] == c["id"])["changed"] is True
+    d("training.prose_save", id=other["id"], skip=True)
+    assert d("training.prose_approve", id=other["id"])["skipped"] is True
+    item = json.loads(store.read_bytes(f"{R.OUT}/prose-items.jsonl").decode().splitlines()[0])
+    assert item["expected"]["routes"][0]["grade"] == "6a"
+    d("training.prose_approve", id=c["id"])
+    item = json.loads(store.read_bytes(f"{R.OUT}/prose-items.jsonl").decode().splitlines()[0])
+    assert item["expected"]["routes"][0]["grade"] is None and d("training.prose_list")["counts"]["waiting"] == 0
 
 
 def test_prose_approval_never_drops_pages_approved_outside_the_screen(fx):

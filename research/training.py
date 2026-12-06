@@ -57,21 +57,21 @@ DOES = {
 # the gold queues, the agents whose gates each one helps, and the command that turns
 # labels into test questions
 QUEUES = {
-    "answers": {"title": "Judge {n} test answer{s}", "unit": "answers", "opens": None,
+    "answers": {"title": "Judge {n} test answer{s}", "unit": "answers", "one": "answer", "opens": None,
                 "next": "Press \"Score the stored runs again\" so the gates read your verdicts (no agent is called)."},
-    "facts": {"title": "Confirm descent, approach and protection on {n} page{s}", "unit": "pages",
+    "facts": {"title": "Confirm descent, approach and protection on {n} page{s}", "unit": "pages", "one": "page",
               "opens": ["descent", "approach", "protection"],
               "next": "Run the gold build so the confirmed pages become test questions: agent/.venv/bin/python research/agents/gold_topics.py build"},
-    "pages": {"title": "Label {n} page{s} that describe several routes", "unit": "pages",
+    "pages": {"title": "Label {n} page{s} with several routes", "unit": "pages", "one": "page",
               "opens": ["extraction", "description", "grades", "sizes"],
               "next": "Run the gold build so the confirmed pages join the gold: agent/.venv/bin/python research/agents/extraction/gold_multi.py build, then research/agents/extraction/build_gold.py"},
-    "grades": {"title": "List every grade printed for {n} route{s}", "unit": "routes",
+    "grades": {"title": "List every grade printed for {n} route{s}", "unit": "routes", "one": "route",
                "opens": ["extraction", "grades"],
                "next": "Run the gold build so the confirmed grade parts are scored: agent/.venv/bin/python research/agents/extraction/build_gold.py"},
-    "prose": {"title": "Approve drafts for {n} prose page{s}", "unit": "pages",
+    "prose": {"title": "Approve drafts for {n} prose page{s}", "unit": "pages", "one": "page",
               "opens": ["extraction", "description", "grades", "sizes"],
               "next": "Run the gold build so the approved pages join the gold: agent/.venv/bin/python research/agents/extraction/build_gold.py"},
-    "words": {"title": "Decide on {n} proposed climbing word{s}", "unit": "words", "opens": ["vocabulary"],
+    "words": {"title": "Decide on {n} proposed climbing word{s}", "unit": "words", "one": "word", "opens": ["vocabulary"],
               "next": "An accepted word enters the dictionary with a code change: python -m research.vocabulary prints what has been decided."},
 }
 GOLD_QUEUES = ("facts", "pages", "grades", "prose")
@@ -246,7 +246,8 @@ def _prose_drafts() -> list[dict]:
 
 
 def _prose_state(d: dict, decisions: dict) -> str:
-    return "done" if (decisions["items"].get(d["id"]) or {}).get("approved_at") else "waiting"
+    x = decisions["items"].get(d["id"]) or {}
+    return "done" if x.get("approved_at") and not x.get("changed_since_approval") else "waiting"
 
 
 def counts() -> dict:
@@ -292,7 +293,7 @@ def queues() -> list[dict]:
         n = c[q]["waiting"]
         opens = c[q].get("opens") if meta["opens"] is None else meta["opens"]
         rows.append({"id": q, "route": f"#/agents/{q}", "title": meta["title"].format(n=n, s="" if n == 1 else "s"),
-                     "count": n, "done": c[q]["done"], "all": c[q]["all"], "unit": meta["unit"], "opens": opens or [],
+                     "count": n, "done": c[q]["done"], "all": c[q]["all"], "unit": meta["one"] if n == 1 else meta["unit"], "opens": opens or [],
                      "next": meta["next"], **({"error": c[q]["error"]} if c[q].get("error") else {})})
     return sorted(rows, key=lambda r: (-(len(r["opens"]) if r["count"] else -1), -r["count"], r["id"]))
 
@@ -353,7 +354,8 @@ def prose(actor, state="waiting", offset=0, limit=20) -> dict:
         c = {"id": d["id"], "url": d["url"], "source": d["source"], "language": d["language"], "summary_en": d.get("summary_en"),
              "notes": d.get("notes"), "problems": d.get("problems") or [], "routes": d["routes"], "text": d["input"]["text"],
              "half": d["half"], "state": _prose_state(d, dec), "decision": {k: mine.get(k) for k in ("routes", "skip")},
-             "approved_at": mine.get("approved_at"), "approve_problems": mine.get("approve_problems"),
+             "approved_at": mine.get("approved_at"), "changed": bool(mine.get("changed_since_approval")),
+             "approve_problems": mine.get("approve_problems"),
              "decided": _who("prose", d["id"], decided)}
         if c["half"] == "held back" and not _is_human(actor):
             c = _redact(c, ("id", "source", "language", "half", "state"))
@@ -417,11 +419,9 @@ def save_prose(actor, item_id: str, routes: list | None, skip: bool = False) -> 
         clean.append({"fields": fields, "pitch_grades": pitch})
     doc = _prose_decisions()
     old = doc["items"].get(item_id) or {}
-    doc["items"][item_id] = {"routes": clean, "skip": bool(skip), "by": actor.get("name"), "at": _now()}
-    if old.get("approved_at") and (old.get("routes") != clean or bool(old.get("skip")) != bool(skip)):
-        doc["items"][item_id]["changed_since_approval"] = True     # approve again to put the change into the gold
-    elif old.get("approved_at"):
-        doc["items"][item_id]["approved_at"] = old["approved_at"]
+    doc["items"][item_id] = {**old, "routes": clean, "skip": bool(skip), "by": actor.get("name"), "at": _now()}
+    if old.get("approved"):     # the gold keeps what was approved until the page is approved again
+        doc["items"][item_id]["changed_since_approval"] = old["approved"] != {"routes": clean, "skip": bool(skip)}
     store.write_json(PROSE_DECISIONS, doc)
     who = _mark_decided("prose", item_id, actor)
     return {"id": item_id, "decided": who, "counts": counts()["prose"]}
@@ -438,7 +438,7 @@ def approve_prose(actor, item_id: str) -> dict:
     doc = _prose_decisions()
     if item_id not in doc["items"]:
         raise TrainingError("decide every value on this page first (Approve, Correct or Not stated), or leave the page out")
-    approved = {i for i, x in doc["items"].items() if x.get("approved_at")} | {item_id}
+    approved = {i for i, x in doc["items"].items() if x.get("approved")} | {item_id}
     have = set()
     if store.exists(f"{R.OUT}/prose-items.jsonl"):
         have = {json.loads(x)["id"] for x in store.read_bytes(f"{R.OUT}/prose-items.jsonl").decode().splitlines() if x.strip()}
@@ -449,7 +449,9 @@ def approve_prose(actor, item_id: str) -> dict:
                             "`agent/.venv/bin/python research/agents/extraction/gold_prose.py approve <that file>` instead, "
                             f"or copy its items into {PROSE_DECISIONS} with an approved_at time.")
     decisions = {"reviewer": actor.get("name"), "exported_at": _now(),
-                 "items": {i: {k: doc["items"][i].get(k) for k in ("routes", "skip")} for i in approved}}
+                 # every other page as it was approved; this page as decided now
+                 "items": {i: ({k: doc["items"][i].get(k) for k in ("routes", "skip")} if i == item_id else doc["items"][i]["approved"])
+                           for i in approved}}
     out = R.approve(decisions, drafts, write=True)
     problems = out["skipped"].get(item_id)
     if problems and not doc["items"][item_id].get("skip"):
@@ -457,7 +459,8 @@ def approve_prose(actor, item_id: str) -> dict:
         store.write_json(PROSE_DECISIONS, doc)
         raise TrainingError("not approved: " + "; ".join(problems))
     doc["items"][item_id].update(approved_at=_now(), approved_by=actor.get("name"), approve_problems=None,
-                                 changed_since_approval=False)
+                                 changed_since_approval=False,
+                                 approved={"routes": doc["items"][item_id].get("routes"), "skip": bool(doc["items"][item_id].get("skip"))})
     store.write_json(PROSE_DECISIONS, doc)
     who = _mark_decided("prose", item_id, actor)
     return {"id": item_id, "decided": who, "skipped": bool(doc["items"][item_id].get("skip")),
@@ -532,7 +535,9 @@ def explain(reason: str, name: str, waiting_answers: int = 0) -> dict:
                 **answers, "raw": reason}
     m = re.fullmatch(r"(\w+) is zero-tolerance and (.+) < 1\.0 over all items", reason)
     if m:
-        return {"text": f"{m.group(1).replace('_', ' ')} allows no mistake, and the agent made at least one (score {_pct(m.group(2))}).",
+        made = "no held-back page could be scored on it, so it counts as not met" if m.group(2) == "not reported" \
+            else f"the agent made at least one (score {_pct(m.group(2))})"
+        return {"text": f"{m.group(1).replace('_', ' ')} allows no mistake, and {made}.",
                 **answers, "raw": reason}
     m = re.fullmatch(r"(\w+): no source has (\d+) items reporting it", reason)
     if m:
@@ -582,8 +587,10 @@ def _marks(cfg_marks: dict, res: dict | None) -> list[dict]:
         if zero:
             row["failing"] = ((res or {}).get("failing") or {}).get(m)
             row["met"] = None if score is None else (score >= 1.0)
+        elif score is not None and re.search(rf"(?:^|\s){re.escape(m)}: no source has", reasons):
+            row["met"], row["unjudged"] = None, True     # too few pages on any one site to judge it
         else:
-            row["met"] = None if score is None else (not re.search(rf"(?:^|\s){re.escape(m)}(?: on |: )", reasons))
+            row["met"] = None if score is None else (not re.search(rf"(?:^|\s){re.escape(m)} on ", reasons))
         out.append(row)
     return out
 
