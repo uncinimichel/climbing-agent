@@ -34,7 +34,7 @@ def test_only_a_person_decides_a_change_and_saying_no_needs_a_reason():
     assert r["waiting"] == [c["id"] for c in P.CHANGES if c["id"] != "project"]
     assert P.changes()["accepted"] == ["project"]
     c = training.counts()["changes"]
-    assert (c["waiting"], c["done"], c["all"]) == (3, 1, 4)
+    assert (c["waiting"], c["done"], c["all"]) == (len(P.CHANGES) - 1, 1, len(P.CHANGES))
 
 
 def _draft(rid="it/x/place-0000"):
