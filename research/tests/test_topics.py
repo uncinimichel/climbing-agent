@@ -206,3 +206,53 @@ def test_history_gold_that_is_only_the_first_ascent_counts_when_filed_as_first_a
     assert m.score(gold, {"records": [{"name": {"value": "Voie"}}]})["history"] == 0.0
     junk = {"routes": [{"name": "Voie", "history": "[img=1234 right]Legend[/img]"}]}
     assert m.score(junk, {"records": [{"name": {"value": "Voie"}}]}).get("history", 1.0) == 1.0     # markup is not a history: not judged
+
+
+def test_a_name_with_or_without_its_place_is_the_same_route():
+    same = extract.same_name
+    assert same("Doorpost on Bosigran", "Doorpost") and same("Bosigran - Doorpost", "Doorpost")
+    assert same("Torre Grande - Voie Miriam", "voie miriam") and same("Via del Diedro: Torre del Barancio", "Via del Diedro")
+    assert same("Vía Arad", "via arad")
+    # a word inside a name is not a joint, and a part of a name is not the name
+    assert not same("Dancing on the Ceiling", "Dancing on the Wall") and not same("Voie Miriam", "Voie")
+    assert not same("Via Uno", "Via Due") and not same("", "Doorpost")
+    assert not same("Fou-Four A La Montagne", "Fou")          # a hyphen inside a word is not a joint
+
+
+def test_agents_that_name_a_route_with_and_without_its_place_are_joined():
+    """multi-pitch.com, 2026-12-06: one agent said "Doorpost on Bosigran", another
+    "Bosigran - Doorpost", another "Doorpost". One route, named by its shortest spelling."""
+    r = lambda name: {"name": name, "name_quote": name}                                             # noqa: E731
+    routes, report = topics.join({"description": {"routes": [r("Doorpost on Bosigran"), r("Ledge Climb")]},
+                                  "grades": {"routes": [r("Doorpost"), r("Ledge Climb")]},
+                                  "descent": {"routes": [r("Bosigran - Doorpost")]}})
+    assert sorted(x["name"]["value"] for x in routes) == ["Doorpost", "Ledge Climb"]
+    assert report["named_by"]["Doorpost"] == ["description", "grades", "descent"]
+
+
+def test_two_names_one_agent_lists_side_by_side_stay_two_routes():
+    r = lambda name: {"name": name, "name_quote": name}                                             # noqa: E731
+    routes, _ = topics.join({"description": {"routes": [r("Voie A"), r("Voie A - Voie B")]},
+                             "grades": {"routes": [r("Voie A - Voie B"), r("Voie A")]}})
+    assert sorted(x["name"]["value"] for x in routes) == ["Voie A", "Voie A - Voie B"]
+
+
+def test_scorers_find_the_record_of_a_route_named_with_its_place():
+    def scorer(topic):
+        spec = importlib.util.spec_from_file_location(f"{topic}_scorer_names", agents.load(topic)["dir"] / "scorer.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.score
+    sc = scorer("grades")
+    rec = {"name": {"value": "Original Route on Old Man of Stoer"}, "grade": {"value": {"value": "VS 5a", "original": "VS 5a"}}}
+    other = {"name": {"value": "Ledge Climb"}}
+    gold = {"routes": [{"name": "Original Route", "grade": "VS 5a", "pitch_grades": None}]}
+    m = sc(gold, {"records": [rec, other]})
+    assert m["name"] == 1.0 and m["grade"] == 1.0 and m["spurious_routes"] == 1.0      # the other record is still one too many
+    # two records fit the name: neither is taken on a guess
+    twin = {"name": {"value": "Stoer - Original Route"}}
+    assert sc(gold, {"records": [rec, twin]})["name"] == 0.0
+    d = scorer("descent")
+    got = d({"route": "Original Route", "stated": True, "section": "Abseil.", "validated": False},
+            {"records": [{**rec, "descent": {"text": {"value": "Abseil.", "evidence": [{"quote": "Abseil."}]}}}, other]})
+    assert got["found"] == 1.0

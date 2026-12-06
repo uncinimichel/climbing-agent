@@ -53,6 +53,28 @@ def loose(s) -> str:
     return re.sub(r"[^a-z0-9+]+", " ", s.replace("º", "").replace("°", "").replace("ª", "")).strip()
 
 
+# A title often joins the route's name to its crag, peak or wall: "Doorpost on Bosigran",
+# "Bosigran - Doorpost", "Torre Grande - Voie Miriam", "Via del Diedro: Torre del Barancio".
+# One page's agents, and a site's own data, then name the same route with and without the
+# place. Two names are the same route when they are equal, or when one is a whole part of
+# the other as split at such a joint. Nothing is cut out of a name by this: it only says
+# two spellings meet.
+_NAME_JOINT = re.compile(r"\s+(?:[-–—|·:]|on)\s+|:\s+")
+
+
+def name_parts(name) -> set[str]:
+    """The name and each part of it between joints, in the loose form."""
+    raw = ws(str(name or ""))
+    return {x for x in [loose(raw)] + [loose(p) for p in _NAME_JOINT.split(raw)] if x}
+
+
+def same_name(a, b) -> bool:
+    la, lb = loose(ws(str(a or ""))), loose(ws(str(b or "")))
+    if not la or not lb:
+        return False
+    return la == lb or la in name_parts(b) or lb in name_parts(a)
+
+
 # How a route is protected (a safety section, decided 2026-12-04). Keywords tag a statement
 # for filtering only; a tag is never a claim, and nothing here classifies a route.
 PROTECTION_PARTS = ("style", "fixed_gear", "belays")

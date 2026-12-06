@@ -251,6 +251,19 @@ own words with its quote, tags (bolt, piton, thread, chain, own_gear) are attach
 code from keywords and are never a claim, and an empty list means "the page does not
 say", never "trad". Its facts reach the drafts and the Verify sheet.
 
+**One route, named with and without its place** (2026-12-06). On multi-pitch.com the
+agents read every value right but named the route as the page title does ("Doorpost on
+Bosigran", one even "Bosigran - Doorpost") where the site's own data says "Doorpost", so
+each fact was scored as missed (name 34%, grade 13%) and, in the pipeline, their answers
+would not have joined. Telling the agents to cut the place out of the name made other
+sites worse (they cut real parts of names). So the agents still name a route exactly as
+the page does, and code knows when two spellings meet: `extract.same_name(a, b)` is true
+when the names are equal or one is a whole part of the other as split at a joint (" - ",
+" | ", " · ", ": ", " on "). `topics.join` joins such answers into one route named by the
+shortest spelling, never two names one agent listed side by side (a route and its
+link-up); the scorers find a gold route's record the same way, only when exactly one
+record fits (`scorer.match_records`).
+
 ### Source study: a new site, once (`research/stages/study.py`)
 
 Decided by Michel on 2026-12-04. Not one of the line of stages: it runs once per site.

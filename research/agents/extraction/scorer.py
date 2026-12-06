@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from research.stages.extract import derived_pitch_count
+from research.stages.extract import derived_pitch_count, same_name
 
 FEET = {"ft", "feet", "foot", "'"}
 METRES = {"m", "mt", "mts", "metres", "meters", "metri", "metros", "metres.", "mètres", "meter", "metre"}
@@ -138,6 +138,30 @@ def descent_problems(rec) -> list[str]:
     return out
 
 
+def match_records(gold_names: list, records: list) -> tuple[dict, list]:
+    """Which record answers each gold route: ({gold name normalised: record}, the records
+    left over). The same name first; then a name that is the same route with or without
+    its place ("Doorpost on Bosigran" for "Doorpost", research.stages.extract.same_name),
+    only when exactly one unclaimed record fits."""
+    by = {norm(_val(r["name"])): r for r in records}
+    wanted = {norm(g) for g in gold_names}
+    out = {k: by[k] for k in wanted if k in by}
+    for g in gold_names:
+        if norm(g) in out:
+            continue
+        fits = [k for k, r in by.items() if k not in wanted and not any(r is x for x in out.values())
+                and same_name(g, _val(r["name"]))]
+        if len(fits) == 1:
+            out[norm(g)] = by[fits[0]]
+    return out, [r for r in by.values() if not any(r is x for x in out.values())]
+
+
+def record_named(records: list, want) -> dict | None:
+    """The record of one route (see match_records); a page with a single record is that route."""
+    found, _ = match_records([want], records)
+    return found.get(norm(want)) or (records[0] if len(records) == 1 else None)
+
+
 def _quote(field) -> str | None:
     return next((e.get("quote") for e in (field or {}).get("evidence") or [] if e.get("quote")), None)
 
@@ -198,7 +222,7 @@ def score(expected: dict, output, fields=None, collect: list | None = None) -> d
             collect.append({"route": g["name"], "fact": fact, "gold": None, "got": got, "written": written, "quote": _quote(field)})
         return 1
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
-    by_name = {norm(_val(r["name"])): r for r in records}
+    by_name, left_over = match_records([g["name"] for g in expected["routes"]], records)
     c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
     invented, gold_names, hard = 0, set(), []
     extra_heights = 0
@@ -277,13 +301,12 @@ def score(expected: dict, output, fields=None, collect: list | None = None) -> d
                     hard.append("abseil_count differs from gold")
                 if gd.get("abseil_count") is None and _val(qd.get("abseil_count")) is not None:
                     hard.append("abseil_count invented")
-    for r in records:
-        if norm(_val(r["name"])) not in gold_names:
-            hard += descent_problems(r)
+    for r in left_over:
+        hard += descent_problems(r)
     m = {f: (a / b if b else 1.0) for f, (a, b) in c.items()}
     m["invented"] = float(invented)
     m["extra_heights"] = float(extra_heights)
     m["no_invented"] = 1.0 if invented == 0 else 0.0
-    m["spurious_routes"] = float(sum(1 for k in by_name if k not in gold_names))
+    m["spurious_routes"] = float(len(left_over))
     m["hard_fail"] = bool(hard)
     return m

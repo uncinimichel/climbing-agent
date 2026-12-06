@@ -50,8 +50,7 @@ def quotes(node) -> list[str]:
 
 def record_for(expected: dict, output) -> dict | None:
     recs = output.get("records", []) if isinstance(output, dict) else []
-    want = _base.norm(expected.get("route"))
-    return next((r for r in recs if _base.norm(_base._val(r["name"])) == want), recs[0] if len(recs) == 1 else None)
+    return _base.record_named(recs, expected.get("route"))
 
 
 def metres(field) -> float | None:

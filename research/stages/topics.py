@@ -66,14 +66,27 @@ def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
     only one agent saw is visible instead of silently thin."""
     by: dict[str, dict] = {}
     seen: dict[str, list[str]] = {}
+    # the names each agent gave: two names one agent lists side by side are two routes,
+    # however alike ("Voie A" and the link-up "Voie A - Voie B")
+    lists = [{norm(r["name"]) for r in (answers.get(t) or {}).get("routes") or []} for t in TOPICS]
+
+    def apart(a: str, b: str) -> bool:
+        return any(a in names and b in names for names in lists)
     for topic in TOPICS:
         for r in (answers.get(topic) or {}).get("routes") or []:
             k = norm(r["name"])
             if not k:
                 continue
+            if k not in by:
+                # another agent may have named this route with or without its place
+                # ("Doorpost on Bosigran", "Bosigran - Doorpost", "Doorpost"): the same route
+                k = next((e for e in by if not apart(e, k) and extract.same_name(by[e]["name"]["value"], r["name"])), k)
             route = by.setdefault(k, {**EMPTY, "pictures": [], "name": {"value": r["name"], "quote": r["name_quote"]},
                                       "_pitches": {}})
             seen.setdefault(k, []).append(topic)
+            if len(norm(r["name"])) < len(norm(route["name"]["value"])):
+                # the shortest spelling is the route's own name; the longer ones add the place
+                route["name"] = {"value": r["name"], "quote": r["name_quote"]}
             for f in OWNS[topic]:
                 if r.get(f) is not None and r.get(f) != []:
                     route[f] = r[f]

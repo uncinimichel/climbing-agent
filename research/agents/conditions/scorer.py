@@ -24,8 +24,7 @@ _spec.loader.exec_module(_base)
 
 def score(expected: dict, output) -> dict:
     recs = output.get("records", []) if isinstance(output, dict) else []
-    want = _base.norm(expected.get("route"))
-    rec = next((r for r in recs if _base.norm(_base._val(r["name"])) == want), recs[0] if len(recs) == 1 else None) or {}
+    rec = _base.record_named(recs, expected.get("route")) or {}
     facts = (rec.get("conditions") or {}).get("aspect") or []
     m = {"hard_fail": False}
     if expected.get("aspect"):
