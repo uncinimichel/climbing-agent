@@ -3,7 +3,7 @@
 // plain setting and any agent's model or pass marks here, with a note (rules.set); every
 // change is kept in a history and written into the log of each run started while active.
 import { call } from '../api.js';
-import { h, clear, chip, ext, toast } from '../dom.js';
+import { h, clear, chip, toast } from '../dom.js';
 
 const val = v => Array.isArray(v) ? v.join(', ') : v === true ? 'yes' : v === false ? 'no' : String(v);
 const setChip = s => {
@@ -36,65 +36,6 @@ function editable(key, value, like, changed, redraw) {
   show(); return box;
 }
 
-// one proposed word: what it is, what the vocabulary agent found, and the person's decision
-function proposal(p, v, redraw) {
-  const d = p.decision, c = p.check;
-  const state = !d ? chip('waiting for you', 's-found') : d.decision === 'accept' ? chip('accepted', 's-captured') : d.decision === 'reject' ? chip('rejected', 's-failed') : chip('you asked for more', 's-found');
-  const vcls = { established: 's-captured', not_established: 's-failed', unsure: 's-found' };
-  const vtxt = { established: 'agent: established term', not_established: 'agent: found no such term', unsure: 'agent: not sure' };
-  const odd = c ? (c.words || []).filter(w => w.verdict !== 'used') : [];
-  const report = !c ? h('p', { class: 'muted' }, 'The agent has not looked this word up yet.') : h('div', { class: 'vocab-report' },
-    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(vtxt[c.verdict] || c.verdict, vcls[c.verdict] || ''),
-      c.gate && c.gate !== 'passed' ? chip('agent not yet passed its eval', 's-failed') : null,
-      h('span', { class: 'muted', style: { fontSize: '11.5px' } }, `looked up ${(c.at || '').slice(0, 10)} · ${c.model || ''} · ${(c.sites || []).length} site${(c.sites || []).length === 1 ? '' : 's'}`)),
-    c.lowered ? h('p', { class: 'note' }, `Lowered to "not sure" by rule: ${c.lowered}.`) : null,
-    c.definition ? h('p', {}, h('b', {}, 'What the sources say it means: '), c.definition) : null,
-    c.same_as?.length ? h('p', {}, h('b', {}, 'May repeat a value the dictionary has: '), h('span', { class: 'mono' }, c.same_as.join(', '))) : null,
-    odd.length ? h('p', {}, h('b', {}, 'Words to look at: '), odd.map(w => `${w.word} (${w.verdict === 'not_found' ? 'not found' : 'used with another meaning'}${w.note ? ': ' + w.note : ''})`).join('; ')) : null,
-    c.remarks ? h('p', {}, h('b', {}, 'Remarks: '), c.remarks) : null,
-    c.sources?.length ? h('ul', { class: 'vocab-src' }, c.sources.map(x => h('li', {}, ext(x.url, x.title || x.url), h('div', { class: 'muted' }, `“${x.says}”`)))) : h('p', { class: 'muted' }, 'No source listed.'));
-  const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note: why, or what the agent should look for (needed to reject or to ask for more)', 'aria-label': `note for ${p.code}` });
-  const act = (decision, label) => h('button', { class: 'btn small' + (decision === 'accept' ? ' primary' : ''), onclick: async () => {
-    try { await call('vocabulary.decide', { id: p.id, decision, note: note.value }); toast(`${p.code}: ${label.toLowerCase()} recorded`); redraw(); } catch (e) { toast(e.message, true); } } }, label);
-  const again = h('button', { class: 'btn small', title: 'Runs the agent with web search; takes about a minute', onclick: async () => {
-    again.disabled = true; again.textContent = 'Looking it up…';
-    try { await call('vocabulary.check', { ids: [p.id], ungated: !v.gate_open }); toast(`${p.code}: looked up`); redraw(); } catch (e) { toast(e.message, true); again.disabled = false; again.textContent = 'Look it up again'; } } }, c ? 'Look it up again' : 'Look it up');
-  return h('div', { class: 'box vocab' },
-    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(p.family === 'kind' ? 'kind of climbing' : 'rock', 'lang'), h('b', { class: 'mono vocab-code' }, p.code), state),
-    p.meaning ? h('p', {}, h('b', {}, 'Proposed meaning: '), p.meaning) : null,
-    h('p', {}, h('b', {}, 'Words that would name it: '), p.words.join(', ')),
-    report,
-    d ? h('p', { class: 'note' }, `${d.decision === 'accept' ? 'Accepted' : d.decision === 'reject' ? 'Rejected' : 'More asked'} by ${d.actor?.name || '?'} on ${(d.at || '').slice(0, 10)}${d.note ? ': ' + d.note : ''}.${d.decision === 'accept' ? ' It enters the dictionary and the public vocabulary page with the next code change.' : ''}`) : null,
-    h('div', { class: 'vocab-act' }, note, act('accept', 'Accept'), act('reject', 'Reject'), act('more_context', 'Ask for more'), again));
-}
-
-// disputed test answers of one page and route: what the agent returned, what the gold holds,
-// the page's words around the quote, and the person's verdict on each
-const VERDICT_BTN = [['agent_right', 'The page says this'], ['gold_right', 'The agent is wrong'], ['leave_out', 'Arguable, leave out']];
-const shown = v => v === null || v === undefined ? 'nothing' : v === true ? 'a descent' : v === false ? 'no descent' : String(v);
-function dispute(group, redraw) {
-  const c0 = group[0];
-  let lastQuote = null;
-  const rows = group.map(c => {
-    const d = c.decision;
-    const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note (needed to leave it out)', 'aria-label': `note for ${c.what}` });
-    const act = ([verdict, label]) => h('button', { class: `btn small${d?.verdict === verdict ? ' primary' : ''}`, onclick: async e => { e.target.disabled = true;
-      try { await call('disputes.decide', { key: c.key, verdict, note: note.value }); toast(`${c.route}, ${c.what}: recorded`); redraw(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, label);
-    const same = c.quote && c.quote === lastQuote; lastQuote = c.quote;
-    const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
-      : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
-    return h('div', { class: 'disp-row' },
-      h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written || shown(c.got)), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
-      words,
-      d ? h('p', { class: 'note' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out' }[d.verdict]}: decided by ${d.by || '?'} on ${(d.at || '').slice(0, 10)}${d.note ? ': ' + d.note : ''}.`) : null,
-      h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)));
-  });
-  return h('div', { class: 'box vocab disp' },
-    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, chip(`${c0.agent} agent`, 'lang'), chip(c0.split === 'test' ? 'held-back page' : 'tuning page', c0.split === 'test' ? 's-parked' : ''),
-      h('b', {}, c0.route), c0.url ? ext(c0.url, 'open the page') : null, h('span', { class: 'muted mono', style: { fontSize: '11.5px' } }, `${c0.item} · ${c0.source || ''}`)),
-    rows);
-}
-
 export async function render({ main, query }) {
   const redraw = () => { clear(main); render({ main, query }); };
   const r = await call('web.rules', {});
@@ -112,31 +53,18 @@ export async function render({ main, query }) {
     filter), body);
 
   const blocks = [];   // {id, title, node, rows: [{node, text}]}
+  let moved = null;
   const block = (id, title, about, node, rows) => { blocks.push({ id, title, node: h('section', { class: 'rules-sec', id: `rs-${id}` }, h('h2', {}, title), about ? h('p', { class: 'muted rules-about' }, about) : null, node), rows }); };
   const table = (heads, rows) => {
     const trs = rows.map(r => ({ node: h('tr', {}, r.cells.map(c => h('td', {}, c))), text: r.text.toLowerCase() }));
     return { node: h('table', { class: 'tbl rules-tbl' }, h('thead', {}, h('tr', {}, heads.map(x => h('th', {}, x)))), h('tbody', {}, trs.map(t => t.node))), rows: trs };
   };
 
-  // 0. proposed words waiting for a person
-  { const v = r.vocabulary;
-    const rows = v.proposals.map(p => ({ node: proposal(p, v, redraw), text: `proposed word ${p.family} ${p.code} ${p.meaning || ''} ${p.words.join(' ')}`.toLowerCase() }));
-    if (rows.length) block('vocabulary', `Proposed words · ${v.waiting.length} waiting for you`,
-      `Words the app recognises on pages that are not in the data dictionary yet. An independent agent searched the web for each one and reports what it found; it decides nothing. It reads search results, not the pages, so each passage is what the search showed: follow the link to read the page. You accept, reject, or ask for more with a note (the agent reads your note on its next look). ${v.gate_open ? '' : 'The agent has not passed its eval yet (' + (v.gate_reason || '') + '), so read its reports with that in mind. '}(${v.where})`,
-      h('div', {}, rows.map(x => x.node)), rows); }
-
-  // 0b. test answers only a person can judge
-  { const v = r.disputes || { cases: [], waiting: 0, by_agent: {} };
-    const groups = new Map();
-    for (const c of v.cases) { const k = `${c.agent}|${c.item}|${c.route}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
-    const sorted = [...groups.values()].sort((a, b) => Number(a.every(c => c.decision)) - Number(b.every(c => c.decision)));
-    const rows = sorted.map(g => ({ node: dispute(g, redraw), text: `test answer judge ${g[0].agent} ${g[0].route} ${g[0].item} ${g.map(c => c.what).join(' ')}`.toLowerCase() }));
-    const again = h('button', { class: 'btn small', onclick: async e => { e.target.disabled = true; e.target.textContent = 'Scoring…';
-      try { const out = await call('disputes.rescore', {}); toast(Object.entries(out).map(([k, x]) => `${k}: ${x.status}`).join(' · ')); redraw(); } catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = 'Score the stored runs again'; } } }, 'Score the stored runs again');
-    const per = Object.entries(v.by_agent).map(([a, n]) => `${a} ${n.waiting}`).join(', ');
-    if (rows.length) block('disputes', `Test answers to judge · ${v.waiting} waiting for you`,
-      `Some pass marks allow no mistake: an agent must never return a grade, a size or a descent number the gold does not hold. Every value an agent keeps already has its quote on the page, so when the gold is silent or differs, code cannot tell whether the gold forgot it or the agent put it on the wrong route or pitch. Each case shows the page's words with the agent's quote marked. "The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent. Waiting: ${per}.${v.error ? ' Could not be read: ' + v.error : ''} (${v.where || ''})`,
-      h('div', {}, h('div', { class: 'row', style: { marginBottom: '8px' } }, again, h('span', { class: 'muted', style: { fontSize: '12px' } }, 'No agent is called: the answers already stored are scored against the gold with your verdicts.')), rows.map(x => x.node)), rows); }
+  // the proposed words and the test answers to judge moved to the Agents screen: one line here
+  { const w = r.vocabulary?.waiting?.length || 0, t = r.disputes?.waiting || 0;
+    moved = h('p', { class: 'note rules-moved' }, h('b', {}, 'Proposed words and test answers to judge are on the Agents screen. '),
+      w || t ? `${w} word${w === 1 ? '' : 's'} and ${t} test answer${t === 1 ? '' : 's'} wait for you there. ` : 'Nothing waits for you there. ',
+      h('a', { href: '#/agents' }, 'Open the Agents screen')); }
 
   // 1. hard rules
   { const t = table(['Rule', 'What it means', 'Where it is enforced'], r.hard_rules.map(x => ({
@@ -216,7 +144,7 @@ export async function render({ main, query }) {
   const nav = h('ul', { class: 'q', style: { padding: 0 } });
   side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'On this page')), h('div', { class: 'pane-b' }, nav, how));
   const count = h('p', { class: 'muted', style: { fontSize: '12px' } });
-  body.append(count, blocks.map(b => b.node));
+  body.append(moved, count, blocks.map(b => b.node));
   const draw = () => {
     const f = filter.value.trim().toLowerCase();
     clear(nav);

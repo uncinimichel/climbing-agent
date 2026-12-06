@@ -259,5 +259,44 @@
   "disputes.rescore": [
     "human",
     "agent"
+  ],
+  "training.overview": [
+    "human",
+    "agent"
+  ],
+  "training.agent": [
+    "human",
+    "agent"
+  ],
+  "training.facts_list": [
+    "human",
+    "agent"
+  ],
+  "training.pages_list": [
+    "human",
+    "agent"
+  ],
+  "training.grades_list": [
+    "human",
+    "agent"
+  ],
+  "training.prose_list": [
+    "human",
+    "agent"
+  ],
+  "training.facts_save": [
+    "human"
+  ],
+  "training.pages_save": [
+    "human"
+  ],
+  "training.grades_save": [
+    "human"
+  ],
+  "training.prose_save": [
+    "human"
+  ],
+  "training.prose_approve": [
+    "human"
   ]
 }

@@ -16,6 +16,7 @@ const VIEWS = {
   audit: () => import('./views/audit.js'),
   verify: () => import('./views/verify.js'),
   rules: () => import('./views/rules.js'),
+  agents: () => import('./views/agents.js'),
 };
 
 export const STAGES = [
@@ -36,7 +37,9 @@ export const INBOX_LINK = {
   books_to_buy: 'leads?kind=book_to_buy', search_budget: 'roster',
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
-  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',  vocabulary_to_approve: '#/rules?at=vocabulary', test_answers_to_judge: '#/rules?at=disputes',   // shared by every research: its own screen
+  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
+  // shared by every research: the Agents screen
+  vocabulary_to_approve: '#/agents/words', test_answers_to_judge: '#/agents/answers', gold_to_label: '#/agents',
 };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
@@ -52,7 +55,14 @@ function parse() {
   const parts = path.split('/').filter(Boolean);
   const query = Object.fromEntries(new URLSearchParams(qs || ''));
   if (parts[0] === 'new') return { view: 'new', query };
+  // the two queues that lived on the Rules screen moved to the Agents screen: old links still work
+  const MOVED = { vocabulary: 'words', disputes: 'answers' };
+  if (parts[0] === 'rules' && MOVED[query.at]) {
+    history.replaceState(null, '', `#/agents/${MOVED[query.at]}`);
+    return { view: 'agents', rest: [MOVED[query.at]], query: {} };
+  }
   if (parts[0] === 'rules') return { view: 'rules', query };
+  if (parts[0] === 'agents') return { view: 'agents', rest: parts.slice(1).map(decodeURIComponent), query };
   if (parts[0] === 'r' && parts[1]) {
     const rid = decodeURIComponent(parts[1]);
     const view = parts[2] || 'home';
@@ -212,6 +222,7 @@ export async function route() {
   const main = $('#main');
   main.className = '';
   main.removeAttribute('style');
+  document.body.classList.toggle('fluid', r.view === 'agents');   // the Agents screen also works on a narrow window
   try {
     if (r.rid) await loadResearch(r.rid, current.view !== r.view || current.rid !== r.rid || r.view === 'home');
     else if (r.view !== 'home') await loadResearch(null);

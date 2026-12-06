@@ -44,7 +44,7 @@ export async function render({ rid, main, isCurrent }) {
   let sel = 0;
   const rows = items.map((i, n) => h('a', { class: 'ibr', href: inboxHref(rid, i.kind), dataset: { n } },
     h('span', { class: 'stage' }, i.stage),
-    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'vocabulary_to_approve' ? 'Blocks nothing in this research. An agent has looked each word up; you accept it, reject it or ask for more on the Rules screen.' : i.kind === 'test_answers_to_judge' ? 'Blocks nothing in this research. Each is an answer of an agent where the gold is silent or differs; until you judge it on the Rules screen it counts against that agent.' : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : `Unblocks ${i.unblocks}`)),
+    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'vocabulary_to_approve' ? 'Blocks nothing in this research. An agent has looked each word up; you accept it, reject it or ask for more on the Agents screen.' : i.kind === 'test_answers_to_judge' ? 'Blocks nothing in this research. Each is an answer of an agent where the gold is silent or differs; until you judge it on the Agents screen it counts against that agent.' : i.kind === 'gold_to_label' ? `Blocks nothing in this research. Pages to label so the agents have known answers to be tested on: ${Object.entries(i.queues || {}).filter(([, n]) => n).map(([q, n]) => `${n} ${(GOLD_Q[q] || [q, q])[n === 1 ? 0 : 1]}`).join(', ')}. On the Agents screen.` : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : `Unblocks ${i.unblocks}`)),
     h('div', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } }))),
     h('div', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, '')))));
   const mark = () => rows.forEach((r, n) => r.classList.toggle('on', n === sel));
@@ -117,6 +117,7 @@ export async function render({ rid, main, isCurrent }) {
   ]);
 }
 
+const GOLD_Q = { facts: ['page to check for descent, approach and protection', 'pages to check for descent, approach and protection'], pages: ['page with several routes', 'pages with several routes'], grades: ['grade to list', 'grades to list'], prose: ['prose page', 'prose pages'] };
 function decisionTitle(i) {
   const t = {
     leads_to_approve: `Approve ${i.count} leads`, permission_to_record: `Record permission for ${i.count} ask-first sites`,
@@ -128,10 +129,11 @@ function decisionTitle(i) {
     label_request: i.title,
     vocabulary_to_approve: `Decide on ${i.count} proposed climbing word${i.count === 1 ? '' : 's'}`,
     test_answers_to_judge: `Judge ${i.count} test answer${i.count === 1 ? '' : 's'} of the agents`,
+    gold_to_label: `Label ${i.count} page${i.count === 1 ? '' : 's'} so the agents can be tested`,
     needs_browser: `${i.count} page${i.count === 1 ? ' needs' : 's need'} a browser`,
   }[i.kind];
   return t || i.title;
 }
 function unit(i) {
-  return { vocabulary_to_approve: 'words', test_answers_to_judge: 'answers', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+  return { gold_to_label: 'cards', vocabulary_to_approve: 'words', test_answers_to_judge: 'answers', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
 }

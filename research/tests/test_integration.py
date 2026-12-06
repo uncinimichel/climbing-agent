@@ -220,7 +220,8 @@ def test_whole_chain_through_dispatch(offline):
     box = d("inbox.list", AGENT, research_id=rid)
     assert {i["kind"] for i in box["waiting_for_human"]} <= {"search_budget", "books_to_buy",
                                                               "vocabulary_to_approve",
-                                                              "test_answers_to_judge"}   # shared by every research, block nothing
+                                                              "test_answers_to_judge",
+                                                              "gold_to_label"}   # shared by every research, block nothing
 
     # 3 roster from a fake ingest run
     r = d("roster.build", AGENT, research_id=rid)
