@@ -41,7 +41,7 @@
     "youtube.com":           {"status": "blocked", "rights": "copyrighted", "social": true, "basis": "video platform; terms forbid automated access outside its API; keep the search snippet as a lead", "contact": null},
     "youtu.be":              {"status": "blocked", "rights": "copyrighted", "social": true, "basis": "video platform; terms forbid automated access outside its API; keep the search snippet as a lead", "contact": null},
     "vimeo.com":             {"status": "ask_first", "rights": "copyrighted", "social": true, "basis": "video platform; per-video rights; ask the uploader", "contact": null},
-    "reddit.com":            {"status": "blocked", "rights": "copyrighted", "social": true, "basis": "robots.txt disallows crawlers; read through the Arctic Shift archive in capture instead", "contact": null}
+    "reddit.com":            {"status": "blocked", "rights": "copyrighted", "social": true, "basis": "robots.txt disallows crawlers, so reddit.com itself is never fetched; threads are found through the public Arctic Shift archive (survey, Reddit lens) and kept as links", "contact": null}
   },
   "default_databases": [
     {"source": "ukc",        "title": "UKClimbing logbook",          "url": "https://www.ukclimbing.com/logbook/",   "countries": null},

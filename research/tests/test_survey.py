@@ -49,6 +49,8 @@ def offline(monkeypatch):
         calls.append((query, lang))
         return b"raw", "txt", [dict(r) for r in RESULTS.get(lang, [])]
     monkeypatch.setitem(search.BACKENDS, "fake", fake_backend)
+    # the Reddit lens asks the public archive whatever backend the survey uses: never the real one here
+    monkeypatch.setitem(search.BACKENDS, "arctic", lambda query, lang, num: (calls.append((query, "arctic")) or b"{}", "json", []))
     monkeypatch.setattr(survey, "AGENT_CALL", judge)
     return calls
 
@@ -202,7 +204,9 @@ def test_unknown_backend_and_budget_refusal_is_reported(offline, monkeypatch):
         raise search.SearchBudgetError("daily search limit reached")
     monkeypatch.setitem(search.BACKENDS, "fake", broke)
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["en"])
-    assert len(r["refusals"]) == len([k for k in survey.LENS_ORDER if not k.endswith("_crags")]) and r["searches"] == 0
+    web = [k for k in survey.LENS_ORDER if not k.endswith("_crags") and k != "reddit"]
+    assert len(r["refusals"]) == len(web)                     # the Reddit lens asks the archive, which has no budget
+    assert r["searches"] == 2 * len(survey.SUBREDDITS)        # two names of the place, no roster yet: one question per name and subreddit
 
 
 def test_survey_agent_folder_and_scorer():
@@ -229,17 +233,19 @@ def test_the_survey_asks_for_sources_books_and_each_social_platform(offline):
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"])
     asked = [q for q, _ in offline]
     by_crag = [k for k in survey.LENS_ORDER if k.endswith("_crags")]
-    assert r["searches"] == len(survey.LENS_ORDER) - len(by_crag) == len(asked)   # no roster yet: nothing to name
+    # no roster yet: nothing to name by crag; the Reddit lens is one question per subreddit, to the archive
+    assert r["searches"] == len(survey.LENS_ORDER) - len(by_crag) - 1 + 2 * len(survey.SUBREDDITS) == len(asked)
     names = '"Tre Cime di Lavaredo" OR "Drei Zinnen"'
-    for site in ("youtube.com", "instagram.com", "facebook.com", "reddit.com"):
+    for site in ("youtube.com", "instagram.com", "facebook.com"):
         assert f"site:{site} {names} arrampicata" in asked
+    assert "r/alpinism Tre Cime di Lavaredo" in asked and not any("site:reddit.com" in q for q in asked)
     assert any("Versante Sud" in q for q in asked) and any("relazione salita" in q for q in asked)
     assert set(survey.LENS_ORDER) == {x for g in survey.LENS_GROUPS.values() for x in g}
     for lang, lenses in survey.LENSES.items():        # every language asks every question
         assert list(lenses) == list(survey.LENS_ORDER), lang
     # a group name runs that group only (the searches themselves are already recorded, so none is made again)
     r = actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["social"])
-    assert r["searches"] == len(survey.LENS_GROUPS["social"]) - 1 and len(asked) == len(offline)
+    assert r["searches"] == len(survey.LENS_GROUPS["social"]) - 2 + 2 * len(survey.SUBREDDITS) and len(asked) == len(offline)
     # with a roster, the biggest crags are asked for by their own names
     store.write_json(f"research/{rid}/roster.json", {"research_id": rid, "crags": [
         {"id": "a", "name": "Tre Cime di Lavaredo - Cima Ovest", "routes": [{}] * 10}, {"id": "b", "name": "Cima Grande", "routes": [{}] * 11},
@@ -279,3 +285,34 @@ def test_many_results_are_judged_in_parts_and_only_the_last_part_may_search(offl
     assert sum(n for n, _ in seen) == total and all(n <= 3 for n, _ in seen) and len(seen) > 1
     assert [x for _, x in seen] == [0] * (len(seen) - 1) + [3]
     assert not r["errors"] and "https://www.climb-it.example/tre-cime" in leads(rid)
+
+
+def test_reddit_is_asked_through_its_public_archive(monkeypatch):
+    """reddit.com refuses crawlers; its open archive answers by subreddit and title
+    (Michel, 2026-12-06: public archives are fine). One subreddit per question, a pause
+    between questions, one more try when the archive says to slow down."""
+    assert survey.reddit_queries(["Tre Cime di Lavaredo", "Drei Zinnen"], ["Cima Grande", "Cima Ovest", "Cima Piccola"]) == [
+        f"r/{sub} {t}" for t in ("Tre Cime di Lavaredo", "Drei Zinnen", "Cima Grande") for sub in survey.SUBREDDITS]
+    asked, slept = [], []
+    answers = [json.dumps({"data": None, "error": "Timeout. Maybe slow down a bit"}).encode(),
+               json.dumps({"data": [
+                   {"title": "Comici on Cima Grande", "permalink": "/r/alpinism/comments/abc/comici/", "selftext": "Did it  in\nJuly.", "created_utc": 1662130594},
+                   {"title": "removed", "permalink": "/r/alpinism/comments/x/y/", "removed_by_category": "moderator"}]}).encode()]
+    monkeypatch.setattr(search, "HTTP_GET", lambda url: asked.append(url) or answers[len(asked) - 1])
+    monkeypatch.setattr(search, "SLEEP", slept.append)
+    monkeypatch.setattr(search, "_arctic_last", [0.0])
+    raw, ext, rows = search.arctic_backend("r/alpinism Cima Grande", "en", 8)
+    assert len(asked) == 2 and "subreddit=alpinism" in asked[0] and "title=Cima+Grande" in asked[0] and "after=2015-01-01" in asked[0]
+    assert search.ARCTIC_RETRY_AFTER in slept and any(0 < x <= search.ARCTIC_PAUSE for x in slept)       # slowed down, then paced
+    assert rows == [{"title": "Comici on Cima Grande", "url": "https://www.reddit.com/r/alpinism/comments/abc/comici/",
+                     "snippet": "Did it in July.", "date": "2022-09-02"}]
+    assert search.site_permission(rows[0]["url"])["status"] == "blocked"       # a lead to open by hand: never fetched
+    with pytest.raises(ValueError):
+        search.arctic_backend("Cima Grande", "en", 8)
+
+
+def test_the_reddit_lens_runs_once_and_not_per_language(offline):
+    rid = new_research()
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it", "en"], lenses=["reddit"])
+    assert [q for q, via in offline if via == "arctic"] == [f"r/{sub} {t}" for t in ("Tre Cime di Lavaredo", "Drei Zinnen") for sub in survey.SUBREDDITS]
+    assert not [q for q, via in offline if via != "arctic"]

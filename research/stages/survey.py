@@ -80,6 +80,11 @@ LENS_GROUPS = {"sources": ("crags", "topos", "reports", "clubs", "forums", "acce
                "books": ("guidebooks", "publishers", "old_guides"),
                "social": ("social", *PLATFORMS, "youtube_crags")}
 MAX_CRAG_NAMES = 4
+# Reddit through its public archive (Arctic Shift), allowed by Michel on 2026-12-06 ("public
+# archives and search are fine"): the climbing subreddits, asked for threads whose title
+# holds a name of the place or of one of its biggest crags.
+SUBREDDITS = ("climbing", "alpinism", "tradclimbing", "Mountaineering")
+REDDIT_MAX_TERMS = 3
 LENS_ORDER = tuple(x for g in LENS_GROUPS.values() for x in g)
 
 
@@ -393,6 +398,14 @@ def place_names(brief: dict) -> list[str]:
     return list(dict.fromkeys(names)) or [p["query"]]
 
 
+def reddit_queries(names: list[str], crags: list[str]) -> list[str]:
+    """The archive questions of one survey: "r/<subreddit> <title words>", for each name
+    of the place (a thread is titled in one language: "Tre Cime di Lavaredo" or "Drei
+    Zinnen") and then its biggest crags, REDDIT_MAX_TERMS names in all, in each subreddit."""
+    terms = list(dict.fromkeys(list(names) + list(crags)))[:REDDIT_MAX_TERMS]
+    return [f"r/{sub} {t}" for t in terms for sub in SUBREDDITS]
+
+
 def crag_names(research_id: str) -> list[str]:
     """The roster's biggest crags by their own short name ("Tre Cime di Lavaredo - Cima
     Ovest" -> "Cima Ovest"), most routes first. Empty before the roster is built."""
@@ -446,23 +459,32 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
                 continue
             if "{crags}" in tmpl and not crag_q:
                 continue          # no roster yet: nothing to name
-            q = tmpl.format(names=name_q, crags=crag_q)
-            try:
-                rows = search.search(q, lang=lang, num=num, backend=backend, research_id=research_id,
-                                     run=run, actor=actor)
-            except search.SearchBudgetError as e:
-                refusals.append(f"{lang}/{lens}: {e}")
-                continue
-            except Exception as e:  # one failed search does not stop the survey
-                errors.append(f"search {lang}/{lens}: {type(e).__name__}: {e}")
-                continue
-            cap = search.capture_of(research_id, backend, q, lang, num)
-            searches.append({"lang": lang, "lens": lens, "query": q, "results": len(rows), "capture": cap})
-            for r in rows:
-                n = ids.normalise_url(r["url"])
-                if n not in seen:
-                    seen.add(n)
-                    results.append({**r, "query": q, "lang": lang, "lens": lens, "_capture": cap})
+            if lens == "reddit":
+                # Reddit refuses crawlers and a web search for site:reddit.com brings back
+                # other sites. Its public archive answers by subreddit and title, so the
+                # questions are asked there, once (not once per language).
+                if lang != langs[0]:
+                    continue
+                asks = [(q, "arctic") for q in reddit_queries(names, crag_names(research_id))]
+            else:
+                asks = [(tmpl.format(names=name_q, crags=crag_q), backend)]
+            for q, via in asks:
+                try:
+                    rows = search.search(q, lang=lang, num=num, backend=via, research_id=research_id,
+                                         run=run, actor=actor)
+                except search.SearchBudgetError as e:
+                    refusals.append(f"{lang}/{lens}: {e}")
+                    continue
+                except Exception as e:  # one failed search does not stop the survey
+                    errors.append(f"search {lang}/{lens}: {type(e).__name__}: {e}")
+                    continue
+                cap = search.capture_of(research_id, via, q, lang, num)
+                searches.append({"lang": lang, "lens": lens, "query": q, "results": len(rows), "capture": cap})
+                for r in rows:
+                    n = ids.normalise_url(r["url"])
+                    if n not in seen:
+                        seen.add(n)
+                        results.append({**r, "query": q, "lang": lang, "lens": lens, "_capture": cap})
         place = {"name": names[0], "names": names[1:], "region": brief["place"].get("region"),
                  "country": brief["place"].get("country"), "country_code": brief["place"].get("country_code"),
                  "lat": brief["place"].get("lat"), "lon": brief["place"].get("lon")}

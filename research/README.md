@@ -867,6 +867,18 @@ window.
 - Large files are read through a cache keyed on the files' size and time. Tests:
   `research/tests/test_training.py` (invented pages only).
 
+### Reddit through its public archive (`search.arctic_backend`)
+
+reddit.com refuses crawlers and a web search for `site:reddit.com` returns other sites, so
+the survey's `reddit` lens asks the open Arctic Shift archive instead (Michel, 2026-12-06:
+"public archives and search are fine"; still no login and no faked browser). One question
+per subreddit (`survey.SUBREDDITS`) and per name (the place's names, then its biggest
+crags, three in all), matched against thread titles since 2015, twelve seconds apart, with
+two more tries when the archive says to slow down. Each thread becomes a search result
+whose address is on reddit.com: a lead to open by hand, never fetched. The lens runs once
+per survey, not once per language. Tre Cime, first run: 10 of 12 questions answered, 8
+threads, 1 kept by the survey agent (the rest were photographs).
+
 ## The site crawl: code finds a site's other pages (no agent, no per-site plan)
 
 Owner's decision 2026-12-03: the recipe / source plan agent, its eval, its approval screen and

@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -190,7 +191,74 @@ def agent_backend(query: str, lang: str, num: int):
     return text.encode(), "txt", results
 
 
-BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "agent": agent_backend}
+# --- Reddit through its public archive ------------------------------------------
+# reddit.com refuses crawlers (site_permissions.json). Arctic Shift publishes an open
+# archive of Reddit posts with a search by subreddit and title; reading that archive is
+# allowed (Michel, 2026-12-06: "public archives and search are fine"; no login, no faked
+# browser). One subreddit per question, a pause between questions, and a lower date
+# bound: without it the archive times out on a large subreddit.
+ARCTIC = "https://arctic-shift.photon-reddit.com/api/posts/search"
+ARCTIC_AFTER = "2015-01-01"
+ARCTIC_PAUSE = 12.0         # seconds between two questions to the archive
+ARCTIC_RETRY_AFTER = 30.0   # after it answers "slow down" or "too many requests"; doubled on the next try
+ARCTIC_TRIES = 3
+ARCTIC_CLIENT = "climbing-research/0.1"   # a plain client name; the archive refuses requests without one
+SLEEP = time.sleep          # tests replace this
+_arctic_last = [0.0]
+
+
+def _arctic_get(url: str) -> bytes:
+    if HTTP_GET is not _http_get:          # a test's stand-in
+        return HTTP_GET(url)
+    req = urllib.request.Request(url, headers={"User-Agent": ARCTIC_CLIENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return r.read()
+
+
+def arctic_backend(query: str, lang: str, num: int):
+    """`query` is "r/<subreddit> <words of the title>". Each result is a thread: its
+    title, its reddit.com address (the lead; the app never fetches reddit.com), the start
+    of its text and its date."""
+    m = re.match(r"^r/([A-Za-z0-9_]{2,40})\s+(.+)$", query.strip())
+    if not m:
+        raise ValueError('an archive question reads "r/<subreddit> <title words>"')
+    url = ARCTIC + "?" + urllib.parse.urlencode({"subreddit": m.group(1), "title": m.group(2), "after": ARCTIC_AFTER,
+                                                 "limit": str(max(1, min(num, 25))), "sort": "desc"})
+    payload = None
+    for attempt in range(1, ARCTIC_TRIES + 1):
+        wait = ARCTIC_PAUSE - (time.monotonic() - _arctic_last[0])
+        if wait > 0:
+            SLEEP(wait)
+        try:
+            raw = _arctic_get(url)
+        except urllib.error.HTTPError as e:       # it answers "slow down" with 422 or 429 and a JSON body
+            raw = e.read() or json.dumps({"data": None, "error": f"HTTP {e.code}"}).encode()
+            if e.code not in (422, 429):
+                raise RuntimeError(f"Reddit archive HTTP {e.code}") from None
+        _arctic_last[0] = time.monotonic()
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            payload = {"data": None, "error": "an answer that is not JSON"}
+        if not payload.get("error"):
+            break
+        busy = any(w in str(payload["error"]).lower() for w in ("slow down", "too many", "timeout", "http 4"))
+        if attempt < ARCTIC_TRIES and busy:
+            SLEEP(ARCTIC_RETRY_AFTER * attempt)
+            continue
+        raise RuntimeError(f"Reddit archive: {payload['error']}")
+    results = []
+    for p in payload.get("data") or []:
+        if not p.get("permalink") or p.get("removed_by_category"):
+            continue
+        when = p.get("created_utc")
+        results.append({"title": p.get("title") or "", "url": "https://www.reddit.com" + p["permalink"],
+                        "snippet": " ".join(str(p.get("selftext") or "").split())[:300],
+                        "date": time.strftime("%Y-%m-%d", time.gmtime(int(when))) if when else None})
+    return raw, "json", results
+
+
+BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "agent": agent_backend, "arctic": arctic_backend}
 
 
 # --- the one interface -------------------------------------------------------
