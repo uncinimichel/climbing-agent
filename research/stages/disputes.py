@@ -11,13 +11,21 @@ from research import evaldisputes
 from research.core.actions import ActionError, action, require_human
 
 STAGE = "rules"
+HIDDEN = "held-back page: shown to a person only"
 
 
 @action("disputes.list", stage=STAGE,
         summary="Every test answer only a person can judge: a grade, a size or a descent number an agent returned where the gold holds none or another, with the page's words around it and the verdict given so far (read only)",
         params={"type": "object", "additionalProperties": False, "properties": {}})
 def list_(actor):
-    return evaldisputes.listing()
+    """Held-back pages are for a person's eyes only: an agent gets those cases with the
+    page's words, the route and both answers removed (the counts stay)."""
+    doc = evaldisputes.listing()
+    if actor.get("kind") == "human":
+        return doc
+    keep = ("agent", "split", "source", "run")
+    return {**doc, "cases": [c if c["split"] != "test" else
+                             {**{k: c[k] for k in keep}, "decided": bool(c["decision"]), "hidden": HIDDEN} for c in doc["cases"]]}
 
 
 @action("disputes.decide", stage=STAGE,

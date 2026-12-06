@@ -142,6 +142,8 @@ def inbox(actor, research_id):
     from research import evaldisputes
     cases = evaldisputes.waiting()
     if cases:   # shared too: an agent's gate stays closed until a person has judged these
+        # the keys name held-back routes: the inbox, which agents read too, lists only the agent of each case
+        cases = [k.split("|", 1)[0] for k in cases]
         items.append(_item("rules", "test_answers_to_judge", "Test answers only a person can judge", cases,
                            "the gates of the grades, sizes and descent agents (each case counts as a failure until judged)",
                            "disputes.decide", {"blocks": False}))

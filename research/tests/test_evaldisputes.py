@@ -39,7 +39,11 @@ def runs():
 
 
 def test_a_value_the_gold_lacks_is_listed_with_the_words_around_it(runs):
-    L = actions.dispatch("disputes.list", AGENT)
+    hidden = actions.dispatch("disputes.list", AGENT)
+    assert hidden["waiting"] == 2 and len(hidden["cases"]) == 2           # held-back pages: an agent gets the counts only
+    assert all(set(c) == {"agent", "split", "source", "run", "decided", "hidden"} for c in hidden["cases"])
+    assert "III+" not in json.dumps(hidden) and "Voie Test" not in json.dumps(hidden)
+    L = actions.dispatch("disputes.list", HUMAN)
     by = {c["key"]: c for c in L["cases"]}
     assert set(by) == set(runs.values()) and L["waiting"] == 2
     assert L["by_agent"] == {"grades": {"waiting": 1, "decided": 0}, "sizes": {"waiting": 0, "decided": 0},
@@ -105,4 +109,5 @@ def test_the_inbox_flags_the_cases_and_the_rules_screen_holds_them(runs):
     rid = actions.dispatch("brief.open", HUMAN, place="Testplace", radius_km=5)["research_id"]
     box = actions.dispatch("inbox.list", AGENT, research_id=rid)
     item = next(i for i in box["waiting_for_human"] if i["kind"] == "test_answers_to_judge")
+    assert "Voie" not in json.dumps(item) and "voie" not in json.dumps(item)
     assert item["action"] == "disputes.decide" and item["blocks"] is False and item["count"] == 2

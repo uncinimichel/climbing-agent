@@ -30,6 +30,17 @@ Return one entry for every route the page describes (rules below), named exactly
   numbered `steps` (verbatim passages, in order), `pictures` and `map_features` with any
   coordinates or tracks the page states (copy numbers exactly; the quote must contain them).
 
+- `time`: the approach time as the page states it. Pages often give it in a fact box or
+  a summary row away from the prose ("Approach 50min", "Zustieg: 1 h", "Approche : 45
+  min", "Avvicinamento 30'"): that row is the page's own figure, return it and quote the
+  row with its label. Look for such a row before settling for a looser phrase in the
+  prose ("roughly an hour").
+- Coordinates: a page states a point in its prose ("(58.237948, -5.400902)") or inside a
+  link to a map ("…/maps/place/58.26094,-5.38266", "…/map/?loc=44.589680,-104.715252").
+  Return every point the page gives for the parking, the start of the approach, the crag
+  or the climb as a `map_features` item of the approach (or of the parking when the page
+  says it is the car park), with the page's words as `label` and a quote that contains
+  both numbers exactly as written. Never round, reorder or complete a coordinate.
 - The way DOWN from a route is not the approach: leave it out.
 
 - Text fields (`gear`, `access_text`, `restriction_text`, `first_ascent`, `description`,

@@ -256,3 +256,28 @@ def test_scorers_find_the_record_of_a_route_named_with_its_place():
     got = d({"route": "Original Route", "stated": True, "section": "Abseil.", "validated": False},
             {"records": [{**rec, "descent": {"text": {"value": "Abseil.", "evidence": [{"quote": "Abseil."}]}}}, other]})
     assert got["found"] == 1.0
+
+
+def test_a_rejected_descent_is_read_once_more_and_held_to_the_same_checks():
+    """A miscopied word loses the whole descent (the descent rule). The descent agent reads
+    the page again; the second answer is kept only when it passes where the first did not."""
+    bad = json.loads(json.dumps(ANSWERS))
+    bad["descent"]["routes"][0]["descent"]["methods"] = [nq("3 dopie", "Discesa: 3 doppie")]      # not the page's words
+    n = {"descent": 0}
+
+    def call(prompt, model, tools):
+        topic = next(t for t in topics.TOPICS if prompt.startswith(agents.load(t)["prompt"][:60]))
+        if topic == "descent":
+            n["descent"] += 1
+            return json.dumps((bad if n["descent"] == 1 else ANSWERS)["descent"])
+        return json.dumps(ANSWERS[topic])
+    out = topics.process(INP, source="gold", call=call)
+    rec = next(r for r in out["records"] if r["name"]["value"] == "Via Uno")
+    assert n["descent"] == 2 and out["topics"]["descent_read_again"] == "second answer kept"
+    assert rec["descent"]["abseil_count"]["value"] == 3 and not out["descent_rejected"]
+
+    n["descent"] = -10                                   # both answers wrong: nothing is let through
+    out = topics.process(INP, source="gold", call=lambda p, m, t: json.dumps(bad["descent"]) if "descent" in p[:80].lower() and n.__setitem__("descent", n["descent"] + 1) is None else call(p, m, t))
+    assert out["topics"]["descent_read_again"] == "first answer kept" and out["descent_rejected"]
+    assert next(r for r in out["records"] if r["name"]["value"] == "Via Uno").get("descent") is None
+    assert topics.process(INP, source="gold", call=fake())["topics"]["descent_read_again"] is None      # nothing rejected: no second read

@@ -126,30 +126,47 @@ def process(inp: dict, *, source: str, call=None, model: str | None = None, topi
         answers = {t: a for t, a in pool.map(one, topics) if a is not None}
     if not answers:
         raise agents.AgentError("every topic agent failed: " + "; ".join(f"{t}: {e}" for t, e in failed.items()))
-    routes, report = join(answers)
-    ck = extract.Checker(inp["text"], inp["capture"], [p["picture"] for p in inp["pictures"]],
-                         {p["picture"]: p.get("caption") for p in inp["pictures"]})
     desc = answers.get("description") or {}
     lang = desc.get("language") or inp.get("language_hint") or "und"
-    records, kept, rejected = [], [], []
-    for r in routes:
-        try:
-            rec, problems = extract.to_native(r, ck, source=source, url=inp["url"], language=lang)
-        except SchemaError as err:
-            ck.fail(r["name"]["value"], f"record not schema-valid, dropped: {str(err)[:120]}")
-            continue
-        if rec is None:
-            continue
-        records.append(rec)
-        kept.append(r)
-        if problems:
-            rejected.append({"route": rec["name"]["value"], "problems": problems})
+
+    def checked(answers):
+        routes, report = join(answers)
+        ck = extract.Checker(inp["text"], inp["capture"], [p["picture"] for p in inp["pictures"]],
+                             {p["picture"]: p.get("caption") for p in inp["pictures"]})
+        records, kept, rejected = [], [], []
+        for r in routes:
+            try:
+                rec, problems = extract.to_native(r, ck, source=source, url=inp["url"], language=lang)
+            except SchemaError as err:
+                ck.fail(r["name"]["value"], f"record not schema-valid, dropped: {str(err)[:120]}")
+                continue
+            if rec is None:
+                continue
+            records.append(rec)
+            kept.append(r)
+            if problems:
+                rejected.append({"route": rec["name"]["value"], "problems": problems})
+        return records, kept, rejected, ck, report
+    records, kept, rejected, ck, report = checked(answers)
+    retry = None
+    if rejected and "descent" in answers:
+        # One descent fact that is not word for word on the page makes the code throw the
+        # route's whole descent away (the descent rule). A small model sometimes miscopies
+        # a word, so the descent agent reads the page once more; its second answer goes
+        # through exactly the same checks and is kept only when fewer descents are lost.
+        topic, again = one("descent")
+        retry = "first answer kept"
+        if again is not None:
+            second = checked({**answers, "descent": again})
+            if len(second[2]) < len(rejected):
+                records, kept, rejected, ck, report = second
+                retry = "second answer kept"
     names = []
     for n in desc.get("names_only") or []:
         if ck.found(n["quote"], f"names_only {n['value']}") and extract.loose(n["value"]) in extract.loose(n["quote"]):
             names.append({"name": n["value"], "quote": extract.ws(n["quote"])})
     return {"records": records, "drafts": kept, "names_only": names, "language": lang, "repairs": ck.repairs,
-            "notes": ck.notes, "descent_rejected": rejected, "topics": {**report, "failed": failed, "asked": list(topics)}}
+            "notes": ck.notes, "descent_rejected": rejected, "topics": {**report, "failed": failed, "asked": list(topics), "descent_read_again": retry}}
 
 
 def evaluate(topic: str, split: str = "test", *, call=None, model: str | None = None) -> dict:
