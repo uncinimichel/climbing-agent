@@ -41,7 +41,8 @@ def test_agent_folder_is_complete_and_uses_a_frontier_model_only_here():
     assert a["config"]["model"] == "opus" and errors(a["output_schema"], profile()) == []
     assert errors(a["input_schema"], {"domain": "site.example", "pages": PAGES}) == []
     assert "never a route" in a["prompt"].lower()
-    assert all(agents.load(t)["config"]["model"] == "haiku" for t in topics.TOPICS)      # the daily readers stay cheap
+    # a reader starts on the frontier model and steps down only with a passing test (Michel, 2026-12-06)
+    assert all(agents.load(t)["config"]["model"] in ("haiku", "sonnet", "opus", "fable") for t in topics.TOPICS)
 
 
 def test_example_quotes_are_checked_against_the_page_they_cite():

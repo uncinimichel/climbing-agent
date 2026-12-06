@@ -1,6 +1,6 @@
 {
   "name": "descent",
-  "model": "haiku",
+  "model": "fable",
   "tools": [],
   "pass_marks": {
     "found": 0.9,

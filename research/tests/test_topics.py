@@ -65,7 +65,7 @@ def fake(answers=ANSWERS, fail=()):
 @pytest.mark.parametrize("topic", topics.TOPICS)
 def test_every_topic_agent_folder_is_complete_and_stands_alone(topic):
     a = agents.load(topic)
-    assert a["config"]["model"] == "haiku" and a["config"]["pass_marks"] and a["prompt"].count("{{input}}") == 1
+    assert a["config"]["model"] in ("haiku", "sonnet", "opus", "fable") and a["config"]["pass_marks"] and a["prompt"].count("{{input}}") == 1
     assert errors(a["input_schema"], INP) == []
     assert errors(a["output_schema"], ANSWERS[topic]) == [], errors(a["output_schema"], ANSWERS[topic])[:3]
     assert "## What counts as a route" in a["prompt"] and "name_quote" in a["prompt"]

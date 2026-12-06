@@ -1,6 +1,6 @@
 {
   "name": "protection",
-  "model": "haiku",
+  "model": "fable",
   "tools": [],
   "pass_marks": {
     "gear_found": 0.9,

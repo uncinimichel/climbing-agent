@@ -111,7 +111,7 @@ PIPELINE = [
      "about": "Agents that help keep the dictionary and tune the other agents. They read no route page of a research."},
 ]
 TOPIC_AGENTS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
-MODELS = ("haiku", "sonnet", "opus")
+MODELS = ("haiku", "sonnet", "opus", "fable")
 # the settings shown on an agent's page: the code files of the stage it works in
 STAGE_CODE = {"survey": ("research/stages/survey.py", "research/search.py"), "study": ("research/stages/study.py",),
               "extract": ("research/stages/extract.py", "research/stages/topics.py"), "match": ("research/stages/match.py",),

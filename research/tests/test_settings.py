@@ -57,7 +57,7 @@ def test_a_change_takes_effect_is_recorded_on_runs_and_can_be_reset():
 def test_agent_model_and_pass_marks_can_be_changed_and_that_closes_its_gate(tmp_path):
     code = json.loads((agents.AGENTS_DIR / "grades" / "agent.json").read_text())
     assert agents.load("grades")["config"]["pass_marks"]["grade"] == code["pass_marks"]["grade"]
-    store.write_bytes("_evals/grades/2026-12-04-haiku-test.md", b"# Eval\n\n- status: **pass**\n")
+    store.write_bytes(f"_evals/grades/2026-12-04-{code['model']}-test.md", b"# Eval\n\n- status: **pass**\n")
     assert gate.status("grades")["open"]
     actions.dispatch("rules.set", HUMAN, key="agent:grades:pass_marks.grade", value=0.5, note="experiment: a looser mark")
     cfg = agents.load("grades")["config"]
@@ -71,7 +71,7 @@ def test_agent_model_and_pass_marks_can_be_changed_and_that_closes_its_gate(tmp_
     with pytest.raises(ActionError, match="no agent"):
         actions.dispatch("rules.set", HUMAN, key="agent:nobody:model", value="haiku", note="no such agent")
     table = {a["agent"]: a for a in actions.dispatch("web.rules", AGENT)["agents"]}
-    assert table["grades"]["model"] == "sonnet" and table["grades"]["code_model"] == "haiku"
+    assert table["grades"]["model"] == "sonnet" and table["grades"]["code_model"] == code["model"]
     assert json.loads((agents.AGENTS_DIR / "grades" / "agent.json").read_text()) == code     # the tracked file is never written
 
 
