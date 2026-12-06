@@ -87,7 +87,9 @@ def test_real_permission_table_covers_spec():
     perms = json.loads(actions.PERMISSIONS_PATH.read_text())
     human_only = {"match.confirm", "match.reject", "match.map",
                   "review.decide", "publish.route", "verify.decide", "verify.report", "rules.set", "rules.reset",
-                  "vocabulary.decide", "disputes.decide"}
+                  "vocabulary.decide", "disputes.decide",
+                  "training.facts_save", "training.pages_save", "training.grades_save", "training.prose_save",
+                  "training.prose_approve"}
     assert {n for n, who in perms.items() if who == ["human"]} == human_only
     assert all(set(who) <= {"human", "agent"} and "human" in who for who in perms.values())
     actions.load_stages()

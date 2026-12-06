@@ -146,6 +146,17 @@ def inbox(actor, research_id):
                            "the gates of the grades, sizes and descent agents (each case counts as a failure until judged)",
                            "disputes.decide", {"blocks": False}))
 
+    from research import training
+    try:
+        gold = training.waiting_gold()
+    except Exception:   # a broken gold file must not take the inbox down
+        gold = []
+    if gold:    # shared too: pages a person labels so the agents have known answers. Blocks nothing here.
+        items.append(_item("agents", "gold_to_label", "Pages to label so the agents have known answers", gold,
+                           "the gates of the agents those pages test (see the Agents screen)",
+                           "training.facts_save (and the other gold queues on the Agents screen)",
+                           {"blocks": False, "queues": {q: sum(1 for x in gold if x.startswith(q + ":")) for q in training.GOLD_QUEUES}}))
+
     to_review, ready = _drafts(rid, actor)
     if to_review:
         items.append(_item("review", "drafts_to_review", "Drafts with open decisions", [k for k, _ in to_review],
