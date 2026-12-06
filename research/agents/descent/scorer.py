@@ -111,6 +111,23 @@ def _numbers(expected: dict, d) -> tuple[dict, dict, dict]:
     return got, gold, fields
 
 
+def returned(d: dict) -> list[str]:
+    """The agent's whole descent answer in plain lines, for a person who must judge it."""
+    v = _base._val
+    lines = [f"way down: \u201c{m.get('value')}\u201d" for m in d.get("methods") or []]
+    lines += [f"station or anchor: \u201c{s.get('value')}\u201d" for s in d.get("stations") or []]
+    if v(d.get("abseil_count")) is not None:
+        lines.append(f"number of abseils: {v(d['abseil_count'])}")
+    if d.get("rope_length"):
+        q = v(d["rope_length"]) or {}
+        lines.append(f"rope length: {q.get('value')} {q.get('unit')}")
+    lines += [f"abseil {a.get('number')}: {(v(a.get('length')) or {}).get('value')} {(v(a.get('length')) or {}).get('unit')}"
+              for a in d.get("abseils") or [] if a.get("length")]
+    if v(d.get("text")):
+        lines.append(f"the descent in the page's words: \u201c{v(d['text'])}\u201d")
+    return lines
+
+
 def disputes(expected: dict, output) -> list[dict]:
     """Where the agent and the gold disagree on a zero-tolerance descent mark, for a person
     to judge: a descent number that differs, is missing or stands where the gold has none
@@ -121,7 +138,8 @@ def disputes(expected: dict, output) -> list[dict]:
     out = []
     off = set(expected.get("unscored") or [])
     if expected.get("stated") is False and quotes(d) and "stated" not in off:
-        out.append({"route": expected.get("route"), "fact": "stated", "gold": False, "got": True, "quote": quotes(d)[0]})
+        out.append({"route": expected.get("route"), "fact": "stated", "gold": False, "got": True, "quote": quotes(d)[0],
+                    "returned": returned(d)})
     if expected.get("validated"):
         got, gold, fields = _numbers(expected, d)
         for k in sorted(set(got) | set(gold)):

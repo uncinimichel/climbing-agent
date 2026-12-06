@@ -142,7 +142,7 @@ def find(agent: str, splits=("dev", "test")) -> list[dict]:
                 k = key(agent, row["id"], d["route"], d["fact"])
                 out.append({"key": k, "agent": agent, "split": split, "item": row["id"], "source": it.get("source"),
                             "url": (it.get("input") or {}).get("url"), "route": d["route"], "fact": d["fact"],
-                            "what": fact_words(d["fact"]), "gold": d["gold"], "got": d["got"], "written": d.get("written"), "quote": d["quote"],
+                            "what": fact_words(d["fact"]), "gold": d["gold"], "got": d["got"], "written": d.get("written"), "returned": d.get("returned"), "quote": d["quote"],
                             "passage": passage((it.get("input") or {}).get("text"), d["quote"]),
                             "section": _ws(it["expected"].get("section"))[:SECTION] or None,
                             "run": items_key.rsplit("/", 1)[1], "decision": decided.get(k)})

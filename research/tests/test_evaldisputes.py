@@ -111,3 +111,14 @@ def test_the_inbox_flags_the_cases_and_the_rules_screen_holds_them(runs):
     item = next(i for i in box["waiting_for_human"] if i["kind"] == "test_answers_to_judge")
     assert "Voie" not in json.dumps(item) and "voie" not in json.dumps(item)
     assert item["action"] == "disputes.decide" and item["blocks"] is False and item["count"] == 2
+
+
+def test_a_descent_the_gold_says_is_not_there_is_shown_in_full(runs):
+    """Michel, 2026-12-06: "I don't understand what the agent returned". The card lists it."""
+    d = D.scorer("descent")
+    gold = {"route": "Voie Test", "stated": False, "validated": False}
+    desc = {"methods": [{"value": "3 rappels", "evidence": [{"quote": "Descente en 3 rappels"}]}],
+            "abseil_count": {"value": 3, "evidence": [{"quote": "Descente en 3 rappels"}]},
+            "rope_length": {"value": {"value": 60, "unit": "m"}, "evidence": [{"quote": "corde de 60 m"}]}}
+    case = d.disputes(gold, {"records": [{"name": {"value": "Voie Test"}, "descent": desc}]})[0]
+    assert case["fact"] == "stated" and case["returned"] == ["way down: \u201c3 rappels\u201d", "number of abseils: 3", "rope length: 60 m"]

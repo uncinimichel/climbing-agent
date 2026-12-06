@@ -290,7 +290,11 @@ function dispute(group, reload) {
     const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
       : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
     return h('div', { class: 'disp-row' },
-      h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written || shown(c.got)), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
+      c.fact === 'stated'
+        ? h('div', {}, h('p', {}, h('b', {}, 'Does the page describe a way down?'), ' The agent says yes and returned the descent below. The gold says the page never mentions one.'),
+            c.returned?.length ? h('ul', { class: 'disp-ret' }, c.returned.map(x => h('li', {}, x))) : null,
+            h('p', { class: 'muted', style: { fontSize: '12.5px' } }, '"The page says this" means the page does describe a way down. "The agent is wrong" means these words are not a descent.'))
+        : h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written ? c.written : (c.got === null || c.got === undefined ? 'nothing' : /length|rope|abseil \d/.test(c.what) ? `${c.got} m` : String(c.got))), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
       words,
       d ? h('p', { class: 'ag-decided' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out' }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
       h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)));

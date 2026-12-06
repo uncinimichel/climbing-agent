@@ -847,3 +847,4 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .front-card.new{border-style:dashed;justify-content:center}
 .front-wait{font-size:13px;margin-top:auto}
 .front-id{font-size:10.5px;color:var(--text-2);overflow-wrap:anywhere}
+.disp-ret{margin:4px 0 6px;padding-left:20px;font-size:13px}.disp-ret li{margin:3px 0}
