@@ -209,3 +209,17 @@ def test_only_the_builders_debugging_pages_are_marked_as_read():
         cfg = agents.load(name)["config"]
         assert "multi-pitch" in cfg["holdout_sources"]
         assert set(cfg["holdout_seen"]) == set(MP.DEBUGGED)
+
+
+def test_a_no_mistake_mark_nobody_reported_fails_unless_it_only_judges_what_was_returned():
+    """Michel, 2026-12-06: "coordinates backed" is met when the agent returned no
+    coordinates; any other no-mistake mark that was never measured stays not met."""
+    marks = {"acc": 0.9, "coordinates_backed": 1.0, "no_invented": 1.0}
+    rs = [{"id": f"{s}-{i}", "source": s, "kind": "database", "metrics": {"acc": 1.0}, "hard_fail": False}
+          for s in ("a", "b") for i in range(30)]
+    plain = evalkit.judge(rs, marks, max_share=0.6)
+    assert any("coordinates_backed" in r for r in plain["reasons"]) and any("no_invented" in r for r in plain["reasons"])
+    eased = evalkit.judge(rs, marks, max_share=0.6, met_when_unreported=["coordinates_backed"])
+    assert not any("coordinates_backed" in r for r in eased["reasons"]) and any("no_invented" in r for r in eased["reasons"])
+    rs[0]["metrics"]["coordinates_backed"] = 0.0             # one coordinate returned that the page does not print
+    assert any("coordinates_backed" in r for r in evalkit.judge(rs, marks, max_share=0.6, met_when_unreported=["coordinates_backed"])["reasons"])

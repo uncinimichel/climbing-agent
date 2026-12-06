@@ -483,6 +483,10 @@ Private gold stays in the private repo; point `agent.json` at it, never copy it 
 - Coverage: a kind is covered when its items come from at least `min_kind_sources`
   (default 2) sources (`unknown` never is); a one-site kind is "one site only: not
   covered", and a run passes only if at least one covered kind passes.
+- A zero-tolerance mark no item reports is not met (never measured), except the marks in
+  `agent.json` `"met_when_unreported"`: marks that judge only what the agent returned
+  (`coordinates_backed` for descent and approach), met when it returned nothing of that
+  kind (Michel, 2026-12-06).
 - Hold-out: `agent.json` `"holdout_sources": [...]`: those sources' items are always test
   (never dev, never in `load_gold` or the loops), whatever the split file says; the report
   names the held-out source per kind.

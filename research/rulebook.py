@@ -273,7 +273,7 @@ def agents_table() -> list[dict]:
             st = {"open": False, "reason": f"{type(e).__name__}: {e}"}
         out.append({"agent": d.name, "model": cfg.get("model"), "tools": cfg.get("tools") or [],
                     "pass_marks": cfg.get("pass_marks") or {},
-                    "overrides": {k: cfg[k] for k in ("min_source_items", "max_source_share", "min_kind_sources",
+                    "overrides": {k: cfg[k] for k in ("min_source_items", "max_source_share", "min_kind_sources", "met_when_unreported",
                                                       "holdout_sources") if k in cfg},
                     "code_model": code.get("model"), "code_pass_marks": code.get("pass_marks") or {},
                     "gate_open": bool(st.get("open")), "gate_reason": st.get("reason"), "report": st.get("report"),

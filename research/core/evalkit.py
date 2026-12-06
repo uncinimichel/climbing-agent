@@ -30,6 +30,10 @@ synthetic); "domain", the registrable domain of its page or null. Missing = "unk
     (default 2; "unknown" never is); a one-site kind is "one site only: not covered"
     and the run passes only if at least one covered kind passes (0 switches this off).
 The overall average is reported but no longer decides.
+A zero-tolerance mark that no item reports is NOT met (it was never measured), except
+the marks an agent.json lists in "met_when_unreported": marks that judge only what the
+agent returned ("coordinates_backed": every coordinate returned is printed on the page),
+which are met when the agent returned nothing of that kind (Michel, 2026-12-06).
 agent.json "holdout_sources": items from those sources are always test, never dev
 (except the few ids in "holdout_seen": pages already read by hand, which are tuning items).
 `measured(agent)` answers, from the latest test report, which domains and kinds were
@@ -248,12 +252,13 @@ def _judge_cfg(rows: list[dict], cfg: dict) -> dict:
     return judge(rows, cfg.get("pass_marks") or {}, min_items=cfg.get("min_source_items", MIN_SOURCE_ITEMS),
                  max_share=cfg.get("max_source_share", MAX_SOURCE_SHARE),
                  min_kind_sources=cfg.get("min_kind_sources", MIN_KIND_SOURCES),
-                 holdout=cfg.get("holdout_sources") or ())
+                 holdout=cfg.get("holdout_sources") or (),
+                 met_when_unreported=cfg.get("met_when_unreported") or ())
 
 
 def judge(rows: list[dict], marks: dict, *, min_items: int = MIN_SOURCE_ITEMS,
           max_share: float = MAX_SOURCE_SHARE, min_kind_sources: int = MIN_KIND_SOURCES,
-          holdout=()) -> dict:
+          holdout=(), met_when_unreported=()) -> dict:
     """Decide a run from per-item rows {"id", "source", "kind", "metrics", "hard_fail"}
     (rules in the module docstring). Returns {"n", "metrics", "hard_fails", "by_source",
     "by_kind", "dominated_by", "reasons", "passed", "status", "min_source_items",
@@ -275,6 +280,8 @@ def judge(rows: list[dict], marks: dict, *, min_items: int = MIN_SOURCE_ITEMS,
     if hard:
         reasons.append(f"{len(hard)} hard fail(s)")
     for m in sorted(zero):
+        if m not in metrics and m in met_when_unreported:
+            continue       # a mark on what the agent RETURNS (a coordinate): it returned none, so it invented none
         if metrics.get(m, 0.0) < 1.0:
             reasons.append(f"{m} is zero-tolerance and {metrics.get(m, 'not reported')} < 1.0 over all items")
     for m in sorted(set(marks) - zero):
