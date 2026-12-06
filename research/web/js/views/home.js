@@ -9,13 +9,14 @@ import { helpBody } from '../help.js';
 
 export async function render({ rid, main, isCurrent }) {
   const list = (await call('research.list')).research;
-  if (!rid && list.length) { go(href(list[0].research_id)); return; }
-  if (!rid) { await loadResearch(null); renderTop('home'); }
-  const inboxes = {};
-  await Promise.all(list.map(async r => {
-    try { inboxes[r.research_id] = r.research_id === rid ? state.inbox : await call('inbox.list', { research_id: r.research_id }); }
-    catch { inboxes[r.research_id] = null; }
-  }));
+  if (!rid) { await loadResearch(null); renderTop('home'); if (isCurrent()) front(main, list); return; }
+  // the other researches' inboxes are slow to work out: their counts are filled in afterwards
+  const inboxes = { [rid]: state.inbox };
+  const later = () => list.filter(r => r.research_id !== rid).forEach(async r => {
+    try { const ib = await call('inbox.list', { research_id: r.research_id });
+      const el = document.querySelector(`[data-waiting="${CSS.escape(r.research_id)}"]`);
+      if (el) el.textContent = `${ib.waiting_for_human.length} decisions waiting`; } catch { /* leave "…" */ }
+  });
   if (!isCurrent()) return;
 
   // rail: every research
@@ -24,19 +25,11 @@ export async function render({ rid, main, isCurrent }) {
     h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi' + (r.research_id === rid ? ' on' : ''), href: href(r.research_id) },
       h('span', { class: 'stage' }, r.research_id.split('/').slice(0, 2).join(' · ')),
       h('span', { class: 't' }, r.place),
-      h('span', { class: 'm' }, h('span', {}, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.length} decisions waiting` : 'status unknown'),
+      h('span', { class: 'm' }, h('span', { dataset: { waiting: r.research_id } }, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.length} decisions waiting` : '…'),
         h('span', { class: 'mono' }, r.research_id.split('-').pop())))))),
     h('div', { class: 'rail-foot' }, runsLine() || 'Start with a place name: the app finds the point, you set the radius.'));
 
-  if (!rid) {
-    main.append(railEl, h('section', { class: 'pane center', style: { gridColumn: '2 / -1' } }, h('div', { class: 'firstrun' },
-      h('div', { class: 'eyebrow' }, 'First run'), h('h1', {}, 'From a place name to a curated route'),
-      h('p', { class: 'lead' }, 'A research follows one place through ten stages. Agents do the searching and reading; you approve what is fetched, confirm matches, decide every field, clear the safety check and publish. Nothing about a descent is ever filled in for you.'),
-      h('p', {}, h('a', { class: 'btn primary', href: '#/new' }, 'Start a new research')),
-      helpBody())));
-    setKeys([]);
-    return;
-  }
+  later();
 
   const ib = state.inbox;
   const items = [...ib.waiting_for_human].sort((a, b) => b.count - a.count);
@@ -115,6 +108,41 @@ export async function render({ rid, main, isCurrent }) {
     [['j', 'k'], 'move', e => { sel = Math.max(0, Math.min(rows.length - 1, sel + (e.key === 'j' ? 1 : -1))); mark(); rows[sel]?.scrollIntoView({ block: 'nearest' }); }],
     ['Enter', 'open', () => rows[sel] && rows[sel].click()],
   ]);
+}
+
+// The front page (#/): the name of the app, every research, and the two screens that
+// belong to no research. Nothing is opened for you: you pick.
+const LOGO = () => { const s = document.querySelector('.brand svg').cloneNode(true); s.setAttribute('class', 'front-logo'); return s; };
+function front(main, list) {
+  main.className = 'front';
+  const card = r => {
+    const [country, region] = r.research_id.split('/');
+    const waiting = h('span', { class: 'front-wait' }, '…');
+    call('inbox.list', { research_id: r.research_id }).then(ib => {
+      const mine = ib.waiting_for_human.filter(i => i.blocks !== false);
+      waiting.textContent = mine.length ? `${mine.length} kind${mine.length === 1 ? '' : 's'} of decision waiting` : 'Nothing waiting for you';
+    }).catch(() => { waiting.textContent = 'Could not read its inbox'; });
+    return h('a', { class: 'front-card', href: href(r.research_id) },
+      h('span', { class: 'eyebrow' }, `${country.replace(/-/g, ' ')} · ${region.replace(/-/g, ' ')}`),
+      h('b', {}, r.place), h('span', { class: 'muted' }, r.radius_km ? `${r.radius_km} km around the place` : ''),
+      waiting, h('span', { class: 'mono front-id' }, r.research_id));
+  };
+  const agentsLine = h('span', { class: 'muted' }, '…');
+  call('training.overview').then(o => {
+    const n = (o.queues || []).reduce((a, q) => a + (q.count || 0), 0);
+    agentsLine.textContent = `${o.strip?.the_gate?.open ?? '?'} of ${o.strip?.the_gate?.agents ?? '?'} agents have passed their test · ${n} item${n === 1 ? '' : 's'} waiting for you`;
+  }).catch(() => { agentsLine.textContent = 'How the agents are tested and what they need from you'; });
+  main.append(h('div', { class: 'front-in' },
+    h('header', { class: 'front-head' }, LOGO(), h('div', {}, h('h1', {}, 'Research desk'),
+      h('p', { class: 'front-lead' }, 'From a place name to a curated climbing route. Agents search and read; you approve, confirm, decide and publish. Nothing about a descent is ever filled in for you.'))),
+    h('h2', { class: 'eyebrow' }, list.length ? `Researches · ${list.length}` : 'No research yet'),
+    h('div', { class: 'front-grid' }, list.map(card), h('a', { class: 'front-card new', href: '#/new' }, h('b', {}, 'Start a new research'), h('span', { class: 'muted' }, 'Type a place name; the app finds the point and you set the radius.'))),
+    h('h2', { class: 'eyebrow' }, 'For every research'),
+    h('div', { class: 'front-grid' },
+      h('a', { class: 'front-card', href: '#/agents' }, h('b', {}, 'Agents'), h('span', { class: 'muted' }, 'The readers that do the work, how they are tested, and what they need from you.'), agentsLine),
+      h('a', { class: 'front-card', href: '#/rules' }, h('b', {}, 'Rules and settings'), h('span', { class: 'muted' }, 'Every rule the app follows and every value you can change, with its history.'))),
+    list.length ? null : helpBody()));
+  setKeys([['n', 'new research', null]]);
 }
 
 const GOLD_Q = { facts: ['page to check for descent, approach and protection', 'pages to check for descent, approach and protection'], pages: ['page with several routes', 'pages with several routes'], grades: ['grade to list', 'grades to list'], prose: ['prose page', 'prose pages'] };

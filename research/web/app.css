@@ -830,3 +830,20 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
   body.fluid .foot .ks{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ag-pp{transition:none}}
+
+/* the front page: every research, nothing opened for you */
+#main.front{display:block;overflow:auto}
+.front-in{max-width:1080px;margin:0 auto;padding:44px 32px 60px}
+.front-head{display:flex;gap:22px;align-items:flex-start;margin-bottom:34px}
+.front-logo{width:64px;height:64px;flex:none;color:var(--text)}
+.front-head h1{font-size:40px;line-height:1;margin:2px 0 10px}
+.front-lead{font-size:14.5px;color:var(--text-2);max-width:62ch;margin:0}
+.front-in h2.eyebrow{margin:26px 0 10px}
+.front-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.front-card{display:flex;flex-direction:column;gap:5px;padding:16px 18px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);color:inherit;text-decoration:none;min-height:118px}
+.front-card:hover,.front-card:focus-visible{border-color:var(--text);outline:none}
+.front-card b{font-family:var(--f-disp);font-stretch:80%;font-size:21px;line-height:1.15}
+.front-card .muted{font-size:12.5px}
+.front-card.new{border-style:dashed;justify-content:center}
+.front-wait{font-size:13px;margin-top:auto}
+.front-id{font-size:10.5px;color:var(--text-2);overflow-wrap:anywhere}

@@ -2,7 +2,7 @@
 // link to the capture). Confirm, reject, remove a member; map by hand below the threshold.
 import { call } from '../api.js';
 import { h, clear, chip, toast, confirmDlg, short, ext } from '../dom.js';
-import { rail, setKeys, refresh, go, href } from '../app.js';
+import { rail, setKeys, refresh, go, href, setQuery, setRest } from '../app.js';
 import { startButton } from '../runs.js';
 import { evidencePane } from '../evidence.js';
 
@@ -49,7 +49,7 @@ export async function render({ rid, main, query, rest }) {
         h('h1', {}, counts.proposed + counts.needs_mapping + counts.needs_recheck ? `${counts.proposed + counts.needs_mapping + counts.needs_recheck} groups to settle` : 'No groups to settle'),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Confirmed and hand-made groups go into the matching gold set. Watch for link-up pages folded into one route.'),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'match.run', 'Run matching…', () => go(href(rid, 'match'))), startButton(rid, 'normalise.run', 'Write drafts (normalise)…', () => go(href(rid, 'review'))))),
-      h('div', { class: 'filters' }, ORDER.filter(s => counts[s] || s === tab).map(s => h('button', { class: 'fbtn', 'aria-pressed': String(s === tab), onclick: () => { tab = s; selId = null; mapping = null; draw(); } }, `${LABEL[s]} ${counts[s]}`))),
+      h('div', { class: 'filters' }, ORDER.filter(s => counts[s] || s === tab).map(s => h('button', { class: 'fbtn', 'aria-pressed': String(s === tab), onclick: () => { tab = s; selId = null; mapping = null; setRest(rid, 'match', []); setQuery({ state: s }); draw(); } }, `${LABEL[s]} ${counts[s]}`))),
       h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; selId = null; mapping = null; draw(); } },
           [['', 'any kind'], ...[...new Set(groups.flatMap(codesOf))].sort().map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
@@ -71,7 +71,7 @@ export async function render({ rid, main, query, rest }) {
     const open = ['proposed', 'needs_mapping', 'needs_recheck'].includes(g.state);
     const isMapping = mapping && mapping.gid === g.id;
     const letter = i => String.fromCharCode(65 + i);
-    return h('div', { class: `grp${on ? ' on' : ''}${below ? ' below' : ''}`, onclick: e => { if (selId !== g.id && !e.target.closest('button,input,a')) { selId = g.id; draw(); } } },
+    return h('div', { class: `grp${on ? ' on' : ''}${below ? ' below' : ''}`, onclick: e => { if (selId !== g.id && !e.target.closest('button,input,a')) { selId = g.id; setRest(rid, 'match', [selId]); draw(); } } },
       h('div', { class: 'score' }, g.score != null ? [h('b', {}, g.score.toFixed(2)),
         h('div', { class: 'sb' }, h('i', { style: { width: `${g.score * 100}%` } }), g.threshold != null ? h('s', { style: { left: `${g.threshold * 100}%` }, title: `threshold ${g.threshold}` }) : null),
         h('small', {}, below ? `below ${g.threshold}` : 'score')] : h('small', {}, 'no score'),
@@ -179,7 +179,7 @@ export async function render({ rid, main, query, rest }) {
   }
 
   await draw();
-  const move = d => { const l = inTab(); const i = l.findIndex(g => g.id === selId); selId = l[Math.max(0, Math.min(l.length - 1, i + d))]?.id; mapping = null; draw(); };
+  const move = d => { const l = inTab(); const i = l.findIndex(g => g.id === selId); selId = l[Math.max(0, Math.min(l.length - 1, i + d))]?.id; mapping = null; setRest(rid, 'match', [selId]); draw(); };
   const sel = () => groups.find(g => g.id === selId);
   setKeys([
     [['j', 'k'], 'group', e => move(e.key === 'j' ? 1 : -1)],

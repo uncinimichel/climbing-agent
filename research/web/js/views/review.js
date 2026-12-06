@@ -4,7 +4,7 @@
 // ledger, which works differently: nothing prefilled, nothing suggested, every fact quoted.
 import { call } from '../api.js';
 import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight } from '../dom.js';
-import { state, rail, setKeys, refresh, href, go } from '../app.js';
+import { state, rail, setKeys, refresh, href, go, setQuery } from '../app.js';
 import { evidencePane, pictureList, thumb } from '../evidence.js';
 import { startButton } from '../runs.js';
 import { makeMap, featureLayer, setHot, lineStyle } from '../map.js';
@@ -66,7 +66,7 @@ async function renderList({ rid, main, query, isCurrent }) {
   function draw() {
     clear(center);
     const list = sorted();
-    const fb = (k, l) => h('button', { class: 'fbtn', 'aria-pressed': String(show === k), onclick: () => { show = k; sel = 0; draw(); } }, l);
+    const fb = (k, l) => h('button', { class: 'fbtn', 'aria-pressed': String(show === k), onclick: () => { show = k; sel = 0; setQuery({ show: k }); draw(); } }, l);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Review · ${rows[0]?.run || ''}`), h('h1', {}, `${rows.length} drafts`),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Most disagreements first, then most sources. A draft is ready to publish once its disputes and its descent are decided.'),

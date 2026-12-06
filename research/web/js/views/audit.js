@@ -2,7 +2,7 @@
 // may not support its value. These are an agent's remarks to look at, never decisions.
 import { call } from '../api.js';
 import { h, clear, chip, short } from '../dom.js';
-import { rail, setKeys, href, go } from '../app.js';
+import { rail, setKeys, href, go, setQuery } from '../app.js';
 
 export const VERDICT = {
   wrong_route: ['Wrong route', 'The quote is about another route or a link-up.'],
@@ -12,14 +12,14 @@ export const VERDICT = {
 };
 const draftLink = (rid, f) => f.draft ? href(rid, `review/${f.draft.crag}/${f.draft.route}?field=${encodeURIComponent(f.draft.target || '')}`) : null;
 
-export async function render({ rid, main }) {
+export async function render({ rid, main, query }) {
   const a = await call('web.audit', { research_id: rid });
   main.className = 'l-wide';
   main.style.gridTemplateColumns = '248px minmax(0,1fr) 360px';
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
   main.append(rail('audit_findings'), center, side);
-  let filter = null, sel = 0;
+  let filter = query?.verdict || null, sel = 0;
   const list = () => a.findings.filter(f => !filter || f.verdict === filter);
   function draw() {
     clear(center);
@@ -27,8 +27,8 @@ export async function render({ rid, main }) {
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Citation audit · ${(a.run || '').split('/').pop().replace('.json', '')}`),
         h('h1', {}, `${a.findings.length} findings to look at`),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'The audit agent read each quote in its page and flagged these. Its reasons are remarks, not decisions: open the draft and decide the field yourself.')),
-      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter), onclick: () => { filter = null; draw(); } }, `All ${a.findings.length}`),
-        Object.entries(a.counts).map(([v, n]) => h('button', { class: 'fbtn', 'aria-pressed': String(filter === v), onclick: () => { filter = v; sel = 0; draw(); } }, `${(VERDICT[v] || [v])[0].toLowerCase()} ${n}`))),
+      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter), onclick: () => { filter = null; setQuery({ verdict: null }); draw(); } }, `All ${a.findings.length}`),
+        Object.entries(a.counts).map(([v, n]) => h('button', { class: 'fbtn', 'aria-pressed': String(filter === v), onclick: () => { filter = v; sel = 0; setQuery({ verdict: v }); draw(); } }, `${(VERDICT[v] || [v])[0].toLowerCase()} ${n}`))),
       list().length ? h('div', {}, list().map((f, i) => {
         const link = draftLink(rid, f);
         return h('div', { class: 'afind' + (i === sel ? ' on' : ''), onclick: () => { if (link) go(link); } },

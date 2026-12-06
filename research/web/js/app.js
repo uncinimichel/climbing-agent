@@ -44,7 +44,26 @@ export const INBOX_LINK = {
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
 
-export const href = (rid, screen = '') => `#/r/${encodeURIComponent(rid)}${screen ? '/' + screen : ''}`;
+// A research's address reads like its id: #/r/italy/veneto/tre-cime-di-lavaredo-2e80/leads?state=found
+// (an id is always country/region/place: three parts). Older links wrote the id as one
+// encoded part (italy%2Fveneto%2F...): parse() still reads them and rewrites the address.
+export const href = (rid, screen = '') => `#/r/${rid.split('/').map(encodeURIComponent).join('/')}${screen ? '/' + screen : ''}`;
+// Keep the address in step with what the screen shows, without loading the screen again.
+// A filter or a tab is a step the Back button returns to (push); the selected row is not
+// (replace). A value of null removes the key.
+export function setQuery(patch, { push = true } = {}) {
+  const [path, qs] = (location.hash || '#/').split('?');
+  const q = new URLSearchParams(qs || '');
+  for (const [k, v] of Object.entries(patch)) { if (v === null || v === undefined || v === '') q.delete(k); else q.set(k, v); }
+  const next = path + (q.toString() ? '?' + q.toString() : '');
+  if (next !== location.hash) history[push ? 'pushState' : 'replaceState'](null, '', next);
+}
+// The same for the part of the address after the screen's name (a selected group, a route).
+export function setRest(rid, screen, rest, { push = false } = {}) {
+  const qs = (location.hash.split('?')[1] || '');
+  const next = href(rid, [screen, ...rest.filter(Boolean).map(encodeURIComponent)].join('/')) + (qs ? '?' + qs : '');
+  if (next !== location.hash) history[push ? 'pushState' : 'replaceState'](null, '', next);
+}
 // where an inbox item leads: a screen of the research, or (starting with #) a screen of its own
 export const inboxHref = (rid, kind) => { const l = INBOX_LINK[kind] || ''; return l.startsWith('#') ? l : href(rid, l); };
 export const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
@@ -64,9 +83,13 @@ function parse() {
   if (parts[0] === 'rules') return { view: 'rules', query };
   if (parts[0] === 'agents') return { view: 'agents', rest: parts.slice(1).map(decodeURIComponent), query };
   if (parts[0] === 'r' && parts[1]) {
-    const rid = decodeURIComponent(parts[1]);
-    const view = parts[2] || 'home';
-    return { view: VIEWS[view] ? view : 'home', rid, rest: parts.slice(3).map(decodeURIComponent), query };
+    const first = decodeURIComponent(parts[1]);
+    const old = first.includes('/');                       // the id written as one encoded part
+    const rid = old ? first : parts.slice(1, 4).map(decodeURIComponent).join('/');
+    const at = old ? 2 : 4;
+    const view = parts[at] || 'home';
+    if (old) history.replaceState(null, '', href(rid, parts.slice(2).join('/')) + (qs ? '?' + qs : ''));
+    return { view: VIEWS[view] ? view : 'home', rid, rest: parts.slice(at + 1).map(decodeURIComponent), query };
   }
   return { view: 'home', query };
 }

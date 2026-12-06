@@ -2,7 +2,7 @@
 // attach a local file with a rights label. Nothing is captured until a human approves.
 import { call, upload } from '../api.js';
 import { h, clear, chip, browserChip, domain, toast, ext, actorName, short } from '../dom.js';
-import { state, rail, setKeys, refresh, go, href } from '../app.js';
+import { state, rail, setKeys, refresh, go, href, setQuery } from '../app.js';
 import { startButton } from '../runs.js';
 
 const KINDS = [['database', 'Databases'], ['website', 'Websites'], ['social', 'Social'], ['search_result', 'Search results'],
@@ -17,6 +17,7 @@ export async function render(ctx) {
   let leads = (await call('leads.list', { research_id: rid })).leads;
   let filter = { state: query.state || null, kind: query.kind || null, perm: query.perm || null };
   let selId = query.sel || null;
+  const sync = (push) => setQuery({ state: filter.state, kind: filter.kind, perm: filter.perm, sel: selId }, { push });
   main.className = 'l-wide';
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
@@ -31,12 +32,12 @@ export async function render(ctx) {
     const vis = visible();
     if (!vis.find(l => l.id === selId)) selId = vis[0]?.id || null;
     const counts = Object.fromEntries(STATES.map(s => [s, leads.filter(l => l.state === s).length]));
-    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, [key]: filter[key] === val ? null : val }; drawCenter(); drawSide(); } }, label);
+    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, [key]: filter[key] === val ? null : val }; sync(true); drawCenter(); drawSide(); } }, label);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · leads'), h('h1', {}, `${leads.length} leads`),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))))),
-      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm), onclick: () => { filter = {}; drawCenter(); drawSide(); } }, 'All'),
+      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
         STATES.filter(s => counts[s]).map(s => fb(`${s} ${counts[s]}`, 'state', s)),
         h('span', { class: 'fsep' }), fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
         KINDS.filter(([k]) => leads.some(l => l.kind === k) || filter.kind === k).map(([k, label]) => fb(`${label.toLowerCase()} ${leads.filter(l => l.kind === k).length}`, 'kind', k))),
@@ -46,7 +47,7 @@ export async function render(ctx) {
       if (!ls.length) continue;
       center.append(h('div', { class: 'lead-group' },
         h('div', { class: 'lg-h' }, h('h2', {}, label), h('span', { class: 'c' }, String(ls.length))),
-        ls.map(l => h('div', { class: `lead s-${l.state}${l.id === selId ? ' on' : ''}`, dataset: { id: l.id }, onclick: () => { selId = l.id; drawCenter(); drawSide(); } },
+        ls.map(l => h('div', { class: `lead s-${l.state}${l.id === selId ? ' on' : ''}`, dataset: { id: l.id }, onclick: () => { selId = l.id; sync(false); drawCenter(); drawSide(); } },
           h('span', { class: 'tick ' + ({ approved: 'y', captured: 'c', parked: 'p', rejected: 'x', failed: 'f' }[l.state] || '') }),
           h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, l.title), h('div', { class: 'dm' }, l.url ? domain(l.url) : (l.isbn ? `ISBN ${l.isbn}` : short(l.notes, 80)))),
           h('div', { class: 'chips' }, chip(l.language || '?', 'lang'), chip(PERM_LABEL[l.permission.status] || l.permission.status, l.permission.status),
@@ -159,7 +160,7 @@ export async function render(ctx) {
   }
 
   drawCenter(); drawSide();
-  const move = d => { const vis = visible(); const i = vis.findIndex(l => l.id === selId); selId = vis[Math.max(0, Math.min(vis.length - 1, i + d))]?.id; drawCenter(); drawSide(); };
+  const move = d => { const vis = visible(); const i = vis.findIndex(l => l.id === selId); selId = vis[Math.max(0, Math.min(vis.length - 1, i + d))]?.id; sync(false); drawCenter(); drawSide(); };
   setKeys([
     [['j', 'k'], 'lead', e => move(e.key === 'j' ? 1 : -1)],
     ['a', 'approve', () => { const l = leads.find(x => x.id === selId); if (l?.permission.status === 'ask_first') side.querySelector('textarea')?.focus(); else act('leads.approve'); }],
