@@ -86,8 +86,14 @@ class DiskBackend:
             return []
         if start.is_file():
             return [prefix]
-        return sorted(p.relative_to(base).as_posix() for p in start.rglob("*")
-                      if p.is_file() and not p.name.endswith(".tmp"))
+        # os.walk with plain strings: pathlib's relative_to on every file made listing a
+        # research's captures take seconds (the inbox lists them on every screen)
+        cut = len(str(base)) + 1
+        out = []
+        for folder, _dirs, files in os.walk(start):
+            rel = folder[cut:].replace(os.sep, "/")
+            out += [f"{rel}/{f}" if rel else f for f in files if not f.endswith(".tmp")]
+        return sorted(out)
 
 
 _backend = DiskBackend()

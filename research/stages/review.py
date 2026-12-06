@@ -69,11 +69,27 @@ def load_draft(research_id, crag, route) -> dict:
     return draft
 
 
+_MARKERS: dict = {}
+MARKER_SECONDS = 5      # one screen loads many drafts at once: they share one reading of the captures
+
+
+def _marker(research_id: str):
+    """The research's Marker, shared for a few seconds. Building one reads every capture
+    manifest and the latest eval reports; the inbox and the review list load every draft
+    of a research in one request, and each used to build its own."""
+    import time
+    k = (str(store.root()), research_id)
+    hit = _MARKERS.get(k)
+    if hit is None or time.monotonic() - hit[0] > MARKER_SECONDS:
+        hit = _MARKERS[k] = (time.monotonic(), sources.Marker(research_id))
+    return hit[1]
+
+
 def fill_source_checks(research_id: str, draft: dict, marker=None) -> dict:
     for _f, _p, df in all_targets(draft):
         for c in df["candidates"]:
             if c.get("source_check") is None:
-                marker = marker or sources.Marker(research_id)
+                marker = marker or _marker(research_id)
                 c["source_check"] = {**marker.for_record(c["record"]), "stored": False}
     return draft
 
