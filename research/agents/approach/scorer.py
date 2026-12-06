@@ -7,6 +7,7 @@ output    {"records": [native records]}
 found              gold has an approach section: the agent returned an approach or parking
                    with a quote
 in_section         share of the agent's approach and parking quotes inside that section
+                   (not the time or a map point: a fact box and a map link stand outside it)
 nothing_when_none  the page never mentions an approach: the agent returned none
 time               gold knows the time the page shows: the agent's approach time holds it
 coordinates_backed every coordinate returned for the approach or the parking is a number
@@ -88,9 +89,13 @@ def score(expected: dict, output) -> dict:
     m = {}
     if expected.get("stated") is True:
         m["found"] = 1.0 if q else 0.0
-        if q and expected.get("section"):
+        # the time often stands in a fact box and a point in a map link, both outside the
+        # prose section by nature: only the described approach is held to the section
+        prose = [x for part in ("approach", "parking")
+                 for x in quotes({k: v for k, v in (rec.get(part) or {}).items() if k not in ("time", "map_features")})]
+        if prose and expected.get("section"):
             sec = ws(expected["section"])
-            m["in_section"] = sum(1 for x in q if x in sec) / len(q)
+            m["in_section"] = sum(1 for x in prose if x in sec) / len(prose)
     elif expected.get("stated") is False:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("time"):

@@ -121,7 +121,9 @@ def test_approach_and_protection_scorers():
            "steps": [], "pictures": [], "map_features": []}
     gold = {"route": "Voie Test", "stated": True, "section": "Du parking du col, suivre le sentier.", "time": "30min", "validated": False}
     m = a(gold, rec(approach=app))
-    assert m["found"] == 1.0 and m["in_section"] == 0.5 and m["time"] == 1.0     # the time quote sits in the heading, outside the section
+    assert m["found"] == 1.0 and m["in_section"] == 1.0 and m["time"] == 1.0     # the time stands in a fact box: not held to the section
+    elsewhere = dict(app, steps=[fld("Descendre par le couloir.", "Descendre par le couloir.")])
+    assert a(gold, rec(approach=elsewhere))["in_section"] == 0.5                  # prose from outside the section still counts against it
     assert a(dict(gold, time="45min"), rec(approach=app))["time"] == 0.0
     p = scorer("protection")
     prot = {"style": [], "fixed_gear": [], "belays": [{**fld("relais sur deux spits avec chaîne", "relais sur deux spits avec chaîne"), "tags": []}]}

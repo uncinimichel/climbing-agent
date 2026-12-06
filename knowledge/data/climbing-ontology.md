@@ -470,7 +470,7 @@ Counts written as words that the code reads as numbers (abseil counts, pitch cou
 
 | Number | Words read as it |
 |---|---|
-| 1 | one, un, una, uno, un, une, ein, eine, eins, jeden |
+| 1 | one, un, una, uno, un, une, ein, eine, eins, jeden, single, seul, seule, einzige, einziger, einzigen, unico, unica |
 | 2 | two, dos, due, deux, zwei |
 | 3 | three, tres, tre, trois, drei |
 | 4 | four, cuatro, quattro, quatre, vier |

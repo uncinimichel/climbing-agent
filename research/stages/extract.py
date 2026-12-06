@@ -33,7 +33,7 @@ TEXT_SUFFIX = ".clean.txt"  # cleaned text beside the raw page (<raw minus ext>.
 MANIFEST_SUFFIX = ".capture.json"  # capture manifest entry beside the raw page
 STAGE = "extract"
 NUMBER_WORDS = {  # small on purpose: counts written as words (abseil counts, pitch counts)
-    1: "one un una uno un une ein eine eins jeden", 2: "two dos due deux zwei", 3: "three tres tre trois drei",
+    1: "one un una uno un une ein eine eins jeden single seul seule einzige einziger einzigen unico unica", 2: "two dos due deux zwei", 3: "three tres tre trois drei",
     4: "four cuatro quattro quatre vier", 5: "five cinco cinque cinq funf fünf",
     6: "six seis sei sechs", 7: "seven siete sette sept sieben", 8: "eight ocho otto huit acht",
     9: "nine nueve nove neuf neun", 10: "ten diez dieci dix zehn"}
