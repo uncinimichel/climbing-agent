@@ -36,6 +36,14 @@ Return one entry for every route the page describes (rules below), named exactly
   abseil lengths, never assume abseils match pitches. If anything about the descent is
   unclear, leave that part null. One unquoted descent fact makes the code reject the
   whole descent section.
+- `abseil_count`, `rope_length`, `abseils`: when the page **states** how many abseils the
+  descent takes ("en 3 rappels", "a single abseil", "5 doppie"), the rope it needs ("two
+  60 m ropes", "une corde de 70 m") or the length of each abseil ("30 m, 20 m, puis
+  50 m"), return each one with the quote that holds it. A stated number is not an
+  inference: leaving it out hides it from the climber who needs it. A count written as a
+  word counts ("a single abseil" is 1, "zwei Abseiler" is 2); the rope length is the
+  length of one rope ("a pair of 60m ropes" is 60 m). The descent may be described
+  anywhere on the page, not only under a "Descent" heading.
 - `methods`: each way down the page states, as a separate item; `value` is the page's
   own words for it (for example "Abstieg zu Fuß über den Normalweg", "3 doppie"), never a
   category such as "abseil" or "mixed" unless those are the page's words. Two stated ways
