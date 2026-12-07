@@ -176,6 +176,8 @@ def _curated_field(dec_entry, target, pictures):
         out = {"value": take_pictures(copy.deepcopy(v["value"]), target, pictures), "attribution": attr}
         if v.get("original") is not None:
             out["original"] = v["original"]
+        if v.get("approximate"):          # the page said "circa": the mark is never dropped
+            out["approximate"] = True
         vals.append(out)
     return {"values": vals, "decision": CHOICE_TO_DECISION[dec_entry["choice"]],
             "decided_by": dec_entry["actor"], "decided_at": dec_entry["at"]}

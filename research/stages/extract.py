@@ -136,6 +136,32 @@ def derived_pitch_count(pitches) -> int | None:
     return len(nums) if sorted(nums) == list(range(1, len(nums) + 1)) else None
 
 
+# Words that say a number is approximate, as they stand right before it on a page
+# (Michel, 2026-12-06: "circa, so it says 7 but it is not sure, so we should keep the circa").
+APPROX_WORDS = [r"circa", r"ca\.?", r"c\.", r"about", r"approx\.?", r"approximately", r"roughly", r"around", r"some",
+                r"env\.?", r"environ", r"etwa", r"ungef[aä]hr", r"rund", r"unos", r"unas", r"aprox\.?", r"aproximadamente",
+                r"casi", r"quasi", r"all'incirca", r"più o meno", r"mas o menos", r"más o menos", r"~", r"≈", r"±"]
+_APPROX = re.compile(r"(?<![\w])(?:" + "|".join(APPROX_WORDS) + r")\s{0,2}$", re.I)
+APPROX_REACH = 24     # characters of the page looked at before the quote, when the quote starts with the number
+
+
+def approximate(value, quote: str, text: str = "") -> bool:
+    """True when one of APPROX_WORDS stands right before `value` where the page prints it:
+    inside the quote, or just before the quote on the page. Pure; nothing is inferred from
+    the number itself (a round number is not "approximate")."""
+    q = ws(quote or "")
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return False
+    pos = ws(text).find(q) if text and q else -1
+    lead = ws(text)[max(0, pos - APPROX_REACH):pos] if pos > 0 else ""
+    for m in re.finditer(r"\d+(?:[.,]\d+)?", q):
+        if abs(_f(m.group(0)) - num) < 1e-9 and _APPROX.search((lead + q[:m.start()]) if m.start() < APPROX_REACH else q[:m.start()]):
+            return True
+    return False
+
+
 def count_in(value: int, quote: str) -> bool:
     if number_in(value, quote):
         return True
@@ -418,7 +444,11 @@ class Checker:
         if not number_in(f["value"], f["quote"]) or loose(f["unit"]) not in loose(f["quote"]):
             self.fail(what, f"{f['value']} {f['unit']} not in its quote")
             return None
-        return self.field({"value": f["value"], "unit": f["unit"]}, ws(f["quote"]), f["quote"])
+        return self.about(self.field({"value": f["value"], "unit": f["unit"]}, ws(f["quote"]), f["quote"]), f["value"], f["quote"])
+
+    def about(self, field: dict, number, quote: str) -> dict:
+        """The field, marked approximate when the page says so right beside the number."""
+        return {**field, "approximate": True} if approximate(number, quote, self.text) else field
 
     def count(self, f, what):
         if f is None or not self.found(f["quote"], what):
@@ -426,7 +456,7 @@ class Checker:
         if not count_in(f["value"], f["quote"]):
             self.fail(what, f"count {f['value']} not in its quote")
             return None
-        return self.field(f["value"], ws(f["quote"]), f["quote"])
+        return self.about(self.field(f["value"], ws(f["quote"]), f["quote"]), f["value"], f["quote"])
 
     def pictures(self, keys, what) -> list[dict]:
         out = []

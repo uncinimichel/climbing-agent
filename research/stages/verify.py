@@ -147,7 +147,7 @@ def facts(research_id: str, draft: dict) -> list[dict]:
                 path = path_for_meaning(field, pitch, sub)
                 claim, skip = audit.meaning(path, f)
                 out.append({"row": row_id(target, sub), "target": target, "field": field, "pitch": pitch, "sub": sub,
-                            "path": path, "record": c["record"], "value": f["value"], "shown": shown(f["value"]),
+                            "path": path, "record": c["record"], "value": f["value"], "shown": ("about " if f.get("approximate") else "") + shown(f["value"]),
                             "number": number_of(f["value"]), "quote": ev["quote"], "capture": ev.get("capture"),
                             "window": win, "meaning": claim if not skip else None})
     return out

@@ -742,3 +742,32 @@ def test_a_word_is_never_kept_as_a_grade_and_an_extra_height_is_not_called_inven
                                                   "climbing_start_elevation": {"value": {"value": 3100, "unit": "m"}}}}
     m = sc.score({"routes": [{"name": "Voie", "heights_m": {"climbing_height": 480}}]}, {"records": [rec]})
     assert m["heights"] == 1.0 and m["invented"] == 0.0 and m["extra_heights"] == 1.0
+
+
+# --- a number the page says is approximate (accepted by Michel, 2026-12-07) ----------------
+
+@pytest.mark.parametrize("value, quote, text, want", [
+    (7, "circa 7 tiri", "", True),
+    (250, "ca. 250 m", "", True),
+    (45, "about 45 minutes", "", True),
+    (30, "env. 30 m", "", True),
+    (7, "7 tiri", "La via ha circa 7 tiri di corda.", True),        # the word stands on the page just before the quote
+    (7, "7 tiri", "La via ha 7 tiri di corda.", False),
+    (30, "3 doppie da 30 m", "circa 3 doppie da 30 m", False),       # "circa" belongs to the 3, not to the 30
+    (3, "3 doppie da 30 m", "circa 3 doppie da 30 m", True),
+    (200, "200 m", "", False),                                       # a round number is not approximate
+    (60, "corde da 60 m, circa", "", False),                         # only a word right before the number counts
+])
+def test_approximate_is_read_from_the_word_beside_the_number(value, quote, text, want):
+    assert extract.approximate(value, quote, text) is want
+
+
+def test_checker_marks_an_approximate_number_and_the_record_stays_valid():
+    ck = extract.Checker("Sviluppo circa 180 m. Discesa: circa 3 doppie da 30 m, corde da 60 m.", "cap/x.html", [], {})
+    length = ck.quantity({"value": 180, "unit": "m", "quote": "180 m"}, "length")
+    assert length["approximate"] is True
+    assert ck.count({"value": 3, "quote": "3 doppie"}, "abseils")["approximate"] is True      # never dropped on a descent number
+    assert "approximate" not in ck.quantity({"value": 60, "unit": "m", "quote": "corde da 60 m"}, "rope")
+    rec = read(inp(), source="ex", call=fake(reply([sogni()])))["records"][0]
+    rec["length"] = {**rec["length"], "approximate": True}
+    validate("native-record", rec)

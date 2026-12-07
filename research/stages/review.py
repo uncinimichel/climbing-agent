@@ -310,6 +310,8 @@ def _from_candidate(df, i, field):
            "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False}
     if c.get("source_check"):   # what was known about the source when the value was decided
         out["source_check"] = c["source_check"]
+    if isinstance(c.get("original"), dict) and c["original"].get("approximate"):
+        out["approximate"] = True   # the page says "circa": kept with the value through to the record
     return out
 
 

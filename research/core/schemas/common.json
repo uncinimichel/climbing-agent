@@ -142,7 +142,8 @@
           "items": {
             "$ref": "#/$defs/evidence"
           }
-        }
+        },
+        "approximate": {"const": true, "description": "the page says the number is approximate (circa, about, env., etwa, ~ right beside it); set by code from the page's words, never by an agent, and never dropped"}
       }
     },
     "text_field": {

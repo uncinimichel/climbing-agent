@@ -431,7 +431,8 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
           onmouseenter: () => { showCandidate(c); hotRecord(c.record, true); }, onmouseleave: () => hotRecord(c.record, false),
           onclick: e => { if (!e.target.closest('input,a,button,label,details')) pick(f, i); } },
           h('span', { class: 'k' }, String(i + 1)),
-          h('span', { class: 'val' }, fmtField(f.field, c.value),
+          h('span', { class: 'val' }, c.original?.approximate ? 'about ' : '', fmtField(f.field, c.value),
+            c.original?.approximate ? h('span', { class: 'chip', title: 'The page says this number is approximate (circa, about, env., etwa, ~ right beside it).' }, 'approximate on the page') : null,
             c.derived ? h('span', { class: 'chip', title: c.derived_note || 'counted from the listed pitches; the source states no total' }, 'counted, not stated') : null,
             c.approx_uk_tech ? h('div', { class: 'muted', style: { fontFamily: 'var(--f-ui)', fontSize: '11px', fontWeight: 400 } }, `UK ≈ ${c.approx_uk_tech}`) : null),
           h('span', { class: 'orig' }, c.original_wording ? `“${short(c.original_wording, 220)}”` : h('i', {}, 'no wording recorded'),
@@ -528,7 +529,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       pics.length ? h('div', { class: 'dq-pics' }, pics.map(e => picEvidence(e))) : null,
       tagLine(c),
       mtAid(c, c.original_wording),
-      !wordsAreValue && (quotes.length || pics.length) ? h('div', { class: 'dq-reads', title: 'How extraction recorded the words above. The words are what counts; check it against them.' }, h('span', {}, 'recorded as'), h('b', {}, fmtField(c.field, c.value))) : null,
+      !wordsAreValue && (quotes.length || pics.length) ? h('div', { class: 'dq-reads', title: 'How extraction recorded the words above. The words are what counts; check it against them.' }, h('span', {}, 'recorded as'), h('b', {}, c.original?.approximate ? 'about ' : '', fmtField(c.field, c.value))) : null,
       !quotes.length && !pics.length ? h('div', { class: 'dq-reads bad' }, 'No quote and no picture: this value cannot be used for the descent.') : null];
   }
   function picEvidence(e) {

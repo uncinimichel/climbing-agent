@@ -66,7 +66,7 @@
       "type": "object", "additionalProperties": false, "required": ["value", "attribution"],
       "properties": {
         "value": {},
-        "original": {"description": "native wording when it came from a source"},
+        "original": {"description": "native wording when it came from a source"}, "approximate": {"const": true, "description": "the source says the number is approximate (circa, about, env., etwa, ~ beside it)"},
         "attribution": {
           "type": "object", "additionalProperties": false, "required": ["kind"],
           "properties": {
