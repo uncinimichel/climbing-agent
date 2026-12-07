@@ -19,7 +19,7 @@ def test_each_proposed_change_says_what_the_page_shows_and_what_would_be_built()
     assert L["waiting"][:4] == ["project", "approximate", "descent-options", "terrain"]
     for c in L["changes"]:
         assert all(c[k] for k in ("title", "asked", "page", "today", "then", "touches")) and c["decision"] is None
-    assert {c["id"] for c in L["changes"] if c["safety"]} == {"approximate", "descent-options"}
+    assert {c["id"] for c in L["changes"] if c["safety"]} >= {"project", "approximate", "descent-options", "abseil-purpose", "ropes-needed", "route-warning"}
 
 
 def test_only_a_person_decides_a_change_and_saying_no_needs_a_reason():
