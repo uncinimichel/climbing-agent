@@ -1,6 +1,6 @@
 {
   "name": "descent",
-  "model": "fable",
+  "model": "sonnet",
   "tools": [],
   "pass_marks": {
     "found": 0.9,

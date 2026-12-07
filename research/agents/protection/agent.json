@@ -1,6 +1,6 @@
 {
   "name": "protection",
-  "model": "fable",
+  "model": "sonnet",
   "tools": [],
   "pass_marks": {
     "gear_found": 0.9,

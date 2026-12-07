@@ -1,6 +1,6 @@
 {
   "name": "conditions",
-  "model": "fable",
+  "model": "sonnet",
   "tools": [],
   "pass_marks": {
     "aspect_found": 0.9,
