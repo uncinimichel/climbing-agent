@@ -38,6 +38,16 @@ def _check(key: str) -> str:
     return key
 
 
+def written_at(key: str) -> int:
+    """When a key was last written (nanoseconds), 0 when unknown. Used to order two eval
+    reports of the same day: their numbering restarts for each model, so the number alone
+    put a later run on another model behind an earlier one (found 2026-12-07)."""
+    try:
+        return (root() / key).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 class DiskBackend:
     """Files under root(). Writes are atomic (tmp + rename)."""
 

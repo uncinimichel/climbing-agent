@@ -97,7 +97,7 @@ def latest(agent: str, split: str) -> str | None:
     for k in store.list_keys(f"_evals/{agent}"):
         m = _ITEMS.match(k.rsplit("/", 1)[1])
         if m and m.group(3) == split:
-            order = (m.group(1), int(m.group(4) or 1))
+            order = (m.group(1), store.written_at(k), int(m.group(4) or 1))
             if best is None or order > best[0]:
                 best = (order, k)
     return best[1] if best else None

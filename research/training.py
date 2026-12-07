@@ -784,7 +784,7 @@ def _runs(name: str) -> list[dict]:
         st = gate._STATUS.search(store.read_bytes(k).decode("utf-8", "replace"))
         out.append({"date": m.group(1), "model": m.group(2), "half": "held back" if m.group(3) == "test" else "tuning",
                     "status": st.group(1) if st else "unknown", "rescored": b"rescored from:" in store.read_bytes(k),
-                    "_order": (m.group(1), int(m.group(4) or 1))})
+                    "_order": (m.group(1), store.written_at(k), int(m.group(4) or 1))})
     out.sort(key=lambda r: r["_order"], reverse=True)
     return [{k: v for k, v in r.items() if k != "_order"} for r in out[:RUNS_SHOWN]]
 

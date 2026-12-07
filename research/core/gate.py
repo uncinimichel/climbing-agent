@@ -34,7 +34,7 @@ def latest_test(agent: str) -> dict | None:
         m = _REPORT.match(k.rsplit("/", 1)[1])
         if not m:
             continue
-        order = (m.group(1), int(m.group(3) or 1))
+        order = (m.group(1), store.written_at(k), int(m.group(3) or 1))
         if best is None or order > best[0]:
             best = (order, k, m.group(1), m.group(2))
     if best is None:
