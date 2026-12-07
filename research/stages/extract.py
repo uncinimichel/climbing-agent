@@ -593,8 +593,44 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "climbing_type": ck.as_words(route.get("climbing_type"), f"{rn} climbing type"),
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
+    status = project_mark(rec)
+    if status:      # the printed grade is a guess for an unclimbed line: kept apart, never the route's grade
+        rec.update(status=status, proposed_grade=rec["grade"], grade=None)
     validate("native-record", rec)
     return rec, problems
+
+
+# A route nobody has climbed yet (accepted by Michel, 2026-12-07: "Proyecto is project ...
+# someone has created this route but no one has climbed it yet"; and it is a safety
+# matter: nobody should set off on a line that has no grade because it was never climbed).
+PROJECT_WORDS = ("proyecto", "project", "projet", "progetto", "projekt", "proj.", "projecte")
+_PROJECT = re.compile(r"(?<![\w])(" + "|".join(re.escape(w) for w in PROJECT_WORDS) + r")(?![\w])", re.I)
+_PROJECT_NAME = re.compile(r"^\W*(" + "|".join(re.escape(w) for w in PROJECT_WORDS) + r")\W*\d{0,3}\W*$", re.I)
+
+
+def project_mark(rec: dict) -> dict | None:
+    """The status field of a record whose page calls the route a project, else None.
+    Marked only when the page is plain about it: the route's name IS the word ("Proyecto",
+    "Project 2"), or the word stands in the quote of its grade, or in the quote of its
+    name outside the name itself. A route merely named "Project X" is not marked."""
+    name = rec.get("name") or {}
+    nv = str(name.get("value") or "")
+    places = []
+    if _PROJECT_NAME.match(nv):
+        places.append((nv, name))
+    g = rec.get("grade") or {}
+    for f in (g, name):
+        for e in f.get("evidence") or []:
+            q = e.get("quote") or ""
+            rest = q.replace(nv, " ") if nv else q      # the name itself never counts: "Project X" is a name
+            m = _PROJECT.search(rest)
+            if m:
+                places.append((m.group(1), f))
+    if not places:
+        return None
+    word, src = places[0]
+    m = _PROJECT.search(word) or _PROJECT.search(nv)
+    return {"value": "project", "as_written": m.group(1) if m else word, "evidence": src["evidence"]}
 
 
 def check_leftovers(inp: dict, drafts: list[dict], *, call=None) -> tuple[list[dict], int]:

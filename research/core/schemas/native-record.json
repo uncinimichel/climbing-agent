@@ -266,6 +266,32 @@
           }
         }
       }
+    },
+    "status": {
+      "description": "Set by code, never by an agent: \"project\" when the page calls the route a project (a line someone has prepared and nobody has climbed yet), with the page's word and its quote. Null otherwise.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "common.json#/$defs/field"
+            },
+            {
+              "properties": {
+                "value": {
+                  "const": "project"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "proposed_grade": {
+      "description": "The grade printed beside a project: a guess by whoever prepared it, kept apart and never used as the route's grade (the grade field is then null).",
+      "$ref": "common.json#/$defs/grade_field"
     }
   }
 }

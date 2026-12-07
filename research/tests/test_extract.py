@@ -771,3 +771,35 @@ def test_checker_marks_an_approximate_number_and_the_record_stays_valid():
     rec = read(inp(), source="ex", call=fake(reply([sogni()])))["records"][0]
     rec["length"] = {**rec["length"], "approximate": True}
     validate("native-record", rec)
+
+
+# --- a route nobody has climbed yet (accepted by Michel, 2026-12-07) -----------------------
+
+PAGE_PROJ = """Sector Imaginario
+11. Vía Clara 6b 25 m
+12. Proyecto 8a? 30 m
+13. Project X 7a 20 m
+14. Línea Nueva (proyecto) 7c+? 28 m
+"""
+
+
+def _proj(name, grade, quote):
+    r = route(name, quote)
+    r["grade"] = {"value": grade, "system": None, "original": grade, "parts": {}, "quote": quote}
+    return r
+
+
+def test_a_project_is_marked_by_code_and_its_grade_is_only_proposed():
+    rows = [_proj("Vía Clara", "6b", "11. Vía Clara 6b 25 m"), _proj("Proyecto", "8a?", "12. Proyecto 8a? 30 m"),
+            _proj("Project X", "7a", "13. Project X 7a 20 m"), _proj("Línea Nueva", "7c+?", "14. Línea Nueva (proyecto) 7c+? 28 m")]
+    got = read(inp(PAGE_PROJ, ()), source="ex", call=fake(reply(rows)))
+    by = {r["name"]["value"]: r for r in got["records"]}
+    assert by["Vía Clara"].get("status") is None and by["Vía Clara"]["grade"]["value"]["value"] == "6b"
+    p = by["Proyecto"]
+    assert p["status"]["value"] == "project" and p["status"]["as_written"] == "Proyecto" and p["grade"] is None
+    assert p["proposed_grade"]["value"]["value"] == "8a?" and "Proyecto" in p["status"]["evidence"][0]["quote"]
+    assert by["Project X"].get("status") is None and by["Project X"]["grade"] is not None      # a name, not a status
+    n = by["Línea Nueva"]
+    assert n["status"]["value"] == "project" and n["grade"] is None and n["proposed_grade"] is not None
+    for r in got["records"]:
+        validate("native-record", r)

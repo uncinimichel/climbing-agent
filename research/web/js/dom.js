@@ -104,7 +104,7 @@ export function fmtField(field, v) {
 }
 
 export function humanField(f) {
-  const map = { pitch_count: 'Pitch count', first_ascent: 'First ascent', access_text: 'Access', restriction_text: 'Restrictions', length: 'Length' };
+  const map = { status: 'Status (project: not climbed yet)', proposed_grade: 'Proposed grade (a guess for a project, not the grade)', pitch_count: 'Pitch count', first_ascent: 'First ascent', access_text: 'Access', restriction_text: 'Restrictions', length: 'Length' };
   if (map[f]) return map[f];
   const s = f.replace(/\.map_features$/, ' map').replace(/[._]/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);

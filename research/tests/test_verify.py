@@ -201,3 +201,12 @@ def test_a_translated_way_down_is_refused_by_code_whatever_the_verifier_says(mon
     row = rows()["descent.methods.1"]
     assert row["shown_status"] == "verifier_differs" and "own words" in row["values"][0]["reason"]
     assert r["agent_calls"] == 7                           # that claim never reached the model
+
+
+def test_a_project_raises_an_alarm_only_a_person_can_clear():
+    from research.stages import verify as V
+    draft = {"pitches": [], "fields": {"status": {"candidates": [
+        {"value": "project", "record": "r", "original": {"value": "project", "as_written": "Proyecto", "evidence": [{"capture": "c", "quote": "12. Proyecto 8a?"}]}}]}}}
+    got = V.alarms([], draft)
+    assert len(got) == 1 and "Proyecto" in got[0]["text"] and "nobody has climbed it" in got[0]["text"]
+    assert V.alarms([], {"pitches": [], "fields": {}}) == []

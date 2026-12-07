@@ -105,7 +105,8 @@ def _fields(rec: dict) -> dict:
            "history": ("prose", rec.get("history")), "rock_type": ("text", rec.get("rock_type")),
            "climbing_type": ("text", rec.get("climbing_type")),
            "description": ("prose", rec.get("description")), "access_text": ("prose", rec.get("access_text")),
-           "restriction_text": ("prose", rec.get("restriction_text"))}
+           "restriction_text": ("prose", rec.get("restriction_text")),
+           "status": ("text", rec.get("status")), "proposed_grade": ("grade", rec.get("proposed_grade"))}
     for sec in ("approach", "parking"):
         s = rec.get(sec) or {}
         out[f"{sec}.text"] = ("prose", s.get("text"))

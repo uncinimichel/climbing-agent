@@ -584,6 +584,8 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `alternate_names` | Other names the source gives for this route (of=route) or its crag/summit (of=crag): other-language titles, name:<lang>, alt_name, old_name... language from the source's key where it gives one. |
 | `other_stated` | Structured sources: values the source states under keys that have no record field or whose meaning is not the field's (height gain, elevation, other ratings), kept with their key. |
 | `leftovers` | Climbing facts on the page the record had no field for (the leftovers check). |
+| `status` | Set by code, never by an agent: "project" when the page calls the route a project (a line someone has prepared and nobody has climbed yet), with the page's word and its quote. Null otherwise. |
+| `proposed_grade` | The grade printed beside a project: a guess by whoever prepared it, kept apart and never used as the route's grade (the grade field is then null). |
 
 ### Closed lists in the shared schema
 

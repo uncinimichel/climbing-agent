@@ -195,6 +195,11 @@ def alarms(rows: list[dict], draft: dict) -> list[dict]:
             length = number_of(c.get("value")) if not isinstance(c.get("value"), (int, float)) else float(c["value"])
             if length and abs(total - length) > max(SUM_TOLERANCE_M, SUM_TOLERANCE * length):
                 out.append(f"the pitch lengths add up to {total:g} m but a source gives the route as {length:g} m")
+    for c in (draft.get("fields") or {}).get("status", {}).get("candidates", []):
+        if c.get("value") == "project":      # nobody has climbed it: no grade can be trusted (Michel, 2026-12-07)
+            word = (c.get("original") or {}).get("as_written") or "project"
+            out.append(f"a source calls this route a project (\"{word}\"): nobody has climbed it yet, so any grade "
+                       "printed for it is a guess. Decide whether it should be published at all")
     return [{"id": "alarm:" + hashlib.sha256(t.encode()).hexdigest()[:10], "text": t} for t in dict.fromkeys(out)]
 
 
