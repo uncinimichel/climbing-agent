@@ -154,7 +154,7 @@ def point(rec: dict):
     for sec in ("approach", "parking", "descent"):
         for f in (rec.get(sec) or {}).get("map_features", []):
             g = f.get("geometry") or {}
-            if g.get("type") == "Point" and len(g.get("coordinates", [])) >= 2:
+            if g.get("type") == "Point" and len(g.get("coordinates", [])) >= 2 and f.get("order") != "not_known":
                 return g["coordinates"][0], g["coordinates"][1]
     return None
 

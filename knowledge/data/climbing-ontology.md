@@ -598,6 +598,7 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `protection_fact.tags.value` | `bolt`, `piton`, `thread`, `chain`, `own_gear` |
 | `geometry.type` | `Point`, `LineString` |
 | `map_feature_kind` | `parking`, `route_start`, `belay_anchor`, `abseil_anchor`, `top_out`, `approach_path`, `descent_path`, `other` |
+| `map_feature.order` | `lon_lat`, `not_known` |
 | `descent.method.value` | `walk_off`, `scramble`, `abseil`, `mixed` |
 | `ropes_statement.kind` | `single`, `half`, `twin` |
 | `descent_method.tag.value` | `abseil`, `walk_off`, `scramble_down`, `lower_off`, `via_ferrata` |

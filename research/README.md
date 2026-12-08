@@ -1011,6 +1011,21 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   ("2 half ropes of 50 m"). Nothing is worked out from an abseil length; a range ("55-60
   m") gives no length; "corda doppia" and "rappel" are abseiling, not a kind. It is a safety
   fact (`ropes.N` in the safety check). No agent prompt changed.
+- **Which number of a map point is the latitude** (`extract.point_order`; Michel, 2026-12-08:
+  "we always capture the original and code normalises after"). A source's point keeps its
+  two numbers as the page prints them, in the page's order (`coordinates_as_written`). Code
+  then stores `geometry.coordinates` longitude first, the order the Review map and the
+  matcher already read, told apart only from the page: a letter beside a number (N, S, E,
+  W, O), a word in front of it (lat, lon), a map link of a known form (Google Maps
+  `place/`, `?loc=`, `?q=`, `/@`, `geo:`, OpenStreetMap `#map=zoom/`), or a number above 90.
+  `order` is `lon_lat` with `order_from`, or `not_known`: then the numbers stay in the
+  page's order, the matcher ignores the point, Review lists it without drawing it and a
+  person places it. A bare pair in prose ("(58.237948, -5.400902)") is `not_known`: nothing
+  is guessed. The approach scorer's `coordinates_found` now wants a point code ordered to
+  be the right way round. No agent prompt changed.
+- **Steepness words** (`terrain.PROPOSED`: vertical, overhanging) are captured and tagged as
+  proposed terms; each waits in the words queue (`#/agents/words`, family terrain) for a
+  person to add it to the dictionary or not. The vocabulary agent does not look them up.
 - Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
   descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
   be built together with one test.

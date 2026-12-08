@@ -471,7 +471,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     return feats.map(f => h('div', { class: 'feat' + (f.deleted ? ' del' : ''), dataset: { feat: f.id },
       onmouseenter: () => hotFeature(f.id, true), onmouseleave: () => hotFeature(f.id, false) },
       h('div', { style: { minWidth: 0 } }, h('b', {}, kindName(f.kind)), f.geometry?.type === 'LineString' ? ` (line, ${f.geometry.coordinates.length} points)` : '', f.label ? ` · ${f.label}` : '',
-        f.geometry ? '' : h('span', { class: 'muted' }, ' (no position stated)'),
+        f.geometry ? '' : h('span', { class: 'muted' }, f.order === 'not_known' ? ` (the page gives ${(f.coordinates_as_written || []).join(', ')} and does not say which is the latitude: place it yourself)` : ' (no position stated)'),
         f.evidence?.[0]?.quote ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `“${short(f.evidence[0].quote, 140)}”`) : null,
         f.decision?.note ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `${f.decision.actor?.name}: ${f.decision.note}`) : null,
         h('div', { style: { marginTop: '3px' } }, f.origin === 'placed_by_curator' ? curTag(`${who(f)} · ${fmtDate(f.decision?.at)}`) : srcTag(who(f)))),

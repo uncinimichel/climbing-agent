@@ -14,7 +14,8 @@ time               gold knows the time the page shows: the agent's approach time
 coordinates_backed every coordinate returned for the approach or the parking is a number
                    the page shows; an invented coordinate is a hard fail
 coordinates_found  gold knows the point the page states (the site's own data, or a
-                   person's): the agent returned it
+                   person's): the record holds it, and the right way round when code set its
+                   order (longitude first; a swapped point is another place)
 """
 from __future__ import annotations
 
@@ -79,20 +80,55 @@ def coordinates(node) -> list[float]:
     return out
 
 
-def coordinate_marks(expected: dict, got: list[float]) -> tuple[dict, bool]:
+def points(node) -> list[dict]:
+    """Every map feature with a Point of two numbers: {"coordinates", "order"}."""
+    out = []
+    if isinstance(node, dict):
+        g = node.get("geometry")
+        if isinstance(g, dict) and g.get("type") == "Point" and len(g.get("coordinates") or []) == 2:
+            out.append({"coordinates": [float(x) for x in g["coordinates"]], "order": node.get("order")})
+        for k, v in node.items():
+            if k != "geometry":
+                out += points(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += points(v)
+    return out
+
+
+def point_found(gold_point, pts: list[dict]) -> bool:
+    """The gold's point (latitude, longitude) is among the record's points. A point code
+    stored longitude first must be that way round (a swapped point is another place);
+    a point whose order is not known, or an older record's, only has to hold both numbers."""
+    lat, lon = gold_point
+    same = lambda a, b: abs(a - b) < 1e-6           # noqa: E731
+    for p in pts:
+        a, b = p["coordinates"]
+        if p["order"] == "lon_lat":
+            if same(a, lon) and same(b, lat):
+                return True
+        elif (same(a, lat) and same(b, lon)) or (same(a, lon) and same(b, lat)):
+            return True
+    return False
+
+
+def coordinate_marks(expected: dict, got: list[float], pts: list[dict] | None = None) -> tuple[dict, bool]:
     """coordinates_backed: every coordinate the agent returned is a number the page shows
     (an invented coordinate is a hard fail). coordinates_found: when the gold knows the
-    page's point, the agent returned it."""
+    page's point, the record holds it, the right way round when code set its order."""
     m, hard = {}, False
     shown = expected.get("numbers_in_text") or []
     if got:
         ok = all(any(abs(v - n) < 1e-6 for n in shown) for v in got)
         m["coordinates_backed"] = 1.0 if ok else 0.0
         hard = not ok
-    pts = expected.get("points")
-    if pts:
-        m["coordinates_found"] = 1.0 if all(all(any(abs(x - v) < 1e-6 for v in got) for x in p) for p in pts) else 0.0
-    elif pts == [] and got:          # a person said the page states none
+    gold_pts = expected.get("points")
+    if gold_pts:
+        if pts is not None and all(len(p) == 2 for p in gold_pts):
+            m["coordinates_found"] = 1.0 if all(point_found(p, pts) for p in gold_pts) else 0.0
+        else:
+            m["coordinates_found"] = 1.0 if all(all(any(abs(x - v) < 1e-6 for v in got) for x in p) for p in gold_pts) else 0.0
+    elif gold_pts == [] and got:          # a person said the page states none
         m["coordinates_backed"], hard = 0.0, True
     return m, hard
 
@@ -117,7 +153,8 @@ def score(expected: dict, output) -> dict:
         t = _base._val((rec.get("approach") or {}).get("time"))
         digits = re.sub(r"\D", "", expected["time"])
         m["time"] = 1.0 if t and digits and digits in re.sub(r"\D", " ", str(t)).split() else 0.0
-    cm, hard = coordinate_marks(expected, coordinates(rec.get("approach")) + coordinates(rec.get("parking")))
+    cm, hard = coordinate_marks(expected, coordinates(rec.get("approach")) + coordinates(rec.get("parking")),
+                                points(rec.get("approach")) + points(rec.get("parking")))
     m.update(cm)
     m["hard_fail"] = hard
     return m

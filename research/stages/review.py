@@ -222,10 +222,12 @@ def features(draft: dict, decisions: dict) -> list[dict]:
         for ci, c in enumerate(df["candidates"]):
             for fi, mf in enumerate(features_in(c["original"])):
                 fid = f"src:{f}:{ci}:{fi}"
+                unknown = mf.get("order") == "not_known"    # which number is the latitude is not known: never drawn as stated
                 feat = {"id": fid, "section": section_of(f, mf.get("kind")), "kind": mf["kind"],
-                        "label": mf.get("label"), "geometry": mf.get("geometry"), "origin": "from_source",
+                        "label": mf.get("label"), "geometry": None if unknown else mf.get("geometry"), "origin": "from_source",
                         "record": c["record"], "evidence": mf.get("evidence", []), "decision": None,
-                        "deleted": False}
+                        "deleted": False,
+                        **({"order": mf["order"], "coordinates_as_written": mf.get("coordinates_as_written")} if mf.get("order") else {})}
                 ch = changes.get(fid)
                 if ch:
                     feat["decision"] = ch

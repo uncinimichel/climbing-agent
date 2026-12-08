@@ -299,3 +299,17 @@ def test_a_page_with_no_descent_section_and_no_number_is_left_not_judged_and_ask
     assert t["descent"] == {"sure": False, "why": "", "label": None}
     c["sections"]["descent"] = "Descente à pied en 45 min par le sentier."            # a walking time is not an abseil figure
     assert G.triage(c, reader(descent={"abseil_count": None, "rope_length_m": None, "abseils": [], "sure": False, "why": "?"}))["descent"]["sure"]
+
+
+def test_a_point_stored_the_wrong_way_round_is_not_found():
+    a = scorer("approach")
+    def app(coords, order=None):
+        mf = {"kind": "other", "label": None, "geometry": {"type": "Point", "coordinates": coords},
+              "evidence": [{"capture": "c", "quote": "place/44.961162,6.243941"}], **({"order": order} if order else {})}
+        return {"text": None, "time": None, "steps": [], "pictures": [], "map_features": [mf]}
+    gold = {"route": "Voie Test", "stated": None, "section": None, "time": None, "validated": True,
+            "numbers_in_text": [44.961162, 6.243941], "points": [[44.961162, 6.243941]]}
+    assert a(gold, rec(approach=app([6.243941, 44.961162], "lon_lat")))["coordinates_found"] == 1.0
+    assert a(gold, rec(approach=app([44.961162, 6.243941], "lon_lat")))["coordinates_found"] == 0.0     # another place
+    assert a(gold, rec(approach=app([44.961162, 6.243941], "not_known")))["coordinates_found"] == 1.0   # honest: both numbers, order for a person
+    assert a(gold, rec(approach=app([44.961162, 6.243941])))["coordinates_found"] == 1.0                 # a record older than the rule

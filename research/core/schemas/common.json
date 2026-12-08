@@ -604,7 +604,16 @@
           "items": {
             "$ref": "#/$defs/evidence"
           }
-        }
+        },
+        "coordinates_as_written": {
+          "description": "A point's two numbers exactly as the page prints them, in the page's order: the original, never changed.",
+          "type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2
+        },
+        "order": {
+          "description": "Set by code. lon_lat: geometry.coordinates is longitude then latitude, told apart from the page alone (order_from says how). not_known: the page does not say which number is the latitude; the numbers stay in the page's order and the point is not drawn or published until a person places it. Absent on records written before 2026-12-08, whose order is whatever the reader returned.",
+          "enum": ["lon_lat", "not_known"]
+        },
+        "order_from": {"type": "string"}
       }
     },
     "step": {

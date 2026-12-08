@@ -170,3 +170,27 @@ def test_legacy_descent_category_is_never_a_source_statement():
     assert [p["target"] for p in chk["problems"]] == ["descent"]       # undecided, not a source statement
     actions.dispatch("review.decide", HUMAN, **args, op="descent_not_stated", note="only a legacy category")
     assert actions.dispatch("publish.route", HUMAN, **args, check=True)["ready"]
+
+
+@pytest.mark.parametrize("quote,returned,stored,order,as_written", [
+    # a map link of a known form puts the latitude first, whatever order the reader returned
+    ("https://www.google.com/maps/place/44.961162,6.243941", [6.243941, 44.961162], [6.243941, 44.961162], "lon_lat", ["44.961162", "6.243941"]),
+    ("https://www.google.com/maps/place/44.961162,6.243941", [44.961162, 6.243941], [6.243941, 44.961162], "lon_lat", ["44.961162", "6.243941"]),
+    ("https://www.multi-pitch.com/map/?loc=58.26094,-5.38266", [58.26094, -5.38266], [-5.38266, 58.26094], "lon_lat", ["58.26094", "-5.38266"]),
+    ("https://www.openstreetmap.org/#map=15/46.6122/12.2956", [46.6122, 12.2956], [12.2956, 46.6122], "lon_lat", ["46.6122", "12.2956"]),
+    # letters and words beside the numbers
+    ("Parkplatz 12°17.733'E 46°36.733'N", [46.61222, 12.29555], [12.29555, 46.61222], "lon_lat", ["12°17.733'", "46°36.733'"]),
+    ("lat 46.6122 lon 12.2956", [12.2956, 46.6122], [12.2956, 46.6122], "lon_lat", ["46.6122", "12.2956"]),
+    # a number above 90 can only be a longitude
+    ("Devils Tower (44.589680, -104.715252)", [44.58968, -104.715252], [-104.715252, 44.58968], "lon_lat", ["44.589680", "-104.715252"]),
+    # the page does not say: kept in the page's order, marked, never guessed
+    ("Park near the lighthouse (58.237948, -5.400902).", [58.237948, -5.400902], [58.237948, -5.400902], "not_known", ["58.237948", "-5.400902"]),
+    ("Park near the lighthouse (58.237948, -5.400902).", [-5.400902, 58.237948], [58.237948, -5.400902], "not_known", ["58.237948", "-5.400902"]),
+])
+def test_code_sets_which_number_is_the_latitude_only_from_the_page(quote, returned, stored, order, as_written):
+    """Michel, 2026-12-08: "we always capture the original and code normalises after"."""
+    out = extract.Checker(quote, "cap").features([{"kind": "parking", "label": None, "quote": quote,
+                                                  "geometry": {"type": "Point", "coordinates": returned}}], "parking")
+    assert out[0]["geometry"]["coordinates"] == stored and out[0]["order"] == order
+    assert out[0]["coordinates_as_written"] == as_written
+    assert ("order_from" in out[0]) is (order == "lon_lat")

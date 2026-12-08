@@ -215,6 +215,64 @@ def coordinates_in(quote: str) -> list[tuple[float, float, str]]:
     return out
 
 
+# Which of a point's two numbers is the latitude (decided by Michel, 2026-12-08: "we always
+# capture the original and code normalises after"). The page's pair is kept as written, in
+# the page's order; code then stores the point longitude first (the GeoJSON order the maps
+# and the matcher read), told apart ONLY from the page: a letter beside a number (N, S, E,
+# W, O), a word in front of it (lat, lon), a map link whose form is known to put the
+# latitude first, or a number above 90, which can only be a longitude. Otherwise the order
+# is "not_known": the numbers stay in the page's order and the point is not drawn until a
+# person places it. Nothing is guessed from where the crag ought to be.
+_LAT_FIRST_LINK = re.compile(r"(?:maps/place/|maps/search/|[?&](?:loc|q|ll|sll|query|center|daddr|saddr|destination|mlat)=|/@|geo:"
+                             r"|#map=\d+(?:\.\d+)?/)\s*-?$", re.I)
+_LAT_WORD = re.compile(r"(?<![a-z])(?:lat|latitude|latitud|latitudine|breite)\W{0,3}-?$", re.I)
+_LON_WORD = re.compile(r"(?<![a-z])(?:lon|lng|long|longitude|longitud|longitudine|lange|länge)\W{0,3}-?$", re.I)
+
+
+def point_order(geo: dict, written: list[str], quote: str) -> dict:
+    """{"geometry": the point longitude first, "coordinates_as_written": [first, second] as
+    the page prints them, "order": "lon_lat" | "not_known", "order_from": how it was told}
+    for a Point of two numbers; {} for anything else."""
+    c = (geo or {}).get("coordinates") or []
+    if (geo or {}).get("type") != "Point" or len(c) != 2 or len(written) != 2 or not all(isinstance(x, (int, float)) for x in c):
+        return {}
+    at = [quote.find(w) for w in written]
+    if at[0] < 0 or at[1] < 0 or at[0] == at[1]:
+        return {"geometry": geo, "coordinates_as_written": list(written), "order": "not_known"}
+    pair = sorted(zip(at, written, c))                      # the page's order
+    is_lat, how = [None, None], None
+
+    def say(i, lat, by):
+        nonlocal how
+        if is_lat[i] is None:
+            is_lat[i], how = lat, how or by
+    for i, (pos, w, v) in enumerate(pair):
+        after, before = quote[pos + len(w):pos + len(w) + 3], quote[max(0, pos - 14):pos]
+        m = re.match(r"\s?([NSEWO])(?![A-Za-z])", after) or re.search(r"(?<![A-Za-z])([NSEWO])\s?$", before)
+        if m:
+            say(i, m.group(1) in "NS", "the letter beside the number")
+        elif _LAT_WORD.search(before):
+            say(i, True, "the word in front of the number")
+        elif _LON_WORD.search(before):
+            say(i, False, "the word in front of the number")
+        elif abs(v) > 90:
+            say(i, False, "a number above 90 can only be a longitude")
+    if is_lat == [None, None] and _LAT_FIRST_LINK.search(quote[:pair[0][0]]) and re.fullmatch(r"\s*[,/]\s*-?", quote[pair[0][0] + len(pair[0][1]):pair[1][0]]):
+        is_lat, how = [True, False], "the form of the map link"
+    if is_lat[0] is None and is_lat[1] is not None:
+        is_lat[0] = not is_lat[1]
+    if is_lat[1] is None and is_lat[0] is not None:
+        is_lat[1] = not is_lat[0]
+    as_written = [("-" if quote[pos - 1:pos] in ("-", "−") and pos else "") + w for pos, w, _ in pair]
+    lat = [v for (_, _, v), l in zip(pair, is_lat) if l is True]
+    lon = [v for (_, _, v), l in zip(pair, is_lat) if l is False]
+    if len(lat) != 1 or len(lon) != 1 or abs(lat[0]) > 90:
+        return {"geometry": {"type": "Point", "coordinates": [pair[0][2], pair[1][2]]},
+                "coordinates_as_written": as_written, "order": "not_known"}
+    return {"geometry": {"type": "Point", "coordinates": [lon[0], lat[0]]},
+            "coordinates_as_written": as_written, "order": "lon_lat", "order_from": how}
+
+
 def coordinate_in(value: float, quote: str) -> str | None:
     """The coordinate as written in quote that value (decimal degrees, sign ignored) is,
     or None."""
@@ -490,6 +548,7 @@ class Checker:
             if not self.found(f["quote"], f"{what} {f.get('kind', 'feature')}"):
                 continue
             geo = f.get("geometry")
+            extra = {}
             ev = {"capture": self.capture, "quote": ws(f["quote"])}
             if geo:
                 flat = re.findall(r"-?\d+(?:\.\d+)?", str(geo["coordinates"]))
@@ -499,13 +558,15 @@ class Checker:
                     continue
                 if any(w != x.lstrip("-") for w, x in zip(written, flat)):
                     ev["note"] = "coordinates as written: " + ", ".join(sorted(set(written), key=f["quote"].find))
+                extra = point_order(geo, written, f["quote"])
             words = f"{f.get('label') or ''} {f['quote']}"
             if descent:  # no kind from the agent: abseil_anchor, else descent_path, only from the words
                 kind = feature_kind("abseil_anchor", words)
                 kind = kind if kind != "other" else feature_kind("descent_path", words)
             else:
                 kind = feature_kind(f["kind"], words)
-            out.append({"kind": kind, "label": f.get("label"), "geometry": geo, "evidence": [ev]})
+            out.append({"kind": kind, "label": f.get("label"), "geometry": extra.pop("geometry", geo) if geo else geo,
+                        "evidence": [ev], **(extra if geo else {})})
         return out
 
     def section(self, s, what):
