@@ -170,6 +170,15 @@ CHANGES = [
      "then": "The approach is a list of ways in. Each way is the page's own words with its quote, the place it starts from in the page's words, and its own time, parking and map points. One approach on the page gives a list of one. None is chosen, and no times are added up by code. The end-to-end test compares a time only with a time from the same start. This differs from the proposal you said no to in one thing: the whole approach is kept for each start, not only its time.",
      "touches": ["the route record (approach.ways replaces the single approach)", "the approach agent, its checks, its gold and its scorer", "the review screen and the published page", "the end-to-end scorer"],
      "safety": True},
+    {"id": "protection-own-gear",
+     "answered_in_chat": "Michel, 2026-12-08, asked in the Claude Code session while confirming protection pages: \"A new list: own gear\". Not recorded on this screen: a human key is set and only he can record it.",
+     "title": "What the page says about placing your own gear, as its own list",
+     "asked": "Michel, 2026-12-08, on the page 'Voie Salluard': sentences about own gear on one pitch have no list of their own; he chose a new list over putting them under style or leaving them out.",
+     "page": "\"Ici des micros friends sont bien utiles.\"; \"une fissure qui prend bien les friends #4\"; \"wenig Bohrhaken riss beschützen\" (few bolts, protect the crack yourself); \"Se prête très bien à la pose de friends.\"",
+     "today": "Protection has three lists: belays, fixed gear, and how the route is protected overall. A sentence about placing your own gear on a pitch goes under the overall list or is lost. On the ten pages he confirmed in chat, such sentences were put under the overall list for want of a better place.",
+     "then": "A fourth list, own gear: the page's sentences about placing your own protection, each word for word with its quote and, where the page ties it to a pitch, that pitch. Whole-route sentences that say own gear is needed, useless or optional stay under the overall list too (his rule of the same day). Nothing is worked out: a gear list with no sentence about placing it is not a statement. The pages already confirmed are shown to him again with the sentences moved.",
+     "touches": ["the route record (protection.own_gear)", "the protection agent's prompt and answer format: its gate closes until a new test", "its checks, gold and scorer", "the facts queue (a fourth list to confirm)", "the review screen and the published page"],
+     "safety": True},
 ]
 
 
