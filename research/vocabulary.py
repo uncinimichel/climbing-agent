@@ -26,7 +26,7 @@ from __future__ import annotations
 import time
 from urllib.parse import urlsplit
 
-from research import climbtypes
+from research import climbtypes, terrain
 from research.core import agents, gate, store
 
 FILE = "_vocabulary/proposals.json"
@@ -47,11 +47,20 @@ def proposals() -> list[dict]:
            for c, (m, w) in climbtypes.PROPOSED.items()]
     out += [{"id": f"rock:{c}", "family": "rock", "code": c, "meaning": None, "words": list(w)}
             for c, w in climbtypes.PROPOSED_ROCKS.items()]
+    out += [{"id": f"terrain:{c}", "family": "terrain", "code": c, "meaning": m, "words": list(w)}
+            for c, (m, w) in terrain.PROPOSED.items()]
     return out
+
+
+# families the vocabulary agent can look up (its input schema); a proposal of another family
+# is decided by the person without the agent's report
+LOOKED_UP = ("kind", "rock")
 
 
 def existing(family: str) -> list[str]:
     """The dictionary codes of a family, so the agent can say when a proposal repeats one."""
+    if family == "terrain":
+        return sorted(terrain.TERRAIN)
     return sorted([*climbtypes.KINDS, *climbtypes.FORMS] if family == "kind" else climbtypes.ROCKS)
 
 
@@ -112,6 +121,10 @@ def check(actor: dict, ids_: list[str] | None = None, ungated: bool = False) -> 
     unknown = [i for i in wanted if i not in by]
     if unknown:
         raise VocabularyError(f"not a proposed value: {', '.join(unknown)}")
+    not_read = [i for i in wanted if by[i]["family"] not in LOOKED_UP]
+    if ids_ and not_read:
+        raise VocabularyError(f"the vocabulary agent does not look up {by[not_read[0]]['family']} words: decide {', '.join(not_read)} without its report")
+    wanted = [i for i in wanted if i not in not_read]
     stamp = gate.check(AGENT, ungated)
     done, failed = [], []
     for i in wanted:

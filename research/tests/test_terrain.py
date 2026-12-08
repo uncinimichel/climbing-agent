@@ -50,3 +50,15 @@ def test_labels_carry_terrain_of_the_route_and_of_each_pitch():
     assert {"code": "slab", "record": "k", "how": "words", "words": ["slab"]} in got
     assert {"code": "chimney", "record": "k", "how": "words", "words": ["chimney"], "pitch": 1} in got
     assert len(got) == 2
+
+
+def test_steepness_words_are_captured_as_proposed_until_a_person_adds_them_to_the_dictionary():
+    """Michel, 2026-12-08: "we capture everything ... it is a human decision whether to add terms"."""
+    assert not set(T.PROPOSED) & {v["code"] for v in DICTIONARY["feature"]}
+    got = T.tags("leicht überhängender Riss")
+    assert {"value": "crack", "family": "feature", "by": "keyword", "keyword": "riss"} in got
+    assert {"value": "overhanging", "family": "steepness", "by": "keyword", "keyword": "uberhangender", "proposed": True} in got
+    assert T.terrain_of("overhanging crack", proposed=True) == ["crack", "overhanging"]
+    assert T.terrain_of("overhanging crack") == ["crack"]
+    assert sorted(T.terrain_of("muro desplomado y luego vertical", "es", proposed=True)) == ["face", "overhanging", "vertical"]
+    assert T.tags("strapiombante")[0]["proposed"] is True

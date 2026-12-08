@@ -382,7 +382,8 @@ def labels(members: dict) -> dict:
             for t in terrain.tags((d or {}).get("value"), rec.get("language")):
                 if not any(x["code"] == t["value"] and x["record"] == key and x.get("pitch") == where for x in out["terrain"]):
                     out["terrain"].append({"code": t["value"], "record": key, "how": "words", "words": [t["keyword"]],
-                                           **({"pitch": where} if where is not None else {})})
+                                           **({"pitch": where} if where is not None else {}),
+                                           **({"proposed": True} if t.get("proposed") else {})})
         m = match.metres((rec.get("length") or {}).get("value"))
         if m is not None:
             lengths.append(m)
