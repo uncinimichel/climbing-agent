@@ -821,3 +821,20 @@ def test_a_pitch_the_page_calls_the_crux_is_marked_by_code():
                       "Le pas clé est en L3.", "Cruxifix corner, steep.", "A fine crack pitch."):
         assert extract.crux_mark(p(text=elsewhere)) is None, elsewhere
     assert extract.crux_mark(p()) is None
+
+
+def test_ropes_needed_are_read_by_code_from_the_records_own_sentences():
+    """Accepted by Michel 2026-12-07: "yes 50 but also you have to have 2, climbing with half rope"."""
+    f = lambda v: {"value": v, "as_written": v, "evidence": [{"capture": "cap", "quote": v}]}
+    rec = {"capture": "cap", "language": "it", "gear": f("Normale dotazione alpinistica. 2 mezze corde da 50 m."),
+           "descent": {"rope_length": {"value": {"value": 50, "unit": "m"}, "as_written": "50 m",
+                                       "evidence": [{"capture": "cap", "quote": "2 mezze corde da 50 m"}]},
+                       "text": f("Calata in corda doppia da 25 m fino alla cengia."), "steps": []},
+           "protection": None}
+    got = extract.ropes_needed(rec)
+    assert len(got) == 1                                  # the gear sentence repeats the rope length's quote: once
+    r = got[0]
+    assert (r["value"], r["count"], r["kind"], r["length_m"]) == ("2 mezze corde da 50 m", 2, "half", 50.0)
+    assert r["tag"] == {"value": "2 half ropes of 50 m", "by": "keyword", "keyword": "2 mezze corde"}
+    assert r["evidence"] == [{"capture": "cap", "quote": "2 mezze corde da 50 m"}]
+    assert extract.ropes_needed({"capture": "cap", "gear": f("Rope: 60 m. Ten quickdraws."), "descent": None}) == []

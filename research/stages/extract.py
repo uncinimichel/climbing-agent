@@ -600,6 +600,14 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "climbing_type": ck.as_words(route.get("climbing_type"), f"{rn} climbing type"),
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
+    needed = ropes_needed(rec)
+    if needed:
+        rec["ropes"] = needed
+    found = warning_sentences(rec)
+    if found:       # a known warning phrase in any text of the record reaches a person, whatever the agent returned
+        c = rec["conditions"] or {part: [] for part in cond.PARTS}
+        c["warnings"] = list(c.get("warnings") or []) + found
+        rec["conditions"] = c
     for p in pitches:
         mark = crux_mark(p)
         if mark:
@@ -609,6 +617,73 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
         rec.update(status=status, proposed_grade=rec["grade"], grade=None)
     validate("native-record", rec)
     return rec, problems
+
+
+def _texts(rec: dict):
+    """Every text of a record that is the page's own words, with its evidence."""
+    for k in ("description", "history", "gear", "access_text", "restriction_text"):
+        if (rec.get(k) or {}).get("value"):
+            yield rec[k]
+    for p in rec.get("pitches") or []:
+        if (p.get("description") or {}).get("value"):
+            yield p["description"]
+    for sec in ("approach", "parking", "descent"):
+        t = (rec.get(sec) or {}).get("text")
+        if (t or {}).get("value"):
+            yield t
+    for group in ("conditions", "protection"):
+        for part, facts in (rec.get(group) or {}).items():
+            if part != "warnings":
+                yield from (f for f in facts or [] if f.get("value"))
+
+
+def ropes_needed(rec: dict) -> list[dict]:
+    """The sentences of the record that say how many ropes are needed or of what kind
+    (research/ropes.py), each word for word with what code read in it. Looked for in the
+    quote of the rope length, the descent text and steps, the gear and the protection
+    statements. Code only reads the words: nothing is worked out from an abseil length
+    (accepted by Michel, 2026-12-07)."""
+    from research import ropes
+    d = rec.get("descent") or {}
+    places = [(e.get("quote"), e.get("capture")) for e in (d.get("rope_length") or {}).get("evidence") or []]
+    texts = [d.get("text"), rec.get("gear")] + [st.get("text") for st in d.get("steps") or []]
+    texts += [f for facts in (rec.get("protection") or {}).values() for f in facts or []]
+    for f in texts:
+        if (f or {}).get("value"):
+            cap = (f.get("evidence") or [{}])[0].get("capture")
+            places += [(s, cap) for s in re.split(r"(?<=[.!?;])\s+|\n+", str(f["value"]))]
+    out, seen = [], []
+    for sentence, cap in places:
+        s = ws(sentence or "")
+        r = ropes.read(s, rec.get("language")) if s else None
+        if not r or any(s in x or x in s for x in seen):
+            continue
+        seen.append(s)
+        out.append({"value": s, "as_written": s, "evidence": [{"capture": cap or rec.get("capture"), "quote": s}],
+                    "count": r["count"], "kind": r["kind"], "length_m": r["length_m"],
+                    "tag": {"value": ropes.shown(r), "by": "keyword", "keyword": r["keyword"]}})
+    return out
+
+
+def warning_sentences(rec: dict) -> list[dict]:
+    """Sentences of the record's own texts that hold a known warning phrase
+    (conditions.WARNINGS) and that no returned warning already holds: each as a warnings
+    statement, word for word, with the capture it stands in. Code only finds them; whether
+    a warning is justified is for a person (accepted by Michel, 2026-12-07)."""
+    have = [ws(f.get("value")) for f in (rec.get("conditions") or {}).get("warnings") or []]
+    out = []
+    for f in _texts(rec):
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", str(f["value"])):
+            s = ws(sentence)
+            if not s or not cond.warnings_of(s):
+                continue
+            if any(s in h or h in s for h in have):
+                continue
+            have.append(s)
+            cap = (f.get("evidence") or [{}])[0].get("capture") or rec.get("capture")
+            out.append({"value": s, "as_written": s, "evidence": [{"capture": cap, "quote": s}],
+                        "tags": cond.tags("warnings", s, rec.get("language"))})
+    return out
 
 
 # The crux: the hardest part of the whole route (accepted by Michel, 2026-12-07: "it says

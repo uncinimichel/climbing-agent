@@ -40,11 +40,11 @@ from research.stages import audit, extract, review
 CALL = None
 STAGE = "verify"
 # facts whose value must be the source's own words, word for word in the quote
-OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
-                       r"|conditions\.(tide|hazards)\[\d+\])$")
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
+                       r"|conditions\.(tide|hazards|warnings)\[\d+\])$")
 # statements of the conditions section that are safety facts (added 2026-12-05): a tide
 # window and a named danger decide whether a party gets off the route
-CONDITION_SAFETY = re.compile(r"^conditions\.(tide|hazards)\.\d+$")
+CONDITION_SAFETY = re.compile(r"^conditions\.(tide|hazards|warnings)\.\d+$")
 RED = ("quote_missing", "verifier_differs", "verifier_failed", "sources_disagree", "alarm", "rock_differs")
 AMBER = ("one_source", "compare_words")
 PITCH_SAFETY = ("length",)          # pitch fields that are safety facts
@@ -67,7 +67,8 @@ def is_safety(field: str, pitch: int | None = None) -> bool:
     also what a source says about the tide and the dangers it names."""
     if pitch is not None:
         return field in PITCH_SAFETY
-    return review.is_descent(field) or field.startswith("protection") or bool(CONDITION_SAFETY.match(field))
+    return (review.is_descent(field) or field.startswith("protection") or bool(CONDITION_SAFETY.match(field))
+            or bool(re.fullmatch(r"ropes\.\d+", field)))
 
 
 def keys(research_id: str, crag: str, route: str) -> dict:
@@ -118,10 +119,13 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
     if m:
         return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]"
+    m = re.fullmatch(r"ropes\.(\d+)", field)
+    if m:
+        return f"ropes[{int(m.group(1)) - 1}]"
     m = re.fullmatch(r"protection\.(style|fixed_gear|belays)\.(\d+)", field)
     if m:
         return f"protection.{m.group(1)}[{int(m.group(2)) - 1}]"
-    m = re.fullmatch(r"conditions\.(tide|hazards)\.(\d+)", field)
+    m = re.fullmatch(r"conditions\.(tide|hazards|warnings)\.(\d+)", field)
     if m:
         return f"conditions.{m.group(1)}[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"descent\.step\.(\d+)", field)
@@ -200,6 +204,12 @@ def alarms(rows: list[dict], draft: dict) -> list[dict]:
     if len(crux) > 1:      # a route has one crux (Michel, 2026-12-07): code never picks
         out.append(f"the sources call more than one pitch the crux (pitches {', '.join(map(str, crux))}): "
                    "a route has one crux. Read the quotes and settle which pitch it is")
+    for fid, f in sorted((draft.get("fields") or {}).items()):
+        if re.fullmatch(r"conditions\.warnings\.\d+", fid):     # never judged by code or an agent (Michel, 2026-12-07)
+            for c in f.get("candidates", []):
+                said = " ".join(str((c.get("original") or {}).get("value") or c.get("value") or "").split())
+                out.append(f"a source warns about this route, or advises against something on it: \"{said[:300]}\". Read it "
+                           "in its page and decide whether the route should be published, and with what warning")
     for c in (draft.get("fields") or {}).get("status", {}).get("candidates", []):
         if c.get("value") == "project":      # nobody has climbed it: no grade can be trusted (Michel, 2026-12-07)
             word = (c.get("original") or {}).get("as_written") or "project"

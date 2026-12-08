@@ -93,6 +93,13 @@
                       "$ref": "#/$defs/named"
                     },
                     "description": "dangers the page names: each statement in the page's own words (value) with its quote"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/named"
+                    },
+                    "description": "a warning the page gives about the whole route (advice not to climb it, or that it is dangerous): the page's whole sentence (value) with its quote"
                   }
                 }
               }

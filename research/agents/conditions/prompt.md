@@ -44,6 +44,11 @@ Return one entry for every route the page describes (rules below), named exactly
 - `hazards`: **what dangers does the page name?** Loose or polished rock, stonefall, vegetation, nesting
   birds, avalanche, serac, crevasse, cornice ("roca descompuesta en el L4", "Steinschlaggefahr im
   Einstieg", "polished on the crux"). One statement per danger.
+- `warnings`: **does the page warn against the route as a whole?** Advice not to climb it, or a plain
+  statement that it is dangerous ("Strongly recommend not to climb this route", "itinéraire déconseillé",
+  "via pericolosa, roccia marcia", "nicht zu empfehlen", "vía no recomendable"). Copy the whole sentence.
+  Never leave one out, and never judge whether it is justified. A danger on one part of the route ("loose
+  on pitch 4") is a hazard, not a warning; when a sentence is both, return it under both.
 - A statement about how the route is protected, or about the way down, belongs to another reader, not here.
 - A route the page says nothing of this kind about gets `conditions`: null.
 

@@ -805,6 +805,26 @@
         }
       ]
     },
+    "ropes_statement": {
+      "description": "One sentence of the source that says how many ropes are needed or of what kind: value = the source's own words, with its quote. `count`, `kind` and `length_m` are what code read in those words (null when the sentence does not say); `tag` is the same as one line, marked as assigned by code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "as_written", "evidence", "count", "kind", "length_m", "tag"],
+      "properties": {
+        "value": {"type": "string", "minLength": 1},
+        "as_written": {"type": "string"},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "count": {"type": ["integer", "null"], "minimum": 1},
+        "kind": {"enum": ["single", "half", "twin", null]},
+        "length_m": {"type": ["number", "null"]},
+        "tag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "by", "keyword"],
+          "properties": {"value": {"type": "string"}, "by": {"const": "keyword"}, "keyword": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
     "descent_method": {
       "description": "A stated way down: value = the source's own words, with its quote. `tag` is attached by code only when those words contain an explicit method keyword (by: keyword, keyword: the matched word); otherwise null.",
       "type": "object",
@@ -1061,7 +1081,8 @@
                 "enum": [
                   "aspect",
                   "sun",
-                  "hazard"
+                  "hazard",
+                  "warning"
                 ]
               },
               "by": {
@@ -1140,6 +1161,13 @@
             "hazards": {
               "type": "array",
               "description": "dangers the source names (loose or polished rock, stonefall, vegetation, birds, snow and ice dangers)",
+              "items": {
+                "$ref": "#/$defs/condition_fact"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "description": "a warning the source gives about the whole route (advice not to climb it, or that it is dangerous): the source's sentence, word for word. Returned by the conditions agent, and added by code when a text of the record holds a known warning phrase. Whether it is justified is never decided by code or an agent: any warning is a red row in the safety check. Absent on records written before 2026-12-08.",
               "items": {
                 "$ref": "#/$defs/condition_fact"
               }

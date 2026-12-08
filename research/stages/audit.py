@@ -85,10 +85,14 @@ FIELD_MEANINGS = [
                                      "this route (bolts, pitons, threads)"),
     (r"protection\.belays\[\]", "a statement of the source, in its own words, about the belays or anchors on the way UP "
                                  "this route (what they are made of, or that they must be built); not an abseil station"),
+    (r"ropes\[\]", "a sentence of the source, in its own words, saying how many ropes this route needs or of what kind "
+                    "(single, half or twin ropes); not about another route"),
     (r"conditions\.tide\[\]", "a statement of the source, in its own words, about how the sea or the tide affects this "
                                 "route, its base or its approach; not about another route or another crag"),
     (r"conditions\.hazards\[\]", "a statement of the source, in its own words, naming a danger on this route (loose or "
                                    "polished rock, stonefall, birds, snow and ice dangers); not about another route"),
+    (r"conditions\.warnings\[\]", "a sentence of the source, in its own words, that warns against this route as a whole "
+                                    "(advice not to climb it, or that it is dangerous); not about another route"),
 ]
 _MEANINGS = [(re.compile(f"^(?:{rx})$"), text) for rx, text in FIELD_MEANINGS]
 

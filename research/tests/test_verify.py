@@ -220,3 +220,12 @@ def test_two_pitches_called_the_crux_raise_an_alarm_and_one_does_not():
     two = {"fields": {}, "pitches": [{"number": 2, **crux}, {"number": 6, **crux}]}
     got = V.alarms([], two)
     assert len(got) == 1 and "pitches 2, 6" in got[0]["text"] and "one crux" in got[0]["text"]
+
+
+def test_a_warning_about_the_route_is_a_red_alarm_for_a_person():
+    from research.stages import verify as V
+    assert V.is_safety("conditions.warnings.1") and V.OWN_WORDS.match("conditions.warnings[0]")
+    w = {"value": "Strongly recommend not to climb this route.", "record": "r",
+         "original": {"value": "Strongly recommend not to climb this route.", "as_written": "x", "evidence": [{"capture": "c", "quote": "x"}]}}
+    got = V.alarms([], {"pitches": [], "fields": {"conditions.warnings.1": {"candidates": [w]}}})
+    assert len(got) == 1 and "Strongly recommend not to climb this route." in got[0]["text"] and "decide whether" in got[0]["text"]

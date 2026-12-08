@@ -88,7 +88,7 @@ async function renderList({ rid, main, query, isCurrent }) {
         h('thead', {}, h('tr', {}, h('th', { style: { paddingLeft: '22px' } }, 'Route'), h('th', {}, 'Crag'), h('th', { class: 'num' }, 'Sources'),
           h('th', { class: 'num' }, 'Open / disputed'), h('th', {}, 'Descent'), h('th', {}, 'Gate'), h('th', {}, 'Published'))),
         h('tbody', {}, list.map((r, i) => h('tr', { class: 'click' + (i === sel ? ' on' : ''), onclick: () => go(href(rid, `review/${r.crag}/${r.route}`)) },
-          h('td', { style: { paddingLeft: '22px', fontWeight: 600 } }, r.name || r.route),
+          h('td', { style: { paddingLeft: '22px', fontWeight: 600 } }, r.name || r.route, r.labels?.warnings?.length ? [' ', h('span', { title: 'A source warns about this route: ' + r.labels.warnings.join(' · ') }, chip('warning', 's-failed'))] : null),
           h('td', { class: 'muted' }, r.crag_name || r.crag), h('td', { class: 'num' }, String(r.sources)),
           h('td', { class: 'num', style: r.open_disputes ? { color: 'var(--conf)' } : null }, `${r.open_disputes} / ${r.disputed}`),
           h('td', {}, chip(DESCENT_LABEL[r.descent], r.descent === 'not_decided' || r.descent === 'stated_open' ? 's-failed' : 's-captured')),

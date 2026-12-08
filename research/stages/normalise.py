@@ -124,6 +124,8 @@ def _fields(rec: dict) -> dict:
     out.update({"descent.method": ("legacy", d.get("method")), "descent.text": ("prose", d.get("text")),
                 "descent.abseil_count": ("int", d.get("abseil_count")),
                 "descent.rope_length": ("length", d.get("rope_length"))})
+    for i, f in enumerate(rec.get("ropes") or [], 1):   # how many ropes and of what kind: stated per source, never merged
+        out[f"ropes.{i}"] = ("stated", f)
     for part, facts in (rec.get("protection") or {}).items():   # stated per source, never merged
         for i, f in enumerate(facts or [], 1):
             out[f"protection.{part}.{i}"] = ("stated", f)
@@ -338,6 +340,7 @@ def labels(members: dict) -> dict:
     from research import climbtypes
     from research import terrain
     out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "aspects": [], "hazards": [], "terrain": [],
+           "warnings": [],
            "length_m": None, "pitches": None}
     lengths, counts = [], []
 
@@ -372,6 +375,8 @@ def labels(members: dict) -> dict:
             for f in (rec.get("conditions") or {}).get(part) or []:
                 for t in f.get("tags") or []:
                     add(family, t["value"], key, "words", [t["keyword"]])
+        for f in (rec.get("conditions") or {}).get("warnings") or []:     # a mark on the route wherever it is listed
+            out["warnings"].append({"code": "warning", "record": key, "how": "words", "words": [str(f.get("value"))[:200]]})
         # the shape of the rock, from the words of the route's and each pitch's description
         for where, d in [(None, rec.get("description"))] + [(p.get("number"), p.get("description")) for p in rec.get("pitches") or []]:
             for t in terrain.tags((d or {}).get("value"), rec.get("language")):

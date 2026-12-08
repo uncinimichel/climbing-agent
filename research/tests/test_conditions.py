@@ -111,3 +111,31 @@ def test_tide_and_hazard_statements_are_safety_facts_in_verify():
     assert not skip and "danger" in claim
     claim, skip = audit.meaning("conditions.tide[0]", {"value": "low tide only"})
     assert not skip and "tide" in claim
+
+
+def test_a_warning_about_the_whole_route_is_tagged_from_a_fixed_list_of_phrases():
+    for words in ("Strongly recommend not to climb this route.", "Itinéraire déconseillé depuis l'éboulement.",
+                  "Via pericolosa, roccia marcia.", "Nicht zu empfehlen: lebensgefährlich.", "Vía no recomendable."):
+        assert K.tags("warnings", words) and K.tags("warnings", words)[0]["family"] == "warning", words
+    for words in ("A recommended classic.", "Loose on pitch 4.", "La voie est belle.", "Die Route ist empfehlenswert."):
+        assert K.tags("warnings", words) == [], words
+
+
+def _rec(description=None, pitch=None, warnings=None):
+    f = lambda v: {"value": v, "as_written": v, "evidence": [{"capture": "cap", "quote": v}]}
+    conditions = {p: [] for p in K.PARTS} | {"warnings": [{**f(w), "tags": []} for w in warnings]} if warnings else None
+    return {"capture": "cap", "language": "en", "description": f(description) if description else None,
+            "pitches": [{"number": 1, "description": f(pitch)}] if pitch else [], "conditions": conditions}
+
+
+def test_code_finds_a_warning_sentence_in_any_text_of_the_record():
+    """Accepted by Michel 2026-12-07: a warning must not be missed. Code only finds the
+    sentence, word for word; it never judges it and never repeats one the agent returned."""
+    got = extract.warning_sentences(_rec(description="A long ridge. Strongly recommend not to climb this route. Fine views."))
+    assert [w["value"] for w in got] == ["Strongly recommend not to climb this route."]
+    assert got[0]["evidence"] == [{"capture": "cap", "quote": "Strongly recommend not to climb this route."}]
+    assert got[0]["tags"][0]["family"] == "warning"
+    assert [w["value"] for w in extract.warning_sentences(_rec(pitch="Pitch 1 is best avoided after rain."))] == ["Pitch 1 is best avoided after rain."]
+    assert extract.warning_sentences(_rec(description="A recommended classic on good rock.")) == []
+    same = _rec(description="Strongly recommend not to climb this route.", warnings=["Strongly recommend not to climb this route."])
+    assert extract.warning_sentences(same) == []                                   # the agent already returned it

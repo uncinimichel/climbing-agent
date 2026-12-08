@@ -994,6 +994,27 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   read. Drafts written before this carry no terrain label until Normalise runs again.
   Steepness words (overhanging) are not in that family: proposal `terrain-steepness`.
 
+- **A warning about the whole route** (`conditions.warnings`). An eighth list beside the seven
+  questions of the conditions section: the page's sentence, word for word. The conditions
+  agent returns it (its prompt and output schema changed, so its gate needs a new test;
+  ten tuning pages kept aspect at 100%, and an invented page's warning was returned). Code
+  also looks for a fixed list of phrases in five languages (`conditions.WARNINGS`) in every
+  text of the record and adds the sentence when the agent did not
+  (`extract.warning_sentences`). Any warning is a safety fact, a red alarm only a person
+  clears, and a "warning" mark on the Review list. Nothing judges whether it is justified.
+  Not measured: there is no gold for warnings, and the phrase list also catches advice
+  about one part of a route ("the abseil is not recommended"), which is shown the same way.
+- **Ropes needed** (`research/ropes.py`, record field `ropes`). Code reads how many ropes and
+  of what kind (single, half, twin) from the page's own sentences: the quote of the rope
+  length, the descent text and steps, the gear, the protection statements. Each entry is
+  the sentence word for word with `count`, `kind`, `length_m` and one line for the screens
+  ("2 half ropes of 50 m"). Nothing is worked out from an abseil length; a range ("55-60
+  m") gives no length; "corda doppia" and "rappel" are abseiling, not a kind. It is a safety
+  fact (`ropes.N` in the safety check). No agent prompt changed.
+- Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
+  descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
+  be built together with one test.
+
 ### Why approach failed on multi-pitch.com (2026-12-08)
 
 Looked at on the five tuning pages of that site only. Both failing marks came from code:

@@ -53,6 +53,7 @@ def _label_view(lab: dict | None) -> dict:
     return {"kinds": uniq("kinds"), "forms": uniq("forms"), "rocks": uniq("rocks"), "protection": uniq("protection_style"),
             "derived_kinds": sorted({x["code"] for x in lab.get("kinds") or [] if x.get("how") == "derived"}),
             "aspects": uniq("aspects"), "hazards": uniq("hazards"), "terrain": uniq("terrain"),
+            "warnings": [w for x in lab.get("warnings") or [] for w in x.get("words") or []],
             "length_m": lab.get("length_m"), "pitches": lab.get("pitches")}
 
 

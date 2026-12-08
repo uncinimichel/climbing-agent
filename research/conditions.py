@@ -3,7 +3,7 @@
 A page says which way a route faces, when it is in the sun, whether the wind reaches it,
 whether the sea or seeping water gets in the way, which months are best and what is
 dangerous on it, all in its own words. The record keeps those words under seven
-questions (PARTS). This catalogue only attaches TAGS to them, by keyword, so records can
+questions (PARTS), and beside them any warning the page gives about the whole route. This catalogue only attaches TAGS to them, by keyword, so records can
 be compared and filtered: a compass code to an aspect, the data dictionary's `sun_window`
 code to a sun statement, the dictionary's `hazard` code to a hazard. A tag is never a
 claim: words the catalogue does not know stay untagged, and nothing here decides a
@@ -32,6 +32,7 @@ PARTS = {
     "seepage": "whether the route stays wet, seeps or dries slowly after rain",
     "season": "the months or season the page recommends, or says to avoid",
     "hazards": "dangers the page names: loose or polished rock, stonefall, vegetation, birds, snow and ice dangers",
+    "warnings": "a warning the page gives about the whole route: advice not to climb it, or that it is dangerous",
 }
 
 # compass code -> words that name it (English, French, Italian, German, Spanish), accents folded.
@@ -94,12 +95,35 @@ HAZARDS: dict[str, tuple[str, ...]] = {
     "tidal": ("tidal", "tide", "low tide", "high tide", "maree", "maree basse", "maree haute", "marea", "marea bassa",
               "marea alta", "gezeiten", "ebbe", "flut", "marea baja"),
 }
+# A warning about the whole route (accepted by Michel, 2026-12-07: "Strongly recommend not
+# to climb this route. That is something you do not want to miss"). Phrases by which a page
+# advises against a route or calls it dangerous. Not a dictionary family: the one tag is
+# "warning". Code looks for these in every text of a record (extract.warning_sentences), so a
+# warning reaches a person even when the reading agent did not return it. Whether the
+# warning is justified is never decided here.
+WARNINGS: dict[str, tuple[str, ...]] = {
+    "warning": ("not recommended", "not to be recommended", "cannot be recommended", "can't be recommended",
+                "recommend not to climb", "not to climb this route", "do not climb", "should not be climbed",
+                "best avoided", "to be avoided", "avoid this route", "dangerous route", "very dangerous", "extremely dangerous",
+                "death route", "serious accident", "fatal accident", "fatal accidents",
+                "deconseille", "deconseillee", "a eviter", "voie dangereuse", "tres dangereux", "tres dangereuse",
+                "accident mortel", "accidents mortels",
+                "sconsigliata", "sconsigliato", "sconsigliabile", "da evitare", "via pericolosa", "molto pericolosa",
+                "molto pericoloso", "incidente mortale", "incidenti mortali",
+                "nicht empfohlen", "nicht zu empfehlen", "nicht empfehlenswert", "abzuraten", "zu meiden",
+                "lebensgefahrlich", "sehr gefahrlich", "todlicher unfall", "todliche unfalle",
+                "no recomendable", "no recomendada", "no se recomienda", "desaconsejada", "desaconsejado",
+                "desaconsejable", "via peligrosa", "muy peligrosa", "muy peligroso", "accidente mortal",
+                "accidentes mortales"),
+}
+
 # dictionary hazard codes this catalogue does not recognise from words: they are set
 # elsewhere (an abseil or a traverse from the record's own sections, a boat from access)
 NOT_FROM_WORDS = ("abseil", "altitude", "boat", "stormExposed", "traverse")
 
 # which tag family each question takes; a question not listed gets no tag
-TAG_FAMILY = {"aspect": "aspect", "sun": "sun", "hazards": "hazard", "seepage": "hazard", "tide": "hazard"}
+TAG_FAMILY = {"aspect": "aspect", "sun": "sun", "hazards": "hazard", "seepage": "hazard", "tide": "hazard",
+              "warnings": "warning"}
 
 
 def fold(s) -> str:
@@ -165,6 +189,11 @@ def hazards_of(words) -> list[str]:
     return [c for c, _ in _hits(words, HAZARDS)]
 
 
+def warnings_of(words) -> list[str]:
+    """The warning phrases the words hold (the catalogue's own spelling)."""
+    return [k for _, k in _hits(words, WARNINGS)]
+
+
 def tags(part: str, words, language: str | None = None) -> list[dict]:
     """The keyword tags of one statement: [{"value": code, "family": ..., "by": "keyword",
     "keyword": the word that gave it}]. Empty for a question without a tag family."""
@@ -175,6 +204,8 @@ def tags(part: str, words, language: str | None = None) -> list[dict]:
         hits = _hits(words, SUN)
     elif family == "hazard":
         hits = _hits(words, HAZARDS)
+    elif family == "warning":
+        hits = _hits(words, WARNINGS)
     else:
         return []
     return [{"value": c, "family": family, "by": "keyword", "keyword": k} for c, k in hits]
