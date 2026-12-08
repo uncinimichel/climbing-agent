@@ -968,6 +968,25 @@ Tests: `research/tests/test_source_plans.py`.
 Left on disk, unused: the 32 site copies and labels made on 2026-12-03 for the removed agent's
 eval (`research-data/_gold/source_plan/`, git-ignored).
 
+### Why approach failed on multi-pitch.com (2026-12-08)
+
+Looked at on the five tuning pages of that site only. Both failing marks came from code:
+
+- **Map points found.** `extract.coordinates_in` did not read a number that follows a comma
+  with no space, so the map link of a place east of Greenwich
+  (`…/maps/place/68.162493,16.590668`) lost its second number and the check dropped the
+  whole point as "coordinates not in their quote". A western longitude passed only because
+  its minus sign stood between the numbers. Now a number after a comma is read when the
+  comma separates two numbers written with a point; any other comma is still left alone.
+  Extract ran the same check, so live pages lost these points too. Stored runs hold only
+  what survived the check: the mark moves with the next held-back run.
+- **Quotes inside the section.** The page prints "Approach: Park at…" as one paragraph and
+  the gold section starts after the label, so the agent's quote of the whole text counted
+  as outside. `approach/scorer.inside` accepts one label word in front of the BEGINNING of
+  the section, nothing else. Stored held-back run scored again: 86% to 91% on that site.
+- Still open: which of the two numbers is the latitude is not fixed anywhere (proposal
+  `coordinate-order`, for a person to decide).
+
 ## Four doors closed after the independent review (2026-12-06)
 
 - **A gate is about the agent as it is now.** Every eval report records a reader version

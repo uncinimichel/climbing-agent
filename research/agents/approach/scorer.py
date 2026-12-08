@@ -7,7 +7,8 @@ output    {"records": [native records]}
 found              gold has an approach section: the agent returned an approach or parking
                    with a quote
 in_section         share of the agent's approach and parking quotes inside that section
-                   (not the time or a map point: a fact box and a map link stand outside it)
+                   (not the time or a map point: a fact box and a map link stand outside it;
+                   the section's own label word in front of its first words is inside it)
 nothing_when_none  the page never mentions an approach: the agent returned none
 time               gold knows the time the page shows: the agent's approach time holds it
 coordinates_backed every coordinate returned for the approach or the parking is a number
@@ -43,6 +44,21 @@ def quotes(node) -> list[str]:
         for v in node:
             out += quotes(v)
     return out
+
+
+_LABEL = re.compile(r"^[^\W\d_]{3,20}\s?:\s+")     # "Approach: ", "Approch: ", "Zustieg: ", "Approche : "
+
+
+def inside(quote: str, section: str) -> bool:
+    """The quote lies inside the section. A page may print the section's own label in the
+    same paragraph ("Approach: Park at the car park…") while the gold section starts
+    after it: a quote that is that one label word and then the BEGINNING of the section
+    is inside it. A label in front of any other passage changes nothing."""
+    if quote in section:
+        return True
+    m = _LABEL.match(quote)
+    rest = quote[m.end():] if m else ""
+    return bool(rest) and rest in section and section.startswith(rest[:40])
 
 
 def coordinates(node) -> list[float]:
@@ -94,7 +110,7 @@ def score(expected: dict, output) -> dict:
                  for x in quotes({k: v for k, v in (rec.get(part) or {}).items() if k not in ("time", "map_features")})]
         if prose and expected.get("section"):
             sec = ws(expected["section"])
-            m["in_section"] = sum(1 for x in prose if x in sec) / len(prose)
+            m["in_section"] = sum(1 for x in prose if inside(x, sec)) / len(prose)
     elif expected.get("stated") is False:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("time"):

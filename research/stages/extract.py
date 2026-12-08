@@ -175,7 +175,8 @@ _DEG = r"(\d{1,3}(?:[.,]\d+)?)\s*(?:°|º|˚|deg\b)"
 _MIN = r"\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:'|′|’|´|min\b)"
 _SEC = r"\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:\"|″|”|''|′′|sec\b)"
 _COORD = re.compile(_DEG + "(?:" + _MIN + "(?:" + _SEC + ")?)?")
-_DECIMAL = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d+)(?![\d])")
+_DECIMAL = re.compile(r"(?<![\d.])(\d{1,3}[.,]\d+)(?![\d])")
+_BEFORE_SEPARATOR = re.compile(r"\d\.\d+$")     # "68.162493" before the comma of "68.162493,16.590668"
 
 
 def _f(x: str) -> float:
@@ -204,6 +205,12 @@ def coordinates_in(quote: str) -> list[tuple[float, float, str]]:
     for m in _DECIMAL.finditer(quote or ""):
         if any(a <= m.start() < b for a, b in spans):
             continue
+        if quote[m.start() - 1:m.start()] == ",":
+            # A number right after a comma is read only when the comma separates two
+            # numbers written with a point, as a map link writes them ("68.162493,16.590668").
+            # Any other comma may be a decimal or thousands comma, and nothing is read.
+            if "." not in m.group(1) or not _BEFORE_SEPARATOR.search(quote[:m.start() - 1]):
+                continue
         out.append((_f(m.group(1)), _step(m.group(1)), m.group(1)))
     return out
 

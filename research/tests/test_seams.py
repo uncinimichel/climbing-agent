@@ -47,6 +47,12 @@ def test_draft_listing_skips_decisions_and_suggestions():
     ("Parking 46.6122, 12.2956", [12.2956, 46.6122], True),
     ("Parking 46°36'44\"N 12°17'44\"E", [12.31, 46.61222], False),   # another place
     ("Parking at the hut", [12.29, 46.61], False),
+    # a map link writes the two numbers with a comma and no space: both are read, east or west
+    ("[Open climb location in Google Maps](https://www.google.com/maps/place/68.162493,16.590668)", [68.162493, 16.590668], True),
+    ("[See the climb map](https://www.multi-pitch.com/map/?loc=44.961162,6.243941)", [6.243941, 44.961162], True),
+    ("https://www.google.com/maps/place/50.175784,-5.620379", [50.175784, -5.620379], True),
+    ("https://www.google.com/maps/place/68.162493,16.590668", [68.162493, 16.59], False),      # not the number written
+    ("Parking 46,6189,11,25", [46.6189, 11.25], False),            # decimal commas: the second number is not guessed
 ])
 def test_coordinates_as_written_dms_or_decimal(quote, coords, ok):
     ck = extract.Checker(quote, "cap")

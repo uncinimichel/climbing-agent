@@ -125,6 +125,13 @@ def test_approach_and_protection_scorers():
     elsewhere = dict(app, steps=[fld("Descendre par le couloir.", "Descendre par le couloir.")])
     assert a(gold, rec(approach=elsewhere))["in_section"] == 0.5                  # prose from outside the section still counts against it
     assert a(dict(gold, time="45min"), rec(approach=app))["time"] == 0.0
+    # the page prints the section's own label in the same paragraph: still inside the section
+    labelled = dict(app, text=fld("Approche : Du parking du col, suivre le sentier.", "Approche : Du parking du col, suivre le sentier."))
+    assert a(gold, rec(approach=labelled))["in_section"] == 1.0
+    # a label in front of a passage that is not the section's beginning, or of words from elsewhere, is not
+    two = dict(gold, section="Du parking du col, suivre le sentier. Puis monter au pied de la face.")
+    assert a(two, rec(approach=dict(app, text=fld("x", "Descente: Puis monter au pied de la face."))))["in_section"] == 0.0
+    assert a(gold, rec(approach=dict(app, text=fld("x", "Approche : Descendre par le couloir."))))["in_section"] == 0.0
     p = scorer("protection")
     prot = {"style": [], "fixed_gear": [], "belays": [{**fld("relais sur deux spits avec chaîne", "relais sur deux spits avec chaîne"), "tags": []}]}
     g = {"route": "Voie Test", "gear_stated": True, "gear_section": "12 dégaines, jeu de friends.", "validated": True,
