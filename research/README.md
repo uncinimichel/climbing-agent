@@ -1026,6 +1026,21 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
 - **Steepness words** (`terrain.PROPOSED`: vertical, overhanging) are captured and tagged as
   proposed terms; each waits in the words queue (`#/agents/words`, family terrain) for a
   person to add it to the dictionary or not. The vocabulary agent does not look them up.
+- **Answers given in a chat session** (`research/record_chat_answers.py`). When the person
+  cannot open the app, the session asks the waiting questions and writes each answer to
+  `research-data/_from_chat/answers.jsonl` as the action the screen would call. Nothing is
+  decided by that file: the person runs the module once with their passphrase and each
+  line goes through the same person-only action.
+- **Protection gold, rules from Michel's answers of 2026-12-08:** a site's own
+  equipment-quality row ("Qualité de l'équipement: P1+") always counts as a statement of
+  how the route is protected; a sentence can stand under two lists ("wenig Bohrhaken" is
+  fixed gear and style); statements inside the pitch descriptions count (a thread at the
+  crux, an old belay to avoid). On one page the proposals held 2 of the 9 sentences he
+  confirmed: the protection reader misses pitch-level statements.
+- **Approach, held-back test on Sonnet, 2026-12-08** (after the two fixes): map points found
+  100% on multi-pitch.com (was 80%); quotes inside the section 88.9% there against 90%.
+- Not built yet: `descent-ways` and `approach-ways` (accepted in chat 2026-12-08; gold: he
+  confirms each way).
 - Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
   descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
   be built together with one test.
