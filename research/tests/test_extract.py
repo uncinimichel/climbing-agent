@@ -803,3 +803,21 @@ def test_a_project_is_marked_by_code_and_its_grade_is_only_proposed():
     assert n["status"]["value"] == "project" and n["grade"] is None and n["proposed_grade"] is not None
     for r in got["records"]:
         validate("native-record", r)
+
+
+def test_a_pitch_the_page_calls_the_crux_is_marked_by_code():
+    """Accepted by Michel 2026-12-07. From a fixed word list, with the quote; never when the
+    page says the crux is somewhere else; code never picks between two."""
+    def p(grade_quote=None, text=None):
+        f = lambda q: {"value": q, "as_written": q, "evidence": [{"capture": "c", "quote": q}]}
+        return {"number": 1, "grade": f(grade_quote) if grade_quote else None, "description": f(text) if text else None}
+    m = extract.crux_mark(p(grade_quote="L6 4b (crux)"))
+    assert m == {"value": "crux", "as_written": "crux", "evidence": [{"capture": "c", "quote": "L6 4b (crux)"}]}
+    assert extract.crux_mark(p(text="L2 5c corto, un Paso Clave explosivo"))["as_written"] == "Paso Clave"
+    assert extract.crux_mark(p(text="Die Schlüsselstelle am Überhang."))["as_written"] == "Schlüsselstelle"
+    assert extract.crux_mark(p(text="Le pas clé, en dalle."))["as_written"] == "pas clé"
+    assert extract.crux_mark(p(text="Il passo chiave è protetto da un chiodo."))["as_written"] == "passo chiave"
+    for elsewhere in ("Easier than the crux.", "Not the crux but sustained.", "The crux is on pitch 4, this is a warm-up.",
+                      "Le pas clé est en L3.", "Cruxifix corner, steep.", "A fine crack pitch."):
+        assert extract.crux_mark(p(text=elsewhere)) is None, elsewhere
+    assert extract.crux_mark(p()) is None

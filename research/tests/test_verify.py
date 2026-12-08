@@ -210,3 +210,13 @@ def test_a_project_raises_an_alarm_only_a_person_can_clear():
     got = V.alarms([], draft)
     assert len(got) == 1 and "Proyecto" in got[0]["text"] and "nobody has climbed it" in got[0]["text"]
     assert V.alarms([], {"pitches": [], "fields": {}}) == []
+
+
+def test_two_pitches_called_the_crux_raise_an_alarm_and_one_does_not():
+    from research.stages import verify as V
+    crux = {"fields": {"crux": {"candidates": [{"value": "crux", "record": "r"}]}}}
+    one = {"fields": {}, "pitches": [{"number": 1, "fields": {}}, {"number": 2, **crux}]}
+    assert V.alarms([], one) == []
+    two = {"fields": {}, "pitches": [{"number": 2, **crux}, {"number": 6, **crux}]}
+    got = V.alarms([], two)
+    assert len(got) == 1 and "pitches 2, 6" in got[0]["text"] and "one crux" in got[0]["text"]

@@ -600,11 +600,56 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "climbing_type": ck.as_words(route.get("climbing_type"), f"{rn} climbing type"),
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
+    for p in pitches:
+        mark = crux_mark(p)
+        if mark:
+            p["crux"] = mark
     status = project_mark(rec)
     if status:      # the printed grade is a guess for an unclimbed line: kept apart, never the route's grade
         rec.update(status=status, proposed_grade=rec["grade"], grade=None)
     validate("native-record", rec)
     return rec, problems
+
+
+# The crux: the hardest part of the whole route (accepted by Michel, 2026-12-07: "it says
+# crux: it is important to take this on a route ... you can have only one crux for a route
+# even when multi-pitch"). Marked by code from the page's own word, in the quote of the
+# pitch's grade or in its description. Code never picks: when a page uses the word on two
+# pitches both are marked and the safety check asks a person. Words are fold()ed (lower
+# case, no accents).
+CRUX_WORDS = ("crux", "paso clave", "passo chiave", "schlusselstelle", "pas cle",
+              "largo clave", "tiro chiave", "longueur cle", "schlusselseillange", "schlussellange")
+_CRUX = re.compile(r"(?<![a-z0-9])(" + "|".join(CRUX_WORDS) + r")(?![a-z0-9])")
+# "not the crux", "easier than the crux", "the crux is on pitch 4": the word is there but
+# this pitch is not said to be it
+_NOT_CRUX = re.compile(r"(?:\b(?:not|no|non|nicht|kein\w*|pas|sin|senza|sans|before|after|below|above|until|than|avant|apres|"
+                       r"prima|dopo|antes|despues|vor|nach)\b[a-z0-9 ]{0,24}$)")
+_CRUX_ELSEWHERE = re.compile(r"^[a-z0-9 ]{0,20}\b(?:pitch|pitches|p|l|sl|largo|tiro|longueur|seillange)\s?\d")
+
+
+def crux_mark(pitch: dict) -> dict | None:
+    """The crux field of a pitch whose page calls it the crux, else None."""
+    places = [(e.get("quote") or "", (pitch.get("grade") or {}).get("evidence")) for e in (pitch.get("grade") or {}).get("evidence") or []]
+    d = pitch.get("description") or {}
+    if d.get("value"):
+        places.append((str(d["value"]), d.get("evidence")))
+    for text, evidence in places:
+        f = fold(text)
+        for m in _CRUX.finditer(f):
+            if _NOT_CRUX.search(f[:m.start()]) or _CRUX_ELSEWHERE.search(f[m.end():].lstrip(" -").removeprefix("is ").removeprefix("on ").removeprefix("of ")):
+                continue
+            return {"value": "crux", "as_written": _as_written(text, m.group(1)), "evidence": evidence}
+    return None
+
+
+def _as_written(text: str, folded_words: str) -> str:
+    """The words of text that fold() to folded_words, as the page writes them."""
+    toks = list(re.finditer(r"\S+", text))
+    want = folded_words.split()
+    for i in range(len(toks) - len(want) + 1):
+        if [fold(t.group(0)) for t in toks[i:i + len(want)]] == want:
+            return text[toks[i].start():toks[i + len(want) - 1].end()].strip("()[]{}.,;:!?\"'«»“”‘’")
+    return folded_words
 
 
 # A route nobody has climbed yet (accepted by Michel, 2026-12-07: "Proyecto is project ...

@@ -19,7 +19,7 @@ $MULTIPITCH_CLIMBS_DIR, default ~/dev/multi-pitch/website/data/climbs/<id>.json)
    extract.run page by page, match.run, normalise.run. Closed gates run ungated=true.
    Limits per climb are LIMITS; a stage that hits one stops and scoring goes on.
 3. Score, without human decisions: source coverage of each gold fact
-   (agreed / conflict / missing), descent in its own table (only exact numbers are
+   (agreed / same value, system not stated / conflict / missing), descent in its own table (only exact numbers are
    judged; wording is left to a human), extras, pipeline health.
 4. Report: _evals/integration/<id>-<date>.md (+ .json), and summary-<date>.md.
 """
@@ -305,6 +305,40 @@ def _grade_same(gold, src) -> tuple[bool, float | None]:
     return (gp is not None and sp is not None and abs(gp - sp) < 0.17), sp
 
 
+UNSTATED = "same value, system not stated"
+VERDICTS = ("agreed", UNSTATED, "conflict", "missing")
+
+
+def _grade_unstated(gold, src) -> bool:
+    """The source prints the very grade of the trusted record and names no system for it
+    (Michel, accepted 2026-12-07). Nothing is inferred: "4+" is not "IV+", and a grade
+    whose system the source does name is never excused by this."""
+    if not isinstance(gold, dict) or not isinstance(src, dict) or src.get("system"):
+        return False
+    norm = lambda v: re.sub(r"\s+", "", str(v or "")).casefold()
+    return bool(norm(gold.get("value"))) and norm(gold.get("value")) == norm(src.get("value"))
+
+
+# Differences between the trusted record and the sources that a person has judged on the
+# decisions screen: {climb id: (proposal id, the facts it covers)}. The verdict stays as it
+# is; the row is marked, and no agent is tuned towards it.
+JUDGED = {26: ("e2e-26-differences", ("pitch.3.length", "pitch.5.length", "length"))}
+
+
+def judged_marks(climb_id) -> dict[str, str]:
+    """{fact id: what the person decided} for this climb, from the decisions screen."""
+    from research import proposals
+    try:
+        pid, facts = JUDGED[int(climb_id)]
+    except (KeyError, TypeError, ValueError):
+        return {}
+    d = next((c["decision"] for c in proposals.changes()["changes"] if c["id"] == pid), None) or {}
+    word = {"accept": "the sources are right; the trusted record is to be corrected by its owner",
+            "reject": "the trusted record stands; a known difference"}.get(d.get("decision"))
+    who = (d.get("actor") or {}).get("name") or "a person"
+    return {f: f"judged by {who} on {str(d.get('at'))[:10]}: {word}" for f in facts} if word else {}
+
+
 def _source_pitches(rec, fact):
     want = {fact.get("pitch"), fact.get("alt_pitch")} - {None}
     for p in rec.get("pitches") or []:
@@ -317,7 +351,7 @@ def score_fact(fact: dict, recs: dict) -> dict:
     """One gold fact against the records -> verdict agreed | conflict | missing."""
     m = _match()
     k = fact["kind"]
-    agree, other = [], []
+    agree, other, unstated = [], [], []
     for key, rec in recs.items():
         if k == "name":
             f = rec.get("name")
@@ -332,7 +366,8 @@ def score_fact(fact: dict, recs: dict) -> dict:
             f = rec.get("grade")
             if _v(f):
                 ok, pos = _grade_same(fact["value"], _v(f))
-                (agree if ok else other).append(_cand(key, rec, f, _grade_display(_v(f)), ladder=pos))
+                bucket = agree if ok else unstated if _grade_unstated(fact["value"], _v(f)) else other
+                bucket.append(_cand(key, rec, f, _grade_display(_v(f)), ladder=pos))
         elif k == "length_m":
             f = rec.get("length")
             if _v(f):
@@ -360,7 +395,7 @@ def score_fact(fact: dict, recs: dict) -> dict:
                 if _v(f):
                     ok, pos = _grade_same(fact["value"], _v(f))
                     c = _cand(key, rec, f, f"P{p['number']}: {_grade_display(_v(f))}", via=via, ladder=pos)
-                    (agree if ok else other).append(c)
+                    (agree if ok else unstated if _grade_unstated(fact["value"], _v(f)) else other).append(c)
         elif k == "minutes":
             f = (rec.get("approach") or {}).get("time")
             if _v(f):
@@ -375,9 +410,22 @@ def score_fact(fact: dict, recs: dict) -> dict:
             f = rec.get("first_ascent")
             if _v(f):
                 (agree if m.name_similarity(fact["value"], _v(f)) >= 0.6 else other).append(_cand(key, rec, f, _v(f)))
-    verdict = "agreed" if agree else "conflict" if other else "missing"
+    if k == "int" and not agree and not other:
+        # No source states the number of pitches: the count code works out from a source's
+        # own list of pitches 1..n is used, marked as derived (accepted 2026-12-07). Never
+        # for anything in the descent.
+        from research.stages import normalise
+        for key, rec in recs.items():
+            d = normalise.derived_pitch_count_candidate(key, rec)
+            if d:
+                ev = (d["original"].get("evidence") or [{}])[0]
+                c = {"record": key, "source": rec.get("source"), "url": rec.get("source_url"),
+                     "value": f"{d['value']} (derived from the pitch list)", "quote": ev.get("quote"),
+                     "capture": ev.get("capture"), "derived": True}
+                (agree if d["value"] == fact["value"] else other).append(c)
+    verdict = "agreed" if agree else UNSTATED if unstated else "conflict" if other else "missing"
     return {"id": fact["id"], "kind": k, "gold": fact["value"], "gold_quote": fact["quote"],
-            "verdict": verdict, "agreeing": agree, "others": other}
+            "verdict": verdict, "agreeing": agree, "unstated": unstated, "others": other}
 
 
 def score_descent(dfacts: list[dict], recs: dict) -> list[dict]:
@@ -506,7 +554,12 @@ def score(gold: dict, recs: dict, groups: list[dict], other_names=()) -> dict:
     keys = res["by_name"] + res["via_group"]
     sub = {k: recs[k] for k in keys}
     facts = [score_fact(f, sub) for f in gold["facts"]]
-    counts = {v: sum(1 for f in facts if f["verdict"] == v) for v in ("agreed", "conflict", "missing")}
+    marks = judged_marks(gold.get("climb_id"))
+    for f in facts:
+        if f["id"] in marks and f["verdict"] == "conflict":
+            f["judged"] = marks[f["id"]]
+    counts = {v: sum(1 for f in facts if f["verdict"] == v) for v in VERDICTS}
+    counts["conflict judged"] = sum(1 for f in facts if f.get("judged"))
     return {"resolution": res, "records": [{"key": k, "source": recs[k].get("source"), "url": recs[k].get("source_url"),
                                            "name": _v(recs[k].get("name")), "crag": _v(recs[k].get("crag")),
                                            "how": "name" if k in res["by_name"] else "group"} for k in keys],
@@ -772,20 +825,23 @@ def report_md(gold: dict, result: dict, info: dict, date: str) -> str:
           f"- limits: {json.dumps(LIMITS)}", f"- gates open: {json.dumps(info.get('gates', {}))}",
           f"- limits hit: {', '.join(info.get('limits_hit') or []) or 'none'}", ""]
     c = result["counts"]
-    L += ["## Coverage", "", f"**agreed {c['agreed']} · conflict {c['conflict']} · missing {c['missing']}** "
+    L += ["## Coverage", "", f"**agreed {c['agreed']} · {UNSTATED} {c.get(UNSTATED, 0)} · conflict {c['conflict']}"
+          f"{' (' + str(c['conflict judged']) + ' judged by a person)' if c.get('conflict judged') else ''} · missing {c['missing']}** "
           f"of {len(result['facts'])} gold facts (descent separate).", "",
           "| fact | gold | verdict | sources (value: quote: capture) |", "|---|---|---|---|"]
     for f in result["facts"]:
-        cs = f["agreeing"] or f["others"]
+        cs = f["agreeing"] or f.get("unstated") or f["others"]
         cell = "<br>".join(f"{_q(x['value'], 50)}{' (near)' if x.get('near') else ''}"
                            f"{' (range)' if x.get('range') else ''}{' ['+x['via']+']' if x.get('via') else ''}"
                            f": “{_q(x['quote'], 90)}” `{x['capture']}`" for x in cs[:6])
-        L.append(f"| {f['id']} | {_q(_gold_disp(f['gold']), 60)} | {f['verdict']} | {cell or '—'} |")
+        verdict = f"{f['verdict']} ({f['judged']})" if f.get("judged") else f["verdict"]
+        L.append(f"| {f['id']} | {_q(_gold_disp(f['gold']), 60)} | {verdict} | {cell or '—'} |")
     L += ["", "## Notable conflicts", ""]
     conf = [f for f in result["facts"] if f["verdict"] == "conflict"]
     for f in conf:
         vals = sorted({str(x["value"]) for x in f["others"]})
-        L.append(f"- **{f['id']}**: gold {_q(_gold_disp(f['gold']), 60)}; sources say {', '.join(_q(v, 40) for v in vals[:8])}")
+        L.append(f"- **{f['id']}**: gold {_q(_gold_disp(f['gold']), 60)}; sources say {', '.join(_q(v, 40) for v in vals[:8])}"
+                 f"{' — ' + f['judged'] if f.get('judged') else ''}")
     if not conf:
         L.append("- none")
     L += ["", "## Descent (never auto-judged beyond exact numbers)", "",
@@ -845,13 +901,13 @@ def report_md(gold: dict, result: dict, info: dict, date: str) -> str:
 
 def summary_md(results: list[dict], date: str) -> str:
     L = [f"# Integration eval summary {date}", "",
-         "| climb | agreed | conflict | missing | descent rows (agreed / human / missing) | approved | pages | records | split | wrong-route | calls ex/match |",
-         "|---|---|---|---|---|---|---|---|---|---|---|"]
+         "| climb | agreed | system not stated | conflict | missing | descent rows (agreed / human / missing) | approved | pages | records | split | wrong-route | calls ex/match |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         c, d, i = r["result"]["counts"], r["result"]["descent"], r["info"]
         dv = [x["verdict"] for x in d]
         ex = (i.get("steps") or {}).get("extract.run") or {}
-        L.append(f"| {r['gold']['climb_id']} {r['gold']['route']} | {c['agreed']} | {c['conflict']} | {c['missing']} | "
+        L.append(f"| {r['gold']['climb_id']} {r['gold']['route']} | {c['agreed']} | {c.get(UNSTATED, 0)} | {c['conflict']} | {c['missing']} | "
                  f"{sum(v.startswith('agreed') for v in dv)} / {dv.count('for a human')} / {dv.count('missing')} | "
                  f"{(i.get('leads') or {}).get('approved')} | {((i.get('steps') or {}).get('capture.run') or {}).get('pages')} | "
                  f"{ex.get('records')} | {'yes' if r['result']['resolution']['split'] else 'no'} | "

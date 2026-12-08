@@ -968,6 +968,32 @@ Tests: `research/tests/test_source_plans.py`.
 Left on disk, unused: the 32 site copies and labels made on 2026-12-03 for the removed agent's
 eval (`research-data/_gold/source_plan/`, git-ignored).
 
+### Built from the decisions screen on 2026-12-08
+
+Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
+
+- **The end-to-end test** (`integration_eval.py`). A fourth verdict, "same value, system not
+  stated" (`UNSTATED`): the source prints the trusted record's very grade and names no
+  system. Nothing is inferred ("4+" is not "IV+", a named other system stays a conflict).
+  When no source states the pitch count, the count code derives from a source's own list of
+  pitches 1..n is used and shown as "derived from the pitch list". A difference a person
+  judged on the decisions screen (`JUDGED`: climb 26's two pitch lengths and its length)
+  stays a conflict and carries "judged by ...". Climb 26's stored research scored again:
+  agreed 11, system not stated 1, conflict 4 (3 judged), missing 0.
+- **The crux** (`extract.crux_mark`). A pitch is marked `crux` by code when the page uses the
+  word for it (`CRUX_WORDS`: crux, paso clave, passo chiave, Schlüsselstelle, pas clé, and
+  the pitch forms largo clave, tiro chiave, longueur clé, Schlüsselseillänge) in the quote
+  of its grade or in its description, with that quote. Not when the page says the crux is
+  elsewhere ("easier than the crux", "the crux is on pitch 4"). It reaches the draft and
+  Review as a pitch field. Code never picks: two marked pitches raise an alarm in the
+  safety check for a person.
+- **Terrain** (`research/terrain.py`). The words of the route's and each pitch's description
+  are tagged with the data dictionary's `feature` codes in five languages; the tags are the
+  draft label `terrain` (with the pitch they came from) and a filter on the Review list. A
+  filter, never a claim; place names and everyday words ("north face", "Bow Wall") are not
+  read. Drafts written before this carry no terrain label until Normalise runs again.
+  Steepness words (overhanging) are not in that family: proposal `terrain-steepness`.
+
 ### Why approach failed on multi-pitch.com (2026-12-08)
 
 Looked at on the five tuning pages of that site only. Both failing marks came from code:

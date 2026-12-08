@@ -151,7 +151,7 @@ def _pitch_fields(rec: dict) -> dict:
     out = {}
     for p in rec.get("pitches", []):
         f = {"length": ("length", p.get("length")), "grade": ("grade", p.get("grade")),
-             "description": ("prose", p.get("description"))}
+             "description": ("prose", p.get("description")), "crux": ("text", p.get("crux"))}
         out[p["number"]] = {k: v for k, v in f.items() if v[1]}
     return out
 
@@ -336,7 +336,8 @@ def labels(members: dict) -> dict:
     `how` says whether it names a word of the source ("words"), a database's coded value
     ("site value") or is worked out by a rule ("derived")."""
     from research import climbtypes
-    out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "aspects": [], "hazards": [],
+    from research import terrain
+    out = {"kinds": [], "forms": [], "rocks": [], "protection_style": [], "aspects": [], "hazards": [], "terrain": [],
            "length_m": None, "pitches": None}
     lengths, counts = [], []
 
@@ -371,6 +372,12 @@ def labels(members: dict) -> dict:
             for f in (rec.get("conditions") or {}).get(part) or []:
                 for t in f.get("tags") or []:
                     add(family, t["value"], key, "words", [t["keyword"]])
+        # the shape of the rock, from the words of the route's and each pitch's description
+        for where, d in [(None, rec.get("description"))] + [(p.get("number"), p.get("description")) for p in rec.get("pitches") or []]:
+            for t in terrain.tags((d or {}).get("value"), rec.get("language")):
+                if not any(x["code"] == t["value"] and x["record"] == key and x.get("pitch") == where for x in out["terrain"]):
+                    out["terrain"].append({"code": t["value"], "record": key, "how": "words", "words": [t["keyword"]],
+                                           **({"pitch": where} if where is not None else {})})
         m = match.metres((rec.get("length") or {}).get("value"))
         if m is not None:
             lengths.append(m)

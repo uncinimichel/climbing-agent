@@ -126,6 +126,49 @@ def test_score_verdicts_resolution_and_descent(gold):
     assert "c" in risks and risks["c"]["names_other_routes"] == ["Delta Crack"]
 
 
+def test_a_grade_printed_without_its_system_is_not_called_a_conflict(gold):
+    """Accepted by Michel 2026-12-07: the same printed value with no system named is its own
+    verdict. Nothing is inferred: another spelling stays a conflict, and so does a named system."""
+    def verdict(grade):
+        out = ie.score(gold, {"a": rec("site-a", "Gamma Ridge Zetakante", crag="Zeta towers", grade=grade)},
+                       [{"id": "g", "state": "single", "records": ["a"]}])
+        return next(f for f in out["facts"] if f["id"] == "grade"), out["counts"]
+    f, counts = verdict({"value": "V-", "system": None})
+    assert f["verdict"] == ie.UNSTATED and f["unstated"][0]["value"] == "V- (no system)" and not f["others"]
+    assert counts[ie.UNSTATED] == 1 and counts["conflict"] == 0
+    assert verdict({"value": "v -", "system": None})[0]["verdict"] == ie.UNSTATED        # spacing and case only
+    assert verdict({"value": "5-", "system": None})[0]["verdict"] == "conflict"          # V is not 5
+    assert verdict({"value": "V-", "system": "french"})[0]["verdict"] == "conflict"      # a named system is never excused
+    assert verdict({"value": "V-", "system": "UIAA"})[0]["verdict"] == "agreed"
+
+
+def test_pitch_count_is_counted_from_the_list_only_when_no_source_states_it(gold):
+    def verdict(**kw):
+        out = ie.score(gold, {"a": rec("site-a", "Gamma Ridge Zetakante", crag="Zeta towers", **kw)},
+                       [{"id": "g", "state": "single", "records": ["a"]}])
+        return next(f for f in out["facts"] if f["id"] == "pitch_count")
+    f = verdict(pitch_list=[pitch(1, 40, "IV"), pitch(2, 35, "IV"), pitch(3, 45, "V")])
+    assert f["verdict"] == "agreed" and f["agreeing"][0]["derived"] and "derived from the pitch list" in f["agreeing"][0]["value"]
+    assert verdict(pitch_list=[pitch(1, 40, "IV"), pitch(2, 35, "IV")])["verdict"] == "conflict"     # lists 2, the record says 3
+    assert verdict(pitch_list=[pitch(1, 40, "IV"), pitch(3, 45, "V")])["verdict"] == "missing"        # not 1..n: nothing derived
+    stated = verdict(pitches=4, pitch_list=[pitch(1, 40, "IV"), pitch(2, 35, "IV"), pitch(3, 45, "V")])
+    assert stated["verdict"] == "conflict" and stated["others"][0]["value"] == 4                      # a stated number wins
+
+
+def test_a_difference_a_person_judged_is_marked_and_stays_a_conflict(gold, monkeypatch):
+    from research import proposals
+    monkeypatch.setitem(ie.JUDGED, 999, ("e2e-26-differences", ("length",)))
+    recs = {"a": rec("site-a", "Gamma Ridge Zetakante", crag="Zeta towers", length=100)}
+    groups = [{"id": "g", "state": "single", "records": ["a"]}]
+    f = next(f for f in ie.score(gold, recs, groups)["facts"] if f["id"] == "length")
+    assert f["verdict"] == "conflict" and "judged" not in f                                # nobody has decided yet
+    proposals.decide_change({"kind": "human", "name": "tester"}, "e2e-26-differences", "accept")
+    out = ie.score(gold, recs, groups)
+    f = next(f for f in out["facts"] if f["id"] == "length")
+    assert f["verdict"] == "conflict" and f["judged"].startswith("judged by tester") and out["counts"]["conflict judged"] == 1
+    assert "judged by tester" in ie.report_md(gold, out, {}, "2026-01-01")
+
+
 def test_missing_everything(gold):
     out = ie.score(gold, {}, [], [])
     assert out["counts"]["agreed"] == 0 and out["counts"]["missing"] == len(gold["facts"])

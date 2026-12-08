@@ -895,6 +895,13 @@
           "items": {
             "$ref": "#/$defs/picture_ref"
           }
+        },
+        "crux": {
+          "description": "Set by code, never by an agent: the page calls this pitch the crux (the hardest part of the route), with the page's word and its quote. Absent or null otherwise. When a page marks more than one pitch, all are kept and a person settles it.",
+          "anyOf": [
+            {"type": "null"},
+            {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"const": "crux"}}}]}
+          ]
         }
       }
     },
