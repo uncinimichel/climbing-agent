@@ -1092,6 +1092,29 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   such a page `ways_not_judged` and sends each number to the disputes queue; a person's
   "agent right" writes the way into the gold. Until the pages with two ways down carry
   their list, a pass of the descent gate says nothing about per-way numbers.
+- **After Michel recorded his 27 chat answers (2026-12-09), work done without him:**
+  - "overhanging" is an accepted steepness word (`terrain.STEEPNESS`), "vertical" is no
+    longer tagged. The exported dictionary file is written by the Curation Studio and was
+    not edited by hand: adding a steepness family there is his to do.
+  - The gold files were rebuilt from the labels (`gold_topics.build()`): protection now has
+    20 pages answered by a person, all on the tuning half.
+  - Protection on those 20 pages, Sonnet, new prompt: the scorer's marks are all full
+    (statements 1.0, nothing invented, no hard fail). Counted statement by statement, which
+    the scorer does not do: belays 76 of 83, fixed gear 58 of 67, style 47 of 55, and 30
+    statements he did not list. Eight of those 30 are on page 1, where he was only asked
+    about the proposed sentences and never shown the belays named by place: that page's
+    gold is thinner than the other nineteen.
+  - Descent: stages of one descent ("2 abseils, then walk down") are one way, not two;
+    tried on two invented pages. `gold_topics.propose_ways()` fills a first guess of
+    "every way down" on tuning cards he has not confirmed, never on held-back cards (the
+    agent under test must not draft the answers it is tested on). Run once on Sonnet: 29
+    cards read, 11 now carry a first guess of two or three ways, 17 came back with one way,
+    1 with none (not looked into: it may be a descent the checks rejected).
+  - Approach: a way in may be a whole paragraph of the page; a time in the heading does not
+    mean one approach. The page with two accesses in two paragraphs now comes back as two
+    ways, the first with its own "1hr from the parking".
+  - End-to-end test: an approach time is compared only with a way that gives that time;
+    another start's time is never called a conflict.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
