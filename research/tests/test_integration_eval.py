@@ -234,3 +234,19 @@ def test_tracked_code_holds_no_trusted_prose():
     src = (ie.__file__ and open(ie.__file__).read()).lower()
     for word in ("delago", "vajolet", "steger", "sella", "fermeda", "pordoi"):
         assert word not in src
+
+
+def test_an_approach_time_is_compared_only_with_a_way_that_gives_that_time(gold):
+    """Decided by Michel 2026-12-08: every approach is kept with its own start and time. The
+    trusted record's one time (90 minutes) does not say from where, so a way with another
+    time is not a conflict, and a way with that time agrees."""
+    def verdict(times):
+        r = rec("site-a", "Gamma Ridge Zetakante", crag="Zeta towers")
+        r["approach"] = {"text": None, "time": None, "steps": [], "pictures": [], "map_features": [],
+                         "ways": [{**field(f"way {i}", f"way {i}"), "from": field(start, start), "time": field(t, t)}
+                                  for i, (start, t) in enumerate(times)]}
+        out = ie.score(gold, {"a": r}, [{"id": "g", "state": "single", "records": ["a"]}])
+        return next(f for f in out["facts"] if f["id"] == "approach_time")
+    f = verdict([("the valley", "3 h 30"), ("the hut", "1h30")])
+    assert f["verdict"] == "agreed" and "from the hut" in f["agreeing"][0]["value"] and not f["others"]
+    assert verdict([("the valley", "3 h 30"), ("the hut", "15 min")])["verdict"] == "missing"     # no way gives 90 minutes: not a conflict

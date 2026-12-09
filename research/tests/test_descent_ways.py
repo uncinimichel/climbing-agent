@@ -283,3 +283,11 @@ def test_without_a_list_of_ways_the_numbers_go_to_a_person_and_their_verdict_cou
 def test_gold_numbers_typed_with_a_unit_are_read():
     from research.agents import gold_topics
     assert gold_topics._int("60 m") == 60 and gold_topics._int("30m") == 30 and gold_topics._int("x") is None
+
+
+def test_a_way_in_given_as_a_whole_paragraph_stands_when_it_is_on_the_page():
+    ck = extract.Checker(APAGE, "cap-1", [])
+    long = [{"value": "From the valley car park allow 3 hours 30 by the marked path.", "quote": "From the valley car park"},
+            {"value": "From the Sample Hut it takes a quarter of an hour", "quote": "From the Sample Hut it is 15 minutes"}]
+    sec = ck.section(approach(ways=long), "approach")
+    assert [w["value"] for w in sec["ways"]] == ["From the valley car park allow 3 hours 30 by the marked path."]   # the reworded one is dropped

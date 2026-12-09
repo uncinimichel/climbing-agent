@@ -50,6 +50,15 @@ Return one entry for every route the page describes (rules below), named exactly
   as "abseil" or "mixed" unless those are the page's words. Two stated ways down are two
   items, three are three. Never choose one, never rank them, never leave one out. The
   code tags them itself from the words.
+- **Ways are alternatives, stages are not.** Two items in `methods` mean the climber
+  chooses between them: the page joins them with "or", "either", "ou", "oder", "oppure",
+  "o bien", or lists them as options ("2 possibilités", "two descents"). A descent in
+  several stages ("make 2 abseils down the south face, then walk down the path", "abseil
+  to the col, then down-climb the gully") is **one** way: return it as one item whose
+  `value` is the page's words for the whole of it, and do not split it at "then". When a
+  later part of the same descent offers a choice ("from the col descend the gully
+  directly, or climb the face opposite"), that choice does not make new ways of the whole
+  descent: keep it inside `text`.
 - **Numbers with two or more ways down.** When the page gives one way down, its numbers
   go in `abseil_count`, `rope_length` and `abseils` of the descent, as above. When the
   page gives two or more ways ("en 2 rápeles en la misma vía, o en un rápel de 50 m",

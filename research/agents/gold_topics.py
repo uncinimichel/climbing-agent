@@ -680,6 +680,59 @@ def protection_calibration(call=None) -> dict:
     return {"pages": len(want), "prefilled": done, "stopped": None}
 
 
+def propose_ways(call=None, log=print) -> dict:
+    """First guess of "every way down" for the TUNING cards whose descent a person has not
+    confirmed: the descent agent reads the page and, where it returns two or more ways, they
+    are written on the card unconfirmed, for the person to check way by way (Michel,
+    2026-12-08: "I confirm each way"). Held-back cards are never prefilled this way: the
+    agent under test must not write the first draft of the answers it is tested on."""
+    from research.core import agents
+    from research.stages import topics
+    items, split = source_items()
+    dev, by_id = set(split.get("dev", [])), {it["id"]: it for it in items}
+    done = {"cards": 0, "read": 0, "with_ways": 0, "one_way": 0, "none": 0, "failed": 0, "stopped": None}
+    for c in cards(english=False):
+        lab = (read_labels().get(c["id"]) or {})
+        d = lab.get("descent") or c["descent"]
+        if c["half"] != "tuning" or not c["sections"]["descent"] or d.get("by") == "human" or d.get("confirmed") or "ways" in d:
+            continue
+        done["cards"] += 1
+        try:
+            out = topics.process(by_id[c["id"]]["input"], source="gold", call=call, topics=("descent",))
+        except agents.UsageLimitError as e:
+            done["stopped"] = str(e)
+            break
+        except agents.AgentError:
+            done["failed"] += 1
+            continue
+        done["read"] += 1
+        rec = next((r for r in out["records"] if ws(r["name"]["value"]).lower() == ws(c["route"]).lower()), None) \
+            or (out["records"][0] if len(out["records"]) == 1 else None)
+        methods = ((rec or {}).get("descent") or {}).get("methods") or []
+        if len(methods) < 2:
+            done["one_way" if methods else "none"] += 1
+            continue
+
+        def metres(f):
+            v = (f or {}).get("value") or {}
+            return int(v["value"]) if str(v.get("unit", "")).lower() in ("m", "mt", "metres", "meters", "metri", "metros") and float(v["value"]).is_integer() else None
+        ways = [{"words": m["value"], "abseil_count": (m.get("abseil_count") or {}).get("value"), "rope_length_m": metres(m.get("rope_length")),
+                 "abseils": {str(a["number"]): metres(a.get("length")) for a in m.get("abseils") or [] if metres(a.get("length"))}}
+                for m in methods]
+        labels = read_labels()
+        lab = labels.get(c["id"]) or {}
+        lab["descent"] = {**d, "ways": ways, "confirmed": False,
+                          "needs_you": ((d.get("needs_you") or "") + " | the descent agent's first guess of every way down is filled in: check each way and its numbers").strip(" |")}
+        lab.setdefault("approach", c["approach"])
+        lab.setdefault("protection", c["protection"])
+        lab.setdefault("note", c.get("note") or "")
+        labels[c["id"]] = lab
+        store.write_json(LABELS, labels)
+        done["with_ways"] += 1
+        log(f"{c['id']}: {len(ways)} ways")
+    return done
+
+
 def protection_agreement() -> dict:
     """How often the focused reader gave the person's answer on the calibration pages, per
     question: same = both empty, or one of the reader's passages overlaps one of the person's."""

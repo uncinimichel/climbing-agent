@@ -406,6 +406,16 @@ def score_fact(fact: dict, recs: dict) -> dict:
                     agree.append(c)
                 else:
                     other.append(c)
+            # Several approaches (decided 2026-12-08): the trusted record gives one time and does
+            # not say from where, so a way's time counts only when it is that time. A different
+            # time is from another start, or may be: it is never called a conflict.
+            for w in (rec.get("approach") or {}).get("ways") or []:
+                if _v(w.get("time")):
+                    rng = minutes_ranges(_v(w["time"]))
+                    if any(lo <= fact["value"] <= hi for lo, hi in rng):
+                        c = _cand(key, rec, w["time"], f"{_v(w['time'])} (from {_v(w.get('from')) or 'a start the page does not name'})", minutes=rng)
+                        c["range"] = any(lo != hi for lo, hi in rng)
+                        agree.append(c)
         elif k == "first_ascent":
             f = rec.get("first_ascent")
             if _v(f):

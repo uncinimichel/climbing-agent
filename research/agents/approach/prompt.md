@@ -50,7 +50,11 @@ Return one entry for every route the page describes (rules below), named exactly
   `from` the place it starts from in the page's words, `time` its own time if the page
   gives one. With `ways` filled, the approach's own `time` is null: no time is chosen and
   none are added up. `text` still holds the whole passage. A page with one approach has
-  no `ways`.
+  no `ways`. A time in the heading ("Access 1h") does not mean there is one approach: read
+  the text under it, and when it gives two ways in (two paragraphs starting "Either from
+  ..." and "Or via ...", "2 possibilités", "two options"), return both in `ways`. The
+  heading's time then belongs to a way only if the page ties it to that way ("1hr from the
+  parking" at the end of the first one); otherwise it is left out of every way.
 - The way DOWN from a route is not the approach: leave it out.
 
 - Text fields (`gear`, `access_text`, `restriction_text`, `first_ascent`, `description`,

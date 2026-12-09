@@ -590,7 +590,12 @@ class Checker:
         time stand only when they are the page's words in their own quote."""
         out = []
         for i, x in enumerate(items or [], 1):
-            f = self.as_words(x, f"{what} way {i}")
+            # a way in is often a whole paragraph: it stands when it is on the page word for word,
+            # even when the quote given with it is a shorter piece of it
+            if x.get("value") and ws(x["value"]) in self.text and (not x.get("quote") or ws(x["quote"]) in self.text):
+                f = self.field(x["value"], x["value"], x["value"])
+            else:
+                f = self.as_words(x, f"{what} way {i}")
             if not f:
                 continue
             for k in ("from", "time"):
