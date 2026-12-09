@@ -56,7 +56,11 @@ Return one entry for every route the page describes (rules below), named exactly
   "abseil the route or walk off left in 20 minutes"), the descent's own `abseil_count`,
   `rope_length` and `abseils` stay null and empty, and each number goes **inside the way
   it belongs to**: that way's `abseil_count`, `rope_length`, `abseils` and `time`, each
-  with its own quote. A number the page does not tie to one way is left out of every way.
+  with its own quote. **The way's own `quote` must contain the quote of every number you
+  give for it**: make the way's quote the whole passage that describes that way (it may run
+  over two or three sentences), and take each number's quote from inside it. The code
+  rejects the descent when a way's number is quoted from outside that way's passage. A
+  number the page does not tie to one way is left out of every way.
   Never add up, never copy a number from one way to another.
 - **An abseil that is not the way down** never goes in the descent. The page may mention
   an abseil for another purpose:

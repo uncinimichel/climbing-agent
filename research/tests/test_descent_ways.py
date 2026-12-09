@@ -163,3 +163,123 @@ def test_a_start_that_is_not_the_pages_words_is_dropped_and_the_way_stays():
     bad = [dict(IN[0], **{"from": {"value": "the village", "quote": "From the valley car park"}}), IN[1]]
     sec = ck.section(approach(ways=bad), "approach")
     assert "from" not in sec["ways"][0] and sec["ways"][0]["time"]["value"] == "3 hours 30"
+
+
+# ---- what the page says about placing your own gear (protection-own-gear, decided 2026-12-08)
+
+def test_own_gear_is_a_fourth_protection_list_checked_like_the_others():
+    page = "Pitch 3: fine cracks. Micro friends are very useful here. Belay on two bolts."
+    ck = extract.Checker(page, "cap-1", [])
+    p = ck.protection({"style": [], "fixed_gear": [], "belays": [{"value": "Belay on two bolts", "quote": "Belay on two bolts."}],
+                       "own_gear": [{"value": "Micro friends are very useful here", "quote": "Micro friends are very useful here."},
+                                    {"value": "take a big cam", "quote": "Micro friends are very useful here."}]}, "protection")
+    assert [f["value"] for f in p["own_gear"]] == ["Micro friends are very useful here"]      # the invented one is dropped
+    assert verify.is_safety("protection.own_gear.1") and verify.path_for_meaning("protection.own_gear.1", None, "") == "protection.own_gear[0]"
+    assert audit.meaning("protection.own_gear[0]", {})[0].startswith("a statement of the source")
+
+
+def test_own_gear_is_scored_only_where_a_person_answered_it():
+    spec2 = importlib.util.spec_from_file_location("protection_scorer", Path(extract.__file__).resolve().parents[1] / "agents/protection/scorer.py")
+    P = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(P)
+    f = lambda s: {"value": s, "as_written": s, "evidence": [{"capture": "c", "quote": s}]}
+    rec = {"name": f("Sample Route"), "protection": {"style": [], "fixed_gear": [], "belays": [f("Belay on two bolts")], "own_gear": [f("Micro friends are very useful here")]}}
+    old = {"route": "Sample Route", "validated": True, "statements": {"style": [], "fixed_gear": [], "belays": ["Belay on two bolts"]}}
+    m = P.score(old, {"records": [rec]})
+    assert m["statements"] == 1.0 and m["no_invented"] == 1.0                     # gold that never asked the question is not judged on it
+    new = {**old, "statements": {**old["statements"], "own_gear": ["Micro friends are very useful here"]}}
+    assert P.score(new, {"records": [rec]})["statements"] == 1.0
+    none = {**old, "statements": {**old["statements"], "own_gear": []}}
+    assert P.score(none, {"records": [rec]})["no_invented"] < 1.0                # a person said the page has none: the agent's one is invented
+
+
+# ---- defects a review found on 2026-12-09, each with the input that showed it
+
+def test_a_number_quoted_from_outside_its_ways_passage_rejects_the_descent():
+    wrong = [WAYS[0], dict(WAYS[2], abseil_count={"value": 2, "quote": "en 2 rappels dans la voie"})]   # the walk-off given the abseil count
+    rec, problems = native(route(methods=wrong))
+    assert rec["descent"] is None and any("cannot be tied to this way" in p for p in problems)
+
+
+def test_one_way_with_numbers_on_both_levels_is_rejected():
+    rec, problems = native(route(methods=[WAYS[1]], abseil_count={"value": 2, "quote": "en 2 rappels dans la voie"}))
+    assert rec["descent"] is None and any("both for the descent and for its one way" in p for p in problems)
+
+
+def test_an_abseil_on_the_route_is_not_a_descent_field_and_its_pitch_must_be_named():
+    from research.stages import review
+    assert not review.is_descent("abseils_on_route.1") and not review.is_descent("retreat.1")
+    assert review.is_descent("descent.abseil.1.length") and review.is_descent("descent.methods.1")
+    r = route(methods=WAYS)
+    r["abseils_on_route"][0]["pitch"] = 8            # "8" is in the quote, but as a length, not as a pitch
+    ck = extract.Checker(PAGE, "cap-1", [])
+    rec, _ = extract.to_native(r, ck, source="test", url="https://example.org/x", language="en")
+    assert "pitch" not in rec["abseils_on_route"][0] and any("does not name pitch 8" in n for n in ck.notes)
+
+
+def test_a_ways_numbers_reach_review_the_safety_check_and_the_published_value():
+    from research.stages import publish, review
+    rec, _ = native(route(methods=WAYS))
+    c = normalise._candidate("k", "descent.methods.2", "stated", rec["descent"]["methods"][1], "en", {})
+    assert review.candidate_view(0, c)["numbers"] == c["numbers"]
+    picked = review._from_candidate({"candidates": [c]}, 0, "descent.methods.2")
+    assert picked["numbers"] == c["numbers"]
+    subs = [p for p, _ in verify.leaves(c["original"])]
+    assert subs == ["", "abseil_count", "abseils[1].length"]
+    assert verify.path_for_meaning("descent.methods.2", None, "abseil_count") == "descent.methods[1].abseil_count"
+    actor = {"kind": "human", "name": "t"}
+    out = publish._curated_field({"values": [{**picked, "source_check": None}], "choice": "pick", "actor": actor, "at": "2026-12-09T00:00:00+00:00"},
+                                 "descent.methods.2", {})
+    assert out["values"][0]["numbers"] == c["numbers"]
+    from research.core import schemas
+    allowed = schemas.schema("curated-record")["$defs"]["attributed_value"]["properties"]
+    assert set(out["values"][0]) <= set(allowed)          # the published value may keep its numbers
+
+
+def test_a_ways_own_rope_sentence_is_read_for_the_ropes_needed():
+    page = "Sample Route\nDescent: abseil the route. Take two 60 m ropes for the single abseil. Or walk off left."
+    ck = extract.Checker(page, "cap-1", [])
+    r = {"name": {"value": "Sample Route", "quote": "Sample Route"},
+         "descent": {"methods": [{"value": "abseil the route", "quote": "abseil the route. Take two 60 m ropes for the single abseil.",
+                                  "rope_length": {"value": 60, "unit": "m", "quote": "Take two 60 m ropes for the single abseil."}},
+                                 {"value": "walk off left", "quote": "Or walk off left."}],
+                     "stations": [], "text": None, "steps": [], "abseil_count": None, "abseils": [], "rope_length": None, "pictures": [], "map_features": []}}
+    rec, problems = extract.to_native(r, ck, source="test", url="https://example.org/x", language="en")
+    assert not problems and rec["ropes"] and rec["ropes"][0]["value"].startswith("Take two 60 m ropes")
+
+
+def test_two_ways_that_quote_the_same_sentence_are_paired_by_their_words():
+    whole = "Descent: en 2 rappels dans la voie, ou en un rappel de 50 m."
+    ways = [dict(WAYS[0], quote=whole), dict(WAYS[1], quote=whole), WAYS[2]]
+    rec, problems = native(route(methods=ways))
+    assert not problems
+    m = S.score(expected(ways=GOLD_WAYS), {"records": [rec]})
+    assert m["ways_found"] == 1.0 and m["way_numbers"] == 1.0 and m["hard_fail"] is False
+
+
+def test_an_unbacked_number_inside_a_way_is_a_hard_fail():
+    rec, _ = native(route(methods=WAYS))
+    rec["descent"]["methods"][0]["abseil_count"]["evidence"] = []
+    assert S.score(expected(), {"records": [rec]})["hard_fail"] is True
+
+
+def test_without_a_list_of_ways_the_numbers_go_to_a_person_and_their_verdict_counts():
+    rec, _ = native(route(methods=WAYS))
+    e = expected()
+    m = S.score(e, {"records": [rec]})
+    assert m["ways_not_judged"] == 1.0 and m["hard_fail"] is False
+    ds = [d for d in S.disputes(e, {"records": [rec]}) if d["fact"].startswith("way ")]
+    assert len(ds) == 3                                   # count of way 1; count and abseil 1 of way 2
+    key = lambda d: (S.norm("Sample Route"), d["fact"])
+    agreed = S.amend(e, {key(d): {"verdict": "agent_right", "got": d["got"]} for d in ds})
+    assert {w["words"]: (w["abseil_count"], w["abseils"]) for w in agreed["ways"]} == \
+        {"en 2 rappels dans la voie": (2, {}), "en un rappel de 50 m": (1, {"1": 50.0})}
+    m = S.score(agreed, {"records": [rec]})
+    assert m["way_numbers"] == 1.0 and m["hard_fail"] is False and "ways_not_judged" not in m
+    silenced = S.amend(e, {key(d): {"verdict": "leave_out", "got": d["got"]} for d in ds})
+    assert "ways_not_judged" not in S.score(silenced, {"records": [rec]})
+
+
+def test_gold_numbers_typed_with_a_unit_are_read():
+    from research.agents import gold_topics
+    assert gold_topics._int("60 m") == 60 and gold_topics._int("30m") == 30 and gold_topics._int("x") is None

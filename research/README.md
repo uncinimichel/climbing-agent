@@ -1078,7 +1078,29 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   (one came back empty on the first call and full on the second). Not built: the
   end-to-end test comparing a time only with a time from the same start; a gold list of
   ways for the approach.
-- Not built yet: `protection-own-gear` (accepted in chat 2026-12-08).
+- **A review of the descent change (a Fable agent, 2026-12-09) found 13 defects; all are fixed,
+  each with a test** (`research/tests/test_descent_ways.py`). The ones that mattered most: a
+  way's numbers did not reach the Review screen, the safety check or the published record;
+  a number could be quoted from another way's sentence and still be tied to a way (now the
+  number's quote must lie inside the way's own quote, or the descent is rejected); an abseil
+  on the route counted as "a descent is stated"; the scorer could pair a gold way with the
+  wrong agent way. Left as known limits: the rule that rejects a descent with two ways and a
+  number on the descent itself also rejects "2 abseils, then walk down" when the agent
+  returns that as two ways with one count; `retreat` is on the safety sheet but does not
+  need a person's decision before publishing, as descent fields do.
+- **Descent gold without a list of ways cannot judge a way's numbers.** The scorer marks
+  such a page `ways_not_judged` and sends each number to the disputes queue; a person's
+  "agent right" writes the way into the gold. Until the pages with two ways down carry
+  their list, a pass of the descent gate says nothing about per-way numbers.
+- **What the page says about placing your own gear** (`protection-own-gear`, built
+  2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
+  three, a safety fact in Verify, scored only on pages where a person answered the
+  question; the facts form has the fourth box. The protection prompt now also carries the
+  rules from Michel's 20 pages. Six tuning pages on Sonnet against his answers (not yet
+  recorded, so read from the chat file): belays 30 of 33 found, fixed gear 31 of 35, style
+  20 of 22; 9 statements returned that he did not list. Before the prompt forbade it, the
+  agent wrote a pitch label of its own in front of the words ("L3: ...") and code threw
+  those answers away: belays were 18 of 33. No full test run.
 - Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
   descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
   be built together with one test.

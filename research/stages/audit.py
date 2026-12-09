@@ -83,6 +83,8 @@ FIELD_MEANINGS = [
                                 "(bolted, partly equipped, no fixed gear ...); not a category, and not about another route"),
     (r"protection\.fixed_gear\[\]", "a statement of the source, in its own words, about gear in place on the pitches of "
                                      "this route (bolts, pitons, threads)"),
+    (r"protection\.own_gear\[\]", "a statement of the source, in its own words, about placing your own protection "
+                                   "(friends, nuts, slings, pitons) on a pitch of this route; not a list of gear to carry"),
     (r"protection\.belays\[\]", "a statement of the source, in its own words, about the belays or anchors on the way UP "
                                  "this route (what they are made of, or that they must be built); not an abseil station"),
     (r"(approach|parking)\.ways\[\]", "one approach to this route of the several the source gives, in the source's own words"),

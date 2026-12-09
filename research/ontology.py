@@ -165,7 +165,8 @@ def markdown() -> str:
     add("")
     o += table(["Part", "Holds"], [[f"`{p}`", {"style": "how the route as a whole is protected",
                                               "fixed_gear": "gear in place on the pitches",
-                                              "belays": "the belays and anchors on the way up"}[p]]
+                                              "belays": "the belays and anchors on the way up",
+                                              "own_gear": "what the source says about placing your own protection on a pitch"}[p]]
                                    for p in X.PROTECTION_PARTS])
     add(common["protection_fact"]["description"])
     add("")

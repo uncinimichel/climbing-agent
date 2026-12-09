@@ -178,6 +178,8 @@ def _curated_field(dec_entry, target, pictures):
             out["original"] = v["original"]
         if v.get("approximate"):          # the page said "circa": the mark is never dropped
             out["approximate"] = True
+        if v.get("numbers"):              # a way down's own numbers are published with that way, never apart from it
+            out["numbers"] = v["numbers"]
         vals.append(out)
     return {"values": vals, "decision": CHOICE_TO_DECISION[dec_entry["choice"]],
             "decided_by": dec_entry["actor"], "decided_at": dec_entry["at"]}

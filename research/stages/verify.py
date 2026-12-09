@@ -40,7 +40,7 @@ from research.stages import audit, extract, review
 CALL = None
 STAGE = "verify"
 # facts whose value must be the source's own words, word for word in the quote
-OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|retreat\[\d+\]|abseils_on_route\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|retreat\[\d+\]|abseils_on_route\[\d+\]|protection\.(style|fixed_gear|belays|own_gear)\[\d+\]"
                        r"|conditions\.(tide|hazards|warnings)\[\d+\])$")
 # statements of the conditions section that are safety facts (added 2026-12-05): a tide
 # window and a named danger decide whether a party gets off the route
@@ -101,7 +101,8 @@ def leaves(original) -> list[tuple[str, dict]]:
     if not isinstance(original, dict):
         return []
     if "value" in original and isinstance(original.get("evidence"), list):
-        return [("", original)] if any(e.get("quote") for e in original["evidence"]) else []
+        # the statement itself, then the numbers it carries (a way down's count, rope, abseils, time)
+        return [(p.lstrip("."), f) for p, f in audit.fields_of(original)]
     return [(p, f) for p, f in audit.fields_of(original) if "map_features" not in p]
 
 
@@ -118,14 +119,14 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
         return f"descent.abseils[{m.group(1)}].{m.group(2)}"
     m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
     if m:
-        return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]"
+        return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]" + (f".{sub}" if sub else "")
     m = re.fullmatch(r"(approach|parking)\.ways\.(\d+)", field)
     if m:
-        return f"{m.group(1)}.ways[{int(m.group(2)) - 1}]"
+        return f"{m.group(1)}.ways[{int(m.group(2)) - 1}]" + (f".{sub}" if sub else "")
     m = re.fullmatch(r"(ropes|retreat|abseils_on_route)\.(\d+)", field)
     if m:
-        return f"{m.group(1)}[{int(m.group(2)) - 1}]"
-    m = re.fullmatch(r"protection\.(style|fixed_gear|belays)\.(\d+)", field)
+        return f"{m.group(1)}[{int(m.group(2)) - 1}]" + (f".{sub}" if sub else "")
+    m = re.fullmatch(r"protection\.(style|fixed_gear|belays|own_gear)\.(\d+)", field)
     if m:
         return f"protection.{m.group(1)}[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"conditions\.(tide|hazards|warnings)\.(\d+)", field)

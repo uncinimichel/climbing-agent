@@ -260,7 +260,8 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
     # (PROTECTION_FORMAT); the free-form labels of 2026-12-04 are not used
     answered = ok and lab.get("format") == PROTECTION_FORMAT and lab.get("by") == "human"
     return {"route": f["route"], "gear_stated": True if sec else None, "gear_section": sec, "validated": answered,
-            "statements": {k: lab.get(k) or [] for k in ("style", "fixed_gear", "belays")} if answered else None}
+            "statements": {**{k: lab.get(k) or [] for k in ("style", "fixed_gear", "belays")},
+                           **({"own_gear": lab["own_gear"]} if isinstance(lab.get("own_gear"), list) else {})} if answered else None}
 
 
 def more_multipitch(have: set[str]) -> list[dict]:
@@ -764,7 +765,7 @@ def second_pass(call=None, log=print) -> dict:
 
 def _int(v):
     try:
-        return int(float(str(v).replace(",", ".")))
+        return int(float(re.sub(r"\s*(m|mt|mts|metres|meters|metri|metros)\.?$", "", str(v).strip(), flags=re.I).replace(",", ".")))
     except (TypeError, ValueError):
         return None
 
@@ -807,6 +808,7 @@ def save(entry: dict) -> None:
                     **({"ways": ways(d["ways"])} if isinstance(d.get("ways"), list) else {})},
         "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed")), **who(a)},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
+                       **({"own_gear": [str(s).strip() for s in p["own_gear"] if str(s).strip()]} if isinstance(p.get("own_gear"), list) else {}),
                        "confirmed": bool(p.get("confirmed")), **who(p),
                        **({"format": PROTECTION_FORMAT} if p.get("format") == PROTECTION_FORMAT else {})},
         "note": str(entry.get("note") or "")}

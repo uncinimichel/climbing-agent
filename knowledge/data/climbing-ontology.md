@@ -76,13 +76,14 @@ to bring nuts and cams for is trad, with or without some protection already in p
 
 ### Protection statements on a record
 
-How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up. An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04.
+How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up, `own_gear` what the source says about placing your own protection on a pitch (since 2026-12-09; absent on older records). An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04.
 
 | Part | Holds |
 |---|---|
 | `style` | how the route as a whole is protected |
 | `fixed_gear` | gear in place on the pitches |
 | `belays` | the belays and anchors on the way up |
+| `own_gear` | what the source says about placing your own protection on a pitch |
 
 One statement about how a route is protected: value = the source's own words, with its quote. `tags` are attached by code only, from keywords in those words (bolt, piton, thread, chain, own_gear); they are never a category the source states.
 
@@ -569,7 +570,7 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `pitch_count` | see `int_field` |
 | `pitches` |  |
 | `gear` | see `text_field` |
-| `protection` | How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up. An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04. |
+| `protection` | How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up, `own_gear` what the source says about placing your own protection on a pitch (since 2026-12-09; absent on older records). An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04. |
 | `conditions` | When the route is good to climb and what threatens it, only as the source states it, under seven questions. An empty list means the source does not say; nothing is worked out from the area, the season or another route. Absent on records written before 2026-12-05. |
 | `ropes` | How many ropes the source asks for and of what kind, set by code (research/ropes.py), never by an agent: each entry is a sentence of the source, word for word, that names a number of ropes or a kind (single, half, twin), with what code read in it. Nothing is worked out from an abseil length. Absent on records written before 2026-12-08. |
 | `approach` | Approach or parking: full text, steps, pictures, map features. Null when not stated. |

@@ -78,7 +78,7 @@ def same_name(a, b) -> bool:
 
 # How a route is protected (a safety section, decided 2026-12-04). Keywords tag a statement
 # for filtering only; a tag is never a claim, and nothing here classifies a route.
-PROTECTION_PARTS = ("style", "fixed_gear", "belays")
+PROTECTION_PARTS = ("style", "fixed_gear", "belays", "own_gear")
 PROTECTION_WORDS = {
     "bolt": ("parabolt", "parabolts", "bolt", "bolts", "bolted", "spit", "spits", "químico", "químicos", "quimico", "quimicos",
              "chapa", "chapas", "bohrhaken", "klebehaken", "fix", "fixe", "goujon", "goujons", "broche", "broches", "resinati"),
@@ -617,6 +617,10 @@ class Checker:
             f = self.as_words(m, f"{what} method")
             if f:
                 out["methods"].append({**f, "tag": method_tag(m["value"]), **self.way_numbers(m, f"{what} way {i}")})
+        ways = d.get("methods") or []
+        if len(ways) == 1 and any(ways[0].get(k) for k in ("abseil_count", "rope_length", "abseils")) \
+                and (d.get("abseil_count") or d.get("rope_length") or d.get("abseils")):
+            self.fail(what, "numbers are given both for the descent and for its one way down: one of the two is not the page's")
         if len(d.get("methods") or []) > 1 and (d.get("abseil_count") or d.get("rope_length") or d.get("abseils")):
             # two or more ways down and a number that belongs to none of them: nobody can say
             # which way it is for, so it is not kept as the descent's number
@@ -651,6 +655,14 @@ class Checker:
         """The numbers of one way down (decided 2026-12-08: every way keeps its own). Same
         checks as the descent's own numbers; a failure rejects the whole descent section."""
         out = {}
+        mine = ws(m.get("quote"))
+        for k, q in ([(k, (m.get(k) or {}).get("quote")) for k in ("abseil_count", "rope_length", "time")]
+                     + [(f"abseil {a.get('number')}", a.get("quote")) for a in m.get("abseils") or []]
+                     + [(f"abseil {a.get('number')} length", (a.get("length") or {}).get("quote")) for a in m.get("abseils") or []]):
+            # a number belongs to a way only when it is read from that way's own passage: a count
+            # quoted from another sentence could be another way's
+            if q and ws(q) not in mine and mine not in ws(q):
+                self.fail(f"{what} {k}", "its quote is not inside this way's own quote, so it cannot be tied to this way")
         if m.get("abseil_count") is not None:
             out["abseil_count"] = self.count(m["abseil_count"], f"{what} abseil count")
         if m.get("rope_length") is not None:
@@ -674,8 +686,12 @@ class Checker:
             f = self.as_words(x, f"{what} {i}")
             if not f:
                 continue
-            if x.get("pitch") is not None and number_in(x["pitch"], x["quote"]):
-                f["pitch"] = x["pitch"]
+            if x.get("pitch") is not None:
+                from research.stages import audit     # the pitch must be named outright in the quote ("L7", "pitch 7")
+                if x["pitch"] in audit.numbers_named("pitches", x["quote"]):
+                    f["pitch"] = x["pitch"]
+                else:
+                    self.fail(f"{what} {i} pitch", f"the quote does not name pitch {x['pitch']}; the abseil is kept without a pitch")
             length = self.quantity(x.get("length"), f"{what} {i} length") if x.get("length") else None
             if length:
                 f["length"] = length
@@ -776,6 +792,8 @@ def ropes_needed(rec: dict) -> list[dict]:
     from research import ropes
     d = rec.get("descent") or {}
     places = [(e.get("quote"), e.get("capture")) for e in (d.get("rope_length") or {}).get("evidence") or []]
+    places += [(e.get("quote"), e.get("capture")) for m in d.get("methods") or []      # a way down's own rope sentence
+               for e in (m.get("rope_length") or {}).get("evidence") or []]
     texts = [d.get("text"), rec.get("gear")] + [st.get("text") for st in d.get("steps") or []]
     texts += [f for facts in (rec.get("protection") or {}).values() for f in facts or []]
     for f in texts:

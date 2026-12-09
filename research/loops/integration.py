@@ -147,6 +147,11 @@ def _check_descent_records(rid: str, p: Problems) -> None:
             need(d.get(name), f"descent.{name}")
         for s in d.get("steps") or []:
             need(s.get("text"), f"descent.step.{s.get('number')}")
+        for i, m in enumerate(d.get("methods") or [], 1):       # a way down's own numbers
+            for name in ("abseil_count", "rope_length", "time"):
+                need(m.get(name), f"descent.methods.{i}.{name}")
+            for a in m.get("abseils") or []:
+                need(a.get("length"), f"descent.methods.{i}.abseil.{a.get('number')}.length")
         for a in d.get("abseils") or []:
             need(a.get("length"), f"descent.abseil.{a.get('number')}.length")
             need(a.get("anchor"), f"descent.abseil.{a.get('number')}.anchor")

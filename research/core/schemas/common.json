@@ -484,7 +484,7 @@
       }
     },
     "protection": {
-      "description": "How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up. An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04.",
+      "description": "How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up, `own_gear` what the source says about placing your own protection on a pitch (since 2026-12-09; absent on older records). An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04.",
       "anyOf": [
         {
           "type": "null"
@@ -511,6 +511,12 @@
               }
             },
             "belays": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/protection_fact"
+              }
+            },
+            "own_gear": {
               "type": "array",
               "items": {
                 "$ref": "#/$defs/protection_fact"

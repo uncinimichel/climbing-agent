@@ -49,8 +49,11 @@ def score(expected: dict, output) -> dict:
             m["gear_in_section"] = 1.0 if ws(gear) in ws(expected.get("gear_section")) else 0.0
     if expected.get("validated") and expected.get("statements") is not None:
         gold = expected["statements"]
-        asked = [p for p in PARTS if gold.get(p)]              # questions the page answers
-        silent = [p for p in PARTS if not gold.get(p)]         # questions the page does not answer
+        # own_gear (added 2026-12-09) is judged only on pages where a person answered that question
+        parts = PARTS + (("own_gear",) if "own_gear" in gold else ())
+        said.update({p: [(f.get("value"), (f.get("evidence") or [{}])[0].get("quote")) for f in prot.get(p) or []] for p in parts})
+        asked = [p for p in parts if gold.get(p)]              # questions the page answers
+        silent = [p for p in parts if not gold.get(p)]         # questions the page does not answer
         if asked:
             m["statements"] = sum(1 for p in asked if any(overlap(g, v) or overlap(g, q) for g in gold[p] for v, q in said[p])) / len(asked)
         if silent:

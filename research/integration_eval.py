@@ -442,20 +442,24 @@ def score_descent(dfacts: list[dict], recs: dict) -> list[dict]:
             if k == "method":
                 for m in _methods(d):
                     srcs.append(_cand(key, rec, m, _method_name(m)))
-            elif k == "abseil_count" and d.get("abseil_count"):
-                n = _v(d["abseil_count"])
-                srcs.append(_cand(key, rec, d["abseil_count"], n))
-                exact |= fact["value"]["min"] == fact["value"]["max"] == n
+            elif k == "abseil_count" and (d.get("abseil_count") or any(m.get("abseil_count") for m in _methods(d))):
+                for holder in [d] + _methods(d):          # the descent's own count, then each way's own
+                    if holder.get("abseil_count"):
+                        n = _v(holder["abseil_count"])
+                        srcs.append(_cand(key, rec, holder["abseil_count"], n))
+                        exact |= fact["value"]["min"] == fact["value"]["max"] == n
             elif k == "abseil_length":
-                for ab in d.get("abseils") or []:
+                for ab in (d.get("abseils") or []) + [a for m in _methods(d) for a in m.get("abseils") or []]:
                     if ab.get("length"):
                         mv = _match().metres(_v(ab["length"]))
                         srcs.append(_cand(key, rec, ab["length"], f"abseil {ab['number']}: {mv:g} m"))
                         exact |= mv is not None and abs(mv - fact["value"]) < 0.01
-            elif k == "rope_length" and d.get("rope_length"):
-                mv = _match().metres(_v(d["rope_length"]))
-                srcs.append(_cand(key, rec, d["rope_length"], f"{mv:g} m" if mv is not None else "?"))
-                exact |= mv is not None and abs(mv - fact["value"]) < 0.01
+            elif k == "rope_length" and (d.get("rope_length") or any(m.get("rope_length") for m in _methods(d))):
+                for holder in [d] + _methods(d):
+                    if holder.get("rope_length"):
+                        mv = _match().metres(_v(holder["rope_length"]))
+                        srcs.append(_cand(key, rec, holder["rope_length"], f"{mv:g} m" if mv is not None else "?"))
+                        exact |= mv is not None and abs(mv - fact["value"]) < 0.01
             elif k == "text":
                 if d.get("text"):
                     srcs.append(_cand(key, rec, d["text"], "text"))
@@ -485,8 +489,9 @@ def extras(gold: dict, recs: dict) -> list[dict]:
         for m in _methods(d):
             if _method_name(m) not in gold_methods:
                 add("descent method not in the trusted record", m, _method_name(m))
-        if d.get("abseil_count") and not any(f["kind"] == "abseil_count" for f in gold["descent"]):
-            add("abseil count (trusted record states none as a number)", d["abseil_count"], _v(d["abseil_count"]))
+        for holder in [d] + _methods(d):
+            if holder.get("abseil_count") and not any(f["kind"] == "abseil_count" for f in gold["descent"]):
+                add("abseil count (trusted record states none as a number)", holder["abseil_count"], _v(holder["abseil_count"]))
         for p in rec.get("pitches") or []:
             if gold_pitches and p["number"] > gold_pitches:
                 f = p.get("grade") or p.get("length") or p.get("description")

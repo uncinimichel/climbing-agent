@@ -33,12 +33,38 @@ Return one entry for every route the page describes (rules below), named exactly
   the area or another route that a route is or is not equipped. Nothing stated means an empty list, never "trad".
 - `belays`: **what are the belays or anchors on the way up?** ("reuniones con dos parabolts y
   cadena", "belays on pegs, back them up", "Stände selbst einzurichten", "soste da attrezzare").
-  A sentence that only mentions a belay as a place ("climb to the belay") is not an answer.
+  Return every belay the page says something about, on every pitch: what it is made of, that it
+  must be built, that it is old or to be avoided, that it is optional, and also a belay the
+  page names only by its place ("Relais sur le fil de l'arête", "belay on a terrace"). Another
+  route's belay that this route passes counts when the page mentions it.
 - `fixed_gear`: **what gear is in place on the pitches?** ("2 clavos en el L3", "one peg and a
-  thread on pitch 2", "alle Zwischenhaken stecken"). Gear to carry is not gear in place.
+  thread on pitch 2", "alle Zwischenhaken stecken"). Read the pitch descriptions, not only the
+  gear section. A sentence saying there is **no** gear in place ("nicht schutz.", "no bolts, no
+  pitons") is an answer and must be returned. So is gear that marks the start ("a blue cord
+  on a tree marks the start"), and a note that gear is missing, broken or was replaced
+  ("hangers are missing on the crux, which makes the pitch exposed": keep the consequence in
+  the quote). A count of quickdraws is an answer only when the page ties it to a pitch ("14
+  express (für SL1)"); a bare "12 quickdraws" for the route is gear to carry. A sentence about
+  rope drag from clipping is not about gear in place.
+- `own_gear`: **what does the page say about placing your own protection on a pitch?** ("Ici des
+  micros friends sont bien utiles", "une fissure qui prend bien les friends #4", "(3 friend)",
+  "possibile mettere 2 friend e un nut"). The page's words, one item per statement. A plain
+  list of gear to carry is not a statement about a pitch: that is `gear`.
 - `style`: **how is the route equipped as a whole?** The page's own phrase ("vía equipada con
-  parabolts", "semiequipada", "terrain d'aventure", "fully bolted", "clean, no fixed gear") or
-  the site's own rating row ("Qualité de l'équipement: P1").
+  parabolts", "semiequipada", "terrain d'aventure", "fully bolted", "clean, no fixed gear"),
+  **always** the site's own rating row when the page has one ("Qualité de l'équipement: P1",
+  "Chiodatura: P3"), a sentence saying whether your own gear is needed, useless or optional
+  for the route ("Klemmkeilen und Friends nutzlos", "friends indispensables", "possible
+  without using the bolts"), and a sentence saying a pitch or the route can or cannot be
+  protected ("ben proteggibile a parte il primo tiro", "una rampa delicata perché poco
+  proteggibile"). One sentence may answer two questions ("wenig Bohrhaken" is both fixed gear
+  and style): return it under both. Where a pitch is called easy and unprotected, keep both
+  words in the quote.
+- **`value` is only the page's words.** Never put a pitch label, a number or a word of your own
+  in front of it or inside it ("L3: Stand auf 2 Bohrhaken", "pitch 6: there is a crack" are
+  thrown away by the code because "L3:" and "pitch 6:" are not in the sentence). The quote
+  already shows where the statement stands. Never reword or tidy a rough or machine-translated
+  sentence: copy it as it is.
 - `gear`: the gear to carry, copied verbatim: one contiguous passage ("juego de friends y fisureros, 12 cintas").
 - A statement about abseil stations or anchors used to get DOWN belongs to the descent, not here.
 

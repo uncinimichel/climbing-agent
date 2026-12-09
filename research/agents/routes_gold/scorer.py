@@ -122,6 +122,11 @@ def descent_problems(rec) -> list[str]:
         quoted(d.get(k), k)
     for i, m in enumerate(d.get("methods", [])):
         quoted(m, f"method {i + 1}")
+        for k in ("abseil_count", "rope_length", "time"):       # a way down's own numbers, each with its quote
+            quoted(m.get(k), f"method {i + 1} {k}")
+        for a in m.get("abseils") or []:
+            quoted(a.get("length"), f"method {i + 1} abseil {a.get('number')} length")
+            quoted(a.get("anchor"), f"method {i + 1} abseil {a.get('number')} anchor")
         tag = m.get("tag")
         if tag and (tag.get("by") != "keyword" or norm(tag.get("keyword")) not in norm(str(m.get("value")).lower().replace("ß", "ss"))):
             out.append(f"method {i + 1}: tag {tag.get('value')!r} without its keyword in the words")

@@ -117,7 +117,7 @@ function factsCard(c, ctx) {
         row('Each abseil (m), in order', h('input', { class: 'inp ag-m' + (o.confirmed ? '' : ' ag-guess'), type: 'text', value: abs(o), placeholder: 'not stated, or 25, 30, 30', 'aria-label': 'Each abseil in metres, in order', onchange: e => { o.abseils = {}; e.target.value.split(/[,;\s]+/).filter(Boolean).forEach((v, i) => { o.abseils[i + 1] = v; }); ch(); } })),
         row('Every way down', h('textarea', { class: 'inp ag-m' + (o.confirmed ? '' : ' ag-guess'), rows: 3, 'aria-label': 'Every way down, one per line', placeholder: 'one way per line: the page\'s words | abseils | rope m | each abseil m\n2 rappels de 30 m par la voie voisine | 2 | | 30, 30\nà pied en faisant le tour',
           value: (o.ways || []).map(w => [w.words, w.abseil_count ?? '', w.rope_length_m ?? '', Object.values(w.abseils || {}).join(', ')].join(' | ').replace(/( \| )+$/, '')).join('\n'),
-          onchange: e => { o.ways = e.target.value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0]).map(p => ({ words: p[0], abseil_count: p[1] || null, rope_length_m: p[2] || null, abseils: Object.fromEntries((p[3] || '').split(/[,;\s]+/).filter(Boolean).map((v, i) => [i + 1, v])) })); if (!o.ways.length) delete o.ways; ch(); } })),
+          onchange: e => { o.ways = e.target.value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0]).map(p => ({ words: p[0], abseil_count: p[1] || null, rope_length_m: p[2] || null, abseils: Object.fromEntries((p[3] || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean).map((v, i) => [i + 1, v])) })); if (!o.ways.length) delete o.ways; ch(); } })),
         h('p', { class: 'muted ag-hint' }, 'When the page gives two or more ways down, list each one here in the page\'s words, with only the numbers the page ties to that way, and leave the three boxes above blank. On foot counts as a way. Leave this box empty to say nothing about the ways.'),
         row('Coordinates stated', pts(o, ch, 'Coordinates of an abseil anchor or the way down'), h('span', { class: 'muted ag-hint' }, 'of an abseil anchor or the way down; "lat, lng", several separated by ;')),
         h('p', { class: 'muted ag-hint' }, 'A wrong abseil or rope length can kill. Write only a number the page states for this route\'s descent; never count a list or take the longest abseil as the rope. If the page gives a choice, leave the numbers blank and say so in the note.')]),
@@ -128,7 +128,9 @@ function factsCard(c, ctx) {
         o.format === 2 ? null : h('p', { class: 'muted ag-hint' }, 'Protection is asked in a narrower form on a few pages first. This page is not one of them yet: nothing to do here.'),
         h('p', { class: 'ag-q' }, '1. What are the belays on the way up?'), lines(o, 'belays', ch, 'What are the belays on the way up'), enLines(o, 'belays'),
         h('p', { class: 'ag-q' }, '2. What gear is in place on the pitches?'), lines(o, 'fixed_gear', ch, 'What gear is in place on the pitches'), enLines(o, 'fixed_gear'),
-        h('p', { class: 'ag-q' }, '3. How is the route equipped overall?'), lines(o, 'style', ch, 'How is the route equipped overall'), enLines(o, 'style')]),
+        h('p', { class: 'ag-q' }, '3. How is the route equipped overall?'), lines(o, 'style', ch, 'How is the route equipped overall'), enLines(o, 'style'),
+        h('p', { class: 'ag-q' }, '4. What does the page say about placing your own gear on a pitch?'), lines(o, 'own_gear', ch, 'What the page says about placing your own gear on a pitch'), enLines(o, 'own_gear'),
+        h('p', { class: 'muted ag-hint' }, 'Question 4 is new (2026-12-09). Leave it untouched to say nothing; a list of gear to carry is not an answer.')]),
       h('input', { class: 'inp ag-note', type: 'text', placeholder: 'Note (optional): anything unclear, or why a topic should not be used', 'aria-label': 'Note', value: c.note || '', onchange: e => { c.note = e.target.value; save('note'); } }))));
   return el;
 }

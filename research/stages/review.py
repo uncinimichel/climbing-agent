@@ -110,7 +110,7 @@ def section_of(field: str, kind: str | None = None) -> str | None:
     if kind in DESCENT_KINDS:
         return "descent"
     head = re.split(r"[.\[]", field, maxsplit=1)[0]
-    if head.startswith(DESCENT_HEADS):
+    if head.startswith(DESCENT_HEADS) and head != "abseils_on_route":   # an abseil on the route is not the way down
         return "descent"
     return head if head in SECTIONS else None
 
@@ -178,6 +178,7 @@ def candidate_view(i: int, c: dict) -> dict:
     ev = evidence_of(c["original"])
     return {"index": i, "record": c["record"], "value": c["value"], "english": c.get("english"), "english_note": c.get("english_note"),
             "original_wording": wording_of(c["original"]), "evidence": ev,
+            **({"numbers": c["numbers"]} if c.get("numbers") else {}),   # a way down's own numbers travel with it
             "captures": sorted({e["capture"] for e in ev}),
             "ladder": c.get("ladder"), "approx_uk_tech": c.get("approx_uk_tech"),
             "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note"),
@@ -309,7 +310,8 @@ def _from_candidate(df, i, field):
     if is_descent(field) and not ev:
         raise ActionError(f"{field}: candidate {i} has no source evidence; descent values must cite a source")
     out = {"value": c["value"], "candidate": i, "record": c["record"],
-           "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False}
+           "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False,
+           **({"numbers": c["numbers"]} if c.get("numbers") else {})}
     if c.get("source_check"):   # what was known about the source when the value was decided
         out["source_check"] = c["source_check"]
     if isinstance(c.get("original"), dict) and c["original"].get("approximate"):

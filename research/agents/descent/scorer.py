@@ -121,24 +121,36 @@ def _fold(s) -> str:
     return re.sub(r"[^\w ]+", " ", ws(s).lower())
 
 
-def way_for(gold_way: dict, methods: list[dict]) -> dict | None:
-    """The agent's way that is the person's way: the same words, one inside the other, or
-    most of the shorter one's words shared. None when the agent did not return it."""
-    g = _fold(gold_way.get("words"))
-    gt = set(g.split())
-    best, share = None, 0.0
-    for m in methods or []:
-        for text in [m.get("value")] + [e.get("quote") for e in m.get("evidence") or []]:
-            a = _fold(text)
-            if not a or not g:
-                continue
-            if a in g or g in a:
-                return m
-            at = set(a.split())
-            s = len(gt & at) / max(1, min(len(gt), len(at)))
-            if s > share:
-                best, share = m, s
-    return best if share >= 0.6 else None
+def _share(a: str, b: str) -> float:
+    at, bt = set(_fold(a).split()), set(_fold(b).split())
+    return len(at & bt) / len(at | bt) if at and bt else 0.0
+
+
+def pair_ways(gold_ways: list[dict], methods: list[dict]) -> dict[int, dict]:
+    """gold way index -> the agent's way that is the same way. One agent way is given to one
+    gold way only. The words of the way decide first (most words shared); the agent's quote
+    is used only for ways still unpaired, when it holds the person's words whole."""
+    scores = []
+    for gi, w in enumerate(gold_ways):
+        for mi, m in enumerate(methods or []):
+            s = _share(w.get("words"), m.get("value"))
+            if s >= 0.5:
+                scores.append((s, gi, mi))
+    for gi, w in enumerate(gold_ways):
+        g = _fold(w.get("words"))
+        for mi, m in enumerate(methods or []):
+            if g and any(g in _fold(e.get("quote")) for e in m.get("evidence") or []):
+                scores.append((0.4, gi, mi))
+    out, taken = {}, set()
+    for s, gi, mi in sorted(scores, key=lambda x: -x[0]):
+        if gi not in out and mi not in taken:
+            out[gi] = methods[mi]
+            taken.add(mi)
+    return out
+
+
+def way_fact(words, key) -> str:
+    return f"way \u201c{words}\u201d: {key}"
 
 
 def _way_numbers(d: dict | None) -> dict:
@@ -156,23 +168,32 @@ def _gold_way_numbers(w: dict) -> dict:
 
 
 def way_marks(expected: dict, d) -> tuple[dict, bool, list[dict]]:
-    """(marks, hard fail, differences) for the ways a person listed. A way's number counts
-    only inside that way; the agent's ways the person did not list must carry no number."""
-    gold_ways = expected.get("ways")
-    if not expected.get("validated") or not isinstance(gold_ways, list) or not gold_ways:
+    """(marks, hard fail, differences) for the ways down. With a person's list of ways
+    (expected "ways"): a way's number counts only inside that way, and a way the person did
+    not list must carry no number; any difference is a hard fail. Without that list the
+    numbers inside the agent's ways have no gold behind them: they are not marked right or
+    wrong, they are listed as differences for a person to judge (`ways_not_judged`)."""
+    if not expected.get("validated"):
         return {}, False, []
+    off = set(expected.get("unscored") or [])
     methods = (d or {}).get("methods") or []
-    m, hard, diffs, used = {}, False, [], []
-    found = right = total = 0
-    for w in gold_ways:
-        mine = way_for(w, methods)
-        want = _gold_way_numbers(w)
+    gold_ways = expected.get("ways")
+    if not isinstance(gold_ways, list) or not gold_ways:
+        diffs = [{"way": x.get("value"), "fact": k, "gold": None, "got": v, "judged": False}
+                 for x in methods for k, v in _way_numbers(x).items() if way_fact(x.get("value"), k) not in off]
+        return ({"ways_not_judged": 1.0} if diffs else {}), False, diffs
+    m, hard, diffs = {}, False, []
+    pairs = pair_ways(gold_ways, methods)
+    used = {id(x) for x in pairs.values()}
+    right = total = 0
+    for gi, w in enumerate(gold_ways):
+        mine = pairs.get(gi)
         if mine is None:
             continue
-        found += 1
-        used.append(id(mine))
-        got = _way_numbers(mine)
+        want, got = _gold_way_numbers(w), _way_numbers(mine)
         for k in sorted(set(want) | set(got)):
+            if way_fact(w.get("words"), k) in off:
+                continue
             total += 1 if k in want else 0
             if want.get(k) == got.get(k):
                 right += 1
@@ -182,10 +203,10 @@ def way_marks(expected: dict, d) -> tuple[dict, bool, list[dict]]:
     for x in methods:      # a way the person did not list: any number in it has no gold behind it
         if id(x) not in used:
             for k, v in _way_numbers(x).items():
-                hard = True
-                diffs.append({"way": x.get("value"), "fact": k, "gold": None, "got": v})
-    if gold_ways:
-        m["ways_found"] = found / len(gold_ways)
+                if way_fact(x.get("value"), k) not in off:
+                    hard = True
+                    diffs.append({"way": x.get("value"), "fact": k, "gold": None, "got": v})
+    m["ways_found"] = len(pairs) / len(gold_ways)
     if total:
         m["way_numbers"] = right / total
     return m, hard, diffs
@@ -230,7 +251,7 @@ def disputes(expected: dict, output) -> list[dict]:
                 q = next((e.get("quote") for e in (fields.get(k) or {}).get("evidence") or [] if e.get("quote")), None)
                 out.append({"route": expected.get("route"), "fact": k, "gold": gold.get(k), "got": got.get(k), "quote": q})
     for x in way_marks(expected, d)[2]:
-        out.append({"route": expected.get("route"), "fact": f"way \u201c{x['way']}\u201d: {x['fact']}", "gold": x["gold"], "got": x["got"],
+        out.append({"route": expected.get("route"), "fact": way_fact(x["way"], x["fact"]), "gold": x["gold"], "got": x["got"],
                     "quote": None, "returned": returned(d or {})})
     return out
 
@@ -245,6 +266,23 @@ def amend(expected: dict, verdicts: dict) -> dict:
             continue
         if v["verdict"] == "leave_out":
             e["unscored"] = sorted(set(e.get("unscored") or []) | {fact})
+        elif v["verdict"] == "agent_right" and fact.startswith("way \u201c"):
+            # a number inside one way down: the gold's list of ways takes it for that way
+            words, key = re.fullmatch(r"way \u201c(.*)\u201d: (.+)", fact, flags=re.S).groups()
+            ways = [dict(w, abseils=dict(w.get("abseils") or {})) for w in e.get("ways") or []]
+            w = next((w for w in ways if _share(w.get("words"), words) >= 0.5), None)
+            if w is None:
+                w = {"words": words, "abseil_count": None, "rope_length_m": None, "abseils": {}}
+                ways.append(w)
+            if key.startswith("abseil ") :
+                n = key.split(" ", 1)[1]
+                if v["got"] is None:
+                    w["abseils"].pop(n, None)
+                else:
+                    w["abseils"][n] = v["got"]
+            else:
+                w[key] = v["got"]
+            e["ways"] = ways
         elif v["verdict"] == "agent_right":
             if fact == "stated":
                 e["stated"] = None                     # the page does mention a descent: not judged
