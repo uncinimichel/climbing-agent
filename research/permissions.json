@@ -326,5 +326,16 @@
   ],
   "training.test_stop": [
     "human"
+  ],
+  "sources.check_run": [
+    "human",
+    "agent"
+  ],
+  "sources.check_get": [
+    "human",
+    "agent"
+  ],
+  "sources.check_judge": [
+    "human"
   ]
 }

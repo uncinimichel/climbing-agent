@@ -1115,6 +1115,19 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
     ways, the first with its own "1hr from the parking".
   - End-to-end test: an approach time is compared only with a way that gives that time;
     another start's time is never called a conflict.
+- **Source coverage check** (`research/stages/sourcecheck.py`, asked by Michel 2026-12-09:
+  the searches decide what every later stage can read, and nothing measured what they
+  miss). For a few routes of a research, one open search agent looks for every page about
+  the climb under any name in any language; each page it reports is compared with the
+  app's leads and stored search results; the pages the app did not have wait for a
+  person's verdict (`sources.check_judge`, human only: useful, not useful, copy, other
+  route). `sources.check_run research_id=... routes=3`, report under
+  `research-data/_evals/source-recall/`. It is a lower bound (a page neither search finds
+  is not seen) and no page is opened. First runs, nothing judged yet: Tre Cime, three
+  famous routes, the app had 84% of 76 pages (62% kept as leads); Passo Sella, three
+  routes, 30% of 27. On Passo Sella the roster names are the French catalogue titles of
+  one source ("Première Tour de Sella : Face SSW - Voie Icterus"), which no other site
+  uses; the report lists the names the open agent searched under that the app does not.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
