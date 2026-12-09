@@ -155,6 +155,62 @@ def serpapi_backend(query: str, lang: str, num: int):
     return raw, "json", results
 
 
+# --- Serper (Google results, about a tenth of SerpAPI's price) -----------------
+# Michel, 2026-12-09: the searches at the start decide what every later stage reads, and
+# they must run from a server for cents. Serper returns Google's results for one POST;
+# key in the repo-root .env as SERPER_API_KEY. Its own daily limit, counted in the ledger.
+
+SERPER_URL = "https://google.serper.dev/search"
+SERPER_DAILY_LIMIT = 500
+
+
+def _env(name: str) -> str | None:
+    if os.environ.get(name):
+        return os.environ[name]
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text().splitlines():
+            if line.startswith(name + "="):
+                return line.strip().split("=", 1)[1].strip("'\"") or None
+    return None
+
+
+def serper_ready() -> bool:
+    return bool(_env("SERPER_API_KEY"))
+
+
+def _http_post_json(url: str, body: dict, headers: dict) -> bytes:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+HTTP_POST = _http_post_json  # tests replace this
+
+
+def serper_spent_today() -> int:
+    return sum(1 for e in store.read_jsonl(LEDGER)
+               if e.get("day") == _today() and e.get("backend") == "serper" and not e.get("cached"))
+
+
+def serper_backend(query: str, lang: str, num: int):
+    key = _env("SERPER_API_KEY")
+    if not key:
+        raise SearchBudgetError("SERPER_API_KEY not found in the repo-root .env")
+    if serper_spent_today() + 1 > SERPER_DAILY_LIMIT:
+        raise SearchBudgetError(f"daily Serper limit reached: {SERPER_DAILY_LIMIT} (research.search.SERPER_DAILY_LIMIT)")
+    _, gl = GOOGLE.get(lang, GOOGLE["en"])
+    try:
+        raw = HTTP_POST(SERPER_URL, {"q": query, "gl": gl, "hl": lang, "num": num}, {"X-API-KEY": key})
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Serper HTTP {e.code}") from None
+    raw = raw.replace(key.encode(), b"<redacted>")
+    payload = json.loads(raw)
+    results = [{"title": r.get("title") or "", "url": r["link"], "snippet": r.get("snippet") or "",
+                "date": _published(r.get("date"))}
+               for r in payload.get("organic") or [] if r.get("link")]
+    return raw, "json", results
+
+
 # --- agent backend -----------------------------------------------------------
 
 AGENT_PROMPT = """Use the WebSearch tool to search the web for exactly this query, in the
@@ -258,7 +314,7 @@ def arctic_backend(query: str, lang: str, num: int):
     return raw, "json", results
 
 
-BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "agent": agent_backend, "arctic": arctic_backend}
+BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "serper": serper_backend, "agent": agent_backend, "arctic": arctic_backend}
 
 
 # --- the one interface -------------------------------------------------------

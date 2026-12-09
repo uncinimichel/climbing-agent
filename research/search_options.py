@@ -29,6 +29,7 @@ from research import search_yield
 
 OUT = "_experiments/search-options"
 MODEL = "sonnet"
+JUDGE_MODEL = "haiku"   # 2026-12-09: on 1,703 results Haiku dropped 1 of the 240 pages Sonnet kept as about the route
 CALL = None          # tests replace this
 WORKERS = 4
 ROUTES = {
@@ -139,7 +140,7 @@ def _once(key: str, make):
         return store.read_json(key)
     try:
         doc = make()
-    except agents.UsageLimitError:
+    except (agents.UsageLimitError, search.SearchBudgetError):
         raise
     except Exception as e:
         doc = {"error": f"{type(e).__name__}: {e}"[:300], "pages": []}
@@ -208,9 +209,50 @@ def o6(c: dict) -> list[dict]:
     return [_once(k, lambda: {"calls": 1, "sites": sites, **_pages(_json(_call(P_SITES.format(n=8, sites=", ".join(sites), **c), ["WebSearch"])))})]
 
 
-OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6}
+P_QUERIES_MANY = HEAD + """
+Write {n} web search queries that between them will return the most different pages about
+this route: descriptions, topos, trip reports, logbooks, forum threads, guide and club
+pages, videos. The listed name may be one catalogue's title: use the name climbers use,
+its names in the other languages climbers of that area write in, and the first
+ascensionists' names with the peak. Name the peak as each language writes it. Vary the
+language and the kind of page. Do not put quotes around long phrases.
+Reply with one JSON array only: [{{"query": "...", "lang": "it"}}]
+"""
+SMALL = "haiku"
+QUERIES = 10
+RESULTS = 20
+
+
+def o7(c: dict) -> list[dict]:
+    """The deployable pipeline: one small-model call writes the queries, they run on a cheap
+    Google-results service, everything returned goes to the discard step. No agent loop."""
+    def make():
+        text = (CALL or agents.claude_call)(P_QUERIES_MANY.format(n=QUERIES, **c), SMALL, [])
+        qs = [q for q in _json(text, "[") if isinstance(q, dict) and q.get("query")][:QUERIES]
+        pages, ran, errors = [], [], []
+        for q in qs:
+            lang = q.get("lang") if q.get("lang") in search.GOOGLE else "en"
+            try:
+                _, _, results = search.serper_backend(q["query"], lang, RESULTS)
+            except search.SearchBudgetError:
+                raise
+            except Exception as e:
+                errors.append(f"{q['query']}: {e}"[:200])
+                continue
+            store.append_jsonl(search.LEDGER, {"at": lineage.now(), "day": search._today(), "backend": "serper", "query": q["query"],
+                                               "lang": lang, "research_id": c["rid"], "run": "search-options",
+                                               "actor": {"kind": "agent", "name": "search-options"}, "cached": False, "results": len(results)})
+            ran.append(q["query"])
+            pages += results
+        if not ran:
+            raise RuntimeError("no query ran: " + "; ".join(errors)[:200])
+        return {"calls": 1, "google_searches": len(ran), "queries": ran, "names_searched": [], "errors": errors, "pages": pages}
+    return [_once(f"{OUT}/{_slug(c['route'])}/o7.json", make)]
+
+
+OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o5": "the app today (leads and stored searches)"}
+          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (no agent loop)", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:
@@ -268,7 +310,7 @@ def judge(c: dict, rows: list[dict], names: list[str]) -> None:
     for i in range(0, len(todo), 40):
         chunk = todo[i:i + 40]
         listing = "\n".join(f"{n}. {r['title'][:120]} | {r['url']} | {r['snippet'][:200]}" for n, r in enumerate(chunk, 1))
-        got = _json(_call(P_JUDGE.format(names=", ".join(names) or "-", rows=listing, **c), []), "[")
+        got = _json((CALL or agents.claude_call)(P_JUDGE.format(names=", ".join(names) or "-", rows=listing, **c), JUDGE_MODEL, []), "[")
         for v in got if isinstance(got, list) else []:
             if isinstance(v, dict) and isinstance(v.get("n"), int) and 1 <= v["n"] <= len(chunk) and v.get("verdict") in ("route", "mentions", "other", "unclear"):
                 done[chunk[v["n"] - 1]["key"]] = v["verdict"]

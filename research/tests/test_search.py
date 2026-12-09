@@ -203,3 +203,24 @@ def test_domain_of():
     assert search.domain_of("https://blog.example.co.uk/x") == "example.co.uk"
     assert search.domain_of("https://muntanyenc.blogspot.com/2020/x") == "muntanyenc.blogspot.com"
     assert search.domain_of("api.camptocamp.org") == "camptocamp.org"
+
+
+def test_serper_returns_google_results_keeps_the_key_out_and_has_its_own_daily_limit(monkeypatch):
+    monkeypatch.setenv("SERPER_API_KEY", "sk-serper-secret")
+    seen = {}
+
+    def post(url, body, headers):
+        seen.update(url=url, body=body, headers=headers)
+        return json.dumps({"organic": [{"title": "Gelbe Kante", "link": "https://a.example/gk", "snippet": "topo", "date": "2 days ago"},
+                                       {"title": "no link"}], "echo": "sk-serper-secret"}).encode()
+    monkeypatch.setattr(search, "HTTP_POST", post)
+    raw, ext, results = search.serper_backend("Gelbe Kante Kleine Zinne", "de", 20)
+    assert seen["url"] == search.SERPER_URL and seen["body"] == {"q": "Gelbe Kante Kleine Zinne", "gl": "de", "hl": "de", "num": 20}
+    assert seen["headers"] == {"X-API-KEY": "sk-serper-secret"} and b"sk-serper-secret" not in raw and ext == "json"
+    assert [r["url"] for r in results] == ["https://a.example/gk"] and results[0]["date"]
+    monkeypatch.setattr(search, "SERPER_DAILY_LIMIT", 0)
+    with pytest.raises(search.SearchBudgetError):
+        search.serper_backend("q", "it", 10)
+    monkeypatch.delenv("SERPER_API_KEY")
+    monkeypatch.setattr(search, "ENV_PATH", search.ENV_PATH.parent / "no-such-env")
+    assert not search.serper_ready()
