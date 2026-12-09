@@ -691,6 +691,13 @@
               "items": {
                 "$ref": "#/$defs/map_feature"
               }
+            },
+            "ways": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/way_in"
+              },
+              "description": "Every approach the source gives when it gives two or more, each from its own starting point. Absent when the source gives one. Absent on records written before 2026-12-09."
             }
           }
         }
@@ -1310,6 +1317,38 @@
         },
         "length": {
           "$ref": "#/$defs/length_field"
+        }
+      }
+    },
+    "way_in": {
+      "description": "One approach of several the source gives (decided 2026-12-08): the source's words with the quote; `from` is the place it starts from and `time` its own time, each in the source's words with its quote. None is chosen and no times are added up.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "as_written",
+        "evidence"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "as_written": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "from": {
+          "$ref": "#/$defs/field"
+        },
+        "time": {
+          "$ref": "#/$defs/field"
         }
       }
     }

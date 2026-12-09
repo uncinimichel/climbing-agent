@@ -1067,7 +1067,18 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   ways returned. Two things a person should know: a way sometimes takes an optional rope
   as its rope length ("volendo ... due mezze corde da 50"), and continuations after a col
   come back as further ways. Both need his gold to measure.
-- Not built yet: `approach-ways` and `protection-own-gear` (accepted in chat 2026-12-08).
+- **Every approach, each from its own starting point** (`approach-ways`, built 2026-12-09).
+  When a page gives two or more approaches the section holds `ways`: each in the page's
+  words with its quote, `from` (where it starts) and its own `time`. The section's single
+  `time` is then empty: none is chosen, none are added up. One approach on the page is
+  stored as before. Tried on six tuning pages with Sonnet, no full test: "1 heure depuis
+  Torino ou 1 heure 30 depuis l'Aiguille du midi" came back as two ways; a page with two
+  accesses in two paragraphs ("Either from ... Or via ...") came back as one approach, so
+  the reader still misses that shape; the four multi-pitch.com pages score as before
+  (one came back empty on the first call and full on the second). Not built: the
+  end-to-end test comparing a time only with a time from the same start; a gold list of
+  ways for the approach.
+- Not built yet: `protection-own-gear` (accepted in chat 2026-12-08).
 - Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
   descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
   be built together with one test.

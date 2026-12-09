@@ -85,6 +85,9 @@ FIELD_MEANINGS = [
                                      "this route (bolts, pitons, threads)"),
     (r"protection\.belays\[\]", "a statement of the source, in its own words, about the belays or anchors on the way UP "
                                  "this route (what they are made of, or that they must be built); not an abseil station"),
+    (r"(approach|parking)\.ways\[\]", "one approach to this route of the several the source gives, in the source's own words"),
+    (r"(approach|parking)\.ways\[\]\.from", "the place THIS one approach starts from, in the source's words"),
+    (r"(approach|parking)\.ways\[\]\.time", "the time the source gives for THIS one approach, not for another one"),
     (r"retreat\[\]", "a sentence of the source, in its own words, saying where this route can be abandoned and how. "
                       "It is not the way down after the top"),
     (r"abseils_on_route\[\]", "an abseil the source describes as part of climbing this route or of reaching its start "
@@ -231,7 +234,7 @@ def _show(value) -> str:
     return str(value)
 
 
-WAY_NUMBERS = ("abseil_count", "rope_length", "abseils", "time", "length")
+WAY_NUMBERS = ("abseil_count", "rope_length", "abseils", "time", "length", "from")
 
 
 def fields_of(rec: dict) -> list[tuple[str, dict]]:

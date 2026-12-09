@@ -76,6 +76,13 @@
               "items": {
                 "$ref": "#/$defs/map_feature"
               }
+            },
+            "ways": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/way_in"
+              },
+              "description": "only when the page gives two or more approaches, each from its own starting point: every one of them, none chosen"
             }
           }
         }
@@ -181,6 +188,31 @@
         "quote": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "way_in": {
+      "description": "one approach the page gives, when it gives two or more: value = the page's own words for this approach, with its quote; where it starts from and its time only as the page states them",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "$ref": "#/$defs/named_or_null"
+        },
+        "time": {
+          "$ref": "#/$defs/named_or_null"
         }
       }
     }

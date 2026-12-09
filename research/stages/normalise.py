@@ -115,6 +115,8 @@ def _fields(rec: dict) -> dict:
             out[f"{sec}.step.{st['number']}"] = ("prose", st.get("text"))
         if s.get("map_features"):
             out[f"{sec}.map_features"] = ("features", {"map_features": s["map_features"]})
+        for i, w in enumerate(s.get("ways") or [], 1):   # every approach the source gives: stated per source, none chosen
+            out[f"{sec}.ways.{i}"] = ("stated", w)
     d = rec.get("descent") or {}
     # stated ways down and station facts: one field each, per source, never merged (see build)
     for i, m in enumerate(d.get("methods") or [], 1):
@@ -188,6 +190,8 @@ def way_numbers(native: dict) -> list[dict]:
     def row(what, f, value, unit=None):
         return {"what": what, "value": value, "unit": unit, "quote": q(f), **({"approximate": True} if f.get("approximate") else {})}
     rows = []
+    if native.get("from"):
+        rows.append(row("starts from", native["from"], native["from"]["value"]))
     if native.get("pitch") is not None:
         rows.append({"what": "pitch", "value": native["pitch"], "unit": None, "quote": q(native)})
     if native.get("length"):

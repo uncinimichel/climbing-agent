@@ -107,6 +107,7 @@ export function humanField(f) {
   const map = { crux: 'Crux (the page calls this pitch the hardest part of the route)', status: 'Status (project: not climbed yet)', proposed_grade: 'Proposed grade (a guess for a project, not the grade)', pitch_count: 'Pitch count', first_ascent: 'First ascent', access_text: 'Access', restriction_text: 'Restrictions', length: 'Length' };
   if (map[f]) return map[f];
   let m;
+  if ((m = f.match(/^(approach|parking)\.ways\.(\d+)$/))) return `${m[1] === 'approach' ? 'Approach' : 'Parking'}, way ${m[2]} (one of several the sources give; none is chosen)`;
   if ((m = f.match(/^retreat\.(\d+)$/))) return `Retreat ${m[1]} (where the route can be abandoned; not the way down)`;
   if ((m = f.match(/^abseils_on_route\.(\d+)$/))) return `Abseil on the route ${m[1]} (part of the climb; not the way down)`;
   const s = f.replace(/\.map_features$/, ' map').replace(/[._]/g, ' ');

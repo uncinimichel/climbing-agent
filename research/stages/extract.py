@@ -577,8 +577,28 @@ class Checker:
                "steps": self.steps(s.get("steps"), what),
                "pictures": self.pictures(s.get("pictures"), what),
                "map_features": self.features(s.get("map_features"), what)}
-        empty = not (out["text"] or out["time"] or out["steps"] or out["pictures"] or out["map_features"])
+        ways = self.ways_in(s.get("ways"), what)
+        if ways:
+            out["ways"] = ways
+            if len(ways) > 1:      # several approaches: no single time is chosen for the section (decided 2026-12-08)
+                out["time"] = None
+        empty = not (out["text"] or out["time"] or out["steps"] or out["pictures"] or out["map_features"] or ways)
         return None if empty else out
+
+    def ways_in(self, items, what) -> list[dict]:
+        """Every approach the page gives, each in its own words; where it starts from and its
+        time stand only when they are the page's words in their own quote."""
+        out = []
+        for i, x in enumerate(items or [], 1):
+            f = self.as_words(x, f"{what} way {i}")
+            if not f:
+                continue
+            for k in ("from", "time"):
+                got = self.as_words(x.get(k), f"{what} way {i} {k}") if x.get(k) else None
+                if got:
+                    f[k] = got
+            out.append(f)
+        return out
 
     def descent(self, d, what="descent"):
         """Zero tolerance: any failed descent fact rejects the whole section.

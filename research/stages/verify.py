@@ -119,6 +119,9 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
     if m:
         return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]"
+    m = re.fullmatch(r"(approach|parking)\.ways\.(\d+)", field)
+    if m:
+        return f"{m.group(1)}.ways[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"(ropes|retreat|abseils_on_route)\.(\d+)", field)
     if m:
         return f"{m.group(1)}[{int(m.group(2)) - 1}]"

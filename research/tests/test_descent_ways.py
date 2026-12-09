@@ -123,3 +123,43 @@ def test_gold_without_a_list_of_ways_scores_as_before():
     rec, _ = native(route(methods=WAYS))
     m = S.score(expected(), {"records": [rec]})
     assert "ways_found" not in m and m["no_invented"] == 1.0 and m["hard_fail"] is False
+
+
+# ---- every approach, each from its own starting point (approach-ways, decided 2026-12-08)
+
+APAGE = ("Sample Route\nApproach: From the valley car park allow 3 hours 30 by the marked path. "
+         "From the Sample Hut it is 15 minutes along the moraine.\nApproach 3h30")
+
+
+def approach(**kw):
+    return {"text": "From the valley car park allow 3 hours 30 by the marked path.", "time": {"value": "3h30", "quote": "Approach 3h30"},
+            "steps": [], "pictures": [], "map_features": [], **kw}
+
+
+IN = [{"value": "From the valley car park allow 3 hours 30 by the marked path", "quote": "From the valley car park allow 3 hours 30 by the marked path.",
+       "from": {"value": "the valley car park", "quote": "From the valley car park"}, "time": {"value": "3 hours 30", "quote": "allow 3 hours 30"}},
+      {"value": "From the Sample Hut it is 15 minutes along the moraine", "quote": "From the Sample Hut it is 15 minutes along the moraine.",
+       "from": {"value": "the Sample Hut", "quote": "From the Sample Hut"}, "time": {"value": "15 minutes", "quote": "it is 15 minutes"}}]
+
+
+def test_every_approach_is_kept_with_its_own_start_and_time_and_no_time_is_chosen():
+    ck = extract.Checker(APAGE, "cap-1", [])
+    sec = ck.section(approach(ways=IN), "approach")
+    assert [w["from"]["value"] for w in sec["ways"]] == ["the valley car park", "the Sample Hut"]
+    assert [w["time"]["value"] for w in sec["ways"]] == ["3 hours 30", "15 minutes"]
+    assert sec["time"] is None                      # two approaches: the section holds no single time
+    one = ck.section(approach(), "approach")
+    assert "ways" not in one and one["time"]["value"] == "3h30"      # one approach: as before
+    fields = normalise._fields({"approach": sec})
+    assert fields["approach.ways.2"][0] == "stated"
+    rows = normalise.way_numbers(sec["ways"][1])
+    assert [(r["what"], r["value"]) for r in rows] == [("starts from", "the Sample Hut"), ("time", "15 minutes")]
+    assert verify.path_for_meaning("approach.ways.2", None, "") == "approach.ways[1]"
+    assert "approach.ways[1].time" in [p for p, _ in audit.fields_of({"approach": sec})]
+
+
+def test_a_start_that_is_not_the_pages_words_is_dropped_and_the_way_stays():
+    ck = extract.Checker(APAGE, "cap-1", [])
+    bad = [dict(IN[0], **{"from": {"value": "the village", "quote": "From the valley car park"}}), IN[1]]
+    sec = ck.section(approach(ways=bad), "approach")
+    assert "from" not in sec["ways"][0] and sec["ways"][0]["time"]["value"] == "3 hours 30"

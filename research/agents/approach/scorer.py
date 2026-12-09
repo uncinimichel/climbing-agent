@@ -150,9 +150,11 @@ def score(expected: dict, output) -> dict:
     elif expected.get("stated") is False:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("time"):
-        t = _base._val((rec.get("approach") or {}).get("time"))
+        a = rec.get("approach") or {}
+        # with several approaches the time the page's box shows may stand in any one of them
+        times = [_base._val(a.get("time"))] + [_base._val(w.get("time")) for w in a.get("ways") or []]
         digits = re.sub(r"\D", "", expected["time"])
-        m["time"] = 1.0 if t and digits and digits in re.sub(r"\D", " ", str(t)).split() else 0.0
+        m["time"] = 1.0 if digits and any(t and digits in re.sub(r"\D", " ", str(t)).split() for t in times) else 0.0
     cm, hard = coordinate_marks(expected, coordinates(rec.get("approach")) + coordinates(rec.get("parking")),
                                 points(rec.get("approach")) + points(rec.get("parking")))
     m.update(cm)

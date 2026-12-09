@@ -41,6 +41,16 @@ Return one entry for every route the page describes (rules below), named exactly
   or the climb as a `map_features` item of the approach (or of the parking when the page
   says it is the car park), with the page's words as `label` and a quote that contains
   both numbers exactly as written. Never round, reorder or complete a coordinate.
+- **Two or more approaches.** A page may give several ways in, each from its own
+  starting point ("From the valley 3 Std. 30 Min., from the hut 0:15 Min.", "From Les
+  Etages allow a few hours; or sleep at the Refuge du Soreiller, 20 minutes from the
+  base", "Either from the Chalets de Bises ... Or via the Chevenne chalets"). Then return
+  **every one** in `ways` of the approach, never only one and never run together:
+  `value` is the page's own words for that approach, `quote` the passage that holds them,
+  `from` the place it starts from in the page's words, `time` its own time if the page
+  gives one. With `ways` filled, the approach's own `time` is null: no time is chosen and
+  none are added up. `text` still holds the whole passage. A page with one approach has
+  no `ways`.
 - The way DOWN from a route is not the approach: leave it out.
 
 - Text fields (`gear`, `access_text`, `restriction_text`, `first_ascent`, `description`,
