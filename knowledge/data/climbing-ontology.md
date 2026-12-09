@@ -588,6 +588,8 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `leftovers` | Climbing facts on the page the record had no field for (the leftovers check). |
 | `status` | Set by code, never by an agent: "project" when the page calls the route a project (a line someone has prepared and nobody has climbed yet), with the page's word and its quote. Null otherwise. |
 | `proposed_grade` | The grade printed beside a project: a guess by whoever prepared it, kept apart and never used as the route's grade (the grade field is then null). |
+| `retreat` | Where the source says the route can be abandoned and how, in its own words, each with its quote. Kept apart from the descent (decided 2026-12-08): a way to retreat is never read as the way down. Absent on records written before 2026-12-09. |
+| `abseils_on_route` | Abseils that are part of the climb or of reaching its start (inside a pitch, between two parts of the route, on the approach), never the way down. Absent on records written before 2026-12-09. |
 
 ### Closed lists in the shared schema
 

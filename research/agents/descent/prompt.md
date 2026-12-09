@@ -44,10 +44,31 @@ Return one entry for every route the page describes (rules below), named exactly
   word counts ("a single abseil" is 1, "zwei Abseiler" is 2); the rope length is the
   length of one rope ("a pair of 60m ropes" is 60 m). The descent may be described
   anywhere on the page, not only under a "Descent" heading.
-- `methods`: each way down the page states, as a separate item; `value` is the page's
-  own words for it (for example "Abstieg zu Fuß über den Normalweg", "3 doppie"), never a
-  category such as "abseil" or "mixed" unless those are the page's words. Two stated ways
-  down are two items. The code tags them itself from the words.
+- `methods`: **every** way down the page states, of any kind (abseil, on foot, scramble,
+  down-climb, via ferrata), each as a separate item; `value` is the page's own words for
+  it (for example "Abstieg zu Fuß über den Normalweg", "3 doppie"), never a category such
+  as "abseil" or "mixed" unless those are the page's words. Two stated ways down are two
+  items, three are three. Never choose one, never rank them, never leave one out. The
+  code tags them itself from the words.
+- **Numbers with two or more ways down.** When the page gives one way down, its numbers
+  go in `abseil_count`, `rope_length` and `abseils` of the descent, as above. When the
+  page gives two or more ways ("en 2 rápeles en la misma vía, o en un rápel de 50 m",
+  "abseil the route or walk off left in 20 minutes"), the descent's own `abseil_count`,
+  `rope_length` and `abseils` stay null and empty, and each number goes **inside the way
+  it belongs to**: that way's `abseil_count`, `rope_length`, `abseils` and `time`, each
+  with its own quote. A number the page does not tie to one way is left out of every way.
+  Never add up, never copy a number from one way to another.
+- **An abseil that is not the way down** never goes in the descent. The page may mention
+  an abseil for another purpose:
+  - `retreat` (of the route, beside `descent`): where the page says the route can be
+    abandoned and how ("raggiunta la sosta, ci si può calare con due doppie da 27 metri",
+    "escape possible from R4 by abseil"), in the page's words with the quote.
+  - `abseils_on_route`: an abseil that is part of the climb or of reaching it: inside a
+    pitch description ("rappel de 8 m" in pitch 7), between two parts of the route, or on
+    the approach to the start ("6 rápeles para llegar a la cornisa"). Give the page's
+    words, the quote, and `pitch` and `length` only when the quote states them.
+  An abseil is part of the descent only when the page says it is how you get down after
+  the route. If you cannot tell which of the three it is, leave it out of all of them.
 - `stations`: sentences that say abseil stations, anchors, rings or fixed gear exist on
   the descent ("dank vieler Abseilstellen", "soste attrezzate"), in the page's words. A
   station existing is **not** a statement that the descent is by abseil: do not put it in

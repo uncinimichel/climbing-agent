@@ -163,6 +163,22 @@
           ],
           "description": "descent.methods.<n>: a method tag assigned by code from a keyword in the source's words (never without its keyword)"
         },
+        "numbers": {
+          "type": "array",
+          "description": "descent.methods.<n>, abseils_on_route.<n>: the numbers the source gives for this one way down (or this one abseil on the route), each with the quote it was read from. They belong to this statement only and are never merged with another way's or another source's.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["what", "value", "quote"],
+            "properties": {
+              "what": {"type": "string"},
+              "value": {},
+              "unit": {"type": ["string", "null"]},
+              "approximate": {"type": "boolean"},
+              "quote": {"type": ["string", "null"]}
+            }
+          }
+        },
         "legacy": {
           "type": "boolean",
           "description": "descent.method: a category assigned by an earlier extraction, not the source's words"

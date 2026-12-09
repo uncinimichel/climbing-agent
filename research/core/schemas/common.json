@@ -143,7 +143,10 @@
             "$ref": "#/$defs/evidence"
           }
         },
-        "approximate": {"const": true, "description": "the page says the number is approximate (circa, about, env., etwa, ~ right beside it); set by code from the page's words, never by an agent, and never dropped"}
+        "approximate": {
+          "const": true,
+          "description": "the page says the number is approximate (circa, about, env., etwa, ~ right beside it); set by code from the page's words, never by an agent, and never dropped"
+        }
       }
     },
     "text_field": {
@@ -607,13 +610,23 @@
         },
         "coordinates_as_written": {
           "description": "A point's two numbers exactly as the page prints them, in the page's order: the original, never changed.",
-          "type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
         },
         "order": {
           "description": "Set by code. lon_lat: geometry.coordinates is longitude then latitude, told apart from the page alone (order_from says how). not_known: the page does not say which number is the latitude; the numbers stay in the page's order and the point is not drawn or published until a person places it. Absent on records written before 2026-12-08, whose order is whatever the reader returned.",
-          "enum": ["lon_lat", "not_known"]
+          "enum": [
+            "lon_lat",
+            "not_known"
+          ]
         },
-        "order_from": {"type": "string"}
+        "order_from": {
+          "type": "string"
+        }
       }
     },
     "step": {
@@ -818,24 +831,76 @@
       "description": "One sentence of the source that says how many ropes are needed or of what kind: value = the source's own words, with its quote. `count`, `kind` and `length_m` are what code read in those words (null when the sentence does not say); `tag` is the same as one line, marked as assigned by code.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["value", "as_written", "evidence", "count", "kind", "length_m", "tag"],
+      "required": [
+        "value",
+        "as_written",
+        "evidence",
+        "count",
+        "kind",
+        "length_m",
+        "tag"
+      ],
       "properties": {
-        "value": {"type": "string", "minLength": 1},
-        "as_written": {"type": "string"},
-        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
-        "count": {"type": ["integer", "null"], "minimum": 1},
-        "kind": {"enum": ["single", "half", "twin", null]},
-        "length_m": {"type": ["number", "null"]},
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "as_written": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "single",
+            "half",
+            "twin",
+            null
+          ]
+        },
+        "length_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "tag": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["value", "by", "keyword"],
-          "properties": {"value": {"type": "string"}, "by": {"const": "keyword"}, "keyword": {"type": "string", "minLength": 1}}
+          "required": [
+            "value",
+            "by",
+            "keyword"
+          ],
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "by": {
+              "const": "keyword"
+            },
+            "keyword": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       }
     },
     "descent_method": {
-      "description": "A stated way down: value = the source's own words, with its quote. `tag` is attached by code only when those words contain an explicit method keyword (by: keyword, keyword: the matched word); otherwise null.",
+      "description": "A stated way down: value = the source's own words, with its quote. `tag` is attached by code only when those words contain an explicit method keyword (by: keyword, keyword: the matched word); otherwise null. Since 2026-12-08 a way down also keeps its own numbers when the source gives two or more ways: the abseil count, the rope length, the abseils one by one and the time, each with its quote. Nothing is merged, ranked or chosen by code.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -892,6 +957,21 @@
               }
             }
           ]
+        },
+        "abseil_count": {
+          "$ref": "#/$defs/int_field"
+        },
+        "rope_length": {
+          "$ref": "#/$defs/length_field"
+        },
+        "abseils": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/abseil"
+          }
+        },
+        "time": {
+          "$ref": "#/$defs/field"
         }
       }
     },
@@ -928,8 +1008,23 @@
         "crux": {
           "description": "Set by code, never by an agent: the page calls this pitch the crux (the hardest part of the route), with the page's word and its quote. Absent or null otherwise. When a page marks more than one pitch, all are kept and a person settles it.",
           "anyOf": [
-            {"type": "null"},
-            {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"value": {"const": "crux"}}}]}
+            {
+              "type": "null"
+            },
+            {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/field"
+                },
+                {
+                  "properties": {
+                    "value": {
+                      "const": "crux"
+                    }
+                  }
+                }
+              ]
+            }
           ]
         }
       }
@@ -1184,6 +1279,39 @@
           }
         }
       ]
+    },
+    "route_abseil": {
+      "description": "An abseil that is part of the climb or of reaching it, not the way down: the source's words with the quote; `pitch` and `length` only when the quote states them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "as_written",
+        "evidence"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "as_written": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "pitch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "length": {
+          "$ref": "#/$defs/length_field"
+        }
+      }
     }
   }
 }

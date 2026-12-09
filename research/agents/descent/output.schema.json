@@ -29,6 +29,20 @@
           },
           "descent": {
             "$ref": "#/$defs/descent"
+          },
+          "retreat": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/named"
+            },
+            "description": "where the page says the route can be abandoned and how, in its own words. Never the way down after the top"
+          },
+          "abseils_on_route": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/route_abseil"
+            },
+            "description": "abseils that are part of the climb, not the way down"
           }
         }
       }
@@ -89,9 +103,9 @@
             "methods": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/named"
+                "$ref": "#/$defs/way"
               },
-              "description": "each way down the page states, value = the page's own words (no category), with its quote"
+              "description": "every way down the page states, each a separate item: value = the page's own words (no category), with its quote. With two or more ways, each way carries its own numbers"
             },
             "stations": {
               "type": "array",
@@ -263,6 +277,77 @@
         "quote": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "way": {
+      "description": "one way down the page states: value = the page's own words for it, with its quote; its own numbers only when the page gives two or more ways down",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "abseil_count": {
+          "$ref": "#/$defs/count"
+        },
+        "rope_length": {
+          "$ref": "#/$defs/quantity"
+        },
+        "abseils": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/abseil"
+          }
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/named"
+            }
+          ],
+          "description": "the time this way takes, in the page's words, with its quote"
+        }
+      }
+    },
+    "route_abseil": {
+      "description": "an abseil that is part of the climb (inside a pitch, between two parts of the route, to reach the start): the page's words, its quote, the pitch and length only when the quote states them",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pitch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "length": {
+          "$ref": "#/$defs/quantity"
         }
       }
     }

@@ -15,6 +15,12 @@ no_invented        validated gold only: no descent number where the gold has non
 coordinates_backed every coordinate returned for the descent (an abseil anchor, the
                    descent line) is a number the page shows; an invented one is a hard fail
 coordinates_found  a person listed the points the page states: the agent returned them
+ways_found         a person listed every way down (expected "ways"): the share of them the
+                   agent returned as a way, in the page's words
+way_numbers        for the ways found: the abseil count, rope length and each abseil length
+                   the person gave for that way are returned exactly, inside that way
+                   (a number missing, differing, or given where the person gave none is a
+                   hard fail: the zero-tolerance marks hold for each way)
 hard_fail          a descent fact without its quote (the descent rule), or, on validated
                    gold, a descent number that differs from the gold's
 """
@@ -111,10 +117,87 @@ def _numbers(expected: dict, d) -> tuple[dict, dict, dict]:
     return got, gold, fields
 
 
+def _fold(s) -> str:
+    return re.sub(r"[^\w ]+", " ", ws(s).lower())
+
+
+def way_for(gold_way: dict, methods: list[dict]) -> dict | None:
+    """The agent's way that is the person's way: the same words, one inside the other, or
+    most of the shorter one's words shared. None when the agent did not return it."""
+    g = _fold(gold_way.get("words"))
+    gt = set(g.split())
+    best, share = None, 0.0
+    for m in methods or []:
+        for text in [m.get("value")] + [e.get("quote") for e in m.get("evidence") or []]:
+            a = _fold(text)
+            if not a or not g:
+                continue
+            if a in g or g in a:
+                return m
+            at = set(a.split())
+            s = len(gt & at) / max(1, min(len(gt), len(at)))
+            if s > share:
+                best, share = m, s
+    return best if share >= 0.6 else None
+
+
+def _way_numbers(d: dict | None) -> dict:
+    d = d or {}
+    out = {"abseil_count": _base._val(d.get("abseil_count")), "rope_length_m": metres(d.get("rope_length"))}
+    for a in d.get("abseils") or []:
+        out[f"abseil {a.get('number')}"] = metres(a.get("length"))
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _gold_way_numbers(w: dict) -> dict:
+    out = {"abseil_count": w.get("abseil_count"), "rope_length_m": w.get("rope_length_m")}
+    out.update({f"abseil {n}": v for n, v in (w.get("abseils") or {}).items()})
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def way_marks(expected: dict, d) -> tuple[dict, bool, list[dict]]:
+    """(marks, hard fail, differences) for the ways a person listed. A way's number counts
+    only inside that way; the agent's ways the person did not list must carry no number."""
+    gold_ways = expected.get("ways")
+    if not expected.get("validated") or not isinstance(gold_ways, list) or not gold_ways:
+        return {}, False, []
+    methods = (d or {}).get("methods") or []
+    m, hard, diffs, used = {}, False, [], []
+    found = right = total = 0
+    for w in gold_ways:
+        mine = way_for(w, methods)
+        want = _gold_way_numbers(w)
+        if mine is None:
+            continue
+        found += 1
+        used.append(id(mine))
+        got = _way_numbers(mine)
+        for k in sorted(set(want) | set(got)):
+            total += 1 if k in want else 0
+            if want.get(k) == got.get(k):
+                right += 1
+            else:
+                hard = True
+                diffs.append({"way": w.get("words"), "fact": k, "gold": want.get(k), "got": got.get(k)})
+    for x in methods:      # a way the person did not list: any number in it has no gold behind it
+        if id(x) not in used:
+            for k, v in _way_numbers(x).items():
+                hard = True
+                diffs.append({"way": x.get("value"), "fact": k, "gold": None, "got": v})
+    if gold_ways:
+        m["ways_found"] = found / len(gold_ways)
+    if total:
+        m["way_numbers"] = right / total
+    return m, hard, diffs
+
+
 def returned(d: dict) -> list[str]:
     """The agent's whole descent answer in plain lines, for a person who must judge it."""
     v = _base._val
-    lines = [f"way down: \u201c{m.get('value')}\u201d" for m in d.get("methods") or []]
+    lines = []
+    for m in d.get("methods") or []:
+        nums = ", ".join(f"{k.replace('_m', '').replace('_', ' ')} {n:g}" for k, n in _way_numbers(m).items())
+        lines.append(f"way down: \u201c{m.get('value')}\u201d" + (f" ({nums})" if nums else ""))
     lines += [f"station or anchor: \u201c{s.get('value')}\u201d" for s in d.get("stations") or []]
     if v(d.get("abseil_count")) is not None:
         lines.append(f"number of abseils: {v(d['abseil_count'])}")
@@ -146,6 +229,9 @@ def disputes(expected: dict, output) -> list[dict]:
             if got.get(k) != gold.get(k):
                 q = next((e.get("quote") for e in (fields.get(k) or {}).get("evidence") or [] if e.get("quote")), None)
                 out.append({"route": expected.get("route"), "fact": k, "gold": gold.get(k), "got": got.get(k), "quote": q})
+    for x in way_marks(expected, d)[2]:
+        out.append({"route": expected.get("route"), "fact": f"way \u201c{x['way']}\u201d: {x['fact']}", "gold": x["gold"], "got": x["got"],
+                    "quote": None, "returned": returned(d or {})})
     return out
 
 
@@ -199,6 +285,9 @@ def score(expected: dict, output) -> dict:
         invented = [k for k, v in got.items() if v is not None and gold.get(k) is None]
         m["no_invented"] = 0.0 if invented else 1.0
         hard = hard or any(got.get(k) is not None and got[k] != gold[k] for k in stated_n) or bool(invented)
+    wm, whard, _ = way_marks(expected, d)
+    m.update(wm)
+    hard = hard or whard
     cm, chard = coordinate_marks(expected, coordinates(d))
     m.update(cm)
     m["hard_fail"] = hard or chard

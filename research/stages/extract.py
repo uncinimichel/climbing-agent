@@ -593,15 +593,26 @@ class Checker:
                "abseils": [], "rope_length": self.quantity(d.get("rope_length"), f"{what} rope length"),
                "pictures": self.pictures(d.get("pictures"), what),
                "map_features": self.features(d.get("map_features"), what, descent=True)}
-        for m in d.get("methods") or []:  # the source's words; a tag only from an explicit keyword
+        for i, m in enumerate(d.get("methods") or [], 1):  # the source's words; a tag only from an explicit keyword
             f = self.as_words(m, f"{what} method")
             if f:
-                out["methods"].append({**f, "tag": method_tag(m["value"])})
+                out["methods"].append({**f, "tag": method_tag(m["value"]), **self.way_numbers(m, f"{what} way {i}")})
+        if len(d.get("methods") or []) > 1 and (d.get("abseil_count") or d.get("rope_length") or d.get("abseils")):
+            # two or more ways down and a number that belongs to none of them: nobody can say
+            # which way it is for, so it is not kept as the descent's number
+            self.fail(what, "the page gives more than one way down and a number is not tied to one of them")
         for st in d.get("stations") or []:
             f = self.as_words(st, f"{what} station")
             if f:
                 out["stations"].append(f)
-        seen = set()
+        out["abseils"] = self.abseil_list(d, what)
+        problems = self.notes[before:]
+        return (None, problems) if problems else (out, [])
+
+    def abseil_list(self, d, what) -> list[dict]:
+        """The abseils of a descent or of one way down, one by one. A repeated number, a
+        quote that is not on the page or more abseils than the stated count is a failure."""
+        seen, out = set(), []
         for a in d.get("abseils") or []:
             w = f"{what} abseil {a['number']}"
             if a["number"] in seen:
@@ -609,13 +620,47 @@ class Checker:
             seen.add(a["number"])
             if not self.found(a["quote"], w):
                 continue
-            out["abseils"].append({"number": a["number"], "length": self.quantity(a.get("length"), f"{w} length"),
-                                   "anchor": self.verbatim(a.get("anchor"), f"{w} anchor")})
+            out.append({"number": a["number"], "length": self.quantity(a.get("length"), f"{w} length"),
+                        "anchor": self.verbatim(a.get("anchor"), f"{w} anchor")})
         n = d.get("abseil_count")
         if n is not None and len(d.get("abseils") or []) > n["value"]:
             self.fail(what, f"{len(d['abseils'])} abseils listed but count says {n['value']}")
-        problems = self.notes[before:]
-        return (None, problems) if problems else (out, [])
+        return out
+
+    def way_numbers(self, m, what) -> dict:
+        """The numbers of one way down (decided 2026-12-08: every way keeps its own). Same
+        checks as the descent's own numbers; a failure rejects the whole descent section."""
+        out = {}
+        if m.get("abseil_count") is not None:
+            out["abseil_count"] = self.count(m["abseil_count"], f"{what} abseil count")
+        if m.get("rope_length") is not None:
+            out["rope_length"] = self.quantity(m["rope_length"], f"{what} rope length")
+        if m.get("abseils"):
+            out["abseils"] = self.abseil_list(m, what)
+        if m.get("time") is not None:
+            out["time"] = self.as_words(m["time"], f"{what} time")
+        return {k: v for k, v in out.items() if v}
+
+    def retreat(self, items, what) -> list[dict]:
+        """Where the page says the route can be abandoned, in its own words. Kept apart
+        from the descent (decided 2026-12-08): a way to retreat is not the way down."""
+        return [f for f in (self.as_words(x, f"{what} {i}") for i, x in enumerate(items or [], 1)) if f]
+
+    def route_abseils(self, items, what) -> list[dict]:
+        """Abseils that are part of the climb or of reaching it. The pitch number and the
+        length stand only when the quote holds them."""
+        out = []
+        for i, x in enumerate(items or [], 1):
+            f = self.as_words(x, f"{what} {i}")
+            if not f:
+                continue
+            if x.get("pitch") is not None and number_in(x["pitch"], x["quote"]):
+                f["pitch"] = x["pitch"]
+            length = self.quantity(x.get("length"), f"{what} {i} length") if x.get("length") else None
+            if length:
+                f["length"] = length
+            out.append(f)
+        return out
 
 
 def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str):
@@ -661,6 +706,10 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "climbing_type": ck.as_words(route.get("climbing_type"), f"{rn} climbing type"),
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
+    for key, got in (("retreat", ck.retreat(route.get("retreat"), f"{rn} retreat")),
+                     ("abseils_on_route", ck.route_abseils(route.get("abseils_on_route"), f"{rn} abseil on the route"))):
+        if got:
+            rec[key] = got
     needed = ropes_needed(rec)
     if needed:
         rec["ropes"] = needed

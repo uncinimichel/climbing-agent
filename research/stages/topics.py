@@ -43,7 +43,7 @@ OWNS = {
                     "access_text", "restriction_text", "pictures"),
     "grades": ("grade",),
     "sizes": ("length", "heights", "pitch_count"),
-    "descent": ("descent",),
+    "descent": ("descent", "retreat", "abseils_on_route"),
     "approach": ("approach", "parking"),
     "protection": ("gear", "protection"),
     "conditions": ("conditions",),
@@ -52,7 +52,7 @@ PITCH_OWNS = {"description": ("description", "pictures"), "grades": ("grade",), 
 EMPTY = {"link_up": None, "crag": None, "sector": None, "grade": None, "length": None, "heights": None,
          "pitch_count": None, "gear": None, "protection": None, "conditions": None, "approach": None, "parking": None, "descent": None,
          "access_text": None, "restriction_text": None, "first_ascent": None, "history": None, "rock_type": None,
-         "climbing_type": None, "description": None, "pictures": []}
+         "climbing_type": None, "description": None, "pictures": [], "retreat": [], "abseils_on_route": []}
 
 
 def norm(name) -> str:

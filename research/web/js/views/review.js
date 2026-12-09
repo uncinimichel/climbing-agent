@@ -498,6 +498,12 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     frag.append(highlight(text, [words]));
     return frag;
   }
+  // the numbers one way down carries (or one abseil on the route), each with the words it was read from
+  function numbersOf(c) {
+    if (!c.numbers?.length) return null;
+    return h('div', { class: 'dq-ctx' }, h('span', { class: 'mt-lab' }, 'numbers the page gives for this one, not for another way'),
+      c.numbers.map(n => h('p', {}, h('b', {}, `${n.what}: ${n.approximate ? 'about ' : ''}${n.value}${n.unit ? ' ' + n.unit : ''}`), n.quote ? ` · “${short(n.quote, 160)}”` : ' · no quote')));
+  }
   function tagLine(c) {
     const t = c.tag;
     if (!t || !t.keyword) return null;
@@ -522,6 +528,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
         wider.length ? h('div', { class: 'dq-ctx', lang: lang || null }, h('span', { class: 'mt-lab' }, 'in the sentence'), wider.map(e => h('p', {}, markIn(e.quote, c.value)))) : null,
         pics.length ? h('div', { class: 'dq-pics' }, pics.map(e => picEvidence(e))) : null,
         tagLine(c),
+        numbersOf(c),
         mtAid(c, c.value),
         !quotes.length && !pics.length ? h('div', { class: 'dq-reads bad' }, 'No quote and no picture: this cannot be used for the descent.') : null];
     }
@@ -530,6 +537,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       quotes.length ? quotes.map(e => h('blockquote', { class: 'dq-orig', lang: lang || null, onmouseenter: () => showCandidate(c, e.quote), title: 'Show it on the page' }, e.quote))
         : c.original_wording ? h('blockquote', { class: 'dq-orig weak', lang: lang || null }, c.original_wording, h('small', {}, 'wording recorded, but no quote from the page')) : null,
       pics.length ? h('div', { class: 'dq-pics' }, pics.map(e => picEvidence(e))) : null,
+      numbersOf(c),
       tagLine(c),
       mtAid(c, c.original_wording),
       !wordsAreValue && (quotes.length || pics.length) ? h('div', { class: 'dq-reads', title: 'How extraction recorded the words above. The words are what counts; check it against them.' }, h('span', {}, 'recorded as'), h('b', {}, c.original?.approximate ? 'about ' : '', fmtField(c.field, c.value))) : null,

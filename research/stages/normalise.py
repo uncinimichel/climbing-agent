@@ -124,6 +124,10 @@ def _fields(rec: dict) -> dict:
     out.update({"descent.method": ("legacy", d.get("method")), "descent.text": ("prose", d.get("text")),
                 "descent.abseil_count": ("int", d.get("abseil_count")),
                 "descent.rope_length": ("length", d.get("rope_length"))})
+    for i, f in enumerate(rec.get("retreat") or [], 1):   # where the route can be abandoned: stated per source, never the way down
+        out[f"retreat.{i}"] = ("stated", f)
+    for i, f in enumerate(rec.get("abseils_on_route") or [], 1):   # an abseil that is part of the climb, never the way down
+        out[f"abseils_on_route.{i}"] = ("stated", f)
     for i, f in enumerate(rec.get("ropes") or [], 1):   # how many ropes and of what kind: stated per source, never merged
         out[f"ropes.{i}"] = ("stated", f)
     for part, facts in (rec.get("protection") or {}).items():   # stated per source, never merged
@@ -175,6 +179,36 @@ LEGACY_NOTE = "category assigned by an earlier extraction, not the source's word
 STATED = ("descent.methods.", "descent.stations.")
 
 
+def way_numbers(native: dict) -> list[dict]:
+    """The numbers one stated way down carries (or one abseil on the route), as plain rows
+    for a person: what it is, the number, the quote. Read from the record, never worked out."""
+    def q(f):
+        return next((e.get("quote") for e in (f or {}).get("evidence") or [] if e.get("quote")), None)
+
+    def row(what, f, value, unit=None):
+        return {"what": what, "value": value, "unit": unit, "quote": q(f), **({"approximate": True} if f.get("approximate") else {})}
+    rows = []
+    if native.get("pitch") is not None:
+        rows.append({"what": "pitch", "value": native["pitch"], "unit": None, "quote": q(native)})
+    if native.get("length"):
+        v = native["length"]["value"]
+        rows.append(row("length", native["length"], v.get("value"), v.get("unit")))
+    if native.get("abseil_count"):
+        rows.append(row("number of abseils", native["abseil_count"], native["abseil_count"]["value"]))
+    if native.get("rope_length"):
+        v = native["rope_length"]["value"]
+        rows.append(row("rope length", native["rope_length"], v.get("value"), v.get("unit")))
+    for a in native.get("abseils") or []:
+        if a.get("length"):
+            v = a["length"]["value"]
+            rows.append(row(f"abseil {a['number']}", a["length"], v.get("value"), v.get("unit")))
+        if a.get("anchor"):
+            rows.append(row(f"abseil {a['number']} anchor", a["anchor"], a["anchor"]["value"]))
+    if native.get("time"):
+        rows.append(row("time", native["time"], native["time"]["value"]))
+    return rows
+
+
 def is_stated(field_id: str) -> bool:
     """descent.methods.<n> / descent.stations.<n>: one stated fact of one source."""
     return field_id.startswith(STATED)
@@ -210,6 +244,9 @@ def _candidate(key, fid, kind, native, lang, english_of) -> dict:
         return c
     if kind == "stated":   # the source's own words; a keyword tag travels as a tag, marked
         c["tag"] = tag_view(native.get("tag"))
+        numbers = way_numbers(native)
+        if numbers:   # this way's own numbers travel with it, never merged with another way's
+            c["numbers"] = numbers
         kind = "prose"
     v = native["value"]
     if kind == "grade":

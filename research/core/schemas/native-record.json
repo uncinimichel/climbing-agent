@@ -299,6 +299,32 @@
     "proposed_grade": {
       "description": "The grade printed beside a project: a guess by whoever prepared it, kept apart and never used as the route's grade (the grade field is then null).",
       "$ref": "common.json#/$defs/grade_field"
+    },
+    "retreat": {
+      "description": "Where the source says the route can be abandoned and how, in its own words, each with its quote. Kept apart from the descent (decided 2026-12-08): a way to retreat is never read as the way down. Absent on records written before 2026-12-09.",
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "common.json#/$defs/field"
+          },
+          {
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "abseils_on_route": {
+      "description": "Abseils that are part of the climb or of reaching its start (inside a pitch, between two parts of the route, on the approach), never the way down. Absent on records written before 2026-12-09.",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/route_abseil"
+      }
     }
   }
 }

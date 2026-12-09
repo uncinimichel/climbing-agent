@@ -85,6 +85,17 @@ FIELD_MEANINGS = [
                                      "this route (bolts, pitons, threads)"),
     (r"protection\.belays\[\]", "a statement of the source, in its own words, about the belays or anchors on the way UP "
                                  "this route (what they are made of, or that they must be built); not an abseil station"),
+    (r"retreat\[\]", "a sentence of the source, in its own words, saying where this route can be abandoned and how. "
+                      "It is not the way down after the top"),
+    (r"abseils_on_route\[\]", "an abseil the source describes as part of climbing this route or of reaching its start "
+                               "(inside a pitch, between two parts of the route, on the approach), in the source's "
+                               "own words. It is not the way down after the route"),
+    (r"abseils_on_route\[\]\.length", "the length of an abseil that is part of climbing this route or reaching its start, as the source states it"),
+    (r"descent\.methods\[\]\.abseil_count", "the number of abseils the source states for THIS one way down, not for another way"),
+    (r"descent\.methods\[\]\.rope_length", "the rope length the source states for THIS one way down, not for another way"),
+    (r"descent\.methods\[\]\.abseils\[\]\.length", "the length of one abseil of THIS one way down, as the source states it"),
+    (r"descent\.methods\[\]\.abseils\[\]\.anchor", "the anchor of one abseil of THIS one way down, in the source's words"),
+    (r"descent\.methods\[\]\.time", "the time the source gives for THIS one way down, in its own words"),
     (r"ropes\[\]", "a sentence of the source, in its own words, saying how many ropes this route needs or of what kind "
                     "(single, half or twin ropes); not about another route"),
     (r"conditions\.tide\[\]", "a statement of the source, in its own words, about how the sea or the tide affects this "
@@ -220,6 +231,9 @@ def _show(value) -> str:
     return str(value)
 
 
+WAY_NUMBERS = ("abseil_count", "rope_length", "abseils", "time", "length")
+
+
 def fields_of(rec: dict) -> list[tuple[str, dict]]:
     """(field path, native field) for every quoted field of one native record."""
     out = []
@@ -229,6 +243,9 @@ def fields_of(rec: dict) -> list[tuple[str, dict]]:
             if "value" in o and isinstance(o.get("evidence"), list):
                 if any(e.get("quote") for e in o["evidence"]) and path not in SKIP:
                     out.append((path, o))
+                for k in WAY_NUMBERS:      # a way down keeps its own numbers, each a quoted field of its own
+                    if o.get(k):
+                        walk(o[k], f"{path}.{k}")
                 return
             for k, v in o.items():
                 if k not in ("lineage", "evidence"):

@@ -236,6 +236,8 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
              "points": [p for p in (point_of(x) for x in lab.get("points") or []) if p] if ok else None}
         if ok:
             e.update({k: lab.get(k) for k in ("abseil_count", "rope_length_m")}, abseils=lab.get("abseils") or {})
+            if isinstance(lab.get("ways"), list):   # a person listed every way down with its own numbers
+                e["ways"] = lab["ways"]
             if lab.get("stated") is not None:
                 e["stated"] = lab["stated"]
         return e
@@ -786,12 +788,23 @@ def save(entry: dict) -> None:
         """Coordinates a person typed, kept as "lat, lng" strings; anything else is dropped."""
         rows = re.split(r"[;\n]+", v) if isinstance(v, str) else list(v or [])
         return [f"{p[0]}, {p[1]}" for p in (point_of(str(x)) for x in rows) if p]
+    def ways(rows):
+        """Every way down a person listed (decided 2026-12-08: each way is confirmed with its
+        own numbers): the page's words for it, and only the numbers the page ties to it."""
+        out = []
+        for w in rows:
+            words = str((w or {}).get("words") or "").strip()
+            if words:
+                out.append({"words": words, "abseil_count": _int(w.get("abseil_count")), "rope_length_m": _int(w.get("rope_length_m")),
+                            "abseils": {str(_int(k)): _int(v) for k, v in (w.get("abseils") or {}).items() if _int(k) and _int(v)}})
+        return out
     labels = read_labels()
     labels[iid] = {
         "descent": {"stated": tri(d.get("stated")), "abseil_count": _int(d.get("abseil_count")),
                     "rope_length_m": _int(d.get("rope_length_m")),
                     "abseils": {str(_int(k)): _int(v) for k, v in (d.get("abseils") or {}).items() if _int(k) and _int(v)},
-                    "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed")), **who(d)},
+                    "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed")), **who(d),
+                    **({"ways": ways(d["ways"])} if isinstance(d.get("ways"), list) else {})},
         "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed")), **who(a)},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
                        "confirmed": bool(p.get("confirmed")), **who(p),

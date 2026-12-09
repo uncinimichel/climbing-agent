@@ -1050,8 +1050,24 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   own-gear list (`protection-own-gear`, accepted in chat) is built.
 - **Approach, held-back test on Sonnet, 2026-12-08** (after the two fixes): map points found
   100% on multi-pitch.com (was 80%); quotes inside the section 88.9% there against 90%.
-- Not built yet: `descent-ways` and `approach-ways` (accepted in chat 2026-12-08; gold: he
-  confirms each way).
+- **Every way down, each with its own numbers; retreat and abseils on the route kept apart**
+  (`descent-ways` and `abseil-purpose`, built 2026-12-09). `descent.methods` is the list of
+  ways (the name is kept so older records still read). With one way on the page the
+  numbers stay on the descent as before; with two or more, the descent's own count, rope
+  length and abseils stay empty and each way carries its own `abseil_count`,
+  `rope_length`, `abseils` and `time`, each with its quote. Code rejects the whole descent
+  when a way's number is not in its quote, and when a page with two ways has a number
+  tied to neither. A route also has `retreat` (where it can be abandoned) and
+  `abseils_on_route` (inside a pitch, between two parts, on the way to the start); both
+  are safety facts in Verify and never part of the descent. The descent gold can hold a
+  list of ways (the facts form has an "Every way down" box); the scorer then marks
+  `ways_found` and `way_numbers`, and a wrong or unbacked number in a way is a hard fail.
+  Gold without that list scores as before and says nothing about per-way numbers.
+  Tried on eight tuning pages with Sonnet, no full test: nothing rejected, every page's
+  ways returned. Two things a person should know: a way sometimes takes an optional rope
+  as its rope length ("volendo ... due mezze corde da 50"), and continuations after a col
+  come back as further ways. Both need his gold to measure.
+- Not built yet: `approach-ways` and `protection-own-gear` (accepted in chat 2026-12-08).
 - Not built yet: `abseil-purpose` (an abseil that is not the way down). It rewrites the same
   descent prompt, schema, gold and scorer as the proposal `descent-ways`, so the two are to
   be built together with one test.

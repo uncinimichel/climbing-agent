@@ -40,7 +40,7 @@ from research.stages import audit, extract, review
 CALL = None
 STAGE = "verify"
 # facts whose value must be the source's own words, word for word in the quote
-OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|retreat\[\d+\]|abseils_on_route\[\d+\]|protection\.(style|fixed_gear|belays)\[\d+\]"
                        r"|conditions\.(tide|hazards|warnings)\[\d+\])$")
 # statements of the conditions section that are safety facts (added 2026-12-05): a tide
 # window and a named danger decide whether a party gets off the route
@@ -68,7 +68,7 @@ def is_safety(field: str, pitch: int | None = None) -> bool:
     if pitch is not None:
         return field in PITCH_SAFETY
     return (review.is_descent(field) or field.startswith("protection") or bool(CONDITION_SAFETY.match(field))
-            or bool(re.fullmatch(r"ropes\.\d+", field)))
+            or bool(re.fullmatch(r"(ropes|retreat|abseils_on_route)\.\d+", field)))
 
 
 def keys(research_id: str, crag: str, route: str) -> dict:
@@ -119,9 +119,9 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
     if m:
         return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]"
-    m = re.fullmatch(r"ropes\.(\d+)", field)
+    m = re.fullmatch(r"(ropes|retreat|abseils_on_route)\.(\d+)", field)
     if m:
-        return f"ropes[{int(m.group(1)) - 1}]"
+        return f"{m.group(1)}[{int(m.group(2)) - 1}]"
     m = re.fullmatch(r"protection\.(style|fixed_gear|belays)\.(\d+)", field)
     if m:
         return f"protection.{m.group(1)}[{int(m.group(2)) - 1}]"
