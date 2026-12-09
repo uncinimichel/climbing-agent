@@ -16,7 +16,7 @@ def test_codes_are_the_dictionarys_own():
 
 
 CASES = [
-    ("placca leggermente inclinata", None, ["slab"]), ("dalle compacte", None, ["slab"]), ("overhanging crack", None, ["crack"]),
+    ("placca leggermente inclinata", None, ["slab"]), ("dalle compacte", None, ["slab"]), ("overhanging crack", None, ["crack", "overhanging"]),
     ("Kamin, dann Verschneidung", None, ["chimney", "corner"]), ("Diedro y luego una placa tumbada", "es", ["corner", "slab"]),
     ("un dièdre puis le toit", None, ["corner", "roof"]), ("Spigolo aereo", None, ["arête"]),
     ("fessura larga fuori misura", None, ["crack", "offwidth"]),
@@ -52,13 +52,13 @@ def test_labels_carry_terrain_of_the_route_and_of_each_pitch():
     assert len(got) == 2
 
 
-def test_steepness_words_are_captured_as_proposed_until_a_person_adds_them_to_the_dictionary():
-    """Michel, 2026-12-08: "we capture everything ... it is a human decision whether to add terms"."""
-    assert not set(T.PROPOSED) & {v["code"] for v in DICTIONARY["feature"]}
-    got = T.tags("leicht überhängender Riss")
+def test_overhanging_is_an_accepted_steepness_word_and_vertical_is_no_longer_tagged():
+    """Michel's decisions on the words queue, recorded 2026-12-09."""
+    assert set(T.STEEPNESS) == {"overhanging"} and "vertical" not in T.PROPOSED
+    assert not set(T.STEEPNESS) & {v["code"] for v in DICTIONARY["feature"]}
+    got = T.tags("leicht überhängender Riss", "de")
     assert {"value": "crack", "family": "feature", "by": "keyword", "keyword": "riss"} in got
-    assert {"value": "overhanging", "family": "steepness", "by": "keyword", "keyword": "uberhangender", "proposed": True} in got
-    assert T.terrain_of("overhanging crack", proposed=True) == ["crack", "overhanging"]
-    assert T.terrain_of("overhanging crack") == ["crack"]
-    assert sorted(T.terrain_of("muro desplomado y luego vertical", "es", proposed=True)) == ["face", "overhanging", "vertical"]
-    assert T.tags("strapiombante")[0]["proposed"] is True
+    assert {"value": "overhanging", "family": "steepness", "by": "keyword", "keyword": "uberhangender"} in got
+    assert T.terrain_of("overhanging crack") == ["crack", "overhanging"]
+    assert sorted(T.terrain_of("muro desplomado y luego vertical", "es", proposed=True)) == ["face", "overhanging"]
+    assert "proposed" not in T.tags("strapiombante")[0]

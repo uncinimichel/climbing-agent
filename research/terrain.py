@@ -54,19 +54,20 @@ TERRAIN: dict[str, tuple[str, ...]] = {
 }
 
 
-# Steepness words. Captured and tagged, but NOT in the data dictionary's families yet: each
-# is a proposed word a person decides on the words queue (Michel, 2026-12-08: "we capture
-# everything and as we go along we build our dictionary; it is a human decision whether to
-# add terms in there or not"). Their tags carry "proposed": true until then.
-PROPOSED: dict[str, tuple[str, tuple[str, ...]]] = {
-    "vertical": ("rock at or near the vertical, as the page describes a pitch or a wall",
-                 ("vertical", "vertical wall", "verticale", "vertikal", "senkrecht", "senkrechte", "a plomb", "plomo")),
+# Steepness words. Not in the data dictionary's exported families (knowledge/data/
+# taxonomy-values.json is written by the Curation Studio, never by hand here). Michel,
+# 2026-12-08: "we capture everything and as we go along we build our dictionary; it is a
+# human decision whether to add terms in there or not". His decision of 2026-12-09 on the
+# words queue: "overhanging" is accepted, "vertical" is rejected and no longer tagged.
+STEEPNESS: dict[str, tuple[str, tuple[str, ...]]] = {
     "overhanging": ("rock steeper than vertical, as the page describes a pitch or a wall",
                     ("overhanging", "overhang", "overhangs", "steeply overhanging", "gently overhanging", "deversant",
                      "deversante", "devers", "surplomb", "surplombant", "strapiombante", "strapiombo", "strapiombi",
                      "uberhangend", "uberhangende", "uberhangender", "uberhangendes", "uberhangenden", "uberhang", "desplomado", "desplomada", "desplome", "extraplomo",
                      "extraplomado", "extraplomada")),
 }
+# Steepness words still waiting for a person on the words queue; their tags carry "proposed": true.
+PROPOSED: dict[str, tuple[str, tuple[str, ...]]] = {}
 
 # Words that mean something else in another language ("camino" is a chimney in Italian and
 # a path in Spanish, "loch" a pocket in German and a lake in Scotland, "grate" and "lame"
@@ -84,6 +85,7 @@ def fold(s) -> str:
 
 _FOLDED = {code: sorted({fold(n) for n in names}, key=len, reverse=True) for code, names in TERRAIN.items()}
 _FOLDED_PROPOSED = {code: sorted({fold(n) for n in names}, key=len, reverse=True) for code, (_, names) in PROPOSED.items()}
+_FOLDED_STEEPNESS = {code: sorted({fold(n) for n in names}, key=len, reverse=True) for code, (_, names) in STEEPNESS.items()}
 
 
 def _hits(words, language: str | None = None) -> list[tuple[str, str]]:
@@ -96,10 +98,10 @@ def _hits(words, language: str | None = None) -> list[tuple[str, str]]:
     return out
 
 
-def _proposed_hits(words) -> list[tuple[str, str]]:
+def _word_hits(words, table) -> list[tuple[str, str]]:
     text = f" {fold(words)} "
     out = []
-    for code, names in _FOLDED_PROPOSED.items():
+    for code, names in table.items():
         hit = next((n for n in names if f" {n} " in text), None)
         if hit:
             out.append((code, hit))
@@ -107,11 +109,14 @@ def _proposed_hits(words) -> list[tuple[str, str]]:
 
 
 def terrain_of(words, language: str | None = None, proposed: bool = False) -> list[str]:
-    return [c for c, _ in _hits(words, language)] + ([c for c, _ in _proposed_hits(words)] if proposed else [])
+    """Feature codes, then the accepted steepness words; proposed words only when asked."""
+    return ([c for c, _ in _hits(words, language)] + [c for c, _ in _word_hits(words, _FOLDED_STEEPNESS)]
+            + ([c for c, _ in _word_hits(words, _FOLDED_PROPOSED)] if proposed else []))
 
 
 def tags(words, language: str | None = None) -> list[dict]:
-    """Dictionary codes first; then the proposed steepness words, marked as proposed."""
+    """Dictionary codes first; then steepness: accepted words, and proposed ones marked as proposed."""
     return ([{"value": c, "family": "feature", "by": "keyword", "keyword": k} for c, k in _hits(words, language)]
+            + [{"value": c, "family": "steepness", "by": "keyword", "keyword": k} for c, k in _word_hits(words, _FOLDED_STEEPNESS)]
             + [{"value": c, "family": "steepness", "by": "keyword", "keyword": k, "proposed": True}
-               for c, k in _proposed_hits(words)])
+               for c, k in _word_hits(words, _FOLDED_PROPOSED)])
