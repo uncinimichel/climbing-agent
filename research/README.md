@@ -1144,6 +1144,17 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   - place survey, six open agents per place by kind of site: 9 new sites at Tre Cime and 2
     at Passo Sella beside 52 and 24 the leads had, mostly hiking sites. The survey knows the
     sites; the per-route searches miss their pages.
+- **The deployable search, first live run** (2026-12-09, `search_options` options o7-o9):
+  Haiku writes 10 queries per route with the names climbers use in each language, they run
+  on a search service, Haiku discards from title, address and snippet. No agent loop. Run
+  on Exa (an index of its own; key in `.env`, free $10 a month, $0.007 a search measured):
+  on the six routes it returned 211 pages judged about the route, more than any agent
+  option (124 to 146), and 147 of them were found by nothing else, so the pool grew from
+  240 to 387. Exa + one open agent: 308 of 387; + three Google queries: 334. Passo Sella:
+  Exa alone 70 of 103, the app today 4. Limits: Exa returns no snippet, so its pages were
+  judged on title and address only; the new pages were judged by Haiku, the older ones by
+  Sonnet; nobody has read a sample. Serper (Google results) and Tavily are wired in but
+  have no key yet and have never been called.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
