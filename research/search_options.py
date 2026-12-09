@@ -223,36 +223,48 @@ QUERIES = 10
 RESULTS = 20
 
 
-def o7(c: dict) -> list[dict]:
-    """The deployable pipeline: one small-model call writes the queries, they run on a cheap
-    Google-results service, everything returned goes to the discard step. No agent loop."""
-    def make():
-        text = (CALL or agents.claude_call)(P_QUERIES_MANY.format(n=QUERIES, **c), SMALL, [])
-        qs = [q for q in _json(text, "[") if isinstance(q, dict) and q.get("query")][:QUERIES]
-        pages, ran, errors = [], [], []
-        for q in qs:
-            lang = q.get("lang") if q.get("lang") in search.GOOGLE else "en"
-            try:
-                _, _, results = search.serper_backend(q["query"], lang, RESULTS)
-            except search.SearchBudgetError:
-                raise
-            except Exception as e:
-                errors.append(f"{q['query']}: {e}"[:200])
-                continue
-            store.append_jsonl(search.LEDGER, {"at": lineage.now(), "day": search._today(), "backend": "serper", "query": q["query"],
-                                               "lang": lang, "research_id": c["rid"], "run": "search-options",
-                                               "actor": {"kind": "agent", "name": "search-options"}, "cached": False, "results": len(results)})
-            ran.append(q["query"])
-            pages += results
-        if not ran:
-            raise RuntimeError("no query ran: " + "; ".join(errors)[:200])
-        return {"calls": 1, "google_searches": len(ran), "queries": ran, "names_searched": [], "errors": errors, "pages": pages}
-    return [_once(f"{OUT}/{_slug(c['route'])}/o7.json", make)]
+def written_queries(c: dict) -> list[dict]:
+    """One small-model call per route, kept: every search service runs the same queries."""
+    doc = _once(f"{OUT}/{_slug(c['route'])}/queries.json", lambda: {"queries": [
+        q for q in _json((CALL or agents.claude_call)(P_QUERIES_MANY.format(n=QUERIES, **c), SMALL, []), "[")
+        if isinstance(q, dict) and q.get("query")][:QUERIES]})
+    return doc.get("queries") or []
 
 
-OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7}
+def _fixed(opt: str, backend: str):
+    """The deployable pipeline on one search service: the written queries run on it and
+    everything returned goes to the discard step. No agent loop."""
+    def option(c: dict) -> list[dict]:
+        def make():
+            pages, ran, errors = [], [], []
+            for q in written_queries(c):
+                lang = q.get("lang") if q.get("lang") in search.GOOGLE else "en"
+                try:
+                    _, _, results = search.BACKENDS[backend](q["query"], lang, RESULTS)
+                except search.SearchBudgetError:
+                    raise
+                except Exception as e:
+                    errors.append(f"{q['query']}: {e}"[:200])
+                    continue
+                store.append_jsonl(search.LEDGER, {"at": lineage.now(), "day": search._today(), "backend": backend, "query": q["query"],
+                                                   "lang": lang, "research_id": c["rid"], "run": "search-options",
+                                                   "actor": {"kind": "agent", "name": "search-options"}, "cached": False, "results": len(results)})
+                ran.append(q["query"])
+                pages += results
+            if not ran:
+                raise RuntimeError("no query ran: " + "; ".join(errors)[:200])
+            return {"calls": 1, "google_searches": len(ran), "queries": ran, "names_searched": [], "errors": errors, "pages": pages}
+        return [_once(f"{OUT}/{_slug(c['route'])}/{opt}.json", make)]
+    return option
+
+
+o7, o8, o9 = _fixed("o7", "serper"), _fixed("o8", "tavily"), _fixed("o9", "exa")
+FIXED = {"o7": "serper", "o8": "tavily", "o9": "exa"}
+
+
+OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (no agent loop)", "o5": "the app today (leads and stored searches)"}
+          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:
@@ -514,6 +526,10 @@ def main(argv=None) -> int:
     options = tuple(OPTIONS)
     if "--options" in argv:
         options = tuple(argv[argv.index("--options") + 1].split(","))
+    missing = [o for o in options if o in FIXED and not search.ready(FIXED[o])]
+    if missing:
+        print("no key in .env for:", ", ".join(f"{o} ({FIXED[o]})" for o in missing), "- left out")
+        options = tuple(o for o in options if o not in missing)
     if argv and argv[0] == "routes":
         jobs = [(rid, r) for rid, rs in ROUTES.items() for r in rs]
         with ThreadPoolExecutor(WORKERS) as ex:

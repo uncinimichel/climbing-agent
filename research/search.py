@@ -211,6 +211,49 @@ def serper_backend(query: str, lang: str, num: int):
     return raw, "json", results
 
 
+# --- Tavily and Exa: indexes of their own, with a free monthly allowance ----------
+# Second indexes beside Google's (2026-12-09: no one index finds everything). The request
+# shapes below were written from memory of the two services' documentation and have not
+# yet been run against them: the first live call is their test.
+
+SECOND_INDEX_DAILY_LIMIT = 200
+
+
+def _second_index(name: str, env: str, url: str, body: dict, headers_of, rows_key: str, snippet_key: str):
+    key = _env(env)
+    if not key:
+        raise SearchBudgetError(f"{env} not found in the repo-root .env")
+    spent = sum(1 for e in store.read_jsonl(LEDGER) if e.get("day") == _today() and e.get("backend") == name and not e.get("cached"))
+    if spent + 1 > SECOND_INDEX_DAILY_LIMIT:
+        raise SearchBudgetError(f"daily {name} limit reached: {SECOND_INDEX_DAILY_LIMIT} (research.search.SECOND_INDEX_DAILY_LIMIT)")
+    try:
+        raw = HTTP_POST(url, body, headers_of(key))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{name} HTTP {e.code}") from None
+    raw = raw.replace(key.encode(), b"<redacted>")
+    results = [{"title": r.get("title") or "", "url": r["url"], "snippet": str(r.get(snippet_key) or "")[:500],
+                "date": (r.get("publishedDate") or r.get("published_date") or "")[:10] or None}
+               for r in json.loads(raw).get(rows_key) or [] if r.get("url")]
+    for r in results:
+        if r["date"] and not re.match(r"^\d{4}-\d{2}-\d{2}$", r["date"]):
+            r["date"] = None
+    return raw, "json", results
+
+
+def tavily_backend(query: str, lang: str, num: int):
+    return _second_index("tavily", "TAVILY_API_KEY", "https://api.tavily.com/search", {"query": query, "max_results": min(num, 20)},
+                         lambda k: {"Authorization": f"Bearer {k}"}, "results", "content")
+
+
+def exa_backend(query: str, lang: str, num: int):
+    return _second_index("exa", "EXA_API_KEY", "https://api.exa.ai/search", {"query": query, "numResults": min(num, 10)},
+                         lambda k: {"x-api-key": k}, "results", "text")
+
+
+def ready(backend: str) -> bool:
+    return bool(_env({"serper": "SERPER_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY", "serpapi": "SERPAPI_KEY"}[backend]))
+
+
 # --- agent backend -----------------------------------------------------------
 
 AGENT_PROMPT = """Use the WebSearch tool to search the web for exactly this query, in the
@@ -314,7 +357,7 @@ def arctic_backend(query: str, lang: str, num: int):
     return raw, "json", results
 
 
-BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "serper": serper_backend, "agent": agent_backend, "arctic": arctic_backend}
+BACKENDS: dict[str, Callable] = {"serpapi": serpapi_backend, "serper": serper_backend, "tavily": tavily_backend, "exa": exa_backend, "agent": agent_backend, "arctic": arctic_backend}
 
 
 # --- the one interface -------------------------------------------------------
