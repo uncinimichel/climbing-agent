@@ -1037,6 +1037,17 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   fixed gear and style); statements inside the pitch descriptions count (a thread at the
   crux, an old belay to avoid). On one page the proposals held 2 of the 9 sentences he
   confirmed: the protection reader misses pitch-level statements.
+  More rules from the same day, all 20 tuning calibration pages answered:
+  a sentence saying there is no gear in place ("nicht schutz.") is a fixed-gear statement;
+  a quickdraw count is fixed gear only when tied to a pitch ("14 express (für SL1)");
+  a whole-route sentence saying own gear is needed, useless or optional is style, and so
+  were the bare gear lists he was shown (15 pitons to carry; hammer and pitons);
+  "protectable" sentences on a pitch are style; a belay named only by its place counted on
+  every page he was asked (his rule: page by page); gear that marks the start counts as
+  fixed gear, a cord that misleads does not; a sentence about rope drag is not a gear
+  statement; where a pitch is called easy and unprotected both words are kept together.
+  Pitch notes on placing own gear ("(3 friend)") are held in each card's note until the
+  own-gear list (`protection-own-gear`, accepted in chat) is built.
 - **Approach, held-back test on Sonnet, 2026-12-08** (after the two fixes): map points found
   100% on multi-pitch.com (was 80%); quotes inside the section 88.9% there against 90%.
 - Not built yet: `descent-ways` and `approach-ways` (accepted in chat 2026-12-08; gold: he
