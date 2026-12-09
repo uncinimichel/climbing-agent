@@ -1128,6 +1128,22 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   routes, 30% of 27. On Passo Sella the roster names are the French catalogue titles of
   one source ("Première Tour de Sella : Face SSW - Voie Icterus"), which no other site
   uses; the report lists the names the open agent searched under that the app does not.
+- **Search options experiment** (`research/search_options.py`, Michel 2026-12-09: get
+  everything, then a model discards; no mechanical fixing of names). Six routes (three at
+  Tre Cime, three at Passo Sella), five ways of searching on Sonnet, pooled, a judge with
+  no tools kept the pages about the route (240), each way scored against the pool. One
+  run, six routes, one mountain range; no page was read.
+  - share of the pool: the app today 32% (Passo Sella 4 of 57); one open agent 52%; names
+    then four agents by kind of page 61%; one agent per language 57%; three model-written
+    queries on Google 28%; one agent on the survey's sites 19%.
+  - the three agent options overlap (together 68%); 48 of Google's 66 pages were found by
+    nothing else. One open agent + Google + the survey's sites: 83% (Passo Sella 55 of 57)
+    for 3 model calls and 3 Google searches a route. Everything together: 99%.
+  - 41 pages were reported by one agent alone: 26 exist, 14 are on sites the app may not
+    fetch and were not checked, 1 did not answer; none was a dead address.
+  - place survey, six open agents per place by kind of site: 9 new sites at Tre Cime and 2
+    at Passo Sella beside 52 and 24 the leads had, mostly hiking sites. The survey knows the
+    sites; the per-route searches miss their pages.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
