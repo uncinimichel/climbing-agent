@@ -165,8 +165,8 @@ def robots(monkeypatch):
 @pytest.mark.parametrize("url,status", [
     ("https://www.thecrag.com/en/climbing/italy", "allowed"),
     ("https://api.camptocamp.org/routes/1", "allowed"),
-    ("https://27crags.com/crags/x", "blocked"),
-    ("https://www.lezec.cz/", "ask_first"),
+    ("https://www.vertical-life.info/x", "blocked"),
+    ("https://vimeo.com/123", "ask_first"),
     ("https://www.facebook.com/groups/x", "blocked"),
     ("https://open.example/route/1", "allowed"),
     ("https://open.example/admin/x", "blocked"),

@@ -15,8 +15,8 @@ RESULTS = {
            {"title": "Tre Cime parete nord", "url": "https://www.climb-it.example/nord", "snippet": "", "date": None},
            {"title": "Hotel", "url": "https://hotel.example/", "snippet": "", "date": None},
            {"title": "Gruppo FB", "url": "https://www.facebook.com/groups/tc", "snippet": "", "date": None},
-           {"title": "27crags", "url": "https://27crags.com/crags/tre-cime", "snippet": "", "date": None},
-           {"title": "lezec", "url": "https://www.lezec.cz/tre-cime", "snippet": "", "date": None},
+           {"title": "27crags", "url": "https://www.vertical-life.info/crags/tre-cime", "snippet": "", "date": None},
+           {"title": "lezec", "url": "https://vimeo.com/tre-cime", "snippet": "", "date": None},
            {"title": "theCrag area", "url": "https://www.thecrag.com/en/climbing/tre-cime", "snippet": "", "date": None}],
 }
 
@@ -86,8 +86,8 @@ def test_survey_run(offline):
     assert "https://hotel.example/" not in L and r["junk"] == 1
     fb = L["https://www.facebook.com/groups/tc"]
     assert fb["kind"] == "social" and fb["permission"]["status"] == "blocked"
-    assert L["https://27crags.com/crags/tre-cime"]["permission"]["status"] == "blocked"
-    lz = L["https://www.lezec.cz/tre-cime"]
+    assert L["https://www.vertical-life.info/crags/tre-cime"]["permission"]["status"] == "blocked"
+    lz = L["https://vimeo.com/tre-cime"]
     assert lz["permission"]["status"] == "ask_first" and lz["state"] == "parked"
     assert "https://www.thecrag.com/en/climbing/tre-cime" not in L  # merged into the default database
     book = L["Dolomiti di Sesto guida"]
@@ -110,7 +110,7 @@ def test_rerun_keeps_state_and_dedupes(offline):
 def test_state_transitions_and_permission_rules(offline):
     rid = new_research()
     actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
-    site, fb, lz = (by_title(rid, s)["id"] for s in ("climb-it.example/tre-cime", "facebook", "lezec"))
+    site, fb, lz = (by_title(rid, s)["id"] for s in ("climb-it.example/tre-cime", "facebook", "vimeo"))
 
     def go(name, actor, lid, **kw):
         return actions.dispatch(name, actor, research_id=rid, lead_id=lid, **kw)
@@ -131,7 +131,7 @@ def test_state_transitions_and_permission_rules(offline):
         go("leads.approve", AGENT, lz)
     with pytest.raises(PermissionDenied, match="human only"):
         go("leads.approve", AGENT, lz, permission="email from the owner")
-    assert by_title(rid, "lezec")["permission"]["status"] == "ask_first"
+    assert by_title(rid, "vimeo")["permission"]["status"] == "ask_first"
     assert go("leads.reject", AGENT, lz)["lead"]["state"] == "rejected"
     assert go("leads.park", AGENT, lz)["lead"]["state"] == "parked"
     out = go("leads.approve", HUMAN, lz, permission="email from the owner, 2026-12-01", contact="site form",
