@@ -279,6 +279,14 @@ def exa_call(path: str, body: dict) -> tuple[list[dict], float]:
             float((d.get("costDollars") or {}).get("total") or 0))
 
 
+def exa_ready() -> bool:
+    """Whether an index query could run now: a key, and room under today's limit."""
+    if not _env("EXA_API_KEY"):
+        return False
+    spent = sum(1 for e in store.read_jsonl(LEDGER) if e.get("day") == _today() and e.get("backend") == "exa" and not e.get("cached"))
+    return spent + 1 <= EXA_DAILY_LIMIT
+
+
 EXA_DAILY_LIMIT = 600
 
 

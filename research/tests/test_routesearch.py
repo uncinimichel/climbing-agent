@@ -115,3 +115,15 @@ def test_when_the_index_cannot_run_the_route_is_still_searched_on_google_and_sea
     monkeypatch.setattr(rs, "INDEX", good)
     again = actions.dispatch("routesearch.run", AGENT, research_id=rid)["searched"][0]
     assert again["notes"] == [] and len(calls["index"]) == 2 and len(calls["google"]) == 3   # Google not repeated
+
+
+def test_google_queries_drop_repeats_and_other_languages():
+    written = [{"query": '"Njold\'s Saga" Fair Head', "lang": "en"}, {"query": '"Njold\'s Saga"  fair head', "lang": "en"},
+               {"query": '"Njold\'s Saga" Fair Head Kletterroute', "lang": "de"}]
+    got = rs.google_queries(written, ["en"], "Fairhead", 3)
+    assert [g["query"] for g in got] == ['"Njold\'s Saga" Fair Head', '"Njold\'s Saga" Fairhead climbing']
+    assert all(g["lang"] == "en" for g in got)
+
+
+def test_json_reads_a_reply_with_a_comma_before_the_bracket():
+    assert rs._json('here: {"google": [{"query": "a", "lang": "it"},], }', "{") == {"google": [{"query": "a", "lang": "it"}]}

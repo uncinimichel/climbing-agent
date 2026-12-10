@@ -67,7 +67,10 @@ Reply with one JSON object only:
 {{"index": ["{first} searches, each written as the heading or first line of a page about this route, with the route's own name and the peak: vary the route's names, the languages and the kind of page (route description, topo, trip report, forum thread, guide's page, video, guidebook)"],
   "google": [{{"query": "...", "lang": "it"}}, ... exactly {n} queries]}}
 Each Google query puts the route's own name in double quotes, with the peak's name (not in
-quotes) as that language writes it. A listed name may be a catalogue title such as
+quotes) as that language writes it, in one of the languages listed above and no other. When
+the route's own name is one or two everyday words, or the name of a place, a song or a film
+("Kraken", "Girona", "Orange Blossom Special"), add that language's word for climbing
+(climbing, arrampicata, escalade, Klettern, escalada) so the results are about the climb. A listed name may be a catalogue title such as
 "Face SSW - Voie Delenda Carthago (Bruno Bertoldi)": quote only the route's own name inside
 it ("Delenda Carthago"), never the whole title, the face, the word for route or the first
 ascensionist. Do not add a name that is not inside the names given. The {n} queries must
@@ -119,7 +122,11 @@ def _json(text: str, opener: str):
     i, j = text.find(opener), text.rfind(closer)
     if i < 0 or j <= i:
         raise ValueError("no JSON in the model's reply")
-    return json.loads(text[i:j + 1])
+    body = text[i:j + 1]
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:   # a comma before a closing bracket (seen at Ifach 2026-12-10, it stopped the run)
+        return json.loads(re.sub(r",(\s*[\]}])", r"\1", body))
 
 
 def _call(prompt: str) -> str:
@@ -200,6 +207,32 @@ def _judge(base: str, c: dict, rows: list[dict]) -> dict:
     return done
 
 
+CLIMBING = {"en": "climbing", "it": "arrampicata", "fr": "escalade", "de": "Klettern", "es": "escalada"}
+
+
+def google_queries(written: list, languages: list[str], crag: str, n: int) -> list[dict]:
+    """The Google queries to spend: those the model wrote, without repeats and without a
+    language the research does not use; a slot left empty is filled with the first query's
+    quoted name, the crag and the word for climbing. Seen at Fair Head 2026-12-10: the same
+    query run three times for one route, and a German query in an English-only research."""
+    langs = languages or ["en"]
+    out, seen = [], set()
+
+    def add(query: str, lang: str):
+        key = " ".join(query.lower().split())
+        if key and key not in seen and len(out) < n:
+            seen.add(key)
+            out.append({"query": query, "lang": lang})
+    for g in written or []:
+        if isinstance(g, dict) and g.get("query") and (g.get("lang") or langs[0]) in langs:
+            add(str(g["query"]), str(g.get("lang") or langs[0]))
+    quoted = next((m.group(0) for g in written or [] if isinstance(g, dict) for m in [re.search(r'"[^"]+"', str(g.get("query") or ""))] if m), None)
+    if quoted:
+        for lang in langs:
+            add(f"{quoted} {crag} {CLIMBING.get(lang, 'climbing')}", lang)
+    return out
+
+
 def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", budget: float | None = None) -> dict:
     """Run the recipe for one route and store everything. Returns the result document.
     Every search ever stored for the route is pooled, whatever version of the queries wrote
@@ -224,7 +257,7 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
                 notes.append(f"index queries not run: {type(e).__name__}: {e}")
                 index_ok = False
                 break
-    for n, g in enumerate((q.get("google") or [])[:GOOGLE_QUERIES]):
+    for n, g in enumerate(google_queries(q.get("google"), [x.strip() for x in c["languages"].split(",")], crag["name"], GOOGLE_QUERIES)):
         key = f"{base}/google-v{VERSION}-{n}.json"
         if store.exists(key):
             continue
@@ -314,6 +347,7 @@ def plan(actor, research_id, route_ids=None):
     todo = len(pairs) - len(done)
     return {"research_id": research_id, "routes": len(pairs), "already_searched": len(done), "to_search": todo,
             "google_service": google_backend(), "google_queries": todo * GOOGLE_QUERIES,
+            "index_ready": search.exa_ready(),
             "index_cost_first_pass": round(todo * INDEX_COST, 2),
             "index_cost_if_every_route_needs_more_rounds": round(todo * (INDEX_COST + MORE_QUERIES * MORE_COST), 2),
             "note": "more rounds run only for a route whose first pass found %d sites or more" % MORE_AT}
@@ -329,7 +363,7 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
     pairs = [(c, r) for c, r in _routes(rid, route_ids) if not _searched(rid, r["id"])]
     run_id = lineage.start_run(rid, "capture", actor, {"routesearch": True, "max_routes": max_routes, "max_cost": max_cost, "more": more})
     ctx = {"rid": rid, "run": run_id, "actor": actor}
-    out, spent, stopped = [], 0.0, None
+    out, spent, stopped, failed = [], 0.0, None, []
     for crag, route in pairs[:max_routes]:
         if spent + INDEX_COST > max_cost:
             stopped = f"cost limit reached: ${spent:.2f} of ${max_cost:.2f}"
@@ -339,11 +373,14 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
         except search.SearchBudgetError as e:
             stopped = f"search refused: {e}"
             break
+        except Exception as e:   # one route that fails is reported, the routes already searched are not lost
+            failed.append({"route": route["id"], "error": f"{type(e).__name__}: {e}"})
+            continue
         spent += doc["cost_this_run"]
         out.append({"route": route["id"], "pages": len(doc["pages"]), "about_the_route": doc["counts"]["route"],
                     "sites": doc["sites_about_the_route"], "rounds": doc["rounds"], "cost": doc["cost"],
                     "new_leads": _to_leads(actor, rid, route, doc), "notes": doc["notes"]})
-    return {"research_id": rid, "run": run_id, "searched": out, "cost": round(spent, 4), "stopped": stopped,
+    return {"research_id": rid, "run": run_id, "searched": out, "cost": round(spent, 4), "stopped": stopped, "failed": failed,
             "left": max(0, len(pairs) - len(out))}
 
 
