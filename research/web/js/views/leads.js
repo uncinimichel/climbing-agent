@@ -32,7 +32,7 @@ export async function render(ctx) {
     && (!filter.perm || filter.perm === 'unread' || l.permission.status === filter.perm) && (!filter.src || fromSearch(l)));
 
   // Search results tied to a route sit under one collapsible header per route.
-  const collapseAll = leads.filter(l => l.kind === 'search_result').length > MANY;
+  const collapseAll = leads.filter(l => l.route).length > MANY;
   const openRoutes = new Set(), seenRoutes = new Set();
   const routeKey = l => l.route ? `r:${l.route}` : 'none';
   const isOpen = key => { if (!seenRoutes.has(key)) { seenRoutes.add(key); if (!collapseAll) openRoutes.add(key); } return openRoutes.has(key); };
@@ -61,12 +61,12 @@ export async function render(ctx) {
     const out = [];
     for (const [kind] of KINDS) {
       const ls = visible().filter(l => l.kind === kind);
-      if (kind === 'search_result' && tied(ls)) { for (const g of subgroups(ls)) if (isOpen(g.key)) out.push(...g.leads); }
+      if (tied(ls)) { for (const g of subgroups(ls)) if (isOpen(g.key)) out.push(...g.leads); }
       else out.push(...ls);
     }
     return out;
   }
-  { const l0 = leads.find(l => l.id === selId); if (l0?.kind === 'search_result') isOpen(routeKey(l0)), openRoutes.add(routeKey(l0)); }
+  { const l0 = leads.find(l => l.id === selId); if (l0?.route) isOpen(routeKey(l0)), openRoutes.add(routeKey(l0)); }
 
   const WHY = { not_read: ['not read', 'A database the app reads only in a browser, and only when asked.'],
     refused: ['refused', 'The site refused the app\u2019s request.'], blocked: ['blocked', 'The site\u2019s terms or robots file forbid reading it.'] };
@@ -114,7 +114,7 @@ export async function render(ctx) {
       if (!ls.length) continue;
       center.append(h('div', { class: 'lead-group' },
         h('div', { class: 'lg-h' }, h('h2', {}, label), h('span', { class: 'c' }, String(ls.length))),
-        kind === 'search_result' && tied(ls) ? subgroups(ls).map(routeBlock) : ls.map(leadRow)));
+        tied(ls) ? subgroups(ls).map(routeBlock) : ls.map(leadRow)));
     }
     if (!vis.length) center.append(h('div', { class: 'empty' }, h('b', {}, 'No leads match this filter.'), 'Pick another filter, or add a lead on the right.'));
     center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' });
