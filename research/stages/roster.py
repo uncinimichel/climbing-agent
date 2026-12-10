@@ -645,6 +645,34 @@ def _write_native(rid, run, actor, source, capture, rec, counts=None) -> str | N
     return key
 
 
+OUTSIDE_LIMIT = 30
+
+
+def outside_list(found, limit=OUTSIDE_LIMIT) -> list[dict]:
+    """The crags the build trimmed for lying beyond the radius, nearest first, at most `limit`.
+    One entry per (source, name); distance rounded to 0.1 km."""
+    seen = {}
+    for c in found:
+        seen.setdefault((c["source"], c["name"]), c)
+    rows = [{"name": c["name"], "source": c["source"], "distance_km": round(c["distance_km"], 1),
+             "routes": int(c["routes"])} for c in seen.values()]
+    rows.sort(key=lambda c: (c["distance_km"], c["name"], c["source"]))
+    return rows[:limit]
+
+
+def widen_suggestion(outside, step=5) -> dict | None:
+    """Smallest radius (a multiple of `step` km) that takes in the nearest outside crag that has
+    routes, with the outside crags and routes inside that radius. Arithmetic only."""
+    withr = [c for c in outside if c["routes"] > 0]
+    if not withr:
+        return None
+    radius = math.ceil(min(c["distance_km"] for c in withr) / step) * step
+    if radius <= 0:
+        radius = step
+    inside = [c for c in outside if c["distance_km"] <= radius]
+    return {"radius_km": radius, "crags": len(inside), "routes": sum(c["routes"] for c in inside)}
+
+
 class _Roster:
     def __init__(self, brief):
         self.brief = brief
@@ -767,6 +795,7 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
     roster = _Roster(brief)
     lat0, lon0, rad = brief["place"]["lat"], brief["place"]["lon"], brief["radius_km"]
     natives, counts = [], {}
+    outside = []   # crags trimmed for lying beyond the radius: name, source, distance, routes listed
     for source in irun.manifest["sources"]:
         n = counts.setdefault(source, {"status": status.get(source), "captures": 0, "crags": 0,
                                        "routes": 0, "records": 0, "trimmed_crags": 0, "unparsed": 0,
@@ -789,6 +818,9 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                 lat, lon = crag.get("lat"), crag.get("lon")
                 if lat is not None and lon is not None and _haversine_km(lat0, lon0, lat, lon) > rad:
                     n["trimmed_crags"] += 1
+                    outside.append({"name": crag["name"], "source": source,
+                                    "distance_km": _haversine_km(lat0, lon0, lat, lon),
+                                    "routes": len(crag["routes"])})
                     continue
                 roster.crag(crag["name"], lat, lon, {"source": source, "source_id": str(crag["source_id"]),
                                                      "url": crag.get("url"), "capture": capture})
@@ -859,6 +891,11 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                                       derived_from=sorted(set(natives)))
     validate("roster", doc)
     store.write_json(f"{p}/roster.json", doc)
+    every = outside_list(outside, limit=None)   # counts and the suggestion come from all of them, the list keeps the nearest
+    lineage.write_json(f"{p}/roster-outside.json", {"research_id": research_id, "radius_km": rad,
+                                                    "crags_outside": len(every), "routes_outside": sum(c["routes"] for c in every),
+                                                    "suggestion": widen_suggestion(every), "outside": every[:OUTSIDE_LIMIT]},
+                       research_id=research_id, run=run, stage="roster", actor=actor)
     routes = [r for c in doc["crags"] for r in c["routes"]]
     return {"research_id": research_id, "run": run, "ingest_run": ingest_run, "sources": counts,
             "crags": len(doc["crags"]), "routes": len(routes),
@@ -875,6 +912,20 @@ def get(actor, research_id):
             if "kinds" not in r:
                 r["kinds"], r["forms"] = record_kinds(r)
     return {"research_id": research_id, "roster": doc}
+
+
+@action("roster.outside", stage="roster",
+        summary="Crags the last build left out for lying beyond the radius, and the arithmetic of widening it",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}}})
+def outside(actor, research_id):
+    key = f"{_p(research_id)}/roster-outside.json"
+    doc = store.read_json(key) if store.exists(key) else {"radius_km": None, "outside": []}
+    rows = doc.get("outside", [])
+    return {"research_id": research_id, "radius_km": doc.get("radius_km"), "outside": rows,
+            "crags_outside": doc.get("crags_outside", len(rows)),
+            "routes_outside": doc.get("routes_outside", sum(c["routes"] for c in rows)),
+            "suggestion": doc["suggestion"] if "suggestion" in doc else widen_suggestion(rows)}
 
 
 @action("roster.tick", stage="roster", summary="Tick (or untick) roster routes by hand for per-route search",

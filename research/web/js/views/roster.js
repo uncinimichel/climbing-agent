@@ -14,6 +14,9 @@ export async function render({ rid, main }) {
     call('capture.status', { research_id: rid }),
   ]);
   main.className = 'l-wide';
+  // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
+  let outside = null;
+  try { outside = await call('roster.outside', { research_id: rid }); } catch { outside = null; }
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
   main.append(rail('search_budget'), center, side);
@@ -45,6 +48,7 @@ export async function render({ rid, main }) {
         h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))),
           h('a', { class: 'btn-s', href: href(rid, 'names'), style: { textDecoration: 'none' } }, 'Other names and missing routes'),
           h('a', { class: 'btn-s', href: href(rid, 'sources'), style: { textDecoration: 'none' } }, 'Route search results'))),
+      radiusNotice(),
       h('div', { style: { padding: '12px 22px 6px' } }, mapEl),
     );
     for (const c of roster.crags) {
@@ -68,6 +72,39 @@ export async function render({ rid, main }) {
           : null));
     }
     drawMap(mapEl);
+  }
+
+  function radiusNotice() {
+    try {
+      const rows = outside?.outside || [];
+      if (!rows.length) return null;
+      const km = outside.radius_km ?? state.brief?.radius_km;
+      const nr = outside.routes_outside ?? rows.reduce((a, c) => a + c.routes, 0);
+      const nc = outside.crags_outside ?? rows.length;
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const near = rows[0], sg = outside.suggestion;
+      const text = `${plural(nc, 'crag')} with ${plural(nr, 'route')} that the sources returned lie outside the ${km} km circle. The nearest is ${near.name} at ${near.distance_km} km.`
+        + (sg ? ` Widening to ${sg.radius_km} km would include ${plural(sg.crags, 'crag')} and ${plural(sg.routes, 'route')}.` : ' None of them lists any routes.');
+      return h('div', { class: 'radius-notice' },
+        h('p', { class: 'note' }, text),
+        sg ? h('div', { class: 'row' }, h('button', { class: 'btn-s', onclick: () => widen(sg.radius_km) }, `Widen to ${sg.radius_km} km and rebuild`)) : null,
+        h('details', { class: 'box' }, h('summary', {}, nc > rows.length ? `Crags outside the circle (the nearest ${rows.length} of ${nc})` : `Crags outside the circle (${nc})`),
+          h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Crag'), h('th', {}, 'Source'), h('th', { class: 'num' }, 'Distance'), h('th', { class: 'num' }, 'Routes'))),
+            h('tbody', {}, rows.map(c => h('tr', {}, h('td', {}, c.name), h('td', { class: 'muted' }, c.source),
+              h('td', { class: 'num' }, `${c.distance_km} km`), h('td', { class: 'num' }, String(c.routes))))))));
+    } catch { return null; }
+  }
+
+  async function widen(radius) {
+    const ok = await confirmDlg(`Widen the radius to ${radius} km?`,
+      h('p', {}, `The radius changes from ${state.brief?.radius_km} km to ${radius} km and the box is recomputed. Then the roster build starts; you see its plan before it runs.`),
+      `Widen to ${radius} km`);
+    if (!ok) return;
+    try {
+      await call('brief.update', { research_id: rid, radius_km: radius });
+      await refresh();
+    } catch (e) { toast(e.message, true); return; }
+    await startStage(rid, 'roster.build', { onDone: () => go(href(rid, 'roster')) });
   }
 
   function drawMap(el) {

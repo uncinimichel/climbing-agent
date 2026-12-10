@@ -59,6 +59,10 @@
     "human",
     "agent"
   ],
+  "roster.outside": [
+    "human",
+    "agent"
+  ],
   "roster.get": [
     "human",
     "agent"

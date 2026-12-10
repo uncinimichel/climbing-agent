@@ -1,1 +1,8 @@
 /* roster-radius: styles for this screen only; uses the variables of app.css */
+
+.radius-notice{padding:4px 22px 0}
+.radius-notice .note{margin:6px 0}
+.radius-notice .row{margin:6px 0}
+.radius-notice details.box{margin:8px 0 2px;font-size:13px}
+.radius-notice summary{cursor:pointer;color:var(--text-2)}
+.radius-notice .tbl{margin-top:8px}
