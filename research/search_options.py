@@ -348,12 +348,61 @@ def _keyword(c):       # the first five queries matched by words, not by meaning
     return [("search", {"query": q["query"], "numResults": 10, "type": "keyword", "contents": HIGHLIGHTS}) for q in written_queries(c)[:5]]
 
 
+P_ASKED = HEAD + """
+{known}
+{instruction}
+Write {n} web search queries. The listed name may be one catalogue's title: use the names
+climbers use. Do not repeat these earlier queries:
+{ran}
+Reply with one JSON array only: [{{"query": "...", "lang": "it"}}]
+"""
+ASKS = {
+    "o15": (12, 10, "Find the kinds of source ordinary searches miss, two queries for each: guidebooks that describe the route (title, publisher, shop or library page); magazine and alpine-journal articles; videos; forum threads and logbook comments; mountain guides' and schools' offers for the route; topo drawings and PDF route sheets."),
+    "o16": (12, 10, "Write the queries in languages not used so far, two each, as a climber writing in that language would, with the peak's name as that language writes it: French, Spanish, Slovenian, Czech, Polish, Dutch."),
+    "o17": (8, 10, "The search engine matches meaning, not words: write each query as the opening line of the page you want to find, in the page's own language, for example the first sentence of a trip report, the heading of a route sheet, the caption of a topo, the title of a forum thread. Vary language and kind of page."),
+    "o18": (10, 10, "Many pages are already found (titles below). Write queries for what is still missing: names, spellings and sites the titles reveal that no query used; reports by year; the route combined with neighbouring routes or the descent; anything a thorough librarian would still try."),
+}
+
+
+def _asked(opt: str):
+    n, results, instruction = ASKS[opt]
+
+    def bodies(c):
+        def write():
+            kept = kept_so_far(c, EXA_OPTS) if opt == "o18" else []
+            known = ("Found so far:\n" + "\n".join(f"- {p['title'][:80]} [{search.domain_of(p['url'])}]" for p in kept[:120])) if kept else ""
+            ran = [q["query"] for q in written_queries(c)]
+            for k in store.list_keys(f"{OUT}/{_slug(c['route'])}"):
+                if "/queries-" in k:
+                    ran += [q["query"] for q in store.read_json(k).get("queries") or []]
+            text = (CALL or agents.claude_call)(P_ASKED.format(n=n, instruction=instruction, known=known, ran="\n".join(f"- {q}" for q in ran), **c), SMALL, [])
+            return {"queries": [q for q in _json(text, "[") if isinstance(q, dict) and q.get("query")][:n]}
+        qs = _once(f"{OUT}/{_slug(c['route'])}/queries-{opt}.json", write).get("queries") or []
+        return [("search", {"query": q["query"], "numResults": results, "contents": HIGHLIGHTS}) for q in qs]
+    return bodies
+
+
+def _hundred(c):       # the first query alone, 100 results
+    return [("search", {"query": written_queries(c)[0]["query"], "numResults": 100, "contents": HIGHLIGHTS})]
+
+
+EXA_OPTS = ("o9", "o10", "o11", "o12", "o13", "o14", "o15", "o16", "o17")
 o10, o11, o12, o13, o14 = (_exa_option("o10", _deep), _exa_option("o11", _round2), _exa_option("o12", _similar),
                            _exa_option("o13", _sites), _exa_option("o14", _keyword))
-OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9,
-           "o10": o10, "o11": o11, "o12": o12, "o13": o13, "o14": o14}
+def _from_file(opt: str):
+    """Pages a research agent wrote to disk for this route (sites' own search, books and
+    media, links followed): pooled and judged like any other option, never run from here."""
+    return lambda c: [store.read_json(f"{OUT}/{_slug(c['route'])}/{opt}.json")] if store.exists(f"{OUT}/{_slug(c['route'])}/{opt}.json") else []
+
+
+OPTIONS = {"a1": _from_file("a1"), "a2": _from_file("a2"), "a3": _from_file("a3"),
+           "o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9,
+           "o10": o10, "o11": o11, "o12": o12, "o13": o13, "o14": o14,
+           "o15": _exa_option("o15", _asked("o15")), "o16": _exa_option("o16", _asked("o16")),
+           "o17": _exa_option("o17", _asked("o17")), "o19": _exa_option("o19", _hundred),
+           "o18": _exa_option("o18", _asked("o18"))}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o5": "the app today (leads and stored searches)"}
+          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o15": "queries for books, magazines, video, forums, guides, PDFs", "o16": "queries in six more languages", "o17": "queries written as the page's opening line", "o18": "a third round after seeing everything", "o19": "one query, 100 results", "a1": "sites' own search (agent)", "a2": "books, video, media channels (agent)", "a3": "links followed from found pages (agent)", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:
