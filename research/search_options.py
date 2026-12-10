@@ -262,9 +262,98 @@ o7, o8, o9 = _fixed("o7", "serper"), _fixed("o8", "tavily"), _fixed("o9", "exa")
 FIXED = {"o7": "serper", "o8": "tavily", "o9": "exa"}
 
 
-OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9}
+# --- refining the deployable search (Michel, 2026-12-10: "refine until we max out") --------
+# Each lever is its own option so its gain and its cost can be read apart. All on Exa.
+
+HIGHLIGHTS = {"highlights": {"numSentences": 1, "highlightsPerUrl": 1}}
+P_ROUND2 = HEAD + """
+A first round of searches ran these queries:
+{ran}
+
+and found pages with these titles (site in brackets):
+{found}
+
+Write {n} new queries that will return pages the first round did NOT find. Use what the
+titles show: other names and spellings the route goes by, the peak's other names, sites and
+kinds of page that are missing (trip reports, blogs, forums, logbooks, club pages, PDFs,
+videos, guide offers), and languages not yet used (French, Spanish, Slovenian, Czech,
+Polish, Dutch where climbers of that area write in them). Do not repeat a first-round query.
+Reply with one JSON array only: [{{"query": "...", "lang": "de"}}]
+"""
+
+
+def _exa_option(opt: str, bodies_of):
+    def option(c: dict) -> list[dict]:
+        def make():
+            pages, ran, cost, errors = [], [], 0.0, []
+            for path, body in bodies_of(c):
+                try:
+                    res, usd = search.exa_call(path, body)
+                except search.SearchBudgetError:
+                    raise
+                except Exception as e:
+                    errors.append(f"{body.get('query') or body.get('url')}: {e}"[:200])
+                    continue
+                ran.append(body.get("query") or body.get("url"))
+                cost += usd
+                pages += res
+            return {"calls": 0, "google_searches": len(ran), "queries": ran, "names_searched": [], "errors": errors, "cost": round(cost, 4), "pages": pages}
+        return [_once(f"{OUT}/{_slug(c['route'])}/{opt}.json", make)]
+    return option
+
+
+def kept_so_far(c: dict, by: tuple) -> list[dict]:
+    """Pages of the given options that the judge kept as about the route (judging first what
+    is not judged yet): what a second step may build on."""
+    pages = pool(c, by)
+    rows = [p for p in pages.values() if p["by"] != ["o5"]]
+    judge(c, rows, [c["name"]])
+    v = store.read_json(f"{OUT}/{_slug(c['route'])}/verdicts.json")
+    return [p for p in rows if v.get(p["key"]) == "route"]
+
+
+def _deep(c):          # the same ten queries, 25 results each, with a line of the page as snippet
+    return [("search", {"query": q["query"], "numResults": 25, "contents": HIGHLIGHTS}) for q in written_queries(c)]
+
+
+def _round2(c):        # a second set of queries written after seeing what the first found
+    def write():
+        kept = kept_so_far(c, ("o9",))
+        found = "\n".join(f"- {p['title'][:90]} [{search.domain_of(p['url'])}]" for p in kept[:60]) or "(nothing)"
+        ran = "\n".join(f"- {q['query']}" for q in written_queries(c))
+        text = (CALL or agents.claude_call)(P_ROUND2.format(n=QUERIES, ran=ran, found=found, **c), SMALL, [])
+        return {"queries": [q for q in _json(text, "[") if isinstance(q, dict) and q.get("query")][:QUERIES]}
+    qs = _once(f"{OUT}/{_slug(c['route'])}/queries-round2.json", write).get("queries") or []
+    return [("search", {"query": q["query"], "numResults": 10, "contents": HIGHLIGHTS}) for q in qs]
+
+
+def _similar(c):       # pages like the ones already found, one per site, up to eight
+    seen, out = set(), []
+    for p in kept_so_far(c, ("o9",)):
+        d = search.domain_of(p["url"])
+        if d not in seen and len(out) < 8:
+            seen.add(d)
+            out.append(("findSimilar", {"url": p["url"], "numResults": 10, "contents": HIGHLIGHTS}))
+    return out
+
+
+def _sites(c):         # the first two queries again, limited to the sites the place survey kept
+    leads = store.read_json(f"{ids.research_prefix(c['rid'])}/leads.json")["leads"]
+    sites = list(dict.fromkeys(search.domain_of(l["url"]) for l in leads if l.get("url") and l.get("kind") not in ("social", "book_to_buy")))[:60]
+    return [("search", {"query": q["query"], "numResults": 25, "includeDomains": sites[i:i + 30], "contents": HIGHLIGHTS})
+            for q in written_queries(c)[:2] for i in range(0, len(sites), 30)]
+
+
+def _keyword(c):       # the first five queries matched by words, not by meaning
+    return [("search", {"query": q["query"], "numResults": 10, "type": "keyword", "contents": HIGHLIGHTS}) for q in written_queries(c)[:5]]
+
+
+o10, o11, o12, o13, o14 = (_exa_option("o10", _deep), _exa_option("o11", _round2), _exa_option("o12", _similar),
+                           _exa_option("o13", _sites), _exa_option("o14", _keyword))
+OPTIONS = {"o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9,
+           "o10": o10, "o11": o11, "o12": o12, "o13": o13, "o14": o14}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o5": "the app today (leads and stored searches)"}
+          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:
@@ -290,7 +379,7 @@ def pool(c: dict, options) -> dict:
     for opt in (*options, "o5"):
         for key in store.list_keys(f"{OUT}/{_slug(c['route'])}"):
             name = key.rsplit("/", 1)[-1]
-            if not name.startswith(opt) or name == "o2-names.json" or not name.endswith(".json"):
+            if name.split(".")[0].split("-")[0] != opt or name == "o2-names.json" or not name.endswith(".json"):
                 continue
             for p in store.read_json(key).get("pages") or []:
                 k = sc.key_of(p["url"])
@@ -343,9 +432,11 @@ def run_route(rid: str, route_id: str, options) -> dict:
     spent = {}
     for k in store.list_keys(f"{OUT}/{_slug(route_id)}"):
         n = k.rsplit("/", 1)[-1]
-        if n[:2] in OPTIONS and n.endswith(".json"):
+        o = n.split(".")[0].split("-")[0]
+        if o in OPTIONS and n.endswith(".json"):
             d = store.read_json(k)
-            s = spent.setdefault(n[:2], {"calls": 0, "searches": 0, "failed": 0})
+            s = spent.setdefault(o, {"calls": 0, "searches": 0, "failed": 0, "cost": 0.0})
+            s["cost"] = round(s["cost"] + (d.get("cost") or 0), 4)
             s["calls"] += d.get("calls") or 0
             s["searches"] += d.get("google_searches") or len(d.get("queries") or []) or (2 if n == "o2-names.json" else 0)
             s["failed"] += 1 if d.get("error") else 0

@@ -250,6 +250,29 @@ def exa_backend(query: str, lang: str, num: int):
                          lambda k: {"x-api-key": k}, "results", "text")
 
 
+def exa_call(path: str, body: dict) -> tuple[list[dict], float]:
+    """One call to Exa (search or findSimilar) with any of its options; returns the results
+    and what Exa says the call cost. Counted in the ledger by the caller."""
+    key = _env("EXA_API_KEY")
+    if not key:
+        raise SearchBudgetError("EXA_API_KEY not found in the repo-root .env")
+    spent = sum(1 for e in store.read_jsonl(LEDGER) if e.get("day") == _today() and e.get("backend") == "exa" and not e.get("cached"))
+    if spent + 1 > EXA_DAILY_LIMIT:
+        raise SearchBudgetError(f"daily exa limit reached: {EXA_DAILY_LIMIT} (research.search.EXA_DAILY_LIMIT)")
+    try:
+        d = json.loads(HTTP_POST(f"https://api.exa.ai/{path}", body, {"x-api-key": key}))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"exa HTTP {e.code}") from None
+    store.append_jsonl(LEDGER, {"at": lineage.now(), "day": _today(), "backend": "exa", "query": body.get("query") or body.get("url"),
+                                "path": path, "cached": False, "results": len(d.get("results") or []),
+                                "cost": (d.get("costDollars") or {}).get("total")})
+    return ([{"title": r.get("title") or "", "url": r["url"], "snippet": str(r.get("text") or r.get("summary") or " ".join(r.get("highlights") or []))[:300]}
+             for r in d.get("results") or [] if r.get("url")], float((d.get("costDollars") or {}).get("total") or 0))
+
+
+EXA_DAILY_LIMIT = 600
+
+
 def ready(backend: str) -> bool:
     return bool(_env({"serper": "SERPER_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY", "serpapi": "SERPAPI_KEY"}[backend]))
 

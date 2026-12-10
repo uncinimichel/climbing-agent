@@ -1155,6 +1155,15 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   judged on title and address only; the new pages were judged by Haiku, the older ones by
   Sonnet; nobody has read a sample. Serper (Google results) and Tavily are wired in but
   have no key yet and have never been called.
+- **Refining the deployable search** (2026-12-10, options o10-o14, all on Exa, six routes;
+  the pool of pages judged about the routes grew again, 387 to 553, so it is not a ceiling):
+  the ten queries alone 211; with 25 results a query 312 (+101, the largest gain, $0.22 a
+  route); ten more queries written after seeing round one 349 (+37); pages similar to those
+  found 364 (+15); two queries limited to the survey's sites 388 (+24); five queries matched
+  by words 400 (+12). All of it: 400 of 553 for about $0.49 a route; with one open agent
+  485, with three Google queries 501. Two-search estimate of every page that exists for
+  these six routes (Exa against the Claude search and Google, assuming they are
+  independent): about 1090. Judged by Haiku on title, address and one line; not read.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
