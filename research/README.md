@@ -1164,6 +1164,26 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   485, with three Google queries 501. Two-search estimate of every page that exists for
   these six routes (Exa against the Claude search and Google, assuming they are
   independent): about 1090. Judged by Haiku on title, address and one line; not read.
+- **More search experiments** (2026-12-10; six routes; pool of pages judged about them now 896):
+  - On Exa, best value first: pages similar to those found; queries written as the page's
+    opening line; one query with 100 results; a third round written after seeing what was
+    found. Those four: 403 pages for about $0.25 a route. Queries in six more languages and
+    queries for books, magazines and video each found many pages but few new ones.
+  - The snippet judge holds: of 160 kept pages read in full by Sonnet, the 80 found only by
+    Exa were 74 about the route, 3 mentions, 3 not; the 40 found only by agents or Google
+    were 27, 3, 4, and 6 without text.
+  - Research agents: sites' own search 74 pages (49 new; Camptocamp's public API best, under
+    its own names only); following links from found pages about 8 new documents from 128
+    fetched, mostly topo PDFs on small sites, a second hop nothing; YouTube result pages 27
+    videos, Open Library full text and the German national library catalogue give books for
+    the famous routes only, no magazine archive could be searched without a browser.
+  - Place-level harvest (`search_options harvest`): ten place queries with 100 results each,
+    Haiku assigns each page to a route. About $0.95 a place for 880 pages: it returned only
+    about a tenth of the pages the per-route searches found for the six routes, but named 60
+    to 68 routes that are not in the route list. It is a way to find routes and their
+    names, not a replacement for searching each route.
+  - For these two places the route list came from Camptocamp and OpenStreetMap only; UKC and
+    theCrag are read only when asked and were not.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the

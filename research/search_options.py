@@ -658,6 +658,71 @@ def place_report() -> str:
     store.write_bytes(f"{OUT}/place-report.md", text.encode())
     return text
 
+# --- place-level harvest: every route page of a place in one pass ------------------------
+# Michel, 2026-12-10: the place survey should also bring back route pages. A few place-level
+# queries with 100 results each, then a small model says which route each page is about
+# (a route of the list, a route not in the list, the peak in general, or nothing).
+
+P_HARVEST_Q = """You are collecting every web page about rock climbs at one place.
+
+Place: {place} ({region}, {country})
+Its peaks and crags: {crags}
+
+Write {n} web search queries that between them return the most different pages about climbing
+routes here: route descriptions, topos, trip reports, logbooks, forum threads, guide and club
+pages, guidebooks, videos. Name the peaks as each language writes them. Spread the queries
+over the peaks, the languages climbers of the area write in ({languages}, and French), and
+the kinds of page. The search engine matches meaning: a query may be written as the heading
+or first line of the page wanted. Reply with one JSON array only: [{{"query": "...", "lang": "it"}}]
+"""
+P_ASSIGN = """Search results from a search for climbing pages at {place}. For each, say which climbing
+route it is about, from its title, address and line of text. Do not guess beyond them.
+
+Routes already listed for this place (peak: routes):
+{routes}
+
+For each result give "route": the listed route's name exactly as written above; or
+"new: <route name> (<peak>)" when it is about a climbing route here that is not listed;
+or "area" when it is about a peak, the place or several routes; or "other" when it is not
+about climbing here. Reply with one JSON array only, one entry per result, in order:
+[{{"n": 1, "route": "..."}}]
+
+{rows}
+"""
+HARVEST_QUERIES = 10
+
+
+def harvest(rid: str) -> dict:
+    c = place_ctx(rid)
+    base = f"{OUT}/harvest--{rid.rsplit('/', 1)[-1]}"
+    qs = _once(f"{base}/queries.json", lambda: {"queries": [q for q in _json((CALL or agents.claude_call)(
+        P_HARVEST_Q.format(n=HARVEST_QUERIES, **c), SMALL, []), "[") if isinstance(q, dict) and q.get("query")][:HARVEST_QUERIES]})["queries"]
+    pages, cost = {}, 0.0
+    for i, q in enumerate(qs):
+        doc = _once(f"{base}/q{i}.json", lambda q=q: dict(zip(("pages", "cost"), search.exa_call(
+            "search", {"query": q["query"], "numResults": 100, "contents": HIGHLIGHTS}))))
+        cost += doc.get("cost") or 0
+        for p in doc.get("pages") or []:
+            pages.setdefault(sc.key_of(p["url"]), {**p, "key": sc.key_of(p["url"])})
+    crags = store.read_json(f"{ids.research_prefix(rid)}/roster.json")["crags"]
+    listing = "\n".join(f"{cr['name']}: " + "; ".join(r["name"] for r in cr.get("routes") or []) for cr in crags if cr.get("routes"))
+    key = f"{base}/assigned.json"
+    done = store.read_json(key) if store.exists(key) else {}
+    todo = [p for p in pages.values() if p["key"] not in done]
+
+    def one(chunk):
+        rows = "\n".join(f"{n}. {p['title'][:110]} | {p['url']} | {p['snippet'][:160]}" for n, p in enumerate(chunk, 1))
+        got = _json((CALL or agents.claude_call)(P_ASSIGN.format(place=c["place"], routes=listing, rows=rows), SMALL, []), "[")
+        return {chunk[v["n"] - 1]["key"]: str(v.get("route") or "") for v in got if isinstance(v, dict) and isinstance(v.get("n"), int) and 1 <= v["n"] <= len(chunk)}
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for got in ex.map(one, [todo[i:i + 40] for i in range(0, len(todo), 40)]):
+            done.update(got)
+            store.write_json(key, done)
+    doc = {"research_id": rid, "queries": [q["query"] for q in qs], "cost": round(cost, 4),
+           "pages": [{**p, "route": done.get(p["key"])} for p in pages.values()]}
+    store.write_json(f"{base}/harvest.json", doc)
+    return doc
+
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -678,6 +743,11 @@ def main(argv=None) -> int:
                     print(r, len(fut.result()["pages"]), "pages judged", flush=True)
                 except Exception as e:
                     print(r, "FAILED", type(e).__name__, str(e)[:200], flush=True)
+    if argv and argv[0] == "harvest":
+        for rid in ROUTES:
+            d = harvest(rid)
+            print(rid, len(d["pages"]), "pages, $", d["cost"])
+        return 0
     if argv and argv[0] == "places":
         with ThreadPoolExecutor(2) as ex:
             list(ex.map(run_place, ROUTES))
