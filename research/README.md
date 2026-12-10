@@ -1241,6 +1241,20 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   with the robots result kept in the basis. Platforms that need a login stay blocked in the
   table. `leads.recheck_permissions` looks stored leads up again (Tre Cime 40 changed, Passo
   Sella 17).
+- **Serper, and savings read from the search services' own pages** (2026-12-10; report in
+  `research-data/_reviews/2026-12-10-search-api-docs-savings.md`):
+  - Serper is keyed and works. A free account refuses more than ten results for a query
+    with quoted words, so it is capped at ten. Three Google queries a route added 3 or 4
+    sites on each of four Passo Sella routes.
+  - The first Google queries quoted the whole catalogue title and returned almost nothing;
+    the query writer now quotes only the route's own name inside it.
+  - Exa charges by the result ($0.001 each past ten) and has a cheaper search type. Ten
+    10-result queries on it cost $0.04 and found as many sites as one 100-result query at
+    $0.09 (two routes on the cheap type: 44 against 39 and 15 against 16; six routes on the
+    usual type: 164 against 152). The route search's first pass now does that.
+  - A 100-result query that leaves out every site already found gave 15 new sites on Via
+    Comici and none on Diedro Glück: a candidate for the extra round, tried on two routes only.
+  - Exa's free monthly credit ($10) is used up for December.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the

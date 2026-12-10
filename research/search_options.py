@@ -17,6 +17,8 @@ disk is not made again.
 """
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import json
 import re
 import sys
@@ -400,6 +402,19 @@ def _hundred(c):       # the first query alone, 100 results
     return [("search", {"query": written_queries(c)[0]["query"], "numResults": 100, "contents": HIGHLIGHTS})]
 
 
+def _lite(c):          # the same ten queries, ten results each, on Exa's cheapest search type
+    return [("search", {"query": q["query"], "numResults": 10, "type": "lite", "contents": HIGHLIGHTS}) for q in written_queries(c)]
+
+
+def _hundred_lite(c):  # the first query, 100 results, on the cheapest type
+    return [("search", {"query": written_queries(c)[0]["query"], "numResults": 100, "type": "lite", "contents": HIGHLIGHTS})]
+
+
+def _new_sites(c):     # the first query again, 100 results, leaving out every site already found
+    seen = sorted({urlparse(p["url"]).hostname for p in pool(c, ("o19", "o9", "o17", "o18")).values() if urlparse(p["url"]).hostname})[:1200]
+    return [("search", {"query": written_queries(c)[0]["query"], "numResults": 100, "excludeDomains": seen, "contents": HIGHLIGHTS})]
+
+
 EXA_OPTS = ("o9", "o10", "o11", "o12", "o13", "o14", "o15", "o16", "o17")
 o10, o11, o12, o13, o14 = (_exa_option("o10", _deep), _exa_option("o11", _round2), _exa_option("o12", _similar),
                            _exa_option("o13", _sites), _exa_option("o14", _keyword))
@@ -413,10 +428,10 @@ OPTIONS = {"a1": _from_file("a1"), "a2": _from_file("a2"), "a3": _from_file("a3"
            "o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9,
            "o10": o10, "o11": o11, "o12": o12, "o13": o13, "o14": o14,
            "o15": _exa_option("o15", _asked("o15")), "o16": _exa_option("o16", _asked("o16")),
-           "o17": _exa_option("o17", _asked("o17")), "o19": _exa_option("o19", _hundred),
+           "o17": _exa_option("o17", _asked("o17")), "o19": _exa_option("o19", _hundred), "o20": _exa_option("o20", _lite), "o21": _exa_option("o21", _hundred_lite), "o22": _exa_option("o22", _new_sites),
            "o18": _exa_option("o18", _asked("o18"))}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o15": "queries for books, magazines, video, forums, guides, PDFs", "o16": "queries in six more languages", "o17": "queries written as the page's opening line", "o18": "a third round after seeing everything", "o19": "one query, 100 results", "a1": "sites' own search (agent)", "a2": "books, video, media channels (agent)", "a3": "links followed from found pages (agent)", "a4": "the ddgs library (DuckDuckGo result pages)", "a5": "sites' own sitemaps (agent)", "a6": "place queries limited to each site the app cannot read (Exa)", "o5": "the app today (leads and stored searches)"}
+          "o20": "the ten queries on Exa's cheapest type, 10 results", "o21": "one query, 100 results, cheapest type", "o22": "one query, 100 results, leaving out sites already found", "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o15": "queries for books, magazines, video, forums, guides, PDFs", "o16": "queries in six more languages", "o17": "queries written as the page's opening line", "o18": "a third round after seeing everything", "o19": "one query, 100 results", "a1": "sites' own search (agent)", "a2": "books, video, media channels (agent)", "a3": "links followed from found pages (agent)", "a4": "the ddgs library (DuckDuckGo result pages)", "a5": "sites' own sitemaps (agent)", "a6": "place queries limited to each site the app cannot read (Exa)", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:

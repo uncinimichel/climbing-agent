@@ -30,7 +30,7 @@ def place(monkeypatch):
         calls["model"].append(prompt)
         if prompt.startswith("Write web searches"):
             assert "Via Delenda Carthago" in prompt and "Erster Sellaturm" in prompt
-            return json.dumps({"index": "Delenda Carthago, Prima Torre del Sella: relazione",
+            return json.dumps({"index": ["Delenda Carthago, Prima Torre del Sella: relazione", "Delenda Carthago Sellaturm Topo"],
                                "google": [{"query": '"Delenda Carthago" Sella', "lang": "it"}, {"query": '"Delenda Carthago" Sellaturm', "lang": "de"},
                                           {"query": '"Via Delenda Carthago" Torre', "lang": "it"}]})
         if prompt.startswith("Pages found so far"):
@@ -63,7 +63,7 @@ def test_first_pass_keeps_everything_and_only_route_pages_become_leads(place):
     out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
     s = out["searched"][0]
     assert (s["pages"], s["about_the_route"], s["sites"], s["rounds"], s["new_leads"]) == (4, 2, 2, 1, 2)
-    assert calls["index"] == [("Delenda Carthago, Prima Torre del Sella: relazione", 100)] and len(calls["google"]) == 3
+    assert calls["index"] == [("Delenda Carthago, Prima Torre del Sella: relazione", 10), ("Delenda Carthago Sellaturm Topo", 10)] and len(calls["google"]) == 3
     doc = actions.dispatch("routesearch.get", AGENT, research_id=rid, route_id="prima-torre/voie-delenda")
     by = {p["url"]: p for p in doc["pages"]}
     assert by["https://b.example/sella"]["verdict"] == "mentions" and by["https://c.example/hotel"]["verdict"] == "other"
@@ -85,7 +85,7 @@ def test_more_rounds_only_when_the_first_pass_found_many_sites(place, monkeypatc
     rid, calls = place
     monkeypatch.setattr(rs, "MORE_AT", 2)
     out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
-    assert out["searched"][0]["rounds"] == 2 and calls["index"][1] == ("Delenda Carthago trip report", 25)
+    assert out["searched"][0]["rounds"] == 2 and calls["index"][2] == ("Delenda Carthago trip report", 25)
 
 
 def test_no_google_service_is_said_not_hidden(place, monkeypatch):
@@ -100,4 +100,4 @@ def test_more_rounds_do_not_run_past_the_cost_limit(place, monkeypatch):
     monkeypatch.setattr(rs, "MORE_AT", 2)
     out = actions.dispatch("routesearch.run", AGENT, research_id=rid, max_cost=0.2)
     s = out["searched"][0]
-    assert s["rounds"] == 1 and "cost limit" in s["notes"][0] and len(calls["index"]) == 1
+    assert s["rounds"] == 1 and "cost limit" in s["notes"][0] and len(calls["index"]) == 2
