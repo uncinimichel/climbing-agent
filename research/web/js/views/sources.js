@@ -64,7 +64,8 @@ export async function render(ctx) {
         h('div', { class: 'src-limits' },
           h('label', { class: 'field' }, 'Most routes in this run', maxRoutes),
           h('label', { class: 'field' }, 'Most to spend on the index ($)', maxCost)),
-        est, h('p', { class: 'muted' }, pl.note || '')),
+        est, pl.index_ready === false ? h('p', { class: 'note' }, 'The index cannot run now (no key, or its daily limit is reached): only the Google queries will run, and these routes are searched on the index later.') : null,
+        h('p', { class: 'muted' }, pl.note || '')),
       'Search', { ready: () => parseInt(maxRoutes.value, 10) >= 1 && parseFloat(maxCost.value) >= 0 });
     if (!ok) return;
     running = true; drawCenter(); drawSide();
@@ -73,6 +74,8 @@ export async function render(ctx) {
         max_routes: Math.max(1, parseInt(maxRoutes.value, 10) || 1), max_cost: Math.max(0, parseFloat(maxCost.value) || 0), more: 'auto' });
       toast(`Searched ${plural(r.searched.length, 'route')}, spent ${money(r.cost)}${r.left ? `; ${r.left} left` : ''}.`);
       if (r.stopped) toast('Stopped: ' + r.stopped, true);
+      for (const f of r.failed || []) toast(`Could not search ${f.route}: ${f.error}`, true);
+      if (r.waiting_for_the_index) toast(`${plural(r.waiting_for_the_index, 'route')} left as they are: only the index is missing and it cannot run now.`);
       for (const s of r.searched) for (const n of s.notes || []) toast(n, true);
     } catch (e) { toast(e.message, true); }
     running = false;

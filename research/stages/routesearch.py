@@ -295,6 +295,8 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
         r["site"] = site_of(r["url"])
         # whether the app may and can read the site itself: looked up only for pages kept
         r["permission"] = search.site_permission(r["url"]).get("status") if r["verdict"] == "route" else None
+    if not any(r["verdict"] == "route" for r in rows):   # seen at Ifach: "El Navigante" (it is El Navegante) found nothing, silently
+        notes.append("no page about the route under the names searched: the name may be misspelt or written another way on the web (see the names screen)")
     total = round(sum(d.get("cost") or 0 for d in stored()), 4)
     doc = {"research_id": rid, "version": VERSION, "route": route["id"], "name": route["name"], "names_searched": [route["name"], *(route.get("other_names") or [])],
            "at": lineage.now(), "complete": index_ok, "rounds": 2 if store.exists(mk) else 1, "cost": total, "cost_this_run": round(cost, 4), "notes": notes,
@@ -324,6 +326,11 @@ def _searched(rid: str, route_id: str) -> bool:
         return False
     d = store.read_json(k)
     return d.get("version") == VERSION and d.get("complete", True)
+
+
+def _google_done(rid: str, route_id: str) -> bool:
+    k = f"{_base(rid, route_id)}/result.json"
+    return store.exists(k) and store.read_json(k).get("version") == VERSION
 
 
 def _routes(rid: str, route_ids: list[str] | None) -> list[tuple[dict, dict]]:
@@ -361,6 +368,10 @@ def plan(actor, research_id, route_ids=None):
 def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="auto"):
     rid = research_id
     pairs = [(c, r) for c, r in _routes(rid, route_ids) if not _searched(rid, r["id"])]
+    waiting = []
+    if not route_ids and not search.exa_ready():   # the index cannot run now: a route whose Google pass is stored has nothing to gain from another go
+        waiting = [r["id"] for _, r in pairs if _google_done(rid, r["id"])]
+        pairs = [(c, r) for c, r in pairs if r["id"] not in waiting]
     run_id = lineage.start_run(rid, "capture", actor, {"routesearch": True, "max_routes": max_routes, "max_cost": max_cost, "more": more})
     ctx = {"rid": rid, "run": run_id, "actor": actor}
     out, spent, stopped, failed = [], 0.0, None, []
@@ -381,6 +392,7 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
                     "sites": doc["sites_about_the_route"], "rounds": doc["rounds"], "cost": doc["cost"],
                     "new_leads": _to_leads(actor, rid, route, doc), "notes": doc["notes"]})
     return {"research_id": rid, "run": run_id, "searched": out, "cost": round(spent, 4), "stopped": stopped, "failed": failed,
+            "waiting_for_the_index": len(waiting),
             "left": max(0, len(pairs) - len(out))}
 
 
