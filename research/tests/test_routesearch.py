@@ -127,3 +127,25 @@ def test_google_queries_drop_repeats_and_other_languages():
 
 def test_json_reads_a_reply_with_a_comma_before_the_bracket():
     assert rs._json('here: {"google": [{"query": "a", "lang": "it"},], }', "{") == {"google": [{"query": "a", "lang": "it"}]}
+
+
+def test_a_route_with_no_page_of_its_own_gets_the_pages_that_list_it_as_leads_of_the_place(place, monkeypatch):
+    rid, _ = place
+    crag_page = {"url": "https://ukc.example/crag", "title": "Prima Torre del Sella - logbook", "snippet": "Delenda Carthago, 6b. Trenker, IV."}
+    monkeypatch.setattr(rs, "INDEX", lambda q, n: ([crag_page, {"url": "https://x.example/sella", "title": "Sella pass hotels", "snippet": "sella"}], 0.01))
+    monkeypatch.setattr(rs, "GOOGLE", lambda *a: [crag_page])
+
+    def model(prompt, model_name, tools):   # the judge: nothing is about the route, both pages only mention the place
+        if prompt.startswith("Write web searches"):
+            return json.dumps({"index": ["Delenda Carthago Sella"], "google": [{"query": '"Delenda Carthago" Sella', "lang": "it"}]})
+        rows = [l for l in prompt.splitlines() if l[:1].isdigit() and ". " in l[:5]]
+        return json.dumps([{"n": i, "v": "mentions"} for i, _ in enumerate(rows, 1)])
+    monkeypatch.setattr(rs, "CALL", model)
+    out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    assert out["searched"][0]["about_the_route"] == 0
+    assert out["listings"] == {"research_id": rid, "pages": 1, "routes_listed": 1, "new_leads": 1}   # the hotel page does not write the name
+    lead = next(l for l in store.read_json(f"research/{rid}/leads.json")["leads"] if l.get("url") == "https://ukc.example/crag")
+    assert lead.get("route") is None and lead["found_via"]["template"] == "routesearch-listing"   # a lead of the place, not of the route
+    assert "Face SSW - Voie Delenda Carthago" in lead["notes"]
+    row = actions.dispatch("routesearch.list", AGENT, research_id=rid)["routes"][0]
+    assert [x["url"] for x in row["listed_on"]] == ["https://ukc.example/crag"]

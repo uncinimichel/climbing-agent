@@ -391,7 +391,11 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
         out.append({"route": route["id"], "pages": len(doc["pages"]), "about_the_route": doc["counts"]["route"],
                     "sites": doc["sites_about_the_route"], "rounds": doc["rounds"], "cost": doc["cost"],
                     "new_leads": _to_leads(actor, rid, route, doc), "notes": doc["notes"]})
-    return {"research_id": rid, "run": run_id, "searched": out, "cost": round(spent, 4), "stopped": stopped, "failed": failed,
+    try:   # routes with no page of their own: the pages that list them become leads of the place
+        listed = listings(actor, rid) if out else None
+    except Exception as e:
+        listed = {"error": f"{type(e).__name__}: {e}"}
+    return {"research_id": rid, "run": run_id, "searched": out, "listings": listed, "cost": round(spent, 4), "stopped": stopped, "failed": failed,
             "waiting_for_the_index": len(waiting),
             "left": max(0, len(pairs) - len(out))}
 
@@ -406,14 +410,70 @@ def get(actor, research_id, route_id):
     return store.read_json(k)
 
 
+def listing_pages(rid: str) -> dict:
+    """Pages that list routes which have no page of their own. Some routes exist on the web
+    only as a line inside a crag's page (Kraken and Orange Blossom Special at Fair Head,
+    2026-12-10: nothing of their own even on a search limited to the climbing databases).
+    For every searched route with no page judged about it, the pages judged to mention it
+    whose title or line of text writes one of its names; grouped by page."""
+    from research.stages import names
+    by_url: dict[str, dict] = {}
+    for crag, route in _routes(rid, None):
+        k = f"{_base(rid, route['id'])}/result.json"
+        if not store.exists(k):
+            continue
+        d = store.read_json(k)
+        if d["counts"]["route"]:
+            continue
+        called = [route["name"], *(route.get("other_names") or [])]
+        for pg in d["pages"]:
+            if pg.get("verdict") != "mentions" or not any(names.match_text(names.core(n) or n, pg) for n in called):
+                continue
+            row = by_url.setdefault(pg["url"], {"url": pg["url"], "title": pg.get("title") or "", "site": site_of(pg["url"]),
+                                                "found_by": pg["found_by"][0], "routes": []})
+            row["routes"].append({"route": route["id"], "name": route["name"], "crag": crag["name"]})
+    return by_url
+
+
+@action("routesearch.listings", stage="capture",
+        summary="For routes with no page of their own: add the pages that list them as leads of the place, saying which routes each lists",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": {**RID}})
+def listings(actor, research_id):
+    from research.stages import survey
+    pages = listing_pages(research_id)
+    new = 0
+    for pg in sorted(pages.values(), key=lambda x: -len(x["routes"])):
+        listed = ", ".join(r["name"] for r in pg["routes"][:12]) + (f" and {len(pg['routes']) - 12} more" if len(pg["routes"]) > 12 else "")
+        via = {"backend": pg["found_by"]["index"], "query": pg["found_by"]["query"], "template": "routesearch-listing"}
+        # a lead of the place, not of one route: the page is about many routes
+        got = survey.add_lead(actor, research_id, "search_result", (pg["title"] or pg["url"])[:300], url=pg["url"], found_via=via,
+                              notes=f"lists {len(pg['routes'])} route{'s' if len(pg['routes']) != 1 else ''} that the route search found no page of their own for: {listed}")
+        new += got["outcome"] == "new"
+    store.write_json(f"{ids.research_prefix(research_id)}/routesearch/listings.json",
+                     {"research_id": research_id, "at": lineage.now(), "pages": list(pages.values())})
+    without = {r["route"] for pg in pages.values() for r in pg["routes"]}
+    return {"research_id": research_id, "pages": len(pages), "routes_listed": len(without), "new_leads": new}
+
+
+def _listed_on(rid: str) -> dict[str, list[dict]]:
+    k = f"{ids.research_prefix(rid)}/routesearch/listings.json"
+    out: dict[str, list[dict]] = {}
+    if store.exists(k):
+        for pg in store.read_json(k)["pages"]:
+            for r in pg["routes"]:
+                out.setdefault(r["route"], []).append({"url": pg["url"], "title": pg["title"], "site": pg["site"]})
+    return out
+
+
 @action("routesearch.list", stage="capture", summary="Every route of a research with what its route search found (or that it has not been searched)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": {**RID}})
 def list_(actor, research_id):
-    rows = []
+    rows, listed = [], _listed_on(research_id)
     for crag, route in _routes(research_id, None):
         k = f"{_base(research_id, route['id'])}/result.json"
         d = store.read_json(k) if store.exists(k) else None
-        row = {"route": route["id"], "name": route["name"], "other_names": route.get("other_names") or [], "crag": crag["name"], "searched": bool(d)}
+        row = {"route": route["id"], "name": route["name"], "other_names": route.get("other_names") or [], "crag": crag["name"], "searched": bool(d),
+               "listed_on": listed.get(route["id"], [])}
         if d:
             row.update(at=d["at"], counts=d["counts"], sites=d["sites_about_the_route"], rounds=d["rounds"], cost=d["cost"], notes=d["notes"])
         rows.append(row)

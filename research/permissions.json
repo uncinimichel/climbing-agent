@@ -102,6 +102,10 @@
     "human",
     "agent"
   ],
+  "routesearch.listings": [
+    "human",
+    "agent"
+  ],
   "routesearch.list": [
     "human",
     "agent"

@@ -95,7 +95,7 @@ export async function render(ctx) {
       h('h1', {}, `${doc.searched} of ${doc.routes.length} routes searched`),
       h('div', { class: 'muted', style: { fontSize: '13px' } },
         `Each route is searched under every name it goes by. Spent on the index so far: ${money(doc.cost)}. Google service: ${doc.google_service || 'none has a key'}.`),
-      none.length ? h('div', { class: 'src-none' }, h('b', {}, `${plural(none.length, 'route')} with no site found`), ': these need another name. ',
+      none.length ? h('div', { class: 'src-none' }, h('b', {}, `${plural(none.length, 'route')} with no page of their own`), `: ${none.filter(r => (r.listed_on || []).length).length} of them are listed on a page of the place (now a lead); the others may need another name. `,
         none.map((r, i) => [i ? ' · ' : '', h('a', { href: '#', class: 'src-link', onclick: e => { e.preventDefault(); pick(r.route); } }, r.name)])) : null,
       h('div', { class: 'hdr-actions' },
         h('button', { class: 'btn small', disabled: running || !left || null, onclick: () => searchRoutes(null, 'Search the routes not yet searched') },
@@ -109,6 +109,7 @@ export async function render(ctx) {
         h('div', { class: 'dm' }, (sort === 'crag' ? '' : r.crag + ' · ') + (r.other_names.length ? 'also: ' + r.other_names.join(', ') : 'no other names'))),
       h('div', { class: 'chips' }, r.searched
         ? [googleOnly(r) ? chip('searched on Google only', 'ask_first') : null,
+          r.sites === 0 && (r.listed_on || []).length ? chip(`listed on ${plural(r.listed_on.length, 'page')}`, 'allowed') : null,
           chip(plural(r.sites, 'site'), r.sites === 0 ? 'blocked' : ''), chip(plural(r.counts.route, 'page')), chip(money(r.cost))]
         : chip('not searched')));
 
@@ -150,6 +151,7 @@ export async function render(ctx) {
     side.append(
       h('div', { class: 'pane-h' }, ...head.childNodes,
         h('div', { class: 'muted', style: { fontSize: '12.5px' } }, 'Searched as: ' + (d.names_searched || []).join(' · ')),
+        (() => { const lo = (doc.routes.find(x => x.route === sel) || {}).listed_on || []; return lo.length ? h('div', { class: 'note' }, h('b', {}, 'No page of its own. '), 'It is listed on: ', lo.map((x, i) => [i ? ' · ' : '', ext(x.url, short(x.title || x.site, 60))]), '. These pages are leads of the place.') : null; })(),
         partial ? h('p', { class: 'note src-partial' }, h('b', {}, 'Searched on Google only. '), 'The index could not be queried, so this route is not searched in full. Searching again runs the index queries.') : null,
         (d.notes || []).map(n => h('p', { class: 'note' }, n)),
         h('div', { class: 'hdr-actions' }, partial ? act('Search again') : h('span', { class: 'muted' }, 'Searched in full.'), h('a', { class: 'src-link', href: href(rid, 'leads') + '?route=' + encodeURIComponent(sel) }, 'See the leads of this route'))),
