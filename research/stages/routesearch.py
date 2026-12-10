@@ -207,7 +207,7 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
     base = _base(rid, route["id"])
     c = context(rid, crag, route)
     q = _once(f"{base}/queries-v{VERSION}.json", lambda: _json(_call(P_QUERIES.format(n=GOOGLE_QUERIES, first=FIRST_QUERIES, **c)), "{"))
-    cost, notes = 0.0, []
+    cost, notes, index_ok = 0.0, [], True
 
     def index_doc(key: str, query: str, results: int) -> float:
         if store.exists(key):
@@ -218,7 +218,12 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
 
     if not store.exists(f"{base}/index-0.json"):   # a route first searched with one 100-result query keeps that as its first pass
         for n, query in enumerate([str(x) for x in q.get("index") or []][:FIRST_QUERIES]):
-            cost += index_doc(f"{base}/first-v{VERSION}-{n}.json", query, FIRST_RESULTS)
+            try:
+                cost += index_doc(f"{base}/first-v{VERSION}-{n}.json", query, FIRST_RESULTS)
+            except Exception as e:   # no credit or no key: the route is still searched on Google, and searched again here later
+                notes.append(f"index queries not run: {type(e).__name__}: {e}")
+                index_ok = False
+                break
     for n, g in enumerate((q.get("google") or [])[:GOOGLE_QUERIES]):
         key = f"{base}/google-v{VERSION}-{n}.json"
         if store.exists(key):
@@ -241,6 +246,7 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
     sites = {site_of(r["url"]) for r in rows if verdicts.get(r["url"]) == "route"}
     mk = f"{base}/queries-more.json"
     wants_more = not store.exists(mk) and (more == "always" or (more == "auto" and len(sites) >= MORE_AT))
+    wants_more = wants_more and index_ok
     if wants_more and budget is not None and cost + MORE_QUERIES * MORE_COST > budget:
         notes.append(f"more rounds not run: they would pass the cost limit (about ${MORE_QUERIES * MORE_COST:.2f} more)")
         wants_more = False
@@ -258,7 +264,7 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", bu
         r["permission"] = search.site_permission(r["url"]).get("status") if r["verdict"] == "route" else None
     total = round(sum(d.get("cost") or 0 for d in stored()), 4)
     doc = {"research_id": rid, "version": VERSION, "route": route["id"], "name": route["name"], "names_searched": [route["name"], *(route.get("other_names") or [])],
-           "at": lineage.now(), "rounds": 2 if store.exists(mk) else 1, "cost": total, "cost_this_run": round(cost, 4), "notes": notes,
+           "at": lineage.now(), "complete": index_ok, "rounds": 2 if store.exists(mk) else 1, "cost": total, "cost_this_run": round(cost, 4), "notes": notes,
            "counts": {v: sum(1 for r in rows if r["verdict"] == v) for v in ("route", "mentions", "unclear", "other", None)},
            "sites_about_the_route": len({r["site"] for r in rows if r["verdict"] == "route"}), "pages": rows}
     doc["counts"]["not_judged"] = doc["counts"].pop(None)
@@ -281,7 +287,10 @@ def _to_leads(actor, rid: str, route: dict, doc: dict) -> int:
 
 def _searched(rid: str, route_id: str) -> bool:
     k = f"{_base(rid, route_id)}/result.json"
-    return store.exists(k) and store.read_json(k).get("version") == VERSION
+    if not store.exists(k):
+        return False
+    d = store.read_json(k)
+    return d.get("version") == VERSION and d.get("complete", True)
 
 
 def _routes(rid: str, route_ids: list[str] | None) -> list[tuple[dict, dict]]:

@@ -101,3 +101,17 @@ def test_more_rounds_do_not_run_past_the_cost_limit(place, monkeypatch):
     out = actions.dispatch("routesearch.run", AGENT, research_id=rid, max_cost=0.2)
     s = out["searched"][0]
     assert s["rounds"] == 1 and "cost limit" in s["notes"][0] and len(calls["index"]) == 2
+
+
+def test_when_the_index_cannot_run_the_route_is_still_searched_on_google_and_searched_again_later(place, monkeypatch):
+    rid, calls = place
+    good = rs.INDEX
+
+    def broke(query, results):
+        raise RuntimeError("exa HTTP 402")
+    monkeypatch.setattr(rs, "INDEX", broke)
+    s = actions.dispatch("routesearch.run", AGENT, research_id=rid)["searched"][0]
+    assert "index queries not run" in s["notes"][0] and s["about_the_route"] == 2 and len(calls["google"]) == 3
+    monkeypatch.setattr(rs, "INDEX", good)
+    again = actions.dispatch("routesearch.run", AGENT, research_id=rid)["searched"][0]
+    assert again["notes"] == [] and len(calls["index"]) == 2 and len(calls["google"]) == 3   # Google not repeated
