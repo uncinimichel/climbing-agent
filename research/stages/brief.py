@@ -40,34 +40,55 @@ REGION_LANGUAGES = {"south-tyrol": ["it", "de"], "sudtirol": ["it", "de"], "alto
                     "wales": ["cy"], "aosta-valley": ["it", "fr"]}
 
 
-def nominatim(query: str) -> dict | None:
+def _hit(h: dict, query: str) -> dict:
+    a = h.get("address", {})
+    region = (a.get("state") or a.get("region") or a.get("province") or a.get("county")
+              or a.get("state_district") or a.get("country") or "unknown")
+    out = {"name": h.get("name") or query, "display_name": h.get("display_name", ""),
+           "lat": float(h["lat"]), "lon": float(h["lon"]),
+           "country": a.get("country") or "unknown", "country_code": (a.get("country_code") or "xx").lower(),
+           "region": region, "address_parts": [v for v in a.values() if isinstance(v, str)],
+           "kind": h.get("type") or h.get("category") or "", "category": h.get("category") or "",
+           "osm": {"type": h.get("osm_type"), "id": h.get("osm_id")}}
+    bb = h.get("boundingbox")
+    if bb and len(bb) == 4:
+        try:
+            s_, n_, w_, e_ = (float(x) for x in bb)
+            out["box_km"] = [round((n_ - s_) * 111.32, 1),
+                             round((e_ - w_) * 111.32 * max(math.cos(math.radians(out["lat"])), 0.01), 1)]
+        except ValueError:
+            pass
+    return out
+
+
+def _search(query: str, limit: int) -> list[dict]:
     """One Nominatim search, at most one request per second."""
     global _last_request
     wait = 1.0 - (time.monotonic() - _last_request)
     if wait > 0:
         time.sleep(wait)
     qs = urllib.parse.urlencode({"q": query, "format": "jsonv2", "addressdetails": 1,
-                                 "limit": 1, "accept-language": "en"})
+                                 "limit": limit, "accept-language": "en"})
     req = urllib.request.Request(f"{NOMINATIM}?{qs}", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             hits = json.loads(r.read())
     finally:
         _last_request = time.monotonic()
-    if not hits:
-        return None
-    h = hits[0]
-    a = h.get("address", {})
-    region = (a.get("state") or a.get("region") or a.get("province") or a.get("county")
-              or a.get("state_district") or a.get("country") or "unknown")
-    return {"name": h.get("name") or query, "display_name": h.get("display_name", ""),
-            "lat": float(h["lat"]), "lon": float(h["lon"]),
-            "country": a.get("country") or "unknown", "country_code": (a.get("country_code") or "xx").lower(),
-            "region": region, "address_parts": [v for v in a.values() if isinstance(v, str)],
-            "osm": {"type": h.get("osm_type"), "id": h.get("osm_id")}}
+    return [_hit(h, query) for h in hits]
+
+
+def nominatim(query: str) -> dict | None:
+    hits = _search(query, 1)
+    return hits[0] if hits else None
+
+
+def nominatim_many(query: str, limit: int = 5) -> list[dict]:
+    return _search(query, limit)
 
 
 GEOCODER = nominatim
+LOOKUP = nominatim_many   # LOOKUP(query, limit) -> list of geocoder dicts, in the geocoder's order
 
 
 def bbox(lat: float, lon: float, radius_km: float) -> list[float]:
@@ -96,9 +117,22 @@ def _brief_key(rid: str) -> str:
                 "properties": {"place": {"type": "string", "minLength": 1},
                                "radius_km": {"type": "number", "exclusiveMinimum": 0, "maximum": 500},
                                "languages": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]{2,3}$"}},
-                               "min_pitches": {"type": "integer", "minimum": 1}}})
-def open_brief(actor, place, radius_km, languages=None, min_pitches=2):
-    hit = GEOCODER(place)
+                               "min_pitches": {"type": "integer", "minimum": 1},
+                               "lat": {"type": "number", "minimum": -90, "maximum": 90},
+                               "lon": {"type": "number", "minimum": -180, "maximum": 180},
+                               "display_name": {"type": "string"}, "country_code": {"type": "string", "pattern": "^[A-Za-z]{2}$"},
+                               "country": {"type": "string"}, "region": {"type": "string"}}})
+def open_brief(actor, place, radius_km, languages=None, min_pitches=2, lat=None, lon=None,
+               display_name=None, country_code=None, country=None, region=None):
+    if (lat is None) != (lon is None):
+        raise ValueError("give lat and lon together, or neither")
+    if lat is not None:
+        # The person chose this candidate from brief.lookup: honour it, do not ask the geocoder.
+        hit = {"name": place, "display_name": display_name or place, "lat": lat, "lon": lon,
+               "country": country or "unknown", "country_code": (country_code or "xx").lower(),
+               "region": region or country or "unknown", "osm": None}
+    else:
+        hit = GEOCODER(place)
     if not hit:
         raise LookupError(f"place not found: {place!r}")
     while True:
@@ -121,6 +155,22 @@ def open_brief(actor, place, radius_km, languages=None, min_pitches=2):
     validate("brief", doc)
     store.write_json(_brief_key(rid), doc, overwrite=False)
     return {"research_id": rid, "run": run, "key": _brief_key(rid), "brief": doc}
+
+
+@action("brief.lookup", stage="brief",
+        summary="List the places the geocoder finds for a name (read-only), so a person can choose before brief.open",
+        params={"type": "object", "additionalProperties": False, "required": ["place"],
+                "properties": {"place": {"type": "string", "minLength": 1},
+                               "limit": {"type": "integer", "minimum": 1, "maximum": 8}}})
+def lookup_brief(actor, place, limit=5):
+    out = []
+    for hit in (LOOKUP(place, limit) or [])[:limit]:
+        out.append({"name": hit["name"], "display_name": hit.get("display_name", ""),
+                    "country": hit["country"], "country_code": hit["country_code"], "region": hit["region"],
+                    "lat": hit["lat"], "lon": hit["lon"], "kind": hit.get("kind") or "",
+                    "box_km": hit.get("box_km"),
+                    "languages": default_languages(hit["country_code"], hit.get("address_parts") or [hit["region"]])})
+    return {"place": place, "candidates": out}
 
 
 @action("brief.get", stage="brief", summary="Read a research's brief",

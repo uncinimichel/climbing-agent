@@ -1,4 +1,8 @@
 {
+  "brief.lookup": [
+    "human",
+    "agent"
+  ],
   "brief.open": [
     "human",
     "agent"

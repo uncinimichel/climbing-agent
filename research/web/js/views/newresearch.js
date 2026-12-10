@@ -27,7 +27,8 @@ export async function render({ main }) {
     h('div', { class: 'pane-b form' },
       h('label', { class: 'field' }, '1 · Place', h('div', { class: 'row' }, place, h('button', { class: 'btn', onclick: lookup }, 'Find'))),
       hits,
-      h('label', { class: 'field' }, '2 · Radius in kilometres (drive time comes later)', h('div', { class: 'row' }, radius, radiusN)),
+      h('label', { class: 'field' }, '2 · Radius in kilometres (drive time comes later)', h('div', { class: 'row' }, radius, radiusN),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, 'A large area such as a national park is centred on its middle, which may be far from the climbing: the route list will say which crags lie outside the circle.')),
       h('div', { class: 'two' }, h('label', { class: 'field' }, 'Languages (codes, comma separated)', langs), h('label', { class: 'field' }, 'Search routes with at least … pitches', minp)),
       h('div', { class: 'row', style: { marginTop: '6px' } }, startBtn, h('span', { class: 'muted', style: { fontSize: '12px' } }, '3 · Writes brief.json. Nothing is searched or fetched until you run the survey.'))));
   const right = h('aside', { class: 'pane side', style: { padding: '14px', display: 'flex', flexDirection: 'column' } }, mapEl,
@@ -39,6 +40,7 @@ export async function render({ main }) {
   radius.addEventListener('input', () => setR(Number(radius.value)));
   radiusN.addEventListener('input', () => setR(Number(radiusN.value) || 1, true));
   place.addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
+  place.addEventListener('input', () => { startBtn.disabled = true; });
 
   function draw() {
     if (!map || !chosen) return;
@@ -53,34 +55,87 @@ export async function render({ main }) {
     clear(boxNote).append(h('b', {}, `${km} km around the point`), ` · box ${(ll[0] - dlat).toFixed(3)}, ${(ll[1] - dlon).toFixed(3)} to ${(ll[0] + dlat).toFixed(3)}, ${(ll[1] + dlon).toFixed(3)} · drag the slider to change it before you start.`);
   }
 
+  // Candidates from brief.lookup; the person picks one before anything is created.
+  let cands = [], sel = 0, legacy = false;
+  const osmLink = c => `https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lon}#map=11/${c.lat}/${c.lon}`;
+  function choose(i) {
+    sel = Math.max(0, Math.min(cands.length - 1, i));
+    chosen = cands[sel];
+    if (!langs.value.trim() || langs.dataset.auto === '1') { langs.value = (chosen.languages || []).join(', '); langs.dataset.auto = '1'; }
+    showCands(); draw();
+  }
+  function showCands() {
+    clear(hits);
+    hits.append(h('div', { class: 'eyebrow' }, cands.length === 1 ? 'One place found. Check the country before you start.' : `${cands.length} places found. Pick the one you mean (up/down or j/k, Enter to start).`));
+    cands.forEach((c, i) => hits.append(h('div', { class: 'box geo-hit', style: { cursor: 'pointer', margin: '6px 0', padding: '9px 12px', borderLeft: i === sel ? '3px solid var(--conf)' : '3px solid transparent' }, onclick: () => choose(i) },
+      h('div', { style: { fontWeight: 600 } }, c.name, h('span', { class: 'muted', style: { fontWeight: 400 } }, ` · ${c.country}${c.region && c.region !== c.country ? ', ' + c.region : ''}${c.kind ? ' · ' + c.kind.replace(/_/g, ' ') : ''}`)),
+      h('div', { class: 'muted', style: { fontSize: '12.5px' } }, c.display_name),
+      h('div', { class: 'muted mono', style: { fontSize: '12px' } }, `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`,
+        c.box_km ? ` · about ${c.box_km[0]} x ${c.box_km[1]} km` : '', ' · ',
+        h('a', { href: osmLink(c), target: '_blank', rel: 'noopener', onclick: e => e.stopPropagation() }, 'see on the map')))));
+    hits.append(h('p', { class: 'muted', style: { fontSize: '11.5px', margin: '6px 0 0' } }, 'Not the place you meant? Add the region or country and look again. The radius can change until you start.'));
+  }
+  place.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && cands.length) { e.preventDefault(); choose(sel + 1); }
+    else if (e.key === 'ArrowUp' && cands.length) { e.preventDefault(); choose(sel - 1); }
+  });
+  document.addEventListener('keydown', onKey);
+  function onKey(e) {
+    if (!document.body.contains(main)) { document.removeEventListener('keydown', onKey); return; }
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    if (!cands.length) return;
+    if (e.key === 'j') choose(sel + 1); else if (e.key === 'k') choose(sel - 1);
+    else if (e.key === 'Enter' && !e.target.closest('a,button')) start();
+  }
+
   async function lookup() {
     const q = place.value.trim();
     if (!q) { place.focus(); return; }
+    // Enter again on an unchanged name, with a candidate chosen, opens it.
+    if (chosen && !startBtn.disabled && q === lastQ) { start(); return; }
     clear(hits).append(h('div', { class: 'muted' }, 'Looking it up with the app’s geocoder (OpenStreetMap)…'));
-    startBtn.disabled = true; chosen = null;
+    startBtn.disabled = true; chosen = null; cands = []; legacy = false; lastQ = q;
     try {
-      const r = await call('web.geocode', { place: q, radius_km: Number(radiusN.value) || 6 });
+      let r;
+      try { r = await call('brief.lookup', { place: q, limit: 5 }); }
+      catch (e) {
+        if (!/permission|not in permissions|not allowed|denied|unknown action|not found|404|403/i.test(e.message)) throw e;
+        return legacyLookup(q);
+      }
       clear(hits);
-      if (!r.found) { hits.append(h('div', { class: 'warnbox' }, `No place called “${q}”. Try the name as it appears on a map, or a nearby village.`)); return; }
-      chosen = r.hit;
-      if (!langs.value.trim()) langs.value = r.languages.join(', ');
-      hits.append(h('div', { class: 'box geo-hit' },
-        h('div', { class: 'eyebrow' }, 'The point this research will store'),
-        h('div', { style: { fontWeight: 600, margin: '3px 0' } }, r.hit.name),
-        h('div', { class: 'muted', style: { fontSize: '12.5px' } }, r.hit.display_name),
-        h('dl', { class: 'kv', style: { margin: '8px 0 0' } },
-          h('dt', {}, 'Point'), h('dd', { class: 'mono' }, `${r.hit.lat.toFixed(5)}, ${r.hit.lon.toFixed(5)}`),
-          h('dt', {}, 'Region'), h('dd', {}, `${r.hit.region}, ${r.hit.country}`),
-          h('dt', {}, 'Research id'), h('dd', { class: 'mono' }, r.research_id_preview),
-          h('dt', {}, 'Languages'), h('dd', {}, `${r.languages.join(', ')} (from the country and region; edit below)`)),
-        h('p', { class: 'muted', style: { fontSize: '11.5px', margin: '8px 0 0' } }, 'Not the place you meant? Make the name more precise and look it up again. The radius can change until you start.')));
+      if (!r.candidates.length) { hits.append(h('div', { class: 'warnbox' }, `No place called “${q}”. Add the region or country, for example “Fair Head, Northern Ireland”.`)); return; }
+      cands = r.candidates; langs.dataset.auto = langs.value.trim() ? '0' : '1';
+      choose(0);
       startBtn.disabled = false;
-      draw();
     } catch (e) { clear(hits).append(h('div', { class: 'warnbox' }, `The lookup failed: ${e.message}`)); }
   }
+  let lastQ = '';
 
-  startBtn.addEventListener('click', async () => {
+  // The earlier behaviour, kept for when brief.lookup is not yet permitted.
+  async function legacyLookup(q) {
+    legacy = true;
+    const r = await call('web.geocode', { place: q, radius_km: Number(radiusN.value) || 6 });
+    clear(hits);
+    if (!r.found) { hits.append(h('div', { class: 'warnbox' }, `No place called “${q}”. Add the region or country, for example “Fair Head, Northern Ireland”.`)); return; }
+    chosen = r.hit;
+    if (!langs.value.trim()) langs.value = r.languages.join(', ');
+    hits.append(h('div', { class: 'box geo-hit' },
+      h('div', { class: 'eyebrow' }, 'The point this research will store'),
+      h('div', { style: { fontWeight: 600, margin: '3px 0' } }, r.hit.name),
+      h('div', { class: 'muted', style: { fontSize: '12.5px' } }, r.hit.display_name),
+      h('dl', { class: 'kv', style: { margin: '8px 0 0' } },
+        h('dt', {}, 'Point'), h('dd', { class: 'mono' }, `${r.hit.lat.toFixed(5)}, ${r.hit.lon.toFixed(5)}`),
+        h('dt', {}, 'Region'), h('dd', {}, `${r.hit.region}, ${r.hit.country}`),
+        h('dt', {}, 'Research id'), h('dd', { class: 'mono' }, r.research_id_preview))));
+    startBtn.disabled = false;
+    draw();
+  }
+
+  async function start() {
+    if (!chosen || startBtn.disabled) return;
     const p = { place: place.value.trim(), radius_km: Number(radiusN.value), min_pitches: Number(minp.value) || 2 };
+    if (!legacy) Object.assign(p, { lat: chosen.lat, lon: chosen.lon, display_name: chosen.display_name,
+      country_code: chosen.country_code, country: chosen.country, region: chosen.region });
     const l = langs.value.split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
     if (l.length) p.languages = l;
     startBtn.disabled = true;
@@ -89,7 +144,8 @@ export async function render({ main }) {
       toast(`Started ${r.research_id}`);
       go(href(r.research_id));
     } catch (e) { toast(e.message, true); startBtn.disabled = false; }
-  });
-  setKeys([['Enter', 'find the place', null]]);
+  }
+  startBtn.addEventListener('click', start);
+  setKeys([['Enter', 'find the place, then start', null], ['j/k', 'next / previous place', null]]);
   place.focus();
 }
