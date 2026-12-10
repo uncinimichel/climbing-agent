@@ -410,6 +410,9 @@ def get(actor, research_id, route_id):
     return store.read_json(k)
 
 
+PERSONAL = re.compile(r"/user/|/users?/profile|profile\.php|showlist\.php|showlog\.php|/wishlist|/ticklist", re.I)
+
+
 def listing_pages(rid: str) -> dict:
     """Pages that list routes which have no page of their own. Some routes exist on the web
     only as a line inside a crag's page (Kraken and Orange Blossom Special at Fair Head,
@@ -427,6 +430,8 @@ def listing_pages(rid: str) -> dict:
             continue
         called = [route["name"], *(route.get("other_names") or [])]
         for pg in d["pages"]:
+            if PERSONAL.search(pg["url"]):   # one person's profile, wish list or logbook: not a page of the place
+                continue
             if pg.get("verdict") != "mentions" or not any(names.match_text(names.core(n) or n, pg) for n in called):
                 continue
             row = by_url.setdefault(pg["url"], {"url": pg["url"], "title": pg.get("title") or "", "site": site_of(pg["url"]),
