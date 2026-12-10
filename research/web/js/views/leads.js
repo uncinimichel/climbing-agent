@@ -15,17 +15,39 @@ const OPEN = new Set(['found', 'approved', 'parked']);
 export async function render(ctx) {
   const { rid, main, query } = ctx;
   let leads = (await call('leads.list', { research_id: rid })).leads;
+  const unread = await call('leads.unread', { research_id: rid });
   let filter = { state: query.state || null, kind: query.kind || null, perm: query.perm || null };
   let selId = query.sel || null;
   const sync = (push) => setQuery({ state: filter.state, kind: filter.kind, perm: filter.perm, sel: selId }, { push });
   main.className = 'l-wide';
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
-  const activeKind = query.perm ? 'permission_to_record' : query.kind === 'book_to_buy' ? 'books_to_buy' : 'leads_to_approve';
+  const activeKind = query.perm === 'unread' ? 'sites_by_hand' : query.perm ? 'permission_to_record' : query.kind === 'book_to_buy' ? 'books_to_buy' : 'leads_to_approve';
   main.append(rail(activeKind), center, side);
 
   const visible = () => leads.filter(l => (!filter.state || l.state === filter.state) && (!filter.kind || l.kind === filter.kind)
-    && (!filter.perm || l.permission.status === filter.perm));
+    && (!filter.perm || filter.perm === 'unread' || l.permission.status === filter.perm));
+
+  const WHY = { not_read: ['not read', 'A database the app reads only in a browser, and only when asked.'],
+    refused: ['refused', 'The site refused the app\u2019s request.'], blocked: ['blocked', 'The site\u2019s terms or robots file forbid reading it.'] };
+  // Sites the app cannot read stay in plain sight: a person can search them and bring back what they find.
+  function unreadPanel(openAll) {
+    const ss = unread.sites;
+    if (!ss.length) return null;
+    const c = unread.counts;
+    return h('details', { class: 'box unread', open: true },
+      h('summary', {}, `The app cannot read ${ss.length} site${ss.length === 1 ? '' : 's'} for this place`,
+        h('span', { class: 'muted', style: { fontWeight: 400 } }, ` \u00b7 ${[c.not_read && `${c.not_read} not read`, c.refused && `${c.refused} refused`, c.blocked && `${c.blocked} blocked`].filter(Boolean).join(' \u00b7 ')}`)),
+      h('p', { class: 'muted', style: { margin: '6px 0 10px', fontSize: '12.5px' } },
+        'Nothing from these sites reaches the research unless a person looks. Open or search each one, then add what you find on the right: a link, a note, or a file.'),
+      h('div', { class: 'unread-list' }, ss.map(s => h('div', { class: 'unread-row' },
+        h('div', { class: 'u-h' }, h('b', {}, s.site), chip(WHY[s.why][0], s.why === 'blocked' ? 'blocked' : 'ask_first'),
+          s.pages.length ? h('span', { class: 'muted' }, `${s.pages.length} known page${s.pages.length === 1 ? '' : 's'}`) : null),
+        h('div', { class: 'muted u-why', title: WHY[s.why][1] }, s.detail),
+        h('div', { class: 'u-links' }, s.look.map(k => h('a', { class: 'btn-s', href: k.url, target: '_blank', rel: 'noopener noreferrer' }, k.label))),
+        s.pages.length ? h('details', { open: !!openAll }, h('summary', { class: 'muted' }, 'known pages'),
+          h('ul', {}, s.pages.map(pg => h('li', {}, ext(pg.url), ' ', h('span', { class: 'muted' }, short(pg.title, 70)))))) : null))));
+  }
 
   function drawCenter() {
     clear(center);
@@ -39,9 +61,12 @@ export async function render(ctx) {
         h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))))),
       h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
         STATES.filter(s => counts[s]).map(s => fb(`${s} ${counts[s]}`, 'state', s)),
-        h('span', { class: 'fsep' }), fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
+        h('span', { class: 'fsep' }), unread.sites.length ? fb(`cannot read ${unread.sites.length}`, 'perm', 'unread') : null, fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
         KINDS.filter(([k]) => leads.some(l => l.kind === k) || filter.kind === k).map(([k, label]) => fb(`${label.toLowerCase()} ${leads.filter(l => l.kind === k).length}`, 'kind', k))),
     );
+    const up = unreadPanel(filter.perm === 'unread');
+    if (up) center.append(up);
+    if (filter.perm === 'unread') return;
     for (const [kind, label] of KINDS) {
       const ls = vis.filter(l => l.kind === kind);
       if (!ls.length) continue;

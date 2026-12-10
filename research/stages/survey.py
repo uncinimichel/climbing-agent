@@ -253,6 +253,74 @@ def list_leads(actor, research_id, state=None, kind=None):
     return {"research_id": research_id, "leads": leads, "counts": _counts(leads)}
 
 
+# --- sites the app cannot read: shown to a person, who can look by hand -------------------
+# Michel, 2026-12-10: a site the app may not or cannot read must stay in plain sight, with a
+# way to search it by hand; what the person finds comes back as a link, a note or a file.
+SITE_SEARCH = {  # the site's own search page, where one is known; else a web search of the site
+    "youtube.com": "https://www.youtube.com/results?search_query={q}",
+    "youtu.be": "https://www.youtube.com/results?search_query={q}",
+    "summitpost.org": "https://www.summitpost.org/object_list.php?search_in=name_only&search_text={q}",
+    "ukclimbing.com": "https://www.ukclimbing.com/logbook/search/?name={q}",
+    "thecrag.com": "https://www.thecrag.com/en/climbing/world/search?S={q}",
+    "27crags.com": "https://27crags.com/site/search?qs={q}",
+    "reddit.com": "https://www.reddit.com/search/?q={q}",
+}
+BROWSER_DATABASES = {"ukc": "ukclimbing.com", "thecrag": "thecrag.com"}
+
+
+def _site(url: str) -> str:
+    from urllib.parse import urlparse
+    host = (urlparse(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _look_links(site: str, place: str) -> list[dict]:
+    from urllib.parse import quote_plus
+    q = quote_plus(place)
+    base = next((v for k, v in SITE_SEARCH.items() if site == k or site.endswith("." + k)), None)
+    out = [{"label": "open the site", "url": f"https://{site}/"}]
+    if base:
+        out.append({"label": "search the site", "url": base.format(q=q)})
+    out.append({"label": "web search of the site", "url": f"https://www.google.com/search?q={quote_plus('site:' + site + ' ' + place)}"})
+    return out
+
+
+@action("leads.unread", stage="survey",
+        summary="Sites the app cannot read for this research (blocked by policy, refused the request, or a database read only in a browser), each with why and links for a person to search it by hand",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": {**RID}})
+def unread_sites(actor, research_id):
+    rid = research_id
+    brief = store.read_json(f"{ids.research_prefix(rid)}/brief.json")
+    place = (brief.get("place") or {}).get("query") or (brief.get("place") or {}).get("name") or ""
+    leads = _load(rid)["leads"]
+    sites: dict[str, dict] = {}
+
+    def add(site, why, detail, lead=None):
+        s = sites.setdefault(site, {"site": site, "why": why, "detail": detail, "pages": [], "look": _look_links(site, place)})
+        if lead:
+            s["pages"].append({"lead_id": lead["id"], "title": lead["title"], "url": lead["url"], "kind": lead["kind"]})
+
+    for l in leads:
+        if not l.get("url"):
+            continue
+        if l["permission"]["status"] == "blocked":
+            add(_site(l["url"]), "blocked", l["permission"].get("basis") or "the site's terms or robots file forbid reading it", l)
+        elif l["state"] == "failed":
+            add(_site(l["url"]), "refused", l.get("state_reason") or "the request failed", l)
+    rk = f"{ids.research_prefix(rid)}/roster.json"
+    read = {s.get("source") for c in (store.read_json(rk)["crags"] if store.exists(rk) else [])
+            for r in c.get("routes") or [] for s in r.get("sources") or []}
+    for l in leads:
+        src = next((k for k, d in BROWSER_DATABASES.items() if l.get("default_database") and _site(l.get("url") or "") == d), None)
+        if src and src not in read and l["state"] != "rejected":
+            add(BROWSER_DATABASES[src], "not_read",
+                "read only in a browser and only when asked; no routes from it are in this research's route list")
+    order = {"not_read": 0, "refused": 1, "blocked": 2}
+    out = sorted(sites.values(), key=lambda s: (order[s["why"]], -len(s["pages"]), s["site"]))
+    return {"research_id": rid, "place": place, "sites": out,
+            "counts": {w: sum(1 for s in out if s["why"] == w) for w in order}}
+
+
 @action("leads.add", stage="survey", summary="Add a lead by hand: a link, a book owned, a book to buy, or a note",
         params={"type": "object", "additionalProperties": False, "required": ["research_id", "kind", "title"],
                 "properties": {**RID,

@@ -316,3 +316,27 @@ def test_the_reddit_lens_runs_once_and_not_per_language(offline):
     actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it", "en"], lenses=["reddit"])
     assert [q for q, via in offline if via == "arctic"] == [f"r/{sub} {t}" for t in ("Tre Cime di Lavaredo", "Drei Zinnen") for sub in survey.SUBREDDITS]
     assert not [q for q, via in offline if via != "arctic"]
+
+
+def test_sites_the_app_cannot_read_are_listed_with_links_to_search_by_hand(monkeypatch):
+    """Michel, 2026-12-10: blocked or refusing sites stay in plain sight so a person can search them."""
+    from research.stages import survey
+    leads = [
+        {"id": "L1", "kind": "social", "title": "a video", "url": "https://www.youtube.com/watch?v=x", "state": "found",
+         "permission": {"status": "blocked", "basis": "terms forbid automated reading"}},
+        {"id": "L2", "kind": "website", "title": "a page", "url": "https://www.example.org/a", "state": "failed",
+         "state_reason": "HTTP 403: access refused; not retried", "permission": {"status": "allowed"}},
+        {"id": "L3", "kind": "database", "title": "UKClimbing logbook", "url": "https://www.ukclimbing.com/logbook/",
+         "state": "approved", "default_database": True, "permission": {"status": "allowed"}},
+        {"id": "L4", "kind": "website", "title": "fine", "url": "https://ok.example/", "state": "captured", "permission": {"status": "allowed"}},
+    ]
+    monkeypatch.setattr(survey, "_load", lambda rid: {"leads": leads})
+    monkeypatch.setattr(survey.store, "read_json", lambda k: {"place": {"query": "Tre Cime"}} if k.endswith("brief.json") else {"crags": []})
+    monkeypatch.setattr(survey.store, "exists", lambda k: True)
+    out = survey.unread_sites(AGENT, "italy/veneto/tre-cime-di-lavaredo-2e80")
+    by = {s["site"]: s for s in out["sites"]}
+    assert set(by) == {"youtube.com", "example.org", "ukclimbing.com"}
+    assert (by["youtube.com"]["why"], by["example.org"]["why"], by["ukclimbing.com"]["why"]) == ("blocked", "refused", "not_read")
+    assert out["sites"][0]["site"] == "ukclimbing.com"          # unread databases first
+    assert any("Tre+Cime" in k["url"] for k in by["youtube.com"]["look"])
+    assert by["example.org"]["pages"][0]["lead_id"] == "L2" and "403" in by["example.org"]["detail"]

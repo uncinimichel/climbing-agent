@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.stages import capture, extract, match, normalise, publish, review
+from research.stages import capture, extract, match, normalise, publish, review, survey
 
 SHOW = 20  # ids listed per item
 
@@ -82,6 +82,14 @@ def inbox(actor, research_id):
     if books:
         items.append(_item("survey", "books_to_buy", "Guidebooks to buy", books,
                            "checking the climbing against a guidebook", "input.add (once you have it)"))
+
+    unread = survey.unread_sites(actor, rid)["sites"]
+    if unread:   # informational: blocks nothing, but a person can search these sites by hand
+        items.append(_item("survey", "sites_by_hand", "Sites the app cannot read: search them by hand",
+                           [s["site"] for s in unread],
+                           "sources the app would otherwise miss (add what you find as a link, a note or a file)",
+                           "leads.add (or attach a file)",
+                           {"blocks": False, "sites": [{k: s[k] for k in ("site", "why")} for s in unread[:SHOW]]}))
 
     browser = capture.browser_pages(rid)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser
