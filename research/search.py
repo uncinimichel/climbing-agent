@@ -192,6 +192,9 @@ def serper_spent_today() -> int:
                if e.get("day") == _today() and e.get("backend") == "serper" and not e.get("cached"))
 
 
+SERPER_MAX_RESULTS = 10
+
+
 def serper_backend(query: str, lang: str, num: int):
     key = _env("SERPER_API_KEY")
     if not key:
@@ -200,9 +203,14 @@ def serper_backend(query: str, lang: str, num: int):
         raise SearchBudgetError(f"daily Serper limit reached: {SERPER_DAILY_LIMIT} (research.search.SERPER_DAILY_LIMIT)")
     _, gl = GOOGLE.get(lang, GOOGLE["en"])
     try:
-        raw = HTTP_POST(SERPER_URL, {"q": query, "gl": gl, "hl": lang, "num": num}, {"X-API-KEY": key})
+        # a free Serper account refuses more than 10 results for a query with quoted words (seen 2026-12-10)
+        raw = HTTP_POST(SERPER_URL, {"q": query, "gl": gl, "hl": lang, "num": min(num, SERPER_MAX_RESULTS)}, {"X-API-KEY": key})
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"Serper HTTP {e.code}") from None
+        try:
+            why = json.loads(e.read()).get("message") or ""
+        except Exception:
+            why = ""
+        raise RuntimeError(f"Serper HTTP {e.code}{': ' + why if why else ''}") from None
     raw = raw.replace(key.encode(), b"<redacted>")
     payload = json.loads(raw)
     results = [{"title": r.get("title") or "", "url": r["link"], "snippet": r.get("snippet") or "",

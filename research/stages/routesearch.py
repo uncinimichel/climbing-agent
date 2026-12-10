@@ -191,7 +191,7 @@ def _judge(base: str, c: dict, rows: list[dict]) -> dict:
     return done
 
 
-def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto") -> dict:
+def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto", budget: float | None = None) -> dict:
     """Run the recipe for one route and store everything. Returns the result document."""
     base = _base(rid, route["id"])
     c = context(rid, crag, route)
@@ -224,7 +224,11 @@ def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto") ->
     verdicts = _judge(base, c, rows)
     sites = {site_of(r["url"]) for r in rows if verdicts.get(r["url"]) == "route"}
     rounds = 1
-    if more == "always" or (more == "auto" and len(sites) >= MORE_AT):
+    wants_more = more == "always" or (more == "auto" and len(sites) >= MORE_AT)
+    if wants_more and budget is not None and cost + MORE_QUERIES * MORE_COST > budget and not store.exists(f"{base}/queries-more.json"):
+        notes.append(f"more rounds not run: they would pass the cost limit (about ${MORE_QUERIES * MORE_COST:.2f} more)")
+        wants_more = False
+    if wants_more:
         titles = "\n".join(f"- {r['title'][:90]} ({site_of(r['url'])})" for r in rows if verdicts.get(r["url"]) == "route")[:6000]
         mq = _once(f"{base}/queries-more.json",
                    lambda: {"queries": [str(x) for x in _json(_call(P_MORE.format(n=MORE_QUERIES, titles=titles, **c)), "[")][:MORE_QUERIES]})
@@ -300,11 +304,11 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
     ctx = {"rid": rid, "run": run_id, "actor": actor}
     out, spent, stopped = [], 0.0, None
     for crag, route in pairs[:max_routes]:
-        if spent >= max_cost:
+        if spent + INDEX_COST > max_cost:
             stopped = f"cost limit reached: ${spent:.2f} of ${max_cost:.2f}"
             break
         try:
-            doc = find(rid, crag, route, ctx, more=more)
+            doc = find(rid, crag, route, ctx, more=more, budget=max_cost - spent)
         except search.SearchBudgetError as e:
             stopped = f"search refused: {e}"
             break

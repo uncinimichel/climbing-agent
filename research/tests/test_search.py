@@ -215,7 +215,7 @@ def test_serper_returns_google_results_keeps_the_key_out_and_has_its_own_daily_l
                                        {"title": "no link"}], "echo": "sk-serper-secret"}).encode()
     monkeypatch.setattr(search, "HTTP_POST", post)
     raw, ext, results = search.serper_backend("Gelbe Kante Kleine Zinne", "de", 20)
-    assert seen["url"] == search.SERPER_URL and seen["body"] == {"q": "Gelbe Kante Kleine Zinne", "gl": "de", "hl": "de", "num": 20}
+    assert seen["url"] == search.SERPER_URL and seen["body"] == {"q": "Gelbe Kante Kleine Zinne", "gl": "de", "hl": "de", "num": 10}   # capped: a free account refuses more
     assert seen["headers"] == {"X-API-KEY": "sk-serper-secret"} and b"sk-serper-secret" not in raw and ext == "json"
     assert [r["url"] for r in results] == ["https://a.example/gk"] and results[0]["date"]
     monkeypatch.setattr(search, "SERPER_DAILY_LIMIT", 0)

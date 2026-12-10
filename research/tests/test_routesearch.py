@@ -93,3 +93,11 @@ def test_no_google_service_is_said_not_hidden(place, monkeypatch):
     monkeypatch.setattr(rs, "GOOGLE", lambda *a: None)
     out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
     assert "no Google service" in out["searched"][0]["notes"][0] and out["searched"][0]["about_the_route"] == 1
+
+
+def test_more_rounds_do_not_run_past_the_cost_limit(place, monkeypatch):
+    rid, calls = place
+    monkeypatch.setattr(rs, "MORE_AT", 2)
+    out = actions.dispatch("routesearch.run", AGENT, research_id=rid, max_cost=0.2)
+    s = out["searched"][0]
+    assert s["rounds"] == 1 and "cost limit" in s["notes"][0] and len(calls["index"]) == 1
