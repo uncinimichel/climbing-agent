@@ -852,6 +852,8 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
 
     _carry_over(roster, old, set(irun.manifest["sources"]) | ({"legacy"} if legacy else set()))
     doc = roster.doc(research_id)
+    from research.stages import names   # other names a person accepted survive a rebuild
+    names.add_to(doc["crags"], names.accepted_names(research_id))
     doc["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="roster", actor=actor,
                                       derived_from=sorted(set(natives)))
     validate("roster", doc)

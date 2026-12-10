@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.stages import capture, extract, match, normalise, publish, review, survey
+from research.stages import capture, extract, match, names, normalise, publish, review, survey
 
 SHOW = 20  # ids listed per item
 
@@ -90,6 +90,11 @@ def inbox(actor, research_id):
                            "sources the app would otherwise miss (add what you find as a link, a note or a file)",
                            "leads.add (or attach a file)",
                            {"blocks": False, "sites": [{k: s[k] for k in ("site", "why")} for s in unread[:SHOW]]}))
+
+    waiting_names = [x["id"] for x in names.list_(actor, rid)["proposals"] if not x["decision"]]
+    if waiting_names:
+        items.append(_item("roster", "names_to_decide", "Other names and missing routes to accept or reject", waiting_names,
+                           "searching each route under every name it goes by", "names.decide"))
 
     browser = capture.browser_pages(rid)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser

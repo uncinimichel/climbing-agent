@@ -59,6 +59,17 @@
     "human",
     "agent"
   ],
+  "names.propose": [
+    "human",
+    "agent"
+  ],
+  "names.list": [
+    "human",
+    "agent"
+  ],
+  "names.decide": [
+    "human"
+  ],
   "roster.tick": [
     "human",
     "agent"

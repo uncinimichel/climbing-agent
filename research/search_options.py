@@ -155,7 +155,21 @@ def _pages(doc: dict) -> dict:
             "queries": [str(x) for x in doc.get("queries") or []], "pages": pages}
 
 
+# Routes outside the two test places, given by hand (no research holds them): the review asked
+# whether the recipe carries to other regions and to routes few pages mention.
+OUTSIDE = {
+    "outside/slieve-lamagan--fm": {"name": "FM", "crag": "Slieve Lamagan", "place": "Mourne Mountains, Northern Ireland", "languages": ["en"]},
+    "outside/lower-cove--dots-delight": {"name": "Dot's Delight", "crag": "Lower Cove", "place": "Mourne Mountains, Northern Ireland", "languages": ["en"]},
+    "outside/fair-head--hells-kitchen": {"name": "Hell's Kitchen", "crag": "Fair Head", "place": "Fair Head, County Antrim, Northern Ireland", "languages": ["en"]},
+    "outside/puig-campana--diedros-magicos": {"name": "Diedros Mágicos", "crag": "Puig Campana", "place": "Puig Campana, Costa Blanca, Spain", "languages": ["es", "en", "de"]},
+    "outside/puig-campana--espolon-central": {"name": "Espolón Central", "crag": "Puig Campana", "place": "Puig Campana, Costa Blanca, Spain", "languages": ["es", "en", "de"]},
+    "outside/verdon--la-demande": {"name": "La Demande", "crag": "Falaise de l'Escalès", "place": "Gorges du Verdon, France", "languages": ["fr", "en", "de"]},
+}
+
+
 def ctx_of(rid: str, route_id: str) -> dict:
+    if route_id in OUTSIDE:
+        return {"rid": None, "route": route_id, **OUTSIDE[route_id]}
     crag, route = search_yield.pick_routes(rid, 1, [route_id])[0]
     brief = store.read_json(f"{ids.research_prefix(rid)}/brief.json")
     return {"rid": rid, "route": route_id, "name": route["name"], "crag": crag.get("name") or "",
@@ -411,6 +425,10 @@ def baseline(c: dict) -> dict:
     k = f"{OUT}/{_slug(c['route'])}/o5.json"
     if store.exists(k):
         return store.read_json(k)
+    if not c["rid"]:   # a route given by hand: the app holds nothing for it
+        doc = {"calls": 0, "pages": [], "queries": [], "names_searched": []}
+        store.write_json(k, doc)
+        return doc
     pre = ids.research_prefix(c["rid"])
     pages = [{"url": l["url"], "title": l.get("title") or "", "snippet": ""} for l in store.read_json(f"{pre}/leads.json")["leads"] if l.get("url")]
     for key in store.list_keys(f"{pre}/capture/search"):
@@ -743,6 +761,12 @@ def main(argv=None) -> int:
                     print(r, len(fut.result()["pages"]), "pages judged", flush=True)
                 except Exception as e:
                     print(r, "FAILED", type(e).__name__, str(e)[:200], flush=True)
+    if argv and argv[0] == "outside":
+        opts = [o for o in ("o1", "o4", "o17", "o19", "o12", "o18") if o in OPTIONS]
+        for r in OUTSIDE:
+            d = run_route(None, r, opts)
+            print(r, len(d["pages"]), "pages judged")
+        return 0
     if argv and argv[0] == "harvest":
         for rid in ROUTES:
             d = harvest(rid)
