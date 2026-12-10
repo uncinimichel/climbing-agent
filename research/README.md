@@ -1195,6 +1195,16 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
     each of ten such sites returned 25 pages for nearly every site and place ($0.44 in all).
   - Sites the app cannot read are shown on the survey screen and in the inbox
     (`leads.unread`), each with why and links for a person to search it by hand.
+- **Opus review of the source-finding design, and the counts by site** (2026-12-10):
+  - Counted by distinct site per route instead of by address (sub-pages and copies removed):
+    app today 36, the four best-value Exa methods 246, all Exa 307, every method 365. Links
+    followed drop from 158 addresses to 47 sites; Google's three queries reach 63 sites.
+  - Review points to build in: route merges and other names are proposals a person approves
+    before they reach a query; pages from the place harvest stay place-level until a
+    per-route judge confirms them; each page keeps the route it was found under, and no
+    descent text is taken from a page not confirmed for that route; pages from sites read
+    through a search index are tagged by origin; the judge's discards have not been checked.
+  - Not yet tested: routes outside the Dolomites, obscure routes, Google through Serper.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
