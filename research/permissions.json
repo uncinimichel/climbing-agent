@@ -74,6 +74,18 @@
     "human",
     "agent"
   ],
+  "routesearch.plan": [
+    "human",
+    "agent"
+  ],
+  "routesearch.run": [
+    "human",
+    "agent"
+  ],
+  "routesearch.get": [
+    "human",
+    "agent"
+  ],
   "capture.plan": [
     "human",
     "agent"

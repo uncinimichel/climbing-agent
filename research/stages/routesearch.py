@@ -1,0 +1,326 @@
+"""Route search: find the pages about one route, under every name it goes by.
+
+Measured on twelve routes (README, "Six routes outside the Dolomites, and where the recipe
+can stop"): one search of a meaning-matching index with 100 results plus three Google
+queries reaches most of the sites any method reached; more query rounds only pay where the
+first pass already found many sites.
+
+    first pass   a small model writes one index query and three Google queries from the
+                 route's names (its own, the other names a person accepted), the crag's
+                 names and the place; index: 100 results; Google: 20 results a query
+    more rounds  only when the first pass found MORE_AT sites or more: the model sees what
+                 was found and writes more queries
+    keep         everything is stored; a small model says of each result, from its title,
+                 address and line of text: route / mentions / other / unclear
+    leads        only pages judged "route" become leads of the research, each carrying the
+                 route it was found for. A page that only mentions the route is stored and
+                 never becomes a lead here (review, 2026-12-10: those are where another
+                 route's descent would come from).
+
+Every page keeps the route it was found under, the query and the index that returned it,
+and whether its site is one the app cannot read itself (so its use can be checked against
+the permission held).
+
+    routesearch.plan   what a run would search and roughly cost
+    routesearch.run    run it for some routes, within a cost limit
+    routesearch.get    what is stored for one route
+
+Files, under the research: routesearch/<route id with -- for />/queries.json, index-<n>.json,
+google-<n>.json, verdicts.json, result.json. A stored search is never repeated.
+"""
+from __future__ import annotations
+
+import json
+import re
+from urllib.parse import urlparse
+
+from research import search
+from research.core import agents, ids, lineage, store
+from research.core.actions import action
+
+SMALL = "haiku"        # checked 2026-12-10: of 40 results it dropped that Sonnet then read in full, none was about the route
+INDEX_RESULTS = 100
+GOOGLE_QUERIES = 3
+GOOGLE_RESULTS = 20
+MORE_AT = 25           # sites found by the first pass at which more rounds pay
+MORE_QUERIES = 8
+MORE_RESULTS = 25
+CHUNK = 40
+INDEX_COST = 0.09      # dollars for one 100-result index query, as measured
+MORE_COST = 0.02       # dollars for one 25-result index query, as measured
+CALL = None            # tests: (prompt, model, tools) -> text
+INDEX = None           # tests: (query, results) -> ([pages], cost)
+GOOGLE = None          # tests: (query, lang, results, ctx) -> [pages] or None when no Google service is ready
+RID = {"research_id": {"type": "string"}}
+
+P_QUERIES = """Write web searches that find every page about one climbing route.
+
+Route: {name}
+Also called: {others}
+On: {crag} (also written: {crag_others})
+Place: {place}
+Languages climbers there write in: {languages}
+
+Reply with one JSON object only:
+{{"index": "one search written as the heading or first line of a page about this route, with the route's name and the peak",
+  "google": [{{"query": "...", "lang": "it"}}, ... exactly {n} queries]}}
+Each Google query puts one of the route's names in double quotes with the peak's name in the
+language of that query. Use a different name or language in each. Use only the names given.
+"""
+
+P_MORE = """Pages found so far about the climbing route "{name}" ({others}) on {crag}, {place}:
+
+{titles}
+
+Write {n} more web searches that would find pages about this route that are NOT in this list:
+other kinds of page (trip report, forum thread, guide's page, video, guidebook, club report),
+other languages ({languages}), the other names. Each is written as the heading or first line
+of the page wanted. Reply with one JSON array of strings only.
+"""
+
+P_JUDGE = """Search results for one climbing route. Say what each is, from its title, address and line
+of text only.
+
+Route: {name}   also called: {others}
+On: {crag}, {place}
+
+  route     the page is about this route (a description, topo, trip report, logbook page, thread, video)
+  mentions  the page is about the peak, the area or other routes and names this route
+  other     the page is not about this route (another route, another place, another meaning of the words)
+  unclear   cannot tell from what is given
+
+Reply with one JSON array only, one entry per result, in order: [{{"n": 1, "v": "route"}}]
+
+{rows}
+"""
+
+
+def _slug(route_id: str) -> str:
+    return route_id.replace("/", "--")
+
+
+def _base(rid: str, route_id: str) -> str:
+    return f"{ids.research_prefix(rid)}/routesearch/{_slug(route_id)}"
+
+
+def site_of(url: str) -> str:
+    return re.sub(r"^(www|m)\.", "", (urlparse(url).hostname or "").lower())
+
+
+def _json(text: str, opener: str):
+    closer = "]" if opener == "[" else "}"
+    i, j = text.find(opener), text.rfind(closer)
+    if i < 0 or j <= i:
+        raise ValueError("no JSON in the model's reply")
+    return json.loads(text[i:j + 1])
+
+
+def _call(prompt: str) -> str:
+    return (CALL or agents.claude_call)(prompt, SMALL, [])
+
+
+def _index(query: str, results: int):
+    if INDEX:
+        return INDEX(query, results)
+    return search.exa_call("search", {"query": query, "numResults": results,
+                                      "contents": {"highlights": {"numSentences": 1, "highlightsPerUrl": 1}}})
+
+
+def google_backend() -> str | None:
+    """The Google service to use: Serper when it has a key (cheapest), else SerpAPI, else none."""
+    return "serper" if search.ready("serper") else "serpapi" if search.ready("serpapi") else None
+
+
+def _google(query: str, lang: str, results: int, ctx: dict):
+    if GOOGLE:
+        return GOOGLE(query, lang, results, ctx)
+    backend = google_backend()
+    if not backend:
+        return None
+    return search.search(query, lang=lang, num=results, backend=backend, research_id=ctx["rid"], run=ctx["run"], actor=ctx["actor"])
+
+
+def _once(key: str, make):
+    if store.exists(key):
+        return store.read_json(key)
+    doc = make()
+    store.write_json(key, doc)
+    return doc
+
+
+def context(rid: str, crag: dict, route: dict) -> dict:
+    brief = store.read_json(f"{ids.research_prefix(rid)}/brief.json")
+    return {"name": route["name"], "others": ", ".join(route.get("other_names") or []) or "no other name known",
+            "crag": crag["name"], "crag_others": ", ".join(crag.get("other_names") or []) or "none",
+            "place": brief["place"].get("name") or brief["place"].get("query"),
+            "languages": ", ".join(brief.get("languages") or ["en"])}
+
+
+def _pool(docs: list[dict]) -> list[dict]:
+    """One row per address, with every query and index that returned it."""
+    out: dict[str, dict] = {}
+    for d in docs:
+        for pg in d.get("pages") or []:
+            if not pg.get("url"):
+                continue
+            row = out.setdefault(ids.normalise_url(pg["url"]), {"url": pg["url"], "title": pg.get("title") or "",
+                                                                 "snippet": pg.get("snippet") or "", "found_by": []})
+            if not row["snippet"] and pg.get("snippet"):
+                row["snippet"] = pg["snippet"]
+            via = {"index": d["index"], "query": d["query"]}
+            if via not in row["found_by"]:
+                row["found_by"].append(via)
+    return list(out.values())
+
+
+def _judge(base: str, c: dict, rows: list[dict]) -> dict:
+    key = f"{base}/verdicts.json"
+    done = store.read_json(key) if store.exists(key) else {}
+    todo = [r for r in rows if r["url"] not in done]
+    for i in range(0, len(todo), CHUNK):
+        chunk = todo[i:i + CHUNK]
+        text = "\n".join(f"{n}. {r['title'][:110]} | {r['url']} | {r['snippet'][:160]}" for n, r in enumerate(chunk, 1))
+        try:
+            got = _json(_call(P_JUDGE.format(rows=text, **c)), "[")
+        except Exception:
+            continue   # left unjudged: read again on the next run, never guessed
+        for v in got:
+            if isinstance(v, dict) and isinstance(v.get("n"), int) and 1 <= v["n"] <= len(chunk) and v.get("v") in ("route", "mentions", "other", "unclear"):
+                done[chunk[v["n"] - 1]["url"]] = v["v"]
+        store.write_json(key, done)
+    return done
+
+
+def find(rid: str, crag: dict, route: dict, ctx: dict, *, more: str = "auto") -> dict:
+    """Run the recipe for one route and store everything. Returns the result document."""
+    base = _base(rid, route["id"])
+    c = context(rid, crag, route)
+    q = _once(f"{base}/queries.json", lambda: _json(_call(P_QUERIES.format(n=GOOGLE_QUERIES, **c)), "{"))
+    docs, cost, notes = [], 0.0, []
+
+    def index_doc(n: int, query: str, results: int) -> dict:
+        def make():
+            pages, spent = _index(query, results)
+            return {"index": "exa", "query": query, "pages": pages, "cost": spent}
+        return _once(f"{base}/index-{n}.json", make)
+
+    d = index_doc(0, str(q["index"]), INDEX_RESULTS)
+    docs.append(d)
+    cost += d.get("cost") or 0
+    for n, g in enumerate((q.get("google") or [])[:GOOGLE_QUERIES]):
+        key = f"{base}/google-{n}.json"
+        if not store.exists(key):
+            try:
+                pages = _google(str(g["query"]), str(g.get("lang") or "en"), GOOGLE_RESULTS, ctx)
+            except Exception as e:   # a spent quota stops Google for this route, not the route
+                notes.append(f"Google query not run: {type(e).__name__}: {e}")
+                break
+            if pages is None:
+                notes.append("no Google service has a key: the Google queries were not run")
+                break
+            store.write_json(key, {"index": "google", "query": g["query"], "lang": g.get("lang"), "pages": pages})
+        docs.append(store.read_json(key))
+    rows = _pool(docs)
+    verdicts = _judge(base, c, rows)
+    sites = {site_of(r["url"]) for r in rows if verdicts.get(r["url"]) == "route"}
+    rounds = 1
+    if more == "always" or (more == "auto" and len(sites) >= MORE_AT):
+        titles = "\n".join(f"- {r['title'][:90]} ({site_of(r['url'])})" for r in rows if verdicts.get(r["url"]) == "route")[:6000]
+        mq = _once(f"{base}/queries-more.json",
+                   lambda: {"queries": [str(x) for x in _json(_call(P_MORE.format(n=MORE_QUERIES, titles=titles, **c)), "[")][:MORE_QUERIES]})
+        for n, query in enumerate(mq["queries"], 1):
+            d = index_doc(n, query, MORE_RESULTS)
+            docs.append(d)
+            cost += d.get("cost") or 0
+        rows = _pool(docs)
+        verdicts = _judge(base, c, rows)
+        rounds = 2
+    for r in rows:
+        r["verdict"] = verdicts.get(r["url"])
+        r["site"] = site_of(r["url"])
+        # whether the app may and can read the site itself: looked up only for pages kept
+        r["permission"] = search.site_permission(r["url"]).get("status") if r["verdict"] == "route" else None
+    doc = {"research_id": rid, "route": route["id"], "name": route["name"], "names_searched": [route["name"], *(route.get("other_names") or [])],
+           "at": lineage.now(), "rounds": rounds, "cost": round(cost, 4), "notes": notes,
+           "counts": {v: sum(1 for r in rows if r["verdict"] == v) for v in ("route", "mentions", "unclear", "other", None)},
+           "sites_about_the_route": len({r["site"] for r in rows if r["verdict"] == "route"}), "pages": rows}
+    doc["counts"]["not_judged"] = doc["counts"].pop(None)
+    store.write_json(f"{base}/result.json", doc)
+    return doc
+
+
+def _to_leads(actor, rid: str, route: dict, doc: dict) -> int:
+    from research.stages import survey
+    new = 0
+    for r in doc["pages"]:
+        if r["verdict"] != "route":
+            continue
+        via = {"backend": r["found_by"][0]["index"], "query": r["found_by"][0]["query"], "template": "routesearch"}
+        got = survey.add_lead(actor, rid, "search_result", (r["title"] or r["url"])[:300], url=r["url"], route=route["id"], found_via=via,
+                              notes=f"route search for {route['name']} (judged about the route from its title and line of text): {r['snippet'][:200]}")
+        new += got["outcome"] == "new"
+    return new
+
+
+def _routes(rid: str, route_ids: list[str] | None) -> list[tuple[dict, dict]]:
+    crags = store.read_json(f"{ids.research_prefix(rid)}/roster.json")["crags"]
+    pairs = [(c, r) for c in crags for r in c.get("routes") or []]
+    if route_ids:
+        by = {r["id"]: (c, r) for c, r in pairs}
+        missing = [x for x in route_ids if x not in by]
+        if missing:
+            raise LookupError(f"not in the route list: {', '.join(missing)}")
+        return [by[x] for x in route_ids]
+    return [(c, r) for c, r in pairs if r.get("search")]
+
+
+@action("routesearch.plan", stage="capture", summary="What a route search would run and roughly cost: routes to search, routes already searched, the Google service in use",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, "route_ids": {"type": "array", "items": {"type": "string"}}}})
+def plan(actor, research_id, route_ids=None):
+    pairs = _routes(research_id, route_ids)
+    done = [r["id"] for _, r in pairs if store.exists(f"{_base(research_id, r['id'])}/result.json")]
+    todo = len(pairs) - len(done)
+    return {"research_id": research_id, "routes": len(pairs), "already_searched": len(done), "to_search": todo,
+            "google_service": google_backend(), "google_queries": todo * GOOGLE_QUERIES,
+            "index_cost_first_pass": round(todo * INDEX_COST, 2),
+            "index_cost_if_every_route_needs_more_rounds": round(todo * (INDEX_COST + MORE_QUERIES * MORE_COST), 2),
+            "note": "more rounds run only for a route whose first pass found %d sites or more" % MORE_AT}
+
+
+@action("routesearch.run", stage="capture", summary="Search for the pages about each route under all its names, keep everything, and add the pages judged about the route as leads",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {**RID, "route_ids": {"type": "array", "items": {"type": "string"}},
+                               "max_routes": {"type": "integer", "minimum": 1}, "max_cost": {"type": "number", "minimum": 0},
+                               "more": {"enum": ["auto", "never", "always"]}}})
+def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="auto"):
+    rid = research_id
+    pairs = [(c, r) for c, r in _routes(rid, route_ids) if not store.exists(f"{_base(rid, r['id'])}/result.json")]
+    run_id = lineage.start_run(rid, "capture", actor, {"routesearch": True, "max_routes": max_routes, "max_cost": max_cost, "more": more})
+    ctx = {"rid": rid, "run": run_id, "actor": actor}
+    out, spent, stopped = [], 0.0, None
+    for crag, route in pairs[:max_routes]:
+        if spent >= max_cost:
+            stopped = f"cost limit reached: ${spent:.2f} of ${max_cost:.2f}"
+            break
+        try:
+            doc = find(rid, crag, route, ctx, more=more)
+        except search.SearchBudgetError as e:
+            stopped = f"search refused: {e}"
+            break
+        spent += doc["cost"]
+        out.append({"route": route["id"], "pages": len(doc["pages"]), "about_the_route": doc["counts"]["route"],
+                    "sites": doc["sites_about_the_route"], "rounds": doc["rounds"], "cost": doc["cost"],
+                    "new_leads": _to_leads(actor, rid, route, doc), "notes": doc["notes"]})
+    return {"research_id": rid, "run": run_id, "searched": out, "cost": round(spent, 4), "stopped": stopped,
+            "left": max(0, len(pairs) - len(out))}
+
+
+@action("routesearch.get", stage="capture", summary="What the route search stored for one route: every page, its verdict, what returned it",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "route_id"],
+                "properties": {**RID, "route_id": {"type": "string"}}})
+def get(actor, research_id, route_id):
+    k = f"{_base(research_id, route_id)}/result.json"
+    if not store.exists(k):
+        raise LookupError(f"no route search stored for {route_id}")
+    return store.read_json(k)

@@ -277,7 +277,7 @@ def decide(actor, research_id, id, decision, note=None):
     if p is None:
         raise LookupError(f"no such proposal: {id}")
     dec = _decisions(rid)
-    dec[id] = {"decision": decision, "note": (note or "").strip() or None, "by": actor.get("id"), "at": lineage.now(),
+    dec[id] = {"decision": decision, "note": (note or "").strip() or None, "by": actor.get("name"), "at": lineage.now(),
                "kind": p["kind"], "route_id": p["route_id"], "crag_id": p["crag_id"], "name": p["name"],
                "evidence": [e["url"] for e in p["evidence"]]}
     store.write_json(f"{_p(rid)}/decisions.json", dec)

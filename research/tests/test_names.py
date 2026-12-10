@@ -5,8 +5,8 @@ import pytest
 from research.core.actions import PermissionDenied
 from research.stages import names
 
-AGENT = {"type": "agent", "id": "claude"}
-HUMAN = {"type": "human", "id": "michel"}
+AGENT = {"kind": "agent", "name": "claude"}
+HUMAN = {"kind": "human", "name": "michel"}
 
 CRAGS = [{"id": "prima-torre", "name": "Prima Torre del Sella", "routes": [
     {"id": "prima-torre/voie-delenda", "name": "Face SSW - Voie Delenda Carthago (Bruno Bertoldi)", "other_names": []},

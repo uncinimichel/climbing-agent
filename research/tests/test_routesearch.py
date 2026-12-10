@@ -1,0 +1,95 @@
+"""Route search: one index query and three Google queries per route under all its names;
+everything stored; only pages judged about the route become leads, tied to that route; more
+rounds only when the first pass found many sites; a stored search is never repeated."""
+import json
+
+import pytest
+
+from research import search
+from research.core import actions, store
+from research.stages import brief, routesearch as rs
+
+AGENT = {"kind": "agent", "name": "claude"}
+HUMAN = {"kind": "human", "name": "michel"}
+
+
+@pytest.fixture
+def place(monkeypatch):
+    monkeypatch.setattr(brief, "GEOCODER", lambda q: {
+        "name": "Passo Sella", "display_name": "x", "lat": 46.5, "lon": 11.76, "country": "Italy", "country_code": "it",
+        "region": "Trentino", "address_parts": ["Trentino"], "osm": {"type": "way", "id": 1}})
+    monkeypatch.setattr(search, "ROBOTS_FETCH", lambda url: (404, ""))
+    rid = actions.dispatch("brief.open", HUMAN, place="Passo Sella", radius_km=3)["research_id"]
+    route = {"id": "prima-torre/voie-delenda", "name": "Face SSW - Voie Delenda Carthago", "other_names": ["Via Delenda Carthago"],
+             "sources": [], "ticked": True, "search": True}
+    store.write_json(f"research/{rid}/roster.json", {"research_id": rid, "crags": [
+        {"id": "prima-torre", "name": "Prima Torre del Sella", "other_names": ["Erster Sellaturm"], "sources": [], "routes": [route]}]})
+    calls = {"index": [], "google": [], "model": []}
+
+    def model(prompt, model_name, tools):
+        calls["model"].append(prompt)
+        if prompt.startswith("Write web searches"):
+            assert "Via Delenda Carthago" in prompt and "Erster Sellaturm" in prompt
+            return json.dumps({"index": "Delenda Carthago, Prima Torre del Sella: relazione",
+                               "google": [{"query": '"Delenda Carthago" Sella', "lang": "it"}, {"query": '"Delenda Carthago" Sellaturm', "lang": "de"},
+                                          {"query": '"Via Delenda Carthago" Torre', "lang": "it"}]})
+        if prompt.startswith("Pages found so far"):
+            return json.dumps(["Delenda Carthago trip report"])
+        rows = [l for l in prompt.splitlines() if l[:1].isdigit() and ". " in l[:5]]
+        return json.dumps([{"n": i, "v": "route" if "delenda" in l.lower() else "mentions" if "sella" in l.lower() else "other"}
+                           for i, l in enumerate(rows, 1)])
+
+    def index(query, results):
+        calls["index"].append((query, results))
+        return ([{"url": "https://a.example/delenda", "title": "Delenda Carthago", "snippet": "6b"},
+                 {"url": "https://b.example/sella", "title": "Torri del Sella", "snippet": "all routes"},
+                 {"url": "https://c.example/hotel", "title": "Hotel", "snippet": ""}], 0.09)
+
+    def google(query, lang, results, ctx):
+        calls["google"].append(query)
+        return [{"url": "https://a.example/delenda", "title": "Delenda Carthago", "snippet": ""},
+                {"url": "https://d.example/dc", "title": "Via Delenda Carthago, relazione", "snippet": ""}]
+
+    monkeypatch.setattr(rs, "CALL", model)
+    monkeypatch.setattr(rs, "INDEX", index)
+    monkeypatch.setattr(rs, "GOOGLE", google)
+    return rid, calls
+
+
+def test_first_pass_keeps_everything_and_only_route_pages_become_leads(place):
+    rid, calls = place
+    plan = actions.dispatch("routesearch.plan", AGENT, research_id=rid)
+    assert (plan["routes"], plan["to_search"], plan["google_queries"]) == (1, 1, 3)
+    out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    s = out["searched"][0]
+    assert (s["pages"], s["about_the_route"], s["sites"], s["rounds"], s["new_leads"]) == (4, 2, 2, 1, 2)
+    assert calls["index"] == [("Delenda Carthago, Prima Torre del Sella: relazione", 100)] and len(calls["google"]) == 3
+    doc = actions.dispatch("routesearch.get", AGENT, research_id=rid, route_id="prima-torre/voie-delenda")
+    by = {p["url"]: p for p in doc["pages"]}
+    assert by["https://b.example/sella"]["verdict"] == "mentions" and by["https://c.example/hotel"]["verdict"] == "other"
+    assert {v["index"] for v in by["https://a.example/delenda"]["found_by"]} == {"exa", "google"}
+    leads = [l for l in store.read_json(f"research/{rid}/leads.json")["leads"] if l.get("route") == "prima-torre/voie-delenda"]
+    assert {l["url"] for l in leads} == {"https://a.example/delenda", "https://d.example/dc"}   # the page that only mentions it is not a lead
+    assert all(l["found_via"]["template"] == "routesearch" for l in leads)
+
+
+def test_a_stored_search_is_never_repeated_and_a_searched_route_is_skipped(place):
+    rid, calls = place
+    actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    n = (len(calls["index"]), len(calls["google"]))
+    again = actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    assert again["searched"] == [] and (len(calls["index"]), len(calls["google"])) == n
+
+
+def test_more_rounds_only_when_the_first_pass_found_many_sites(place, monkeypatch):
+    rid, calls = place
+    monkeypatch.setattr(rs, "MORE_AT", 2)
+    out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    assert out["searched"][0]["rounds"] == 2 and calls["index"][1] == ("Delenda Carthago trip report", 25)
+
+
+def test_no_google_service_is_said_not_hidden(place, monkeypatch):
+    rid, calls = place
+    monkeypatch.setattr(rs, "GOOGLE", lambda *a: None)
+    out = actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    assert "no Google service" in out["searched"][0]["notes"][0] and out["searched"][0]["about_the_route"] == 1
