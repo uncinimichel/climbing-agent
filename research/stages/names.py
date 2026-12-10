@@ -124,18 +124,29 @@ def _call(prompt: str) -> str:
     return (CALL or agents.claude_call)(prompt, MODEL, [])
 
 
-def _search(query: str, results: int):
+def _search(query: str, results: int, ctx: dict | None = None):
+    """The index with many results a query; when it cannot run (no key, no credit, its daily
+    limit), Google with ten results, so the stage still proposes something and says so."""
     if SEARCH:
         return SEARCH(query, results)
-    return search.exa_call("search", {"query": query, "numResults": results,
-                                      "contents": {"highlights": {"numSentences": 1, "highlightsPerUrl": 1}}})
+    try:
+        return search.exa_call("search", {"query": query, "numResults": results,
+                                          "contents": {"highlights": {"numSentences": 1, "highlightsPerUrl": 1}}})
+    except Exception as e:
+        from research.stages import routesearch
+        backend = routesearch.google_backend()
+        if not backend or not ctx:
+            raise
+        rows = search.search(query, lang=ctx["lang"], num=10, backend=backend, research_id=ctx["rid"], run=ctx["run"], actor=ctx["actor"])
+        ctx.setdefault("notes", []).append(f"index not run ({type(e).__name__}): Google used, ten results a query")
+        return [{"url": r["url"], "title": r.get("title") or "", "snippet": r.get("snippet") or ""} for r in rows], 0.0
 
 
 def _pid(kind: str, route_id: str | None, crag_id: str, name: str) -> str:
     return "N-" + hashlib.sha256(f"{kind}|{route_id}|{crag_id}|{core(name)}".encode()).hexdigest()[:10]
 
 
-def _pages(rid: str, place: str, crags: list[dict], languages: list[str], queries: int, results: int) -> tuple[list[dict], float]:
+def _pages(rid: str, place: str, crags: list[dict], languages: list[str], queries: int, results: int, ctx: dict | None = None) -> tuple[list[dict], float]:
     base = f"{_p(rid)}/search"
     qk = f"{base}/queries.json"
     if not store.exists(qk):
@@ -146,7 +157,7 @@ def _pages(rid: str, place: str, crags: list[dict], languages: list[str], querie
     for i, q in enumerate(store.read_json(qk)["queries"][:queries]):
         k = f"{base}/q{i}.json"
         if not store.exists(k):   # a stored search is never repeated
-            found, c = _search(q, results)
+            found, c = _search(q, results, ctx)
             store.write_json(k, {"query": q, "pages": found, "cost": c})
         d = store.read_json(k)
         cost += d.get("cost") or 0
@@ -243,14 +254,15 @@ def propose(actor, research_id, queries=QUERIES, results=RESULTS):
     brief = store.read_json(f"{pre}/brief.json")
     crags = store.read_json(f"{pre}/roster.json")["crags"]
     place = brief["place"].get("name") or brief["place"].get("query")
-    pages, cost = _pages(rid, place, crags, brief.get("languages") or ["en"], queries, results)
+    run = lineage.start_run(rid, "roster", actor, {"names": True, "queries": queries, "results": results})
+    ctx = {"rid": rid, "run": run, "actor": actor, "lang": (brief.get("languages") or ["en"])[0]}
+    pages, cost = _pages(rid, place, crags, brief.get("languages") or ["en"], queries, results, ctx)
     said = _read(rid, place, crags, pages)
     props = proposals_from(crags, pages, said)
-    run = lineage.start_run(rid, "roster", actor, {"names": True, "queries": queries, "results": results})
     store.write_json(f"{_p(rid)}/proposals.json", {"research_id": rid, "run": run, "at": lineage.now(), "pages": len(pages),
                                                    "pages_read": sum(1 for u in said if said[u] is not None or u in said),
                                                    "search_cost": round(cost, 4), "proposals": props})
-    return {"research_id": rid, "run": run, "pages": len(pages), "search_cost": round(cost, 4),
+    return {"research_id": rid, "run": run, "pages": len(pages), "search_cost": round(cost, 4), "notes": sorted(set(ctx.get("notes") or [])),
             "other_names": sum(p["kind"] == "other_name" for p in props),
             "new_routes": sum(p["kind"] == "new_route" for p in props)}
 
