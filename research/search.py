@@ -215,7 +215,8 @@ def serper_backend(query: str, lang: str, num: int):
     payload = json.loads(raw)
     results = [{"title": r.get("title") or "", "url": r["link"], "snippet": r.get("snippet") or "",
                 "date": _published(r.get("date"))}
-               for r in payload.get("organic") or [] if r.get("link")]
+               for r in payload.get("organic") or [] if r.get("link")
+               and "google.com/goto?" not in r["link"]]   # a redirect address of Google's, not the page (seen with site: queries, 2026-12-10)
     return raw, "json", results
 
 
