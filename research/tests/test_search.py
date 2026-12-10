@@ -224,3 +224,15 @@ def test_serper_returns_google_results_keeps_the_key_out_and_has_its_own_daily_l
     monkeypatch.delenv("SERPER_API_KEY")
     monkeypatch.setattr(search, "ENV_PATH", search.ENV_PATH.parent / "no-such-env")
     assert not search.serper_ready()
+
+
+def test_permission_held_on_all_sites_overrides_robots_but_not_the_table(monkeypatch):
+    """Michel, 2026-12-10: the permission he holds covers all sites. A site not in the table
+    whose robots file disallows crawlers is then allowed, with the robots result kept in the
+    basis; a platform recorded as blocked (it needs a login) stays blocked."""
+    monkeypatch.setattr(search, "ROBOTS_FETCH", lambda url: (200, "User-agent: *\nDisallow: /\n"))
+    assert search.site_permission("https://unlisted.example/a")["status"] == "blocked"
+    monkeypatch.setattr(search, "HELD_ON_ALL", "permission held on all sites (test)")
+    p = search.site_permission("https://unlisted.example/a")
+    assert p["status"] == "allowed" and p["rights"] == "permission_held" and "robots said" in p["basis"]
+    assert search.site_permission("https://www.facebook.com/groups/x")["status"] == "blocked"

@@ -31,6 +31,10 @@
     "human",
     "agent"
   ],
+  "leads.recheck_permissions": [
+    "human",
+    "agent"
+  ],
   "leads.add": [
     "human",
     "agent"

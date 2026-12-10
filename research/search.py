@@ -523,6 +523,21 @@ def site_permission(url: str) -> dict:
         d, e = rec
         return {"status": e["status"], "basis": f"recorded ({d}): {e['basis']}", "contact": e.get("contact"),
                 "rights": e.get("rights", "copyrighted"), "social": bool(e.get("social"))}
+    got = _by_robots(url, p, host)
+    held = _held_on_all()
+    if held and got["status"] != "allowed":   # the owner holds permission on every site; logins and platforms are in the table
+        return {**got, "status": "allowed", "rights": "permission_held", "basis": f"{held}; robots said: {got['basis']}"}
+    return got
+
+
+HELD_ON_ALL: str | None = "table"   # "table": read site_permissions.json; None: off (tests of the robots rules)
+
+
+def _held_on_all() -> str | None:
+    return _table().get("permission_on_all") if HELD_ON_ALL == "table" else HELD_ON_ALL
+
+
+def _by_robots(url: str, p, host: str) -> dict:
     out = {"contact": None, "rights": "copyrighted", "social": False}
     r = robots(p.scheme or "https", host)
     st, text = r["status"], r["text"] or ""

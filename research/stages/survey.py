@@ -321,6 +321,31 @@ def unread_sites(actor, research_id):
             "counts": {w: sum(1 for s in out if s["why"] == w) for w in order}}
 
 
+@action("leads.recheck_permissions", stage="survey",
+        summary="Look up again the permission of leads not yet captured (after the site table changed); a lead parked only because its site asked to be asked first goes back to found",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": {**RID}})
+def recheck_permissions(actor, research_id):
+    doc = _load(research_id)
+    changed = []
+    for l in doc["leads"]:
+        if not l.get("url") or l["state"] not in ("found", "parked"):
+            continue
+        p = search.site_permission(l["url"])
+        if p["status"] == l["permission"]["status"]:
+            continue
+        was = l["permission"]["status"]
+        l["permission"] = {"status": p["status"], "basis": p["basis"], "contact": p.get("contact")}
+        l["rights"] = p["rights"] if was != "allowed" and p["status"] == "allowed" else l["rights"]
+        if l["state"] == "parked" and was == "ask_first" and p["status"] == "allowed":
+            l["state"], l["state_reason"] = "found", None
+        elif p["status"] == "ask_first" and l["state"] == "found":
+            l["state"], l["state_reason"] = "parked", f"ask first: {p['basis']}"
+        changed.append({"id": l["id"], "was": was, "now": p["status"]})
+    if changed:
+        _save(doc, actor)
+    return {"research_id": research_id, "changed": len(changed), "leads": changed[:50]}
+
+
 @action("leads.add", stage="survey", summary="Add a lead by hand: a link, a book owned, a book to buy, or a note",
         params={"type": "object", "additionalProperties": False, "required": ["research_id", "kind", "title"],
                 "properties": {**RID,

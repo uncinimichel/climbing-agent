@@ -18,6 +18,8 @@ def data_dir(tmp_path, monkeypatch, request):
     monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path / "data"))
     store.set_backend(store.DiskBackend())
     pass_gate(*GATES_OPEN.get(request.module.__name__.rsplit(".", 1)[-1], ()))
+    from research import search
+    monkeypatch.setattr(search, "HELD_ON_ALL", None)   # tests exercise the robots rules themselves
     return tmp_path / "data"
 
 

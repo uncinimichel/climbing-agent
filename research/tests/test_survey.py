@@ -340,3 +340,17 @@ def test_sites_the_app_cannot_read_are_listed_with_links_to_search_by_hand(monke
     assert out["sites"][0]["site"] == "ukclimbing.com"          # unread databases first
     assert any("Tre+Cime" in k["url"] for k in by["youtube.com"]["look"])
     assert by["example.org"]["pages"][0]["lead_id"] == "L2" and "403" in by["example.org"]["detail"]
+
+
+def test_recheck_permissions_unparks_a_site_that_is_now_allowed(offline, monkeypatch):
+    rid = new_research()
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    lz = by_title(rid, "vimeo")
+    assert (lz["permission"]["status"], lz["state"]) == ("ask_first", "parked")
+    real = search.site_permission
+    monkeypatch.setattr(search, "site_permission", lambda url: {**real(url), "status": "allowed", "basis": "permission held", "rights": "permission_held"}
+                        if "vimeo" in url else real(url))
+    out = actions.dispatch("leads.recheck_permissions", AGENT, research_id=rid)
+    assert out["changed"] == 1
+    lz = by_title(rid, "vimeo")
+    assert (lz["permission"]["status"], lz["state"], lz["rights"]) == ("allowed", "found", "permission_held")
