@@ -42,7 +42,9 @@ export async function render({ rid, main }) {
           h('label', { class: 'row' }, 'Show ', h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { onlyFilter.kind = e.target.value; drawCenter(); } },
             [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: (onlyFilter.kind || '') === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`)))),
           h('label', { class: 'row' }, h('input', { type: 'checkbox', class: 'cb', checked: onlyFilter.v, onchange: e => { onlyFilter.v = e.target.checked; drawCenter(); } }), 'only routes that will be searched')),
-        h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))))),
+        h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))),
+          h('a', { class: 'btn-s', href: href(rid, 'names'), style: { textDecoration: 'none' } }, 'Other names and missing routes'),
+          h('a', { class: 'btn-s', href: href(rid, 'sources'), style: { textDecoration: 'none' } }, 'Route search results'))),
       h('div', { style: { padding: '12px 22px 6px' } }, mapEl),
     );
     for (const c of roster.crags) {

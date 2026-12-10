@@ -86,6 +86,10 @@
     "human",
     "agent"
   ],
+  "routesearch.list": [
+    "human",
+    "agent"
+  ],
   "routesearch.get": [
     "human",
     "agent"

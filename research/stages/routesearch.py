@@ -324,3 +324,18 @@ def get(actor, research_id, route_id):
     if not store.exists(k):
         raise LookupError(f"no route search stored for {route_id}")
     return store.read_json(k)
+
+
+@action("routesearch.list", stage="capture", summary="Every route of a research with what its route search found (or that it has not been searched)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": {**RID}})
+def list_(actor, research_id):
+    rows = []
+    for crag, route in _routes(research_id, None):
+        k = f"{_base(research_id, route['id'])}/result.json"
+        d = store.read_json(k) if store.exists(k) else None
+        row = {"route": route["id"], "name": route["name"], "other_names": route.get("other_names") or [], "crag": crag["name"], "searched": bool(d)}
+        if d:
+            row.update(at=d["at"], counts=d["counts"], sites=d["sites_about_the_route"], rounds=d["rounds"], cost=d["cost"], notes=d["notes"])
+        rows.append(row)
+    return {"research_id": research_id, "routes": rows, "searched": sum(r["searched"] for r in rows),
+            "google_service": google_backend(), "cost": round(sum(r.get("cost") or 0 for r in rows), 4)}
