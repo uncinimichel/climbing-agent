@@ -50,3 +50,16 @@ def test_open_without_point_is_unchanged_and_needs_both_coordinates():
     assert r["brief"]["place"]["country_code"] == "ie" and r["brief"]["place"]["lat"] == 51.6
     with pytest.raises(Exception):
         actions.dispatch("brief.open", HUMAN, place="Fair Head", radius_km=6, lat=55.2)
+
+
+def test_archive_takes_a_research_out_of_the_list_and_restore_brings_it_back():
+    from research.core import actions, store
+    from research.tests.conftest import AGENT, HUMAN
+    rid = actions.dispatch("brief.open", HUMAN, place="Tre Cime di Lavaredo", radius_km=6)["research_id"]
+    listed = lambda **kw: [r["research_id"] for r in actions.dispatch("research.list", AGENT, **kw)["research"]]
+    assert rid in listed()
+    actions.dispatch("research.archive", AGENT, research_id=rid, reason="opened by mistake")
+    assert rid not in listed() and rid in listed(include_archived=True)
+    assert store.exists(f"research/{rid}/brief.json")   # nothing is deleted
+    actions.dispatch("research.restore", AGENT, research_id=rid)
+    assert rid in listed()

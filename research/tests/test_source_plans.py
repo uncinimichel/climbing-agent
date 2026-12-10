@@ -14,6 +14,12 @@ from research.tests.test_capture import RID, ctx, lead, site, write_leads  # noq
 D = "climb.example"
 
 
+@pytest.fixture(autouse=True)
+def old_route_queue(monkeypatch):
+    """These tests are about the per-route queue itself, superseded since 2026-12-10 but kept."""
+    monkeypatch.setattr(capture, "ROUTE_QUEUE_SUPERSEDED", None)
+
+
 def page(title, body, links=()):
     return (200, "text/html", (f"<html><head><title>{title}</title></head><body><h1>{title}</h1><p>{body}</p>"
                                + "".join(f'<a href="{u}">{t}</a>' for u, t in links) + "</body></html>").encode())
@@ -309,3 +315,13 @@ def test_unknown_backend_is_refused():
     setup_research(crags=1)
     with pytest.raises(Exception):
         actions.dispatch("capture.plan", AGENT, research_id=RID, backend="bing")
+
+
+def test_route_queue_is_superseded_by_the_route_search(monkeypatch, tmp_path):
+    only_templates(monkeypatch, tmp_path, "route+allwords")
+    setup_research(crags=3, routes=3, langs=("it", "de", "en"))
+    monkeypatch.setattr(capture, "SEARCH_API", FakeSearch(daily=4, left=100))
+    monkeypatch.setattr(capture, "ROUTE_QUEUE_SUPERSEDED", {"by": "routesearch", "version": 3, "as_of": "2026-12-10"})
+    p = actions.dispatch("capture.plan", AGENT, research_id=RID, backend="serpapi")
+    assert (p["crag_searches"], p["route_searches"]) == (9, 0)   # per-crag searches stay, per-route ones are the route search's
+    assert p["route_searches_superseded"]["by"] == "routesearch"

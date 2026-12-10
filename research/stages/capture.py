@@ -1102,6 +1102,14 @@ def _brief_languages(rid: str) -> list[str]:
     return store.read_json(k).get("languages", ["en"]) if store.exists(k) else ["en"]
 
 
+# The per-route name searches of this queue are superseded, not removed: the route search
+# stage (research.stages.routesearch) does that work since the date and version below. The
+# code stays; set this to None to queue them again. Per-crag searches are still queued.
+ROUTE_QUEUE_SUPERSEDED = {"by": "routesearch", "version": 3, "as_of": "2026-12-10",
+                          "why": "the route search searches each route under all its names and judges every page; "
+                                 "this queue would repeat it (1,119 searches waiting at Fair Head)"}
+
+
 def _wanted_jobs(rid: str, *, searches: bool) -> list[dict]:
     """Fetch jobs for approved leads; search jobs per crag (and per flagged route) per language."""
     jobs = []
@@ -1117,7 +1125,7 @@ def _wanted_jobs(rid: str, *, searches: bool) -> list[dict]:
                              "crag": crag["id"], "route": None, "lang": lang, "state": "pending",
                              "query": f'"{crag["name"]}" {CLIMBING.get(lang, "climbing")}'})
             for route in crag.get("routes", []):
-                if route.get("search"):
+                if route.get("search") and not ROUTE_QUEUE_SUPERSEDED:
                     for v in query_variants.variants(route, crag, langs, cfg=cfg):
                         jobs.append({"id": f"search:route:{route['id']}:{v['template']}", "kind": "search",
                                      "scope": "route", "crag": crag["id"], "route": route["id"], "lang": v["lang"],
@@ -1194,7 +1202,7 @@ def plan(actor, research_id, backend=None, max_agent_searches=MAX_AGENT_SEARCHES
     # SerpAPI is optional: its quota is read only when it is the chosen backend
     quota = _quota(_search_api()) if chosen == "serpapi" else None
     out = {"research_id": research_id, "fetch_jobs": len(fetches), "crag_searches": len(crag_s),
-           "route_searches": len(route_s), "searches": n, "languages": _brief_languages(research_id),
+           "route_searches": len(route_s), "route_searches_superseded": ROUTE_QUEUE_SUPERSEDED, "searches": n, "languages": _brief_languages(research_id),
            "quota": quota, "templates": sorted({j["template"] for j in route_s if j.get("template")})}
     runs = math.ceil(n / max_agent_searches) if max_agent_searches else None
     agent_msg = (f"about {n} searches with the agent backend: {n} agent calls and no search quota, at most "

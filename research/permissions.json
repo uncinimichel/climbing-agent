@@ -15,6 +15,14 @@
     "human",
     "agent"
   ],
+  "research.archive": [
+    "human",
+    "agent"
+  ],
+  "research.restore": [
+    "human",
+    "agent"
+  ],
   "research.list": [
     "human",
     "agent"

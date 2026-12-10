@@ -216,16 +216,57 @@ def update_brief(actor, research_id, radius_km=None, languages=None, route_filte
     return {"research_id": research_id, "run": run, "changed": changed, "brief": new}
 
 
-@action("research.list", stage="brief", summary="List every research with its place and radius",
-        params={"type": "object", "additionalProperties": False, "properties": {}})
-def list_research(actor):
-    out = []
+@action("research.list", stage="brief", summary="List every research with its place and radius (archived ones only when asked)",
+        params={"type": "object", "additionalProperties": False, "properties": {"include_archived": {"type": "boolean"}}})
+def list_research(actor, include_archived=False):
+    out, archived = [], 0
     for k in store.list_keys("research"):
         if k.endswith("/brief.json"):
             b = store.read_json(k)
+            a = _archived(b["research_id"])
+            if a:
+                archived += 1
+                if not include_archived:
+                    continue
             out.append({"research_id": b["research_id"], "place": b["place"]["name"],
-                        "radius_km": b["radius_km"], "created_at": (b.get("lineage") or {}).get("created_at")})
-    return {"research": out}
+                        "radius_km": b["radius_km"], "created_at": (b.get("lineage") or {}).get("created_at"),
+                        **({"archived": a} if a else {})})
+    return {"research": out, "archived": archived}
+
+
+def _archive_key(rid: str) -> str:
+    return f"{ids.research_prefix(rid)}/archived.json"
+
+
+def _archived(rid: str) -> dict | None:
+    k = _archive_key(rid)
+    return store.read_json(k) if store.exists(k) else None
+
+
+@action("research.archive", stage="brief", summary="Take a research out of the list (opened by mistake, a test). Nothing is deleted; research.restore brings it back",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "reason"],
+                "properties": {"research_id": {"type": "string"}, "reason": {"type": "string", "minLength": 3}}})
+def archive(actor, research_id, reason):
+    if not store.exists(_brief_key(research_id)):
+        raise LookupError(f"no such research: {research_id}")
+    doc = {"research_id": research_id, "reason": reason, "by": actor, "at": lineage.now()}
+    store.write_json(_archive_key(research_id), doc)
+    return doc
+
+
+@action("research.restore", stage="brief", summary="Bring an archived research back into the list",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}}})
+def restore(actor, research_id):
+    k = _archive_key(research_id)
+    if not store.exists(k):
+        raise LookupError(f"not archived: {research_id}")
+    was = store.read_json(k)
+    store.write_json(f"{ids.research_prefix(research_id)}/archived-history.json",
+                     [*(store.read_json(f"{ids.research_prefix(research_id)}/archived-history.json") if store.exists(f"{ids.research_prefix(research_id)}/archived-history.json") else []),
+                      {**was, "restored_by": actor, "restored_at": lineage.now()}])
+    store.delete(k)
+    return {"research_id": research_id, "restored": True}
 
 
 def _count(prefix: str) -> dict:

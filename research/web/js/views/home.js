@@ -1,7 +1,7 @@
 // Home: the researches, and for the open one the inbox of decisions waiting for a person,
 // sorted by how much work each one unblocks. Right: the area on the map and what ran last.
 import { call } from '../api.js';
-import { h, ago, actorName, chip, kbd } from '../dom.js';
+import { h, ago, actorName, chip, kbd, confirmDlg, toast } from '../dom.js';
 import { state, href, go, setKeys, inboxHref, loadResearch, renderTop, runsLine } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
 import { stagePanel } from '../runs.js';
@@ -32,6 +32,16 @@ export async function render({ rid, main, isCurrent }) {
   later();
 
   const ib = state.inbox;
+  // opened by mistake, or a test: out of the list, nothing deleted, research.restore brings it back
+  async function archiveThis() {
+    const why = h('input', { class: 'inp', type: 'text', placeholder: 'Why (for example: opened by mistake)', 'aria-label': 'Reason', style: { width: '100%' } });
+    const ok = await confirmDlg(`Archive ${state.brief.place.name}?`,
+      h('div', {}, h('p', {}, 'It leaves the list of researches. Nothing is deleted: its pages, leads and decisions stay on disk and it can be brought back.'), why),
+      'Archive', { ready: () => why.value.trim().length >= 3 });
+    if (!ok) return;
+    try { await call('research.archive', { research_id: rid, reason: why.value.trim() }); toast('Archived. Nothing was deleted.'); go('#/'); location.reload(); }
+    catch (e) { toast(e.message, true); }
+  }
   const here = i => i.scope !== 'all researches';   // the agents' test sets are every research's work: listed last
   const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const max = Math.max(1, ...items.map(i => i.count));
@@ -63,7 +73,8 @@ export async function render({ rid, main, isCurrent }) {
       h('div', { class: 'eyebrow' }, state.brief.place.name),
       h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
       h('p', { class: 'sum' }, items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.waiting_here ?? ib.total} items for this place).` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
-      h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'))),
+      h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'), ' · ',
+        h('button', { class: 'btn link', title: 'Take this research out of the list. Nothing is deleted.', onclick: archiveThis }, 'Archive this research…'))),
     h('div', { class: 'ibl' }, rows),
     h('div', { class: 'ib-group eyebrow' }, 'Running or queued, nothing to decide'),
     h('div', { class: 'ibl' }, running));
