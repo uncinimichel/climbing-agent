@@ -1205,6 +1205,27 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
     descent text is taken from a page not confirmed for that route; pages from sites read
     through a search index are tagged by origin; the judge's discards have not been checked.
   - Not yet tested: routes outside the Dolomites, obscure routes, Google through Serper.
+- **Six routes outside the Dolomites, and where the recipe can stop** (2026-12-10; `search_options outside`;
+  FM and Dot's Delight in the Mournes, Hell's Kitchen at Fair Head, Diedros Mágicos and
+  Espolón Central on Puig Campana, La Demande in the Verdon; routes given by hand):
+  - Sites with a page about the route, every method together: 9, 1, 5, 35, 66, 29. The
+    little-written Irish routes have few pages on the web at all; no method finds more.
+  - One Exa query with 100 results plus three Google queries reaches most of what the whole
+    recipe reaches, on all twelve routes tried (for example 61 of 66, 34 of 35, 7 of 9, 23
+    of 30). Further query rounds add many sites only where the first pass already found
+    many (Via Comici 45 to 79, La Demande 18 to 26). "Pages similar to those found" adds
+    pages but almost no new site.
+  - So: first pass = one 100-result query + three Google queries (about $0.09 plus three
+    Google calls); more rounds only when the first pass found some 25 sites or more.
+  - Exa returns its own place listings (exa.ai/library/...) among results: now dropped.
+  - Short names ("FM") bring unrelated pages ("Force Majeure"); the judge kept one.
+- **Names stage** (`research/stages/names.py`, screen `#/r/<research>/names`): other names of
+  listed routes and routes missing from the list, proposed from place searches; code keeps
+  only names written on the page cited and flags a name that also names another route; a
+  person accepts or rejects (`names.decide`, person only). Accepted names join the route's
+  other names and survive a rebuild; an accepted missing route joins the list with its name
+  only and is ticked for search. First run from stored searches: Tre Cime 26 other names and
+  29 missing routes; Passo Sella 25 and 60 (waiting for decisions).
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the

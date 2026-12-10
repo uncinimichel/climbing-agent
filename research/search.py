@@ -267,7 +267,8 @@ def exa_call(path: str, body: dict) -> tuple[list[dict], float]:
                                 "path": path, "cached": False, "results": len(d.get("results") or []),
                                 "cost": (d.get("costDollars") or {}).get("total")})
     return ([{"title": r.get("title") or "", "url": r["url"], "snippet": str(r.get("text") or r.get("summary") or " ".join(r.get("highlights") or []))[:300]}
-             for r in d.get("results") or [] if r.get("url")], float((d.get("costDollars") or {}).get("total") or 0))
+             for r in d.get("results") or [] if r.get("url") and "//exa.ai/" not in r["url"]],   # its own place listings are not web pages
+            float((d.get("costDollars") or {}).get("total") or 0))
 
 
 EXA_DAILY_LIMIT = 600
