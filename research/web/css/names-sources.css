@@ -1,1 +1,30 @@
 /* names-sources: styles for this screen only; uses the variables of app.css */
+
+/* names */
+.name-row{border-left:3px solid transparent;cursor:pointer}
+.name-row:hover{background:var(--panel-2)}
+.name-row.sel{border-left-color:var(--text);background:var(--panel-2)}
+.name-row .n-ev a{font-weight:600}
+.name-row .n-warn.strong{font-size:13.5px;border-left:4px solid var(--conf);padding:8px 10px;margin:8px 0}
+.name-row .n-warn.strong b{font-weight:700}
+.btn.n-accept-warn{color:var(--conf);border-color:var(--conf);background:var(--conf-bg)}
+.n-note{margin:6px 0}
+.n-note .n-note-in,.name-row .n-note input{width:100%;max-width:520px}
+.n-kind{display:flex;gap:8px;align-items:center;padding:6px 22px 2px;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.n-kind .c{font-family:var(--f-mono);font-size:10.5px;font-weight:400}
+.n-progress{font-size:13px;margin:4px 0 6px;color:var(--text-2);display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.n-bar{display:inline-block;width:140px;height:4px;margin-left:8px;background:var(--line);border-radius:2px;overflow:hidden}
+.n-bar i{display:block;height:100%;background:var(--ok)}
+
+/* sources */
+.src-none{font-size:13px;margin:8px 0;padding:6px 10px;border-left:3px solid var(--conf);background:var(--conf-bg)}
+.src-link{color:inherit;text-decoration:underline}
+.src-plan p{margin:0 0 8px}
+.src-limits{display:flex;gap:16px;margin:10px 0}
+.src-est{font-size:12.5px;color:var(--text-2);margin-bottom:8px}
+.src-site{margin-bottom:12px}
+.src-site-h{display:flex;gap:10px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:2px}
+.src-site-h .c{font-family:var(--f-mono);font-size:10.5px;color:var(--muted)}
+.src-by{margin-left:4px;cursor:help}
+.src-partial{border-left-color:var(--warn)}
+.lead[data-route] .chips{flex-wrap:wrap}
