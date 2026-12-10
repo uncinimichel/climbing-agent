@@ -12,6 +12,7 @@ const VIEWS = {
   roster: () => import('./views/roster.js'),
   names: () => import('./views/names.js'),
   sources: () => import('./views/sources.js'),
+  sitelabels: () => import('./views/sitelabels.js'),
   match: () => import('./views/match.js'),
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
@@ -149,7 +150,7 @@ function stageStates() {
   return out;
 }
 
-const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', names: 'roster', sources: 'capture', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
+const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
 
 export function renderTop(view) {
   const box = $('#rid-box');

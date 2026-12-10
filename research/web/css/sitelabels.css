@@ -1,0 +1,25 @@
+/* sitelabels: styles for this screen only; uses the variables of app.css */
+.sl-why{font-size:13px;color:var(--text-2);margin:4px 0 6px;max-width:680px}
+.sl-progress{font-size:13px;margin:4px 0 6px;color:var(--text-2);display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.sl-bar{display:inline-block;width:140px;height:4px;margin-left:8px;background:var(--line);border-radius:2px;overflow:hidden}
+.sl-bar i{display:block;height:100%;background:var(--ok)}
+.sl-find{width:190px}
+.sl-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:2px 10px;align-items:start;padding:7px 22px 7px 19px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
+.sl-row:hover{background:var(--panel-2)}
+.sl-row.sel{border-left-color:var(--text);background:var(--panel-2)}
+.sl-row.done .sl-name{color:var(--text-2)}
+.sl-row input[type=checkbox]{margin:4px 0 0}
+.sl-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.sl-name{font-weight:600;font-size:13.5px}
+.sl-pages{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.sl-sug{font-size:12px;color:var(--muted);margin-top:2px}
+.sl-ex{list-style:none;margin:3px 0 0;padding:0;font-size:12px;color:var(--text-2)}
+.sl-ex li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-btns{display:flex;gap:4px;align-items:center;grid-column:3;grid-row:1 / span 2}
+.sl-btns .btn{padding:3px 8px;font-size:12px}
+.sl-btns .btn[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.sl-btns .btn .k{opacity:.6}
+.sl-note{grid-column:2 / span 2;margin-top:4px}
+.sl-note input{width:100%;max-width:520px}
+.sl-saved{font-size:12px;color:var(--muted);margin-top:2px}
+@media (max-width:760px){.sl-row{grid-template-columns:20px minmax(0,1fr)}.sl-btns{grid-column:2;grid-row:auto}}

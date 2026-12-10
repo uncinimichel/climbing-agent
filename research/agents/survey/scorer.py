@@ -60,5 +60,31 @@ def build_gold() -> dict:
     return {"items": len(lines), "good": len(good), "junk": len(junk), "split": split}
 
 
+def stage_output(inp: dict) -> dict:
+    """The survey as it really runs, for the eval (rebuilt 2026-12-10, Michel's decision): the
+    stage's own searches in each language, then the agent judging what they return, on a
+    research opened for the gold place and archived afterwards. The earlier eval gave the
+    agent no results to judge and eight searches of its own, which is not the stage: it
+    scored recall 0.05. Leads the code adds by default are not counted: they are not found."""
+    from research.core import actions
+    actor = {"kind": "agent", "name": "survey-eval"}
+    pl = inp["place"]
+    rid = actions.dispatch("brief.open", actor, place=pl["name"], radius_km=5, languages=inp["languages"], lat=pl["lat"], lon=pl["lon"],
+                           display_name=", ".join(x for x in (pl["name"], pl.get("region"), pl.get("country")) if x),
+                           country_code=pl.get("country_code"), country=pl.get("country"), region=pl.get("region"))["research_id"]
+    try:
+        actions.dispatch("survey.run", actor, research_id=rid, languages=inp["languages"], ungated=True)
+        leads = store.read_json(f"research/{rid}/leads.json")["leads"]
+        return {"research_id": rid, "leads": [{"url": l["url"], "keep": True} for l in leads
+                                              if l.get("url") and (l.get("found_via") or {}).get("backend") != "default"]}
+    finally:
+        actions.dispatch("research.archive", actor, research_id=rid, reason="opened by the survey agent's eval; kept for its searches")
+
+
+def evaluate(split: str = "dev") -> dict:
+    from research.core import evalkit
+    return evalkit.run_eval("survey", score, split=split, fn=stage_output)
+
+
 if __name__ == "__main__":
     print(json.dumps(build_gold(), indent=2))

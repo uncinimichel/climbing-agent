@@ -99,7 +99,8 @@ export async function render(ctx) {
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · leads'), h('h1', {}, `${leads.length} leads`),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
-        h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))))),
+        h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))),
+          h('a', { class: 'btn-s', href: href(rid, 'sitelabels'), style: { textDecoration: 'none' } }, 'Label the sites: good or junk'))),
       h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm && !filter.src && !filter.route), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
         filter.route ? fb(`only route: ${routeName(filter.route)} ×`, 'route', filter.route) : null,
         STATES.filter(s => counts[s]).map(s => fb(`${s} ${counts[s]}`, 'state', s)),

@@ -87,6 +87,16 @@
     "human",
     "agent"
   ],
+  "sitelabels.list": [
+    "human",
+    "agent"
+  ],
+  "sitelabels.save": [
+    "human"
+  ],
+  "sitelabels.save_many": [
+    "human"
+  ],
   "names.decide": [
     "human"
   ],
