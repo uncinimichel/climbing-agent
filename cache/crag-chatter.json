@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-05T06:44:45+00:00",
+ "generated": "2026-12-10T20:58:32+00:00",
  "window": "past 2 weeks (tbs=qdr:w2)",
  "venues": {
   "Lundy": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Lundy",
    "country": "England",
    "query_inputs": [
@@ -24,41 +24,10 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "LUNDY ISLAND ☀️🌊 DAY TRIPS 2027 ... - Instagram",
-     "link": "https://www.instagram.com/p/DgSd6hLDoa3/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "I am offering guided day trips for 2 climbers to the superb Lundy island in 2027 to climb some of its iconic routes. Bookings now been taken for; Devils slide:",
-     "via": "broad"
-    },
-    {
-     "title": "Lundy Climbing Guiding Classic Climbs",
-     "link": "https://www.instagram.com/p/DgCMIdIlHDe/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "Lundy Climbing Guiding Classic Climbs • Sunday 25th September to Tuesday 29th Sept 27 • Devils Slide and many other Classic, Hard and Extreme rock classic ...",
-     "via": "broad"
-    },
-    {
-     "title": "The front of island 1 has had a refresh, 5 new routes ...",
-     "link": "https://www.facebook.com/pocketbideford/posts/the-front-of-island-1-has-had-a-refresh-5-new-routes-spanning-the-grades-and-sty/122225013260472379/",
-     "domain": "facebook.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "New routes added to the climbing area ... more new routes at island rock means more happy climbers. Climb On!! 0 reactions. Kelly Mappley ▻ Lundy Island.",
-     "via": "broad"
-    }
-   ]
+   "items": []
   },
   "Picos de Europa": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Picos de Europa",
    "country": "Spain",
    "query_inputs": [
@@ -79,91 +48,10 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "Picos de Europa - 100 vias de Escalada",
-     "link": "https://www.camptocamp.org/books/960779/fr/picos-de-europa-100-vias-de-escalada",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "hace 3 horas",
-     "days_ago": null,
-     "snippet": "Sélection de 100 voies, principalement d'escalade et quelques-unes de neige-glace, dans le massif des Picos de Europa. Chaque voie est présentée sur une double ...",
-     "via": "local"
-    },
-    {
-     "title": "6a+ Siestamovil, Sport climb in Picos de Europa",
-     "link": "https://www.thecrag.com/en/climbing/spain/oviedo-area/route/9895441356",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "2 days ago",
-     "days_ago": 2,
-     "snippet": "Picos de Europa · Desfiladero del Cares · Desfiladero del Duje · Canal del Texu · Aguja Carmucha · Peña de Fresnidiello · Cueto Pampín · La Puerta ...",
-     "via": "broad"
-    },
-    {
-     "title": "Ayer, en la Canal de las Balas, en Picos de Europa. El hielo, ...",
-     "link": "https://www.instagram.com/reel/DgasSq-pjF7/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": "hace 2 días",
-     "days_ago": 2,
-     "snippet": "Ayer, en la Canal de las Balas, en Picos de Europa. El hielo, la escalada, el frío, el esfuerzo, la inmensidad de la montaña, la compañía…",
-     "via": "local"
-    },
-    {
-     "title": "Restricciones de escalada en Asturias 2026: zonas y fechas",
-     "link": "https://multilargo.com/regulaciones/asturias",
-     "domain": "multilargo.com",
-     "src": "web",
-     "date": "hace 4 días",
-     "days_ago": 4,
-     "snippet": "A 29 de noviembre de 2026, no nos consta ninguna veda de escalada vigente hoy en Fresnidiellu, pero la escalada está regulada. ... Picos de Europa (Los Urrieles), ...",
-     "via": "local"
-    },
-    {
-     "title": "Picos de Europa, Trad climbing",
-     "link": "https://www.thecrag.com/en/climbing/spain/oviedo-area/area/2700579057",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "5 days ago",
-     "days_ago": 5,
-     "snippet": "The Picos de Europa is a National Park in Asturias, Cantabria and Castilla-León. Limestone peaks with endless climbing potential and if you don't mind longer ...",
-     "via": "broad"
-    },
-    {
-     "title": "Spain mountains",
-     "link": "https://peakery.com/region/spain-mountains/",
-     "domain": "peakery.com",
-     "src": "web",
-     "date": "23 Nov 2026",
-     "days_ago": 11,
-     "snippet": "The Picos de Europa are located in the north of Spain, known for its ... peak of the range and a popular destination for hiking and rock climbing. The ...",
-     "via": "broad"
-    },
-    {
-     "title": "Rural Life & Mountain Walks in the Picos de Europa",
-     "link": "https://pura-aventura.com/holiday/picos-de-europa-inn-to-inn-walking-holiday",
-     "domain": "pura-aventura.com",
-     "src": "web",
-     "date": "21 Nov 2026",
-     "days_ago": 13,
-     "snippet": "Journey into the heart of the Picos de Europa · Walk through cork oak forests · Climb to the panoramic heights of Peña Oviedo · Look to the skies for the Picos' ...",
-     "via": "broad"
-    },
-    {
-     "title": "I truly loved climbing in Picos de Europa, La Cabrera and ...",
-     "link": "https://www.instagram.com/reel/DgAkVlkg1nr/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "I truly loved climbing in Picos de Europa, La Cabrera and La Pedriza, and now I would love to explore the Alicante area in 2027!",
-     "via": "broad"
-    }
-   ]
+   "items": []
   },
   "Gredos": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Gredos",
    "country": "Spain",
    "query_inputs": [
@@ -184,91 +72,10 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "«Gredos, 50 escaladas inolvidables», la nueva guía de ...",
-     "link": "https://www.desnivel.com/cultura/cultura-libros/gredos-50-escaladas-inolvidables-la-nueva-guia-de-raul-lora/",
-     "domain": "desnivel.com",
-     "src": "web",
-     "date": "hace 2 días",
-     "days_ago": 2,
-     "snippet": "Son tres ejemplos de la variedad que ofrece Gredos: largos itinerarios en pleno ambiente de alta montaña, vías clásicas en agujas de granito y escaladas cortas ...",
-     "via": "local"
-    },
-    {
-     "title": "Ávila, Escalada en roca",
-     "link": "https://www.thecrag.com/es/escalar/spain/toledo-salamanca-area/area/6235851933",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "hace 4 días",
-     "days_ago": 4,
-     "snippet": "1 · Sierra de Gredos zona. Mayormente Escalada deportiva · 281 ; 2 · Robledillo escuela. -. 0 ; 3 · Valle del Alberche zona. Búlder, Escalada deportiva y otros ...",
-     "via": "local"
-    },
-    {
-     "title": "Sportclimbing Gredos",
-     "link": "https://karte.tmms-shop.de/directory/listing/sportclimbing-gredos-1/nearby?view=grid&category=0&center=40.438445%2C-5.764634&zoom=5&is_mile=0&directory_radius=100",
-     "domain": "karte.tmms-shop.de",
-     "src": "web",
-     "date": "6 days ago",
-     "days_ago": 6,
-     "snippet": "Sportclimbing Gredos · Klettern · https://tmms-shop.de/kletterfuehrer/1084 ... Sportclimbing Gredos · Klettern. 2.77 km. https://tmms-shop.de/kletterfuehrer ...",
-     "via": "broad"
-    },
-    {
-     "title": "Sierra de Gredos | Climbing Almanzor",
-     "link": "https://www.youtube.com/watch?v=zu8SVYovhio&vl=id",
-     "domain": "youtube.com",
-     "src": "social",
-     "date": "1 week ago",
-     "days_ago": 7,
-     "snippet": "Episode 3 of our Spain hiking series takes us into the heart of the Sierra de Gredos to climb Pico Almanzor (2592m), the highest peak in Central Spain.",
-     "via": "broad"
-    },
-    {
-     "title": "Climbing and mountaineering in Gredos",
-     "link": "https://descubregredos.com/en/que-hacer/escalada-y-alpinismo/",
-     "domain": "descubregredos.com",
-     "src": "web",
-     "date": "7 days ago",
-     "days_ago": 7,
-     "snippet": "Granite everywhere: the Gredos cirque, the Almanzor and Los Galayos are climbing terrain in summer and mountaineering terrain in snow. What you need to know.",
-     "via": "broad"
-    },
-    {
-     "title": "Los Galayos climbing: 19 routes 4a–7a+, topos",
-     "link": "https://crag.guide/crags/los-galayos",
-     "domain": "crag.guide",
-     "src": "web",
-     "date": "7 days ago",
-     "days_ago": 7,
-     "snippet": "Los Galayos is a climbing crag in Sierra de Gredos, Spain, with 19 routes from 4a to 7a+. Half of its graded routes sit between 4c and 6a, which is where most ...",
-     "via": "broad"
-    },
-    {
-     "title": "Tierra de nadie, Solana de Ávila: 10 routes 6a–7c, topos",
-     "link": "https://crag.guide/en/crags/solana-de-avila/tierra-de-nadie",
-     "domain": "crag.guide",
-     "src": "web",
-     "date": "7 days ago",
-     "days_ago": 7,
-     "snippet": "Tierra de nadie is a climbing sector of the Solana de Ávila crag, in Sierra de Gredos, Spain, with 10 routes from 6a to 7c. Sport climbing dominates, with 7 ...",
-     "via": "broad"
-    },
-    {
-     "title": "Gredos. 50 escaladas inolvidables",
-     "link": "https://edicionesdesnivel.com/libros/gredos-50-escaladas-inolvidables/",
-     "domain": "edicionesdesnivel.com",
-     "src": "web",
-     "date": "hace 7 días",
-     "days_ago": 7,
-     "snippet": "Granito de calidad, itinerarios con interés estético y técnico, paredes tranquilas y un ambiente de alta montaña genuino. Gredos sigue siendo un lugar único ...",
-     "via": "local"
-    }
-   ]
+   "items": []
   },
   "Mournes, NI": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Mournes",
    "country": "Northern Ireland",
    "query_inputs": [
@@ -292,7 +99,7 @@
    "items": []
   },
   "Écrins (Aiguille Dibona)": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Aiguille Dibona",
    "country": "France",
    "query_inputs": [
@@ -313,88 +120,7 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "Aiguille Dibona : Caro Airline",
-     "link": "https://www.camptocamp.org/routes/57920/fr",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 22 heures",
-     "days_ago": 0,
-     "snippet": "Aiguille Dibona : Caro Airline ; Durée 1, 2 jour(s) ; Type de rocher granite ; Type de voie grande voie ; Configuration face, arête ; Cotations. TD- 6a>5c II P1 E3.",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona",
-     "link": "https://www.camptocamp.org/waypoints/39006/fr/aiguille-dibona",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "1 day ago",
-     "days_ago": 1,
-     "snippet": "Aiguille Dibona : Arête N (voie normale) 80 m, N, PD ; Aiguille Dibona : Arête SW (voie Livanos) 210 m, D+ ; Aiguille Dibona : Dibona Directe Express 200 m, E, D+ ...",
-     "via": "broad"
-    },
-    {
-     "title": "Aiguille Dibona",
-     "link": "https://www.camptocamp.org/waypoints/39006/fr",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 1 jour",
-     "days_ago": 1,
-     "snippet": "Aiguille Dibona : Arête N (voie normale) 80 m, N, PD ; Aiguille Dibona : Arête SW (voie Livanos) 210 m, D+ ; Aiguille Dibona : Dibona Directe Express 200 m, E, D+ ...",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona : Sept d'un Coup",
-     "link": "https://www.camptocamp.org/routes/467062/fr/aiguille-dibona-sept-d-un-coup",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 3 jours",
-     "days_ago": 3,
-     "snippet": "Aiguille Dibona : Sept d'un Coup ; Dénivelé des difficultés 330 m ; Altitude du début des difficultés 2800 m ; Dénivelé de l'approche 80 m ; Remontées mécaniques ...",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona : Speedy",
-     "link": "https://www.camptocamp.org/routes/55061/fr/aiguille-dibona-speedy",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 3 jours",
-     "days_ago": 3,
-     "snippet": "Aiguille Dibona : Speedy ; Altitude du début des difficultés 2750 m ; Dénivelé de l'approche 30 m ; Remontées mécaniques non ; Approche. Du refuge, partir NW vers ...",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona : Dibona Directe Express",
-     "link": "https://www.camptocamp.org/routes/1438055/fr",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 4 jours",
-     "days_ago": 4,
-     "snippet": "Aiguille Dibona : Dibona Directe Express ; Altitude 2719 m / 3131 m ; Dénivelé des difficultés 200 m ; Altitude du début des difficultés 2850 m ; Dénivelé de l' ...",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona : Coup de Bambou",
-     "link": "https://www.camptocamp.org/routes/54718/fr",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "il y a 4 jours",
-     "days_ago": 4,
-     "snippet": "Aiguille Dibona : Coup de Bambou ; Dénivelé des difficultés 340 m ; Altitude du début des difficultés 2790 m ; Dénivelé de l'approche 70 m ; Remontées mécaniques ...",
-     "via": "local"
-    },
-    {
-     "title": "Aiguille Dibona : Normal route - Camptocamp.org",
-     "link": "https://www.camptocamp.org/routes/54424/en",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "6 days ago",
-     "days_ago": 6,
-     "snippet": "Aiguille Dibona : Normal route ; Dénivelé +412 m / -1500 m ; Dénivelé des difficultés 80 m ; Altitude du début des difficultés 3048 m ; Dénivelé de l'approche 330 m.",
-     "via": "broad"
-    }
-   ]
+   "items": []
   },
   "West Cornwall (Bosigran)": {
    "fetched_at": "2026-07-17T10:49:42+00:00",
@@ -647,7 +373,7 @@
    ]
   },
   "Paklenica (Anica Kuk)": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Anica Kuk",
    "country": "Croatia",
    "query_inputs": [
@@ -668,88 +394,7 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "Anića Kuk : Mosoraški - Itinéraire",
-     "link": "https://www.camptocamp.org/routes/294876/it/anica-kuk-mosoraski",
-     "domain": "camptocamp.org",
-     "src": "forum",
-     "date": "8 days ago",
-     "days_ago": 8,
-     "snippet": "Anića Kuk : Mosoraški ; Type de voie grande voie ; Configuration face ; Cotations. D+ 5c+>5b II P1 E2 ; Altitude 120 m / 712 m ; Dénivelé positif 592 m.",
-     "via": "broad"
-    },
-    {
-     "title": "Paklenica, Escalada deportiva",
-     "link": "https://www.thecrag.com/es/escalar/croatia/paklenica-zadar",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "6 days ago",
-     "days_ago": 6,
-     "snippet": "The most famous rock formation is Anica Kuk with routes up to 350 m. Most of the routes in Paklenica are well bolted. Grading is in UIAA or in French scale.",
-     "via": "broad"
-    },
-    {
-     "title": "Anića kuk - Stup, Sport climbing",
-     "link": "https://www.thecrag.com/en/climbing/croatia/paklenica-zadar/anica-kuk/area/4413393708",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "7 days ago",
-     "days_ago": 7,
-     "snippet": "Anića kuk - Stup All Sport climbing 27 routes in sector · Map · Seasonality · Ethic inherited from Paklenica · Tags · Plan your Trip · Routes.",
-     "via": "broad"
-    },
-    {
-     "title": "Paklenica, Croatia",
-     "link": "https://highmountainguides.com/photos/euro-alpine-rock-climbing/paklenica-croatia/",
-     "domain": "highmountainguides.com",
-     "src": "web",
-     "date": "7 days ago",
-     "days_ago": 7,
-     "snippet": "There is both roadside cragging with easy routes in a very friendly setting as well as big and very hard multi pitch adventures on the north facing Anica Kuk.",
-     "via": "broad"
-    },
-    {
-     "title": "Klanci, Sport climbing - Paklenica",
-     "link": "https://www.thecrag.com/en/climbing/croatia/paklenica-zadar/a-klanci",
-     "domain": "thecrag.com",
-     "src": "web",
-     "date": "23 Nov 2026",
-     "days_ago": 11,
-     "snippet": "... climbing routes (sport and trad) in the National Park of Paklenica, including the famous Anica kuk wall. Buy · climb-europe.com. i. Paklenica Rock Climbing ...",
-     "via": "broad"
-    },
-    {
-     "title": "Chasing the Scale at Paklenica National Park Taken from ...",
-     "link": "https://www.instagram.com/p/DgU30axQsSq/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "... Anića Kuk to tiny climber silhouettes suspended high above the valley floor. Swipe through to see the canyon light, the climbers who give these cliffs their ...",
-     "via": "broad"
-    },
-    {
-     "title": "Na stronie pojawiło się tradycyjne podsumowanie letniego ...",
-     "link": "https://www.facebook.com/climbercompl/posts/na-stronie-pojawi%C5%82o-si%C4%99-tradycyjne-podsumowanie-letniego-sezonu-z-obszernym-teks/1426957026088941/",
-     "domain": "facebook.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "... Anica Kuk – Paklenica ▶️ Punsola-Reniu (6c/6c+ 250m OS), Cavall Bernat - Montserrat ▶️ Murciana (6c/6c+ 290m OS), Riglos - Hiszpania W galerii kolejność ...",
-     "via": "broad"
-    },
-    {
-     "title": "Ladićevi krugi - Penjalište Dvigrad 📌 Na području Općine ...",
-     "link": "https://www.instagram.com/p/Df91-MXjJiz/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": null,
-     "days_ago": null,
-     "snippet": "Pogled iz podnožja Anića kuka, napoznatije penjačke stijene u #nppaklenica / a view from the base of Anića kuk, the most famous climbing wall in Paklenica ...",
-     "via": "local"
-    }
-   ]
+   "items": []
   },
   "Sicilly": {
    "fetched_at": "2026-07-17T11:15:05+00:00",
@@ -807,7 +452,7 @@
    ]
   },
   "Tenerife": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Tenerife",
    "country": "Spain",
    "query_inputs": [
@@ -830,53 +475,13 @@
    ],
    "items": [
     {
-     "title": "Tenerife climbing partners for outdoor rock climbing days",
-     "link": "https://www.facebook.com/groups/271761596500093/posts/3101822816827276/",
-     "domain": "facebook.com",
-     "src": "social",
-     "date": "2 days ago",
-     "days_ago": 2,
-     "snippet": "Hi everyone I'm looking for climbing partners for the next two weeks, from January 20 to February 2. I've been coming to Tenerife for the past 10 years - ...",
-     "via": "broad"
-    },
-    {
-     "title": "Tenerife · Dec 5 / Dec 15, 2026 - Gora App",
-     "link": "https://goraclimb.com/plans/QPBthLEPZf",
-     "domain": "goraclimb.com",
-     "src": "web",
-     "date": "2 days ago",
-     "days_ago": 2,
-     "snippet": "Discover this plan in Tenerife, find climbing partners, review the plan details, and open it in Gora. Dec 5 / Dec 15, 2026.",
-     "via": "broad"
-    },
-    {
-     "title": "La Boveda, Escalada deportiva",
-     "link": "https://www.thecrag.com/es/escalar/spain/tenerife/area/629584239",
+     "title": "La Boveda, Sport climbing",
+     "link": "https://www.thecrag.com/en/climbing/spain/tenerife/area/629584239",
      "domain": "thecrag.com",
      "src": "web",
-     "date": "hace 2 días",
+     "date": "2 days ago",
      "days_ago": 2,
-     "snippet": "Una guía completa que describe 17 áreas de escalada en roca y deportiva en Tenerife, cubriendo más de 1.300 vías a través de una amplia gama de grados, ...",
-     "via": "local"
-    },
-    {
-     "title": "Rocódromo Álvaro Paredes Izquierdo-Semana 09/12 al ...",
-     "link": "https://web.rockthesport.com/es/event/rocodromo-alvaro-paredes-izquierdo-semana-0912-al-1212",
-     "domain": "web.rockthesport.com",
-     "src": "web",
-     "date": "hace 3 días",
-     "days_ago": 3,
-     "snippet": "Final Copa Escalada en Bloque - Adeje (Tenerife) · ESKOLARTEKO 10. ESKALADA TOPAKETA 26 · Rocódromo Álvaro Paredes Izquierdo-Semana 30/11 al 05/12 · Final Copa ...",
-     "via": "local"
-    },
-    {
-     "title": "Rock climbing in Costa Adeje — beginner session",
-     "link": "https://ticketstenerife.com/en/experiences/escalada-costa-adeje/",
-     "domain": "ticketstenerife.com",
-     "src": "web",
-     "date": "4 days ago",
-     "days_ago": 4,
-     "snippet": "Guided sport climbing in Costa Adeje: transport ... Local service in the south of Tenerife: tours, tickets, transfers, celebrations, flowers and baby gear.",
+     "snippet": "A comprehensive guidebook describing 17 rock climbing and sport climbing areas in Tenerife, covering over 1,300 routes across a wide range of grades, including ...",
      "via": "broad"
     },
     {
@@ -884,35 +489,75 @@
      "link": "https://www.thecrag.com/en/climbing/spain/tenerife/area/780783987",
      "domain": "thecrag.com",
      "src": "web",
-     "date": "6 days ago",
-     "days_ago": 6,
+     "date": "3 days ago",
+     "days_ago": 3,
      "snippet": "A comprehensive guidebook describing 17 rock climbing and sport climbing areas in Tenerife, covering over 1,300 routes across a wide range of grades, including ...",
      "via": "broad"
     },
     {
-     "title": "Escalada en Tenerife: Arico, Guaria y zonas con reserva",
-     "link": "https://www.destinoclimbing.com/canarias/escalada-en-tenerife/",
-     "domain": "destinoclimbing.com",
+     "title": "Tenerife Climbing House: Home",
+     "link": "https://tenerifeclimbinghouse.com/en/",
+     "domain": "tenerifeclimbinghouse.com",
      "src": "web",
-     "date": "hace 7 días",
-     "days_ago": 7,
-     "snippet": "Tenerife tiene más de 4.000 vías de escalada en roca volcánica, y la mayor parte está en el sur y el sureste de la isla, a sotavento de los alisios. Allí, en ...",
-     "via": "local"
+     "date": "5 days ago",
+     "days_ago": 5,
+     "snippet": "El Tenerife Climbing House es un hostel, tienda de escalada, punto de encuentro de escaladores, punto de alquiler de material y escuela de escalda ¡Todo en uno!",
+     "via": "broad"
     },
     {
-     "title": "Fecamon dinamiza las jornadas de escalada de los ...",
-     "link": "https://fecamon.es/fecamon-dinamiza-las-jornadas-de-escalada-de-los-juegos-master-2026-en-la-isla-de-tenerife/",
-     "domain": "fecamon.es",
+     "title": "Via Ferrata El Kairo, Tenerife",
+     "link": "https://wp-journeys.com/services/via-ferrata/",
+     "domain": "wp-journeys.com",
      "src": "web",
-     "date": "25 nov 2026",
-     "days_ago": 9,
-     "snippet": "Para participar, las personas interesadas deben residir en Tenerife, tener treinta años o más y contar con una condición física adecuada para los itinerarios ...",
-     "via": "local"
+     "date": "6 days ago",
+     "days_ago": 6,
+     "snippet": "Climb the first via ferrata in Tenerife: El Kairo in Barranco del Río, Arico. Tibetan bridges, zipline and abseils. 2 to 3 h, beginners welcome, from €75.",
+     "via": "broad"
+    },
+    {
+     "title": "Climbing - Tenerife Rock & Nature",
+     "link": "https://rockandnature.com/actividad.php?act=escalada",
+     "domain": "rockandnature.com",
+     "src": "web",
+     "date": "7 days ago",
+     "days_ago": 7,
+     "snippet": "Enjoy a unique rock climbing experience on the volcanic cliffs of Tenerife, an island with a long climbing tradition and spectacular natural landscapes.",
+     "via": "broad"
+    },
+    {
+     "title": "Tenerife climbing partners for outdoor rock climbing days",
+     "link": "https://www.facebook.com/groups/271761596500093/posts/3101822816827276/",
+     "domain": "facebook.com",
+     "src": "social",
+     "date": "1 week ago",
+     "days_ago": 7,
+     "snippet": "Hi everyone I'm looking for climbing partners for the next two weeks, from January 20 to February 2. I've been coming to Tenerife for the past 10 years - ...",
+     "via": "broad"
+    },
+    {
+     "title": "Rock climbing in Costa Adeje — beginner session",
+     "link": "https://ticketstenerife.com/en/experiences/escalada-costa-adeje/",
+     "domain": "ticketstenerife.com",
+     "src": "web",
+     "date": "29 Nov 2026",
+     "days_ago": 11,
+     "snippet": "Guided sport climbing in Costa Adeje: transport ... Local service in the south of Tenerife: tours, tickets, transfers, celebrations, flowers and baby gear.",
+     "via": "broad"
+    },
+    {
+     "title": "Tenerife 🌞 #climbing #climb #climblikeagirl #攀岩 ...",
+     "link": "https://www.instagram.com/p/DgpT5I6lXg0/",
+     "domain": "instagram.com",
+     "src": "social",
+     "date": null,
+     "days_ago": null,
+     "snippet": "Our last climb on Tenerife this October. Arico crag - closes to their climbing hostel - saw quite a few other climbers there, that was very unusual haha. Even ...",
+     "via": "broad"
     }
    ]
   },
   "Aladaglar": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Aladaglar",
    "country": "Turkey",
    "query_inputs": [
@@ -925,71 +570,10 @@
      "tbs": "qdr:w2"
     }
    ],
-   "items": [
-    {
-     "title": "Peaks, Routes and Camps in Turkey's 'Alps' The Aladağlar ...",
-     "link": "https://www.instagram.com/p/DgcLs_7D8wY/",
-     "domain": "instagram.com",
-     "src": "social",
-     "date": "2 days ago",
-     "days_ago": 2,
-     "snippet": "#Aladağlar #Demirkazık #TrekkingTurkey #Niğde #Mountaineering #Emler https://www.turkeylikealocal.com/aladaglar-trekking-and-climbing-guide-peaks-routes ...",
-     "via": "broad"
-    },
-    {
-     "title": "Aladağlar Archives - Turkey Like A Local -",
-     "link": "https://www.turkeylikealocal.com/tag/aladaglar/",
-     "domain": "turkeylikealocal.com",
-     "src": "web",
-     "date": "2 days ago",
-     "days_ago": 2,
-     "snippet": "The Aladağlar range, spread across Niğde, Kayseri and Adana provinces, is where Turkish climbers test themselves at real altitude.",
-     "via": "broad"
-    },
-    {
-     "title": "6b ★★Cilekes, 18m Sport climb in Aladaglar",
-     "link": "https://www-internal.thecrag.com/en/climbing/turkey/nigde/route/437761179",
-     "domain": "www-internal.thecrag.com",
-     "src": "web",
-     "date": "6 days ago",
-     "days_ago": 6,
-     "snippet": "Aladaglar · Kazikli Ali Canyon · Carnival · Cilekes. rock climbing. Crags · Map ... Selected Guidebooks more Hide · Aladaglar Rock Climbing Guidebook. Author(s): ...",
-     "via": "broad"
-    },
-    {
-     "title": "Ali Baba, Aladaglar: 15 routes 5a–7b+, topos",
-     "link": "https://crag.guide/en/crags/aladaglar/ali-baba",
-     "domain": "crag.guide",
-     "src": "web",
-     "date": "6 days ago",
-     "days_ago": 6,
-     "snippet": "Ali Baba is a climbing sector of the Aladaglar crag, in Mediterranean Region, Turkey, with 15 routes from 5a to 7b+. Half of its graded routes sit between ...",
-     "via": "broad"
-    },
-    {
-     "title": "Aladaglar climbing: 343 routes 4b–8c, topos",
-     "link": "https://crag.guide/crags/aladaglar",
-     "domain": "crag.guide",
-     "src": "web",
-     "date": "25 Nov 2026",
-     "days_ago": 9,
-     "snippet": "Aladaglar is a climbing crag in Mediterranean Region, Turkey, with 343 routes from 4b to 8c. Half of its graded routes sit between 6b and 7a+, ...",
-     "via": "broad"
-    },
-    {
-     "title": "Wild Nature in Turkey's High Mountains - Aladağlar Guide",
-     "link": "https://aladaglarguide.com.tr/en/aladaglar",
-     "domain": "aladaglarguide.com.tr",
-     "src": "web",
-     "date": "22 Nov 2026",
-     "days_ago": 12,
-     "snippet": "Snow, ice and silence make for a completely different Aladağlar experience. Preferred for winter climbing and snow activities. Winter climbing; Snowshoeing.",
-     "via": "broad"
-    }
-   ]
+   "items": []
   },
   "Loften": {
-   "fetched_at": "2026-12-04T07:12:28+00:00",
+   "fetched_at": "2026-12-10T20:58:32+00:00",
    "search_name": "Loften",
    "country": "Norway",
    "query_inputs": [
