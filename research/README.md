@@ -1255,6 +1255,17 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   - A 100-result query that leaves out every site already found gave 15 new sites on Via
     Comici and none on Diedro Glück: a candidate for the extra round, tried on two routes only.
   - Exa's free monthly credit ($10) is used up for December.
+- **End to end on a new place: Gennargentu, Sardinia** (2026-12-10; `italy/sardinia/gennargentu-9530`):
+  - 25 km around the park's centre holds no climbs (the centre is inland); at 40 km the route
+    list has 374 routes on 29 crags, 49 multi-pitch (Camptocamp 46, OpenStreetMap 330).
+  - Survey (run ungated: the survey agent has not passed its test): 40 leads, 15 guidebooks.
+  - Names, on Google only (the index was at its daily limit): 10 routes proposed as missing
+    from the list, Hotel Supramonte among them.
+  - Route search, Google only: 244 pages about 42 of the 49 routes, about 4 sites a route;
+    most pages on gulliver.it, planetmountain.com, camptocamp.org, climbingitaly.com.
+  - Found by running it: the survey overwrote 244 leads the route search had added while
+    it ran. The leads were put back from the stored searches, and the survey now keeps
+    leads added meanwhile.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the

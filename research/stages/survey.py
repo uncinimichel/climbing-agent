@@ -616,6 +616,10 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
                                     "judged": judged_all},
                        research_id=research_id, run=run, stage="survey", actor=actor,
                        derived_from=[s["capture"] for s in searches if s["capture"]], gate=g)
+    # the survey takes minutes: leads another stage added meanwhile (seen 2026-12-10: 244 route
+    # search leads overwritten) are kept
+    have = {x["id"] for x in doc["leads"]}
+    doc["leads"] += [x for x in _load(research_id)["leads"] if x["id"] not in have]
     _save(doc, actor, run, g)
     return {"research_id": research_id, "run": run, "gate": g, "languages": langs, "searches": len(searches),
             "refusals": refusals, "errors": errors, "defaults_added": defaults, **tally,

@@ -354,3 +354,18 @@ def test_recheck_permissions_unparks_a_site_that_is_now_allowed(offline, monkeyp
     assert out["changed"] == 1
     lz = by_title(rid, "vimeo")
     assert (lz["permission"]["status"], lz["state"], lz["rights"]) == ("allowed", "found", "permission_held")
+
+
+def test_leads_added_while_the_survey_runs_are_kept(offline, monkeypatch):
+    rid = new_research()
+    real = survey.merge
+    state = {"done": False}
+
+    def merge_and_add_meanwhile(doc, lead, **kw):
+        if not state["done"]:   # another stage writes a lead while the survey is working
+            state["done"] = True
+            actions.dispatch("leads.add", AGENT, research_id=rid, kind="website", title="added meanwhile", url="https://meanwhile.example/x")
+        return real(doc, lead, **kw)
+    monkeypatch.setattr(survey, "merge", merge_and_add_meanwhile)
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    assert "https://meanwhile.example/x" in leads(rid)
