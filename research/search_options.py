@@ -395,14 +395,14 @@ def _from_file(opt: str):
     return lambda c: [store.read_json(f"{OUT}/{_slug(c['route'])}/{opt}.json")] if store.exists(f"{OUT}/{_slug(c['route'])}/{opt}.json") else []
 
 
-OPTIONS = {"a1": _from_file("a1"), "a2": _from_file("a2"), "a3": _from_file("a3"),
+OPTIONS = {"a1": _from_file("a1"), "a2": _from_file("a2"), "a3": _from_file("a3"), "a4": _from_file("a4"), "a5": _from_file("a5"),
            "o1": o1, "o2": o2, "o3": o3, "o4": o4, "o6": o6, "o7": o7, "o8": o8, "o9": o9,
            "o10": o10, "o11": o11, "o12": o12, "o13": o13, "o14": o14,
            "o15": _exa_option("o15", _asked("o15")), "o16": _exa_option("o16", _asked("o16")),
            "o17": _exa_option("o17", _asked("o17")), "o19": _exa_option("o19", _hundred),
            "o18": _exa_option("o18", _asked("o18"))}
 LABELS = {"o1": "one open search agent, up to 12 searches", "o2": "names first, then four agents by kind of page",
-          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o15": "queries for books, magazines, video, forums, guides, PDFs", "o16": "queries in six more languages", "o17": "queries written as the page's opening line", "o18": "a third round after seeing everything", "o19": "one query, 100 results", "a1": "sites' own search (agent)", "a2": "books, video, media channels (agent)", "a3": "links followed from found pages (agent)", "o5": "the app today (leads and stored searches)"}
+          "o3": "one agent per language", "o4": "model-written queries on Google (3 per route)", "o6": "one agent searching the survey's sites, up to 8 searches", "o7": "small model writes 10 queries, run on Serper (Google results)", "o8": "the same queries on Tavily", "o9": "the same queries on Exa", "o10": "the ten queries, 25 results each", "o11": "ten more queries written after seeing round one", "o12": "pages similar to those found", "o13": "two queries limited to the survey's sites", "o14": "five queries matched by words", "o15": "queries for books, magazines, video, forums, guides, PDFs", "o16": "queries in six more languages", "o17": "queries written as the page's opening line", "o18": "a third round after seeing everything", "o19": "one query, 100 results", "a1": "sites' own search (agent)", "a2": "books, video, media channels (agent)", "a3": "links followed from found pages (agent)", "a4": "the ddgs library (DuckDuckGo result pages)", "a5": "sites' own sitemaps (agent)", "o5": "the app today (leads and stored searches)"}
 
 
 def baseline(c: dict) -> dict:
