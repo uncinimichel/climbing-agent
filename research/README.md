@@ -1226,6 +1226,21 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   other names and survive a rebuild; an accepted missing route joins the list with its name
   only and is ticked for search. First run from stored searches: Tre Cime 26 other names and
   29 missing routes; Passo Sella 25 and 60 (waiting for decisions).
+- **Route search stage** (`research/stages/routesearch.py`; `routesearch.plan`, `.run`, `.get`): per
+  route, a small model writes one index query (100 results) and three Google queries from all
+  the route's names; everything is stored; a small model judges each result from title,
+  address and line of text; only pages judged about the route become leads, tied to that
+  route; pages that only mention it are stored and never become leads here; more query
+  rounds only when the first pass found 25 sites or more; a stored search is never repeated;
+  a run stops at its cost limit. Google goes through Serper when it has a key, else SerpAPI
+  within its daily cap, and a run says so when no Google query could run. First real run,
+  Diedro Glück: 99 pages, 23 about the route on 17 sites (the app had 1), $0.09, Google cap
+  already spent that day.
+- **Permission on all sites** (Michel, 2026-12-10): `site_permissions.json` carries
+  `permission_on_all`; a site outside the table whose robots file says no is then allowed,
+  with the robots result kept in the basis. Platforms that need a login stay blocked in the
+  table. `leads.recheck_permissions` looks stored leads up again (Tre Cime 40 changed, Passo
+  Sella 17).
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
