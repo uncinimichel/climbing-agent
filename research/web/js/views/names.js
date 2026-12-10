@@ -43,7 +43,7 @@ export async function render(ctx) {
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Route list · names'), h('h1', {}, `${doc.waiting} to decide`),
         h('div', { class: 'muted', style: { fontSize: '13px' } },
-          `From ${doc.pages} search results about the place. A name is only proposed when the page cited writes it. Accepting another name makes the searches use it; a missing route you accept is recorded, and is not yet added to the list.`)),
+          `From ${doc.pages} search results about the place. A name is only proposed when the page cited writes it. Accepting another name makes the searches use it; a missing route you accept is added to the list with its name only, and searched.`)),
       h('div', { class: 'filters' }, fb(`waiting ${doc.waiting}`, 'waiting'), fb(`all ${all.length}`, 'all')));
     for (const [kind, label] of [['other_name', 'Other names of listed routes'], ['new_route', 'Routes not in the list']]) {
       const ps = vis.filter(p => p.kind === kind);

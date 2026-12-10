@@ -854,6 +854,7 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
     doc = roster.doc(research_id)
     from research.stages import names   # other names a person accepted survive a rebuild
     names.add_to(doc["crags"], names.accepted_names(research_id))
+    names.add_routes(doc["crags"], names._decisions(research_id), brief.get("route_filter") or {})
     doc["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="roster", actor=actor,
                                       derived_from=sorted(set(natives)))
     validate("roster", doc)

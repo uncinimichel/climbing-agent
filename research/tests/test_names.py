@@ -73,3 +73,15 @@ def test_the_same_name_written_with_and_without_the_word_for_route_is_one_propos
             "https://c.example/3": {"route": "Voie Messner", "crag": "Prima Torre", "name": "via messner"}}
     props = names.proposals_from(crags, pages, said)
     assert [(p["name"], p["written_as"], len(p["sites"])) for p in props] == [("Via Tissi", ["Via Tissi", "Tissi"], 2)]
+
+
+def test_an_accepted_missing_route_is_added_with_its_name_only_and_a_later_reject_removes_it():
+    crags = [{"id": "c", "name": "C", "routes": []}]
+    dec = {"N-1": {"decision": "accept", "kind": "new_route", "crag_id": "c", "route_id": None, "name": "Diedro Buhl", "evidence": ["https://e.example/buhl"]}}
+    assert names.add_routes(crags, dec, {"min_pitches": 2}) is True
+    r = crags[0]["routes"][0]
+    assert (r["id"], r["name"], r["grade"], r["pitches"], r["ticked"], r["search"]) == ("c/diedro-buhl", "Diedro Buhl", None, None, True, True)
+    assert r["sources"] == [{"source": "named_on_pages", "source_id": "N-1", "url": "https://e.example/buhl"}]
+    assert names.add_routes(crags, dec, {}) is False
+    dec["N-1"]["decision"] = "reject"
+    assert names.add_routes(crags, dec, {}) is True and crags[0]["routes"] == []

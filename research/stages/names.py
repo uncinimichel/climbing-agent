@@ -17,8 +17,8 @@ another): every name and every missing route is a proposal a person accepts or r
     names.decide    accept or reject one (person only)
 
 An accepted other name is added to the route's other names, which the per-route searches
-already use (research.query_variants). An accepted missing route is recorded as accepted;
-adding it to the route list is the route-list stage's job and is not built yet.
+already use (research.query_variants). An accepted missing route is added to the route
+list with its name and the page that names it, nothing else, and is ticked for search.
 
 Files, under the research: names/search/q<i>.json (never repeated once stored),
 names/read.json (what the model said per page), names/proposals.json, names/decisions.json.
@@ -306,6 +306,36 @@ def add_to(crags: list[dict], names: dict[str, list[str]]) -> bool:
     return changed
 
 
+SOURCE = "named_on_pages"   # a route a person accepted from pages that name it; no catalogue holds it
+
+
+def add_routes(crags: list[dict], decisions: dict, flt: dict) -> bool:
+    """Add the missing routes a person accepted (and take out one rejected after being
+    accepted). Such a route carries only its name and the page that names it: no grade, no
+    length, nothing inferred. It is ticked, so the per-route searches run for it."""
+    from research.stages import roster
+    changed = False
+    by_crag = {c["id"]: c for c in crags}
+    for pid, d in decisions.items():
+        if d["kind"] != "new_route" or d["crag_id"] not in by_crag:
+            continue
+        c = by_crag[d["crag_id"]]
+        mine = [r for r in c["routes"] if any(s["source"] == SOURCE and s.get("source_id") == pid for s in r["sources"])]
+        if d["decision"] == "accept" and not mine:
+            base = f"{c['id']}/{ids.slug(d['name'])}"
+            r = {"id": base if all(x["id"] != base for x in c["routes"]) else f"{base}-{pid.lower()}", "name": d["name"],
+                 "other_names": [], "grade": None, "pitches": None, "length_m": None,
+                 "sources": [{"source": SOURCE, "source_id": pid, "url": (d.get("evidence") or [None])[0]}],
+                 "ticked": True, "search": True}
+            roster._flag(r, flt)
+            c["routes"].append(r)
+            changed = True
+        elif d["decision"] == "reject" and mine:
+            c["routes"] = [r for r in c["routes"] if r not in mine or len(r["sources"]) > 1]
+            changed = True
+    return changed
+
+
 def apply(actor, rid: str) -> bool:
     """Write the accepted names into the stored route list (a rejected name that was accepted
     before is taken out again)."""
@@ -318,6 +348,7 @@ def apply(actor, rid: str) -> bool:
             keep = [n for n in r["other_names"] if (r["id"], n) not in rejected]
             if keep != r["other_names"]:
                 r["other_names"], changed = keep, True
+    changed = add_routes(doc["crags"], _decisions(rid), store.read_json(f"{ids.research_prefix(rid)}/brief.json").get("route_filter") or {}) or changed
     if changed:
         run = lineage.start_run(rid, "roster", actor, {"names_applied": True})
         env = doc.get("lineage") or {}
