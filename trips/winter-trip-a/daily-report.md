@@ -1,6 +1,6 @@
 # Winter Trip A — best winter destination (Michel & Dan)
 
-**Updated:** 2026-12-10 14:15 UTC · ranked best-first.
+**Updated:** 2026-12-10 16:17 UTC · ranked best-first.
 
 > 📅 Trip starts <b>27 Nov</b> (-13 days out) — still past the live forecast, which currently reaches 25 Dec. Ranked on <b>typical late November weather</b> (2016–2025). Live forecast reaches your dates on 12 Nov.
 
