@@ -1184,6 +1184,17 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
     names, not a replacement for searching each route.
   - For these two places the route list came from Camptocamp and OpenStreetMap only; UKC and
     theCrag are read only when asked and were not.
+- **Route lists from other sites and blocked sites through a search index** (2026-12-10):
+  - Walking eleven regional route sites by their own listings (sitemaps, peak pages) and
+    merging with our list (one Sonnet call, not checked by a person): Tre Cime 131 distinct
+    routes, 27 missing from our 124; Passo Sella 73 distinct, 34 missing from our 40, most
+    on Piz Ciavazes. Best sites to walk: gulliver.it, bergsteigen.com, planetmountain.com.
+  - Global databases by plain request: theCrag, UKC and Rockfax show a bot check; Mountain
+    Project gave 8 and 15 routes; OpenBeta, Wikidata and 27crags next to nothing.
+  - A search index lists the pages of sites the app cannot read: one Exa query limited to
+    each of ten such sites returned 25 pages for nearly every site and place ($0.44 in all).
+  - Sites the app cannot read are shown on the survey screen and in the inbox
+    (`leads.unread`), each with why and links for a person to search it by hand.
 - **What the page says about placing your own gear** (`protection-own-gear`, built
   2026-12-09): a fourth protection list, `own_gear`, checked word for word like the other
   three, a safety fact in Verify, scored only on pages where a person answered the
