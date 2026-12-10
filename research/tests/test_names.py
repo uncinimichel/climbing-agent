@@ -85,3 +85,73 @@ def test_an_accepted_missing_route_is_added_with_its_name_only_and_a_later_rejec
     assert names.add_routes(crags, dec, {}) is False
     dec["N-1"]["decision"] = "reject"
     assert names.add_routes(crags, dec, {}) is True and crags[0]["routes"] == []
+
+
+def test_closeness_real_examples():
+    c = names.closeness
+    assert c("Vía Valencianos", "Via Valenciana") == "ending"
+    assert c("El Navegante", "El Navigante") == "spelling"
+    assert c("Orange Blossom", "101. Orange Blossom Special 65m E1") == "this_is_part_of_listed"
+    assert c("Orange Blossom Special", "Orange Blossom") == "listed_is_part_of_this"
+    assert c("Hell's Kitchen", "Hell's Kitchen Arete") == "this_is_part_of_listed"
+    assert c("Via Tissi", "Tissi") == "same_words"
+    assert c("Zulu", "Kraken") is None and c("Girona", "Garrotte") is None
+    assert c("Same", "Sam") is None   # short names are not guessed at
+
+
+def test_close_to_flags_never_merges():
+    crag = {"id": "x", "name": "X", "routes": [{"id": "x/a", "name": "Via Valenciana", "other_names": []},
+                                               {"id": "x/b", "name": "101. Orange Blossom Special 65m E1", "other_names": []},
+                                               {"id": "x/c", "name": "Hell's Kitchen Arete", "other_names": []}]}
+    assert names.close_to("Vía Valencianos", crag) == [{"route_id": "x/a", "name": "Via Valenciana", "how": "ending"}]
+    assert [d["route_id"] for d in names.close_to("Orange Blossom", crag)] == ["x/b"]
+    assert names.close_to("Hell's Kitchen", crag)[0]["how"] == "this_is_part_of_listed"
+    assert names.close_to("Via Valenciana", crag, own_id="x/a") == []
+
+
+def test_a_misspelt_listed_route_gets_the_page_spelling_as_other_name_and_close_to_is_empty():
+    crags = [{"id": "p", "name": "Peñón de Ifach", "routes": [{"id": "p/nav", "name": "El Navigante", "other_names": []}]}]
+    pages = [{"url": "https://a.example/n", "title": "El navegante, Peñón de Ifach - Blogger", "snippet": ""}]
+    said = {"https://a.example/n": {"route": "El Navigante", "crag": "Peñón de Ifach", "name": "El Navegante"}}
+    p, = names.proposals_from(crags, pages, said)
+    assert (p["kind"], p["route_id"], p["name"], p["close_to"]) == ("other_name", "p/nav", "El Navegante", [])
+    assert p["evidence"][0]["match"] == "El navegante, Peñón de Ifach - Blogger"
+
+
+def test_a_missing_route_close_to_a_listed_one_carries_the_warning_and_the_same_id():
+    crags = [{"id": "p", "name": "Peñón de Ifach", "routes": [{"id": "p/v", "name": "Via Valenciana", "other_names": []}]}]
+    pages = [{"url": "https://a.example/v", "title": "Vía Valencianos, Peñón de Ifach", "snippet": ""}]
+    said = {"https://a.example/v": {"route": None, "crag": "Peñón de Ifach", "name": "Vía Valencianos"}}
+    p, = names.proposals_from(crags, pages, said)
+    assert p["kind"] == "new_route" and p["close_to"][0]["route_id"] == "p/v"
+    assert p["id"] == names._pid("new_route", None, "p", "Vía Valencianos")   # the id is not built from the new fields
+
+
+def test_a_missing_route_is_dropped_when_the_page_does_not_show_the_place():
+    crags = [{"id": "fairhead", "name": "Fairhead", "routes": [{"id": "fairhead/ob", "name": "Orange Blossom Special", "other_names": []}]}]
+    pages = [{"url": "https://colmcille-climbers.com/culdaff", "title": "Culdaff - Dunmore Head, HS 4b, 15m", "snippet": "Orange Blossom, Donegal"},
+             {"url": "https://t.example/spindle", "title": "Spindle 8A, Fair Head Boulders", "snippet": "boulder problem"}]
+    said = {pages[0]["url"]: {"route": None, "crag": "Fairhead", "name": "Orange Blossom"},
+            pages[1]["url"]: {"route": None, "crag": "Fairhead", "name": "Spindle", "kind_on_page": "boulder problem"}}
+    dropped = []
+    props = names.proposals_from(crags, pages, said, ["Fair Head", "Fair Head, Northern Ireland"], dropped)
+    assert [(p["name"], p["kind_on_page"]) for p in props] == [("Spindle", "boulder problem")]   # "Fair Head" matches the crag "Fairhead" spelling
+    assert [d["name"] for d in dropped] == ["Orange Blossom"] and dropped[0]["pages"][0]["url"].startswith("https://colmcille")
+
+
+def test_match_text_is_about_eighty_characters_around_the_name():
+    t = "x" * 100 + " Big Daddy " + "y" * 100
+    m = names.match_text("Big Daddy", {"title": "", "snippet": t})
+    assert "Big Daddy" in m and 80 <= len(m.strip("…")) <= 90 and m.startswith("…") and m.endswith("…")
+    assert names.match_text("Big Daddy", {"title": "Farrangandoo", "snippet": "A comprehensive guidebook"}) == ""
+
+
+def test_place_words_in_another_order_still_show_the_crag():
+    assert names.at_this_place({"title": "Gorropu (Gole di), Costas Mammaluccas", "snippet": "", "url": "https://x.it/a"}, ["Gole di Gorropu"])
+    assert not names.at_this_place({"title": "Culdaff - Dunmore Head", "snippet": "", "url": "https://c.com/x"}, ["Fairhead", "Fair Head"])
+
+
+def test_a_page_that_writes_the_crag_slightly_differently_is_still_at_this_place():
+    page = {"title": "Hotel Supramonte", "snippet": "Region: Sardinien, Gola di Gorropu", "url": "https://x.example/hotel"}
+    assert names.at_this_place(page, ["Gole di Gorropu"])
+    assert not names.at_this_place({"title": "Orange Blossom", "snippet": "Culdaff - Dunmore Head, HS 4b", "url": "https://c.example/a"}, ["Fairhead", "Fair Head"])

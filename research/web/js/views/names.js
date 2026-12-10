@@ -84,7 +84,8 @@ export async function render(ctx) {
   }
 
   function row(p) {
-    const sel = p.id === selId, warn = (p.also_names || []).length > 0;
+    const sel = p.id === selId, warn = (p.also_names || []).length > 0, close = p.close_to || [];
+    const HOW = { same_words: 'the same words', spelling: 'one or two letters apart', ending: 'only the ending differs', this_is_part_of_listed: 'this name is part of that one', listed_is_part_of_this: 'that name is part of this one' };
     const d = p.decision;
     const accept = () => decide(p, 'accept', sel ? (noteInput ? noteInput.value : noteText) : '');
     const reject = () => decide(p, 'reject', sel ? (noteInput ? noteInput.value : noteText) : '');
@@ -101,10 +102,17 @@ export async function render(ctx) {
         h('b', {}, p.kind === 'other_name' ? p.route : p.crag),
         chip(plural(sites(p), 'site'), sites(p) > 1 ? 'allowed' : ''),
         warn ? chip('same words name another route', 'blocked') : null,
+        close.length ? chip('close to a listed route', 'ask_first') : null,
+        p.kind_on_page ? chip('page says: ' + p.kind_on_page, '') : null,
         d ? chip(d.decision === 'accept' ? 'accepted' : 'rejected', d.decision === 'accept' ? 'allowed' : 'blocked') : null),
       p.written_as && p.written_as.length > 1 ? h('div', { class: 'muted n-sub' }, 'also written: ' + p.written_as.slice(1).join(' · ')) : null,
       d ? h('div', { class: 'muted n-sub' }, `${d.decision === 'accept' ? 'Accepted' : 'Rejected'} by ${d.by || 'someone'} ${ago(d.at)}${d.note ? ': ' + d.note : ''}`) : null,
-      h('ul', { class: 'n-ev' }, (p.evidence || []).map(e => h('li', {}, ext(e.url, short(e.title || e.url, 90)), ' ', h('span', { class: 'muted' }, short(e.snippet || '', 150))))),
+      h('ul', { class: 'n-ev' }, (p.evidence || []).map(e => h('li', {}, ext(e.url, short(e.title || e.url, 90)), ' ', h('span', { class: 'muted' }, short(e.match || e.snippet || '', 150)),
+        e.match === '' ? h('span', { class: 'n-nomatch' }, ' the name is not in the line shown: open the page') : null))),
+      close.length ? h('div', { class: 'n-warn', role: 'alert' },
+        h('b', {}, p.kind === 'new_route' ? 'It may already be in the list under another spelling: ' : 'Close to another listed route: '),
+        close.map((c, i) => [i ? ' · ' : '', c.name, h('span', { class: 'muted' }, ` (${HOW[c.how] || c.how})`)]),
+        p.kind === 'new_route' ? h('div', {}, 'If it is the same route, reject this and the list keeps one entry; accept only if the pages show two different routes.') : null) : null,
       warn ? h('div', { class: 'n-warn strong', role: 'alert' },
         h('b', {}, 'Careful: the same words name another route here. '), p.also_names.join(' · '),
         h('div', {}, 'Accept only if the pages above are about this route and not that one.')) : null,
@@ -145,6 +153,11 @@ export async function render(ctx) {
       }
       center.append(g);
     }
+    const dropped = doc.dropped_not_at_this_place || [];
+    if (dropped.length) center.append(h('details', { class: 'box n-dropped' },
+      h('summary', {}, `${plural(dropped.length, 'name')} left out: the page does not show this place`),
+      h('p', { class: 'muted' }, 'Not proposed, because the page that names them does not name this crag or place. Look if you expected one of them.'),
+      h('ul', { class: 'n-ev' }, dropped.map(d => h('li', {}, h('b', {}, d.name), d.crag ? ` (${d.crag}) ` : ' ', (d.pages || []).map((pg, i) => [i ? ' · ' : '', ext(pg.url, short(pg.title || pg.url, 70))]))))));
     if (!vis.length) {
       center.append(!all.length
         ? h('div', { class: 'empty' }, h('b', {}, 'No names proposed yet.'), 'Use "Search the place again" above to search the web for other names of the listed routes and for routes missing from the list.')

@@ -176,15 +176,17 @@ export function renderTop(view) {
 
 // -- rail: what needs a human in this research -------------------------------------
 export function rail(activeKind) {
-  const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => b.count - a.count);
+  // work on this place first; work shared by every research (the agents' test sets) last and marked
+  const here = i => i.scope !== 'all researches';
+  const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const total = items.reduce((a, i) => a + i.count, 0);
   const el = h('aside', { class: 'pane rail' },
-    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, `Needs a human · ${items.length}`),
+    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, `Needs a human · ${items.filter(here).length}`),
       h('a', { class: 'btn-s', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox')),
     h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
       class: 'qi' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
     }, h('span', { class: 'stage' }, i.stage), h('span', { class: 't' }, i.title),
-      h('span', { class: 'm' }, h('span', {}, `${i.count} waiting`), h('span', {}, i.who === 'human' ? 'human only' : '')))))),
+      h('span', { class: 'm' }, h('span', {}, `${i.count} waiting`), h('span', {}, here(i) ? (i.who === 'human' ? 'human only' : '') : 'every research')))))),
     h('div', { class: 'rail-foot' }, runsLine(), total ? '' : 'Nothing waiting for a human.'),
   );
   return el;

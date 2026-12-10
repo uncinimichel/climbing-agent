@@ -274,8 +274,14 @@ def _site(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def _short_place(place: str) -> str:
+    """The place's short name: the part before the first comma ("Fair Head, Northern Ireland" -> "Fair Head")."""
+    return (place or "").split(",", 1)[0].strip() or (place or "")
+
+
 def _look_links(site: str, place: str) -> list[dict]:
     from urllib.parse import quote_plus
+    place = _short_place(place)
     q = quote_plus(place)
     base = next((v for k, v in SITE_SEARCH.items() if site == k or site.endswith("." + k)), None)
     out = [{"label": "open the site", "url": f"https://{site}/"}]
@@ -298,7 +304,8 @@ def unread_sites(actor, research_id):
     def add(site, why, detail, lead=None):
         s = sites.setdefault(site, {"site": site, "why": why, "detail": detail, "pages": [], "look": _look_links(site, place)})
         if lead:
-            s["pages"].append({"lead_id": lead["id"], "title": lead["title"], "url": lead["url"], "kind": lead["kind"]})
+            s["pages"].append({"lead_id": lead["id"], "title": lead["title"], "url": lead["url"], "kind": lead["kind"],
+                               "route": lead.get("route")})
 
     for l in leads:
         if not l.get("url"):
@@ -310,11 +317,21 @@ def unread_sites(actor, research_id):
     rk = f"{ids.research_prefix(rid)}/roster.json"
     read = {s.get("source") for c in (store.read_json(rk)["crags"] if store.exists(rk) else [])
             for r in c.get("routes") or [] for s in r.get("sources") or []}
-    for l in leads:
-        src = next((k for k, d in BROWSER_DATABASES.items() if l.get("default_database") and _site(l.get("url") or "") == d), None)
-        if src and src not in read and l["state"] != "rejected":
-            add(BROWSER_DATABASES[src], "not_read",
-                "read only in a browser and only when asked; no routes from it are in this research's route list")
+    for src, site in BROWSER_DATABASES.items():
+        if src in read:
+            continue
+        on_site = [l for l in leads if l.get("url") and _site(l["url"]) == site and l["state"] != "rejected"]
+        if not any(l.get("default_database") for l in on_site):
+            continue
+        known = [l for l in on_site if not l.get("default_database") and l["state"] in ("found", "approved", "parked", "failed")]
+        n = len(known)
+        detail = ("this site is read only in a browser and only when asked, so no routes from it are in this research's route list. "
+                  + (f"The research already knows {n} page{'s' if n != 1 else ''} on it (found by searches); the app has not read "
+                     f"{'it' if n == 1 else 'them'}. Open {'it' if n == 1 else 'them'} by hand and note what you find."
+                     if n else "The research knows no page on it yet."))
+        add(site, "not_read", detail)
+        for l in known:
+            add(site, "not_read", detail, l)
     order = {"not_read": 0, "refused": 1, "blocked": 2}
     out = sorted(sites.values(), key=lambda s: (order[s["why"]], -len(s["pages"]), s["site"]))
     return {"research_id": rid, "place": place, "sites": out,

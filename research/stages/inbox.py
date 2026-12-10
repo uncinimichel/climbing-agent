@@ -3,16 +3,23 @@ plus what is running or paused. It feeds the home screen of the interface.
 
 Action: inbox.list (humans and agents; read only).
 
-Each item: {stage, kind, title, count, unblocks, action, who, items: [first ids]}.
+Each item: {stage, kind, title, count, unblocks, action, who, scope, items: [first ids], details?}.
 `who` is "human" when only a human may resolve it (permissions.json), else "human or agent".
+`unblocks` is a plain sentence: what the person is asked to do and what happens when they do it.
+`scope` is "this research" or "all researches" (work on the agents' test sets belongs to no place);
+`details` says what a person needs to judge each id (title, url, site; for names the name and route).
+`waiting_here` is the total of the items whose scope is "this research"; `total` counts everything.
 """
 from __future__ import annotations
+
+from urllib.parse import urlparse
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
 from research.stages import capture, extract, match, names, normalise, publish, review, survey
 
 SHOW = 20  # ids listed per item
+HERE, EVERYWHERE = "this research", "all researches"
 
 
 def _who(name: str) -> str:
@@ -21,9 +28,26 @@ def _who(name: str) -> str:
 
 def _item(stage, kind, title, ids_, unblocks, act, extra=None):
     out = {"stage": stage, "kind": kind, "title": title, "count": len(ids_), "unblocks": unblocks,
-           "action": act, "who": _who(act.split(" ")[0]), "items": ids_[:SHOW]}
+           "action": act, "who": _who(act.split(" ")[0]), "scope": HERE, "items": ids_[:SHOW]}
     out.update(extra or {})
     return out
+
+
+def _site(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _lead_details(leads_):
+    return [{"id": x["id"], "title": x.get("title"), "url": x.get("url"), "site": _site(x.get("url")),
+             "route": x.get("route")} for x in leads_[:SHOW]]
+
+
+def _route_of_search_job(job_id):
+    """search:route:<route id>:<template> -> the route id (None for a crag search)."""
+    if not job_id.startswith("search:route:"):
+        return None
+    return job_id[len("search:route:"):].rsplit(":", 1)[0]
 
 
 def _leads(rid):
@@ -67,41 +91,54 @@ def inbox(actor, research_id):
     items = []
     leads = _leads(rid)
 
-    found = [x["id"] for x in leads if x["state"] == "found" and x.get("url") and x["permission"]["status"] == "allowed"]
-    if found:
-        items.append(_item("survey", "leads_to_approve", "Leads waiting for approval", found,
-                           "capture of those pages", "leads.approve (or leads.park / leads.reject)"))
-    asks = [x["id"] for x in leads if x["state"] in ("found", "parked") and x["permission"]["status"] == "ask_first"]
-    if asks:
-        contacts = sorted({x["permission"].get("contact") for x in leads if x["id"] in asks} - {None})
-        items.append(_item("survey", "permission_to_record", "Parked sites waiting for permission (ask first)", asks,
-                           "capture of sites that ask to be asked first",
+    book_leads = [x for x in leads if x["kind"] == "book_to_buy" and x["state"] in ("found", "approved")]
+    book_ids = {x["id"] for x in book_leads}   # a book is counted once, under books, never under leads or sites
+    found_l = [x for x in leads if x["state"] == "found" and x.get("url") and x["permission"]["status"] == "allowed"
+               and x["id"] not in book_ids]
+    if found_l:
+        items.append(_item("survey", "leads_to_approve", "Web pages found for this place: approve the ones worth reading",
+                           [x["id"] for x in found_l],
+                           "Approving a page lets the app download it and read it for routes and facts. Parking it keeps it for later; rejecting it drops it.",
+                           "leads.approve (or leads.park / leads.reject)", {"details": _lead_details(found_l)}))
+    ask_l = [x for x in leads if x["state"] in ("found", "parked") and x["permission"]["status"] == "ask_first"
+             and x["id"] not in book_ids]
+    if ask_l:
+        contacts = sorted({x["permission"].get("contact") for x in ask_l} - {None})
+        items.append(_item("survey", "permission_to_record", "Sites that want to be asked before the app reads them",
+                           [x["id"] for x in ask_l],
+                           "Ask the site for permission, then record it with the approval. Until you do, the app will not download these pages.",
                            "leads.approve permission=... (after asking the site)",
-                           {"contacts": contacts[:SHOW], "who": "human"}))  # recording a permission is human only
-    books = [x["id"] for x in leads if x["kind"] == "book_to_buy" and x["state"] in ("found", "approved")]
-    if books:
-        items.append(_item("survey", "books_to_buy", "Guidebooks to buy", books,
-                           "checking the climbing against a guidebook", "input.add (once you have it)"))
+                           {"contacts": contacts[:SHOW], "who": "human", "details": _lead_details(ask_l)}))  # recording a permission is human only
+    if book_leads:
+        items.append(_item("survey", "books_to_buy", "Guidebooks to buy", [x["id"] for x in book_leads],
+                           "Once you own a guidebook, photograph or scan the pages and add them, and the app checks the climbing against it.",
+                           "input.add (once you have it)",
+                           {"details": [{"id": x["id"], "title": x.get("title"), "url": x.get("url"), "site": _site(x.get("url")),
+                                         "isbn": x.get("isbn")} for x in book_leads[:SHOW]]}))
 
     unread = survey.unread_sites(actor, rid)["sites"]
     if unread:   # informational: blocks nothing, but a person can search these sites by hand
-        items.append(_item("survey", "sites_by_hand", "Sites the app cannot read: search them by hand",
+        items.append(_item("survey", "sites_by_hand", "Sites the app cannot read: look at them yourself",
                            [s["site"] for s in unread],
-                           "sources the app would otherwise miss (add what you find as a link, a note or a file)",
+                           "Search these sites yourself and add what you find as a link, a note or a file. Otherwise their information is missing from this research.",
                            "leads.add (or attach a file)",
                            {"blocks": False, "sites": [{k: s[k] for k in ("site", "why")} for s in unread[:SHOW]]}))
 
     waiting_names = [x["id"] for x in names.list_(actor, rid)["proposals"] if not x["decision"]]
     if waiting_names:
+        wn = [x for x in names.list_(actor, rid)["proposals"] if not x["decision"]]
         items.append(_item("roster", "names_to_decide", "Other names and missing routes to accept or reject", waiting_names,
-                           "searching each route under every name it goes by", "names.decide"))
+                           "Accepting a name adds it to the route (or adds the missing route to the list), and the app then searches for the route under that name too.",
+                           "names.decide",
+                           {"details": [{"id": x["id"], "kind": x["kind"], "name": x["name"], "route": x.get("route"),
+                                         "crag": x.get("crag"), "sites": x.get("sites")} for x in wn[:SHOW]]}))
 
     browser = capture.browser_pages(rid)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser
-        items.append(_item("capture", "needs_browser", "Pages that need a browser (drawn by script: text not trusted, not extracted)",
+        items.append(_item("capture", "needs_browser", "Pages the app could not read because they are drawn by a script",
                            [b["capture_id"] for b in browser],
-                           "nothing now: a later deployment can fetch these with a headless browser",
-                           "capture.status (no action yet)",
+                           "Nothing to do now. These pages are saved but not read. A later version of the app will open them in a real browser.",
+                           "capture.status (nothing to do yet)",
                            {"blocks": False, "domains": capture.browser_domains(rid),
                             "pages": [{k: b[k] for k in ("capture_id", "url", "reason")} for b in browser[:SHOW]]}))
 
@@ -110,37 +147,51 @@ def inbox(actor, research_id):
     searches = [j["id"] for j in capture._wanted_jobs(rid, searches=True)
                 if j["kind"] == "search" and j["id"] not in done]
     if searches:
-        items.append(_item("capture", "search_budget", "Search queue waiting for budget confirmation", searches,
-                           "searching every crag (and ticked routes) by name for more leads",
-                           "capture.plan, then capture.run search=true"))
+        from research.stages import routesearch
+        route_jobs = {j: _route_of_search_job(j) for j in searches}
+        covered = [j for j, r in route_jobs.items() if r and routesearch._searched(rid, r)]
+        rest = len(searches) - len(covered)
+        partial = [j for j, r in route_jobs.items() if r and j not in covered
+                   and store.exists(f"{routesearch._base(rid, r)}/result.json")]   # searched, but only in part
+        said = (f"{len(searches)} web searches are waiting for your go-ahead, {len(covered)} of them for routes the route search already covered "
+                f"and {rest} for something else (whole crags, or routes not yet searched). ") if covered else \
+               f"{len(searches)} web searches are waiting for your go-ahead. "
+        if partial:
+            said += (f"{len(partial)} of them are for routes the route search ran only in part (it could not use its index), "
+                     "so some of those may repeat it. ")
+        items.append(_item("capture", "search_budget", "Web searches waiting for your go-ahead (they use the search allowance)", searches,
+                           said + "Confirming runs them and adds the pages they find as leads for you to approve.",
+                           "capture.plan, then capture.run search=true",
+                           {"covered_by_route_search": len(covered), "remaining": rest, "partly_covered": len(partial)}))
 
     groups = [store.read_json(k) for k in match._current(rid)]
     proposed = [g["id"] for g in groups if g["state"] == "proposed"]
     if proposed:
         items.append(_item("match", "matches_to_confirm", "Proposed matches to confirm or reject", proposed,
-                           "drafts for those routes", "match.confirm (or match.reject)"))
+                           "Confirming a match tells the app these records describe the same route, so it can write a draft of the route from them. Rejecting it keeps them apart.",
+                           "match.confirm (or match.reject)"))
     recheck = [g["id"] for g in groups if g["state"] == "needs_recheck"]
     if recheck:
-        items.append(_item("match", "matches_to_recheck", "Confirmed matches whose pages were re-extracted and changed", recheck,
-                           "drafts for those routes", "match.confirm (or match.map / match.reject)"))
+        items.append(_item("match", "matches_to_recheck", "Confirmed matches whose pages were read again and now say something different", recheck,
+                           "Look at the changed pages and confirm the match again, map it by hand, or reject it. Until then the app does not update the route's draft.", "match.confirm (or match.map / match.reject)"))
     mapping = [g["id"] for g in groups if g["state"] == "needs_mapping"]
     if mapping:
-        items.append(_item("match", "records_to_map", "Records the matching agent could not settle: map by hand", mapping,
-                           "drafts for those routes", "match.map (or match.confirm / match.reject)"))
+        items.append(_item("match", "records_to_map", "Records the matching agent could not settle: match them by hand", mapping,
+                           "Say which route each record belongs to (or that it belongs to none). Then the app can write a draft of that route.", "match.map (or match.confirm / match.reject)"))
 
     from research.stages import audit
     found = audit.findings(rid)
     if found:
         items.append(_item("audit", "audit_findings", "Citation audit findings: quotes that may not support their value",
                            [f"{f['record']}#{f['field']}" for f in found],
-                           "trust in those native record fields", "review.decide (or re-extract the page)",
+                           "A checker doubts that the quoted text supports these values. Look at each one and keep it, change it, or read the page again.", "review.decide (or re-extract the page)",
                            {"verdicts": {v: sum(1 for f in found if f["verdict"] == v)
                                          for v in sorted({f["verdict"] for f in found})}, "who": "human"}))
 
     from research.stages import labels
     for r in labels.open_requests(rid):   # one item per domain: asks for labels, blocks nothing
         items.append(_item("extract", "label_request", r["title"], [r["domain"]],
-                           f"a score of the reading agents on {r['domain']} ({r['records']} records here rest on other sites' scores)",
+                           f"Label some pages from {r['domain']} so the app can measure how well it reads that site ({r['records']} records here come from it and are not yet checked)",
                            "labels.sample (command line)",
                            {"who": "human", "domain": r["domain"], "records": r["records"], "source_kind": r.get("kind"),
                             "command": r["command"], "blocks": False}))
@@ -149,7 +200,7 @@ def inbox(actor, research_id):
     words = vocabulary.waiting()
     if words:   # the same in every research: the vocabulary is shared. Blocks nothing here.
         items.append(_item("rules", "vocabulary_to_approve", "Proposed climbing words to approve", words,
-                           "those words in the data dictionary and on the public vocabulary page",
+                           "Approving a word adds it to the climbing dictionary and the public vocabulary page. This list is the same in every research.",
                            "vocabulary.decide", {"blocks": False}))
 
     from research import evaldisputes
@@ -158,7 +209,7 @@ def inbox(actor, research_id):
         # the keys name held-back routes: the inbox, which agents read too, lists only the agent of each case
         cases = [k.split("|", 1)[0] for k in cases]
         items.append(_item("rules", "test_answers_to_judge", "Test answers only a person can judge", cases,
-                           "the gates of the grades, sizes and descent agents (each case counts as a failure until judged)",
+                           "Say whether each answer was right. Until you do, it counts against the reading agent that gave it, and that agent stays held back. This list is the same in every research.",
                            "disputes.decide", {"blocks": False}))
 
     from research import training
@@ -168,18 +219,18 @@ def inbox(actor, research_id):
         gold = []
     if gold:    # shared too: pages a person labels so the agents have known answers. Blocks nothing here.
         items.append(_item("agents", "gold_to_label", "Pages to label so the agents have known answers", gold,
-                           "the gates of the agents those pages test (see the Agents screen)",
+                           "Labelling a page gives the reading agents a known right answer to be tested against. This is work on the agents' test sets, not on this place (see the Agents screen).",
                            "training.facts_save (and the other gold queues on the Agents screen)",
-                           {"blocks": False, "queues": {q: sum(1 for x in gold if x.startswith(q + ":")) for q in training.GOLD_QUEUES}}))
+                           {"blocks": False, "scope": EVERYWHERE, "queues": {q: sum(1 for x in gold if x.startswith(q + ":")) for q in training.GOLD_QUEUES}}))
 
     to_review, ready = _drafts(rid, actor)
     if to_review:
         items.append(_item("review", "drafts_to_review", "Drafts with open decisions", [k for k, _ in to_review],
-                           "publishing those routes", "review.decide",
+                           "Settle each open question on the draft. Then the route can be published.", "review.decide",
                            {"open": {k: probs[:5] for k, probs in to_review[:SHOW]}}))
     if ready:
         items.append(_item("publish", "routes_to_publish", "Routes ready to publish", [k for k, _ in ready],
-                           "the curated record the trip planner reads", "publish.route",
+                           "Publishing saves the route as a finished record that the trip planner reads.", "publish.route",
                            {"need_accept_ungated": [k for k, u in ready if u][:SHOW]}))
 
     # running or paused
@@ -204,4 +255,5 @@ def inbox(actor, research_id):
                                           "note": "not extracted: their saved HTML is drawn by script"},
                 "last_runs": last}
     return {"research_id": rid, "waiting_for_human": items,
-            "total": sum(i["count"] for i in items), "activity": activity}
+            "total": sum(i["count"] for i in items),
+            "waiting_here": sum(i["count"] for i in items if i["scope"] == HERE), "activity": activity}

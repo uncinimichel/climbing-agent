@@ -15,7 +15,7 @@ export async function render({ rid, main, isCurrent }) {
   const later = () => list.filter(r => r.research_id !== rid).forEach(async r => {
     try { const ib = await call('inbox.list', { research_id: r.research_id });
       const el = document.querySelector(`[data-waiting="${CSS.escape(r.research_id)}"]`);
-      if (el) el.textContent = `${ib.waiting_for_human.length} decisions waiting`; } catch { /* leave "…" */ }
+      if (el) el.textContent = `${ib.waiting_for_human.filter(i => i.scope !== 'all researches').length} decisions waiting`; } catch { /* leave "…" */ }
   });
   if (!isCurrent()) return;
 
@@ -25,19 +25,20 @@ export async function render({ rid, main, isCurrent }) {
     h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi' + (r.research_id === rid ? ' on' : ''), href: href(r.research_id) },
       h('span', { class: 'stage' }, r.research_id.split('/').slice(0, 2).join(' · ')),
       h('span', { class: 't' }, r.place),
-      h('span', { class: 'm' }, h('span', { dataset: { waiting: r.research_id } }, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.length} decisions waiting` : '…'),
+      h('span', { class: 'm' }, h('span', { dataset: { waiting: r.research_id } }, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.filter(i => i.scope !== 'all researches').length} decisions waiting` : '…'),
         h('span', { class: 'mono' }, r.research_id.split('-').pop())))))),
     h('div', { class: 'rail-foot' }, runsLine() || 'Start with a place name: the app finds the point, you set the radius.'));
 
   later();
 
   const ib = state.inbox;
-  const items = [...ib.waiting_for_human].sort((a, b) => b.count - a.count);
+  const here = i => i.scope !== 'all researches';   // the agents' test sets are every research's work: listed last
+  const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const max = Math.max(1, ...items.map(i => i.count));
   let sel = 0;
   const rows = items.map((i, n) => h('a', { class: 'ibr', href: inboxHref(rid, i.kind), dataset: { n } },
     h('span', { class: 'stage' }, i.stage),
-    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'vocabulary_to_approve' ? 'Blocks nothing in this research. An agent has looked each word up; you accept it, reject it or ask for more on the Agents screen.' : i.kind === 'test_answers_to_judge' ? 'Blocks nothing in this research. Each is an answer of an agent where the gold is silent or differs; until you judge it on the Agents screen it counts against that agent.' : i.kind === 'gold_to_label' ? `Blocks nothing in this research. Pages to label so the agents have known answers to be tested on: ${Object.entries(i.queues || {}).filter(([, n]) => n).map(([q, n]) => `${n} ${(GOLD_Q[q] || [q, q])[n === 1 ? 0 : 1]}`).join(', ')}. On the Agents screen.` : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : `Unblocks ${i.unblocks}`)),
+    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'vocabulary_to_approve' ? 'Blocks nothing in this research. An agent has looked each word up; you accept it, reject it or ask for more on the Agents screen.' : i.kind === 'test_answers_to_judge' ? 'Blocks nothing in this research. Each is an answer of an agent where the gold is silent or differs; until you judge it on the Agents screen it counts against that agent.' : i.kind === 'gold_to_label' ? `Blocks nothing in this research. Pages to label so the agents have known answers to be tested on: ${Object.entries(i.queues || {}).filter(([, n]) => n).map(([q, n]) => `${n} ${(GOLD_Q[q] || [q, q])[n === 1 ? 0 : 1]}`).join(', ')}. On the Agents screen.` : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : i.unblocks)),
     h('div', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } }))),
     h('div', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, '')))));
   const mark = () => rows.forEach((r, n) => r.classList.toggle('on', n === sel));
@@ -60,8 +61,8 @@ export async function render({ rid, main, isCurrent }) {
   const center = h('section', { class: 'pane center' },
     h('div', { class: 'ib-h' }, h('div', {},
       h('div', { class: 'eyebrow' }, state.brief.place.name),
-      h('h1', {}, items.length ? `${items.length} decisions waiting` : 'Nothing waiting for you'),
-      h('p', { class: 'sum' }, items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.total} items in all).` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
+      h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
+      h('p', { class: 'sum' }, items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.waiting_here ?? ib.total} items for this place).` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
       h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'))),
     h('div', { class: 'ibl' }, rows),
     h('div', { class: 'ib-group eyebrow' }, 'Running or queued, nothing to decide'),
@@ -149,7 +150,7 @@ const GOLD_Q = { facts: ['page to check for descent, approach and protection', '
 function decisionTitle(i) {
   const t = {
     leads_to_approve: `Approve ${i.count} leads`, permission_to_record: `Record permission for ${i.count} ask-first sites`,
-    books_to_buy: `${i.count} guidebooks to buy`,
+    books_to_buy: `${i.count} guidebook${i.count === 1 ? "" : "s"} to buy`,
     search_budget: `Confirm the search budget`, matches_to_confirm: `Confirm ${i.count} proposed matches`,
     records_to_map: `Map ${i.count} groups by hand`, matches_to_recheck: `Recheck ${i.count} confirmed match${i.count === 1 ? '' : 'es'} whose page changed`,
     audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,

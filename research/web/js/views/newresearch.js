@@ -20,7 +20,7 @@ export async function render({ main }) {
   let chosen = null, map = null, marker = null, circle = null, boxNote = null;
 
   const rail = h('aside', { class: 'pane rail' }, h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, 'Researches')),
-    h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi', href: href(r.research_id) }, h('span', { class: 't' }, r.place), h('span', { class: 'm' }, h('span', {}, `${r.radius_km} km`)))))));
+    h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi', href: href(r.research_id) }, h('span', { class: 'stage' }, r.research_id.split('/').slice(0, 2).join(' · ').replace(/-/g, ' ')), h('span', { class: 't' }, r.place), h('span', { class: 'm' }, h('span', {}, `${r.radius_km} km`), h('span', { class: 'mono' }, r.research_id.split('-').pop())))))));
   const center = h('section', { class: 'pane center' },
     h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Stage 1 · Brief'), h('h1', {}, 'New research'),
       h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Name a place. The app finds its point; you set how far around it to look. Starting mints the research id, which never changes.')),

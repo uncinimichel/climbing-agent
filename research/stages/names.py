@@ -69,10 +69,16 @@ For each result that is about ONE climbing route, give:
   "route" the listed route's name exactly as written above, or null when the route is not listed
   "crag"  the peak or crag exactly as written above (the nearest one for a route not listed)
   "name"  the route's name copied exactly as this result writes it
+  "kind_on_page"  what the result itself calls the climb ("boulder problem", "trad route", "sport route",
+          "multi-pitch", ...), copied as written; "" when the result does not say. Do not work it out
+          from a grade or from what you know.
+When the result writes a listed route with a different spelling ("El Navegante" for the listed "El Navigante"),
+still give that listed route in "route" and the spelling the result uses in "name": it is offered as another
+name for the route, a person decides. Leave out a result whose page is about another crag or place than this one.
 Leave out results about a peak, an area, several routes, a via ferrata, a walk, or nothing
 to do with climbing here. Two routes on the same face that share a first ascensionist's name
 are different routes: say "route": null unless the result plainly means the listed one.
-Reply with one JSON array only: [{{"n": 1, "route": "...", "crag": "...", "name": "..."}}]
+Reply with one JSON array only: [{{"n": 1, "route": "...", "crag": "...", "name": "...", "kind_on_page": "..."}}]
 
 {rows}
 """
@@ -105,6 +111,127 @@ def written_on(name: str, page: dict) -> bool:
     """The name is written in the page's title or line of text (whole words)."""
     n = fold(name)
     return bool(n) and f" {n} " in f" {fold(page.get('title', '') + ' ' + page.get('snippet', ''))} "
+
+
+CLOSE_LEAD = LEAD_WORDS | {"el", "los", "las", "les", "lo", "un", "una", "l", "de", "du"}
+
+
+def close_core(name: str) -> str:
+    """Folded name for comparing spellings: lead words (via, voie, el, the...), the number a wiki
+    line starts with and a length like "65m" are dropped. Never used for the id."""
+    w = fold(name).split()
+    while w and w[0].isdigit():
+        w = w[1:]
+    w = [x for x in w if not re.fullmatch(r"\d+m", x)]
+    while len(w) > 1 and w[0] in CLOSE_LEAD:
+        w = w[1:]
+    return " ".join(w)
+
+
+def _stem(s: str) -> str:
+    """Drop a plural s and a gender/number vowel at the end: valencianos, valenciana -> valencian."""
+    s = s.replace(" ", "")
+    if len(s) > 4 and s.endswith("s"):
+        s = s[:-1]
+    if len(s) > 4 and s[-1] in "aoe":
+        s = s[:-1]
+    return s
+
+
+def edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def closeness(a: str, b: str) -> str | None:
+    """How two route names are close, or None. Measure: after folding case, accents,
+    punctuation and lead words, (1) the same words; (2) one letter apart (two for names of 12+
+    letters), both 6+ letters long; (3) the same once a plural or gender ending (-s, -a, -o, -e)
+    is dropped; (4) one name is the other with words added at the front or back (the added
+    words make a different route: "Orange Blossom" / "Orange Blossom Special"; the shorter must
+    have 5+ letters). Only a warning for a person: nothing is merged on it."""
+    x, y = close_core(a), close_core(b)
+    if not x or not y:
+        return None
+    if x == y:
+        return "same_words"
+    xs, ys = x.replace(" ", ""), y.replace(" ", "")
+    if min(len(xs), len(ys)) >= 6 and edit_distance(x, y) <= (2 if min(len(xs), len(ys)) >= 12 else 1):
+        return "spelling"
+    if min(len(xs), len(ys)) >= 5 and _stem(x) == _stem(y):
+        return "ending"
+    xw, yw = x.split(), y.split()
+    for short, long_, how in ((xw, yw, "this_is_part_of_listed"), (yw, xw, "listed_is_part_of_this")):
+        if len(short) < len(long_) and len("".join(short)) >= 5 and any(long_[i:i + len(short)] == short for i in range(len(long_) - len(short) + 1)):
+            return how
+    return None
+
+
+def close_to(name: str, crag: dict, own_id: str | None = None) -> list[dict]:
+    """The routes of the same crag (names and other names) this name is close to."""
+    out, seen = [], set()
+    for r in crag.get("routes") or []:
+        if r["id"] == own_id or r["id"] in seen:
+            continue
+        for n in [r["name"], *(r.get("other_names") or [])]:
+            how = closeness(name, n)
+            if how:
+                seen.add(r["id"])
+                out.append({"route_id": r["id"], "name": r["name"], "how": how})
+                break
+    return out[:6]
+
+
+def match_text(name: str, page: dict, width: int = 80) -> str:
+    """About `width` characters of the page's title or line of text around where the name is
+    written ("" when it is not written in one of them whole)."""
+    for field in ("title", "snippet"):
+        t = page.get(field) or ""
+        flat = "".join((unicodedata.normalize("NFKD", ch)[:1] or ch).lower() for ch in t)
+        words = [re.escape(w) for w in fold(name).split()]
+        m = re.search(r"(?<![a-z0-9])" + r"[^a-z0-9]+".join(words) + r"(?![a-z0-9])", flat) if words else None
+        if m:
+            a = max(0, m.start() - (width - (m.end() - m.start())) // 2)
+            b = min(len(t), a + max(width, m.end() - m.start()))
+            a = max(0, min(a, b - width))
+            return ("…" if a else "") + t[a:b].strip() + ("…" if b < len(t) else "")
+    return ""
+
+
+PLACE_WORDS = {"falesia", "parete", "settore", "sector", "secteur", "pilastro", "pilier", "pillar", "buttress", "boulders",
+               "klettergarten", "national", "nazionale", "sportiva", "climbing", "escalade", "montagne", "mountain", "aiguille"}
+
+
+def at_this_place(page: dict, labels: list[str]) -> bool:
+    """The page's title, line of text or address shows one of the labels (the crag's names and
+    the parts of them split at a dash, the place's short name), accents and case folded: as
+    written, with other spacing ("Fair Head" / "Fairhead"), or all its words in any order."""
+    hay = fold(f"{page.get('title', '')} {page.get('snippet', '')} {page.get('url', '')}")
+    flat = hay.replace(" ", "")
+    for lab in labels:
+        f = fold(lab)
+        if len(f.replace(" ", "")) < 4:
+            continue
+        words = {w for w in hay.split()}
+        # as written, spaced differently, or the same words in another order ("Gorropu (Gole di)")
+        if f" {f} " in f" {hay} " or f.replace(" ", "") in flat or all(w in words for w in f.split() if len(w) >= 3):
+            return True
+        # its longest word, when that is a name and not a word for a kind of place: the label
+        # "Gole di Gorropu" on a page that writes "Gola di Gorropu" (Hotel Supramonte, 2026-12-10)
+        own = max((w for w in f.split() if len(w) >= 6 and w not in PLACE_WORDS), key=len, default=None)
+        if own and own in words:
+            return True
+    return False
+
+
+def place_labels(crag: dict, place_names: list[str] | None) -> list[str]:
+    labs = [crag["name"], *re.split(r"\s+[-–—]\s+", crag["name"]), *(crag.get("other_names") or []), *(place_names or [])]
+    return [x for x in labs if x]
 
 
 def _site(url: str) -> str:
@@ -183,15 +310,20 @@ def _read(rid: str, place: str, crags: list[dict], pages: list[dict]) -> dict:
         said = {v["n"]: v for v in got if isinstance(v, dict) and isinstance(v.get("n"), int)}
         for n, pg in enumerate(chunk, 1):
             v = said.get(n)
-            done[pg["url"]] = ({"route": v.get("route"), "crag": str(v.get("crag") or ""), "name": str(v.get("name") or "")}
+            done[pg["url"]] = ({"route": v.get("route"), "crag": str(v.get("crag") or ""), "name": str(v.get("name") or ""),
+                                "kind_on_page": " ".join(str(v.get("kind_on_page") or "").split())[:60]}
                                if v else None)
         store.write_json(k, done)
     return done
 
 
-def proposals_from(crags: list[dict], pages: list[dict], said: dict) -> list[dict]:
+def proposals_from(crags: list[dict], pages: list[dict], said: dict, place_names: list[str] | None = None,
+                   dropped: list[dict] | None = None) -> list[dict]:
     """Turn what the model said into proposals, keeping only names written on the page cited.
-    Pure: no model, no search."""
+    A missing route is also kept only when that page shows the crag or the place (title, line of
+    text or address); the ones that fail are appended to `dropped` (name, crag, pages) so a person
+    sees what was left out. Pure: no model, no search."""
+    left_out: dict[str, dict] = {}
     by_name = {(c["name"], r["name"]): (c, r) for c in crags for r in c.get("routes") or []}
     by_route = {r["name"]: (c, r) for c in crags for r in c.get("routes") or []}
     crag_by_name = {fold(c["name"]): c for c in crags}
@@ -217,19 +349,29 @@ def proposals_from(crags: list[dict], pages: list[dict], said: dict) -> list[dic
                 continue   # already listed on this crag under that name
             kind, route_id = "new_route", None
         pid = _pid(kind, route_id, crag["id"], name)
+        if kind == "new_route" and not at_this_place(pg, place_labels(crag, place_names)):
+            d = left_out.setdefault(pid, {"id": pid, "name": name, "crag": crag["name"], "pages": []})
+            d["pages"].append({"url": pg["url"], "title": pg["title"][:200]})
+            continue
         p = out.setdefault(pid, {"id": pid, "kind": kind, "route_id": route_id, "route": hit[1]["name"] if hit else None,
                                  "crag_id": crag["id"], "crag": crag["name"], "name": name, "written_as": [], "evidence": []})
         if name not in p["written_as"]:
             p["written_as"].append(name)
         if len(p["evidence"]) < 8 and pg["url"] not in {e["url"] for e in p["evidence"]}:
-            p["evidence"].append({"url": pg["url"], "title": pg["title"][:200], "snippet": pg["snippet"][:300]})
+            p["evidence"].append({"url": pg["url"], "title": pg["title"][:200], "snippet": pg["snippet"][:300],
+                                  "match": match_text(name, pg), "kind_on_page": v.get("kind_on_page") or ""})
     for p in out.values():
         p["sites"] = sorted({_site(e["url"]) for e in p["evidence"]})
+        p["kind_on_page"] = " / ".join(dict.fromkeys(e["kind_on_page"] for e in p["evidence"] if e["kind_on_page"]))
+        crag = next(c for c in crags if c["id"] == p["crag_id"])
+        p["close_to"] = close_to(p["name"], crag, p["route_id"])
         f = fold(p["name"])
         # the same words name another listed route: the person must see that before accepting
         p["also_names"] = sorted({f"{c['name']}: {r['name']}" for c, r in every if r["id"] != p["route_id"]
                                   and (f == fold(r["name"]) or f" {f} " in f" {fold(r['name'])} "
                                        or f in {fold(n) for n in r.get("other_names") or []})})[:6]
+    if dropped is not None:
+        dropped.extend(d for pid, d in left_out.items() if pid not in out)
     return sorted(out.values(), key=lambda p: (p["kind"], -len(p["sites"]), p["crag"], p["name"]))
 
 
@@ -258,13 +400,17 @@ def propose(actor, research_id, queries=QUERIES, results=RESULTS):
     ctx = {"rid": rid, "run": run, "actor": actor, "lang": (brief.get("languages") or ["en"])[0]}
     pages, cost = _pages(rid, place, crags, brief.get("languages") or ["en"], queries, results, ctx)
     said = _read(rid, place, crags, pages)
-    props = proposals_from(crags, pages, said)
+    short = [brief["place"].get("name"), brief["place"].get("query"), (brief["place"].get("query") or "").split(",")[0]]
+    dropped: list[dict] = []
+    props = proposals_from(crags, pages, said, [x for x in dict.fromkeys(short) if x], dropped)
     store.write_json(f"{_p(rid)}/proposals.json", {"research_id": rid, "run": run, "at": lineage.now(), "pages": len(pages),
                                                    "pages_read": sum(1 for u in said if said[u] is not None or u in said),
-                                                   "search_cost": round(cost, 4), "proposals": props})
-    return {"research_id": rid, "run": run, "pages": len(pages), "search_cost": round(cost, 4), "notes": sorted(set(ctx.get("notes") or [])),
+                                                   "search_cost": round(cost, 4), "dropped_not_at_this_place": dropped, "proposals": props})
+    return {"research_id": rid, "run": run, "stage": "names", "pages": len(pages), "search_cost": round(cost, 4), "notes": sorted(set(ctx.get("notes") or [])),
             "other_names": sum(p["kind"] == "other_name" for p in props),
-            "new_routes": sum(p["kind"] == "new_route" for p in props)}
+            "new_routes": sum(p["kind"] == "new_route" for p in props),
+            "close_to_listed": sum(bool(p["close_to"]) for p in props),
+            "dropped_not_at_this_place": {"count": len(dropped), "names": [d["name"] for d in dropped]}}
 
 
 @action("names.list", stage="roster", summary="The proposed other names and missing routes of a research, with the decision on each",
@@ -273,7 +419,7 @@ def list_(actor, research_id):
     k = f"{_p(research_id)}/proposals.json"
     doc = store.read_json(k) if store.exists(k) else {"proposals": [], "pages": 0}
     props = _with_decisions(research_id, doc["proposals"])
-    return {"research_id": research_id, "pages": doc.get("pages", 0), "at": doc.get("at"), "proposals": props,
+    return {"research_id": research_id, "pages": doc.get("pages", 0), "at": doc.get("at"), "proposals": props, "dropped_not_at_this_place": doc.get("dropped_not_at_this_place", []),
             "waiting": sum(1 for p in props if not p["decision"])}
 
 

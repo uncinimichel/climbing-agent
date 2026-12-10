@@ -32,6 +32,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 from research import grades
@@ -540,6 +541,88 @@ def native_from_legacy(item, capture, areas_capture) -> dict:
     return rec
 
 
+# ------------------------------------------------------------ wiki lines --
+#
+# The Irish climbing wiki lists a route as one line: "239. Girona  47m VS (4c, 4c)". The parser
+# below fires only on that whole shape (guidebook number, name, length in m, grade, optionally
+# bracketed pitch grades). Anything else is left exactly as it is. The grade is kept as printed
+# (no system is guessed); a pitch count is given only when two or more grades are in brackets.
+
+_TECH = r"\d[abc]\+?(?:/(?:\d?[abc]))?"
+_GRADE_HEAD = r"(?:Mod|Diff|VDiff|VD|HVD|MS|HS|HVS|VS|XS|[MDS]|E\d{1,2})(?:/\d{1,2})?[+-]?"
+_GRADE = (rf"{_GRADE_HEAD}(?:\s*\(\s*{_TECH}(?:\s*,\s*{_TECH})*\s*\)"
+          rf"|\s+{_TECH}(?:\s*,\s*{_TECH})*)?")
+_WIKI_LINE = re.compile(
+    rf"^\s*(?:\d+[a-z]?(?:\.\d+)?\.|\d+[a-z]|\d+\.\d+)\s+(?P<name>\S.*?)\s+"
+    rf"(?:(?P<len>\d+(?:\.\d+)?)\s*m\.?\s+)?(?P<grade>{_GRADE})\s*$")   # the length is often not printed
+_BRACKET = re.compile(r"\(([^()]*)\)\s*$")
+_NOT_ROUTE = re.compile(rf"^\s*(?:note\b.*|variations?(?:\s+(?:finish|start))?:?|direct\s+(?:finish|start):?"
+                        rf"|\([a-z]\)\s+{_GRADE})\s*$", re.I)
+
+
+def is_not_route_line(name: str) -> bool:
+    """A wiki line that is a note, a variation heading or a bare "(a) E2 (5b/c)", not a route."""
+    return bool(_NOT_ROUTE.match(name or ""))
+
+
+def parse_wiki_line(name: str) -> dict | None:
+    """{name, length_m, grade, pitches} for a line of the shape "<number> <name> <n>m <grade> [(pitch
+    grades)]", else None. grade is the text as printed. pitches is the number of grades inside the
+    brackets when there are two or more, else None (never guessed)."""
+    m = _WIKI_LINE.match(name or "")
+    if not m:
+        return None
+    grade = m.group("grade").strip()
+    b = _BRACKET.search(grade)
+    n = len([g for g in b.group(1).split(",") if g.strip()]) if b else 0
+    x = float(m.group("len")) if m.group("len") else None
+    return {"name": m.group("name").strip(), "length_m": None if x is None else int(x) if x.is_integer() else x,
+            "grade": grade, "pitches": n if n >= 2 else None}
+
+
+def _fold(name: str) -> str:
+    """Case and accents removed: "Línea Mágica" and "linea magica" fold alike (spacing is kept)."""
+    d = unicodedata.normalize("NFKD", name or "")
+    return "".join(c for c in d if not unicodedata.combining(c)).casefold()
+
+
+def same_name(a: str, b: str) -> bool:
+    """Equal apart from case or accents: not a different name."""
+    return _fold(a) == _fold(b)
+
+
+def _add_other(target: dict, name: str) -> None:
+    if name and not same_name(name, target["name"]) and not any(same_name(name, o) for o in target["other_names"]):
+        target["other_names"].append(name)
+
+
+IRISH_WIKI = "irishwiki"
+
+
+def source_warnings(country_code, used, known) -> list[str]:
+    """Sentences about sources the roster cannot know it lacks (not the defaults, a hint only)."""
+    out = []
+    if (country_code or "").lower() in ("gb", "ie") and IRISH_WIKI in known and IRISH_WIKI not in used:
+        out.append("the Irish climbing wiki (irishwiki) was not asked, and it is the main route list for "
+                   "Ireland and Northern Ireland: ask it with the sources parameter, sources=[\"irishwiki\"]")
+    return out
+
+
+def build_warnings(counts, brief, routes, no_position, searched, used, known) -> list[str]:
+    """Plain sentences for the build result: failed sources, an empty search, crags the radius could not judge."""
+    out = [f"{s} did not answer: its crags and routes are missing from this list"
+           for s, n in counts.items() if n.get("status") == "failed"]
+    flt = brief.get("route_filter") or {}
+    if searched == 0 and routes > 0:
+        out.append(f"no route in the list has {flt.get('min_pitches', DEFAULT_FILTER['min_pitches'])} "
+                   "pitches or more: nothing will be searched")
+    if no_position:
+        k = len(no_position)
+        out.append("1 crag has no position, so the radius was not applied to it" if k == 1 else
+                   f"{k} crags have no position, so the radius was not applied to them")
+    return out + source_warnings(brief["place"].get("country_code"), used, known)
+
+
 # ---------------------------------------------------------------- roster --
 
 def _p(rid: str) -> str:
@@ -689,8 +772,7 @@ class _Roster:
         if c.get("lat") is not None:
             c["distance_km"] = round(_haversine_km(self.brief["place"]["lat"], self.brief["place"]["lon"],
                                                    c["lat"], c["lon"]), 2)
-        if name != c["name"] and name not in c["other_names"]:
-            c["other_names"].append(name)
+        _add_other(c, name)
         if ref not in c["sources"]:
             c["sources"].append(ref)
         return c
@@ -714,8 +796,7 @@ class _Roster:
         for a in also:
             if a != crag["id"] and a not in r.setdefault("also_listed_under", []):
                 r["also_listed_under"].append(a)
-        if name != r["name"] and name not in r["other_names"]:
-            r["other_names"].append(name)
+        _add_other(r, name)
         if ref not in r["sources"]:
             r["sources"].append(ref)
         r["grade"] = r.get("grade") or grade
@@ -753,11 +834,20 @@ def _carry_over(roster, old, rebuilt):
             keep = [s for s in orr["sources"] if s["source"] not in rebuilt]
             if not keep and not orr.get("ticked"):
                 continue
+            if is_not_route_line(orr["name"]) and not orr.get("ticked"):
+                continue
             c = roster.crag(oc["name"], oc.get("lat"), oc.get("lon"), oc["sources"][0]) if oc["sources"] else \
                 roster.crags.setdefault(oc["id"], {**oc, "routes": []})
             for s in keep or orr["sources"]:
-                r = roster.route(c, orr["name"], s, orr.get("grade"), orr.get("pitches"), orr.get("length_m"),
+                line = parse_wiki_line(orr["name"])   # a raw wiki line from an earlier build
+                r = roster.route(c, line["name"] if line else orr["name"], s,
+                                 orr.get("grade") or (line and {"value": line["grade"], "system": None,
+                                                                "original": line["grade"]}) or None,
+                                 orr.get("pitches") if orr.get("pitches") is not None else line and line["pitches"],
+                                 orr.get("length_m") if orr.get("length_m") is not None else line and line["length_m"],
                                  orr.get("also_listed_under", []))
+                if line:
+                    _add_other(r, orr["name"])
                 r["ticked"] = r["ticked"] or orr.get("ticked", False)
                 by_id[orr["id"]] = r
 
@@ -795,6 +885,7 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
     roster = _Roster(brief)
     lat0, lon0, rad = brief["place"]["lat"], brief["place"]["lon"], brief["radius_km"]
     natives, counts = [], {}
+    not_routes = 0   # wiki lines that are notes or variation headings, not routes
     outside = []   # crags trimmed for lying beyond the radius: name, source, distance, routes listed
     for source in irun.manifest["sources"]:
         n = counts.setdefault(source, {"status": status.get(source), "captures": 0, "crags": 0,
@@ -832,6 +923,10 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
         for sid, found in listings.items():
             found.sort(key=lambda x: (x[0], x[1]))
             _, _, raw, capture, crag, route = found[0]
+            if is_not_route_line(route["name"]):
+                not_routes += 1
+                continue
+            line = parse_wiki_line(route["name"])
             also = list(dict.fromkeys(ids.slug(x[4]["name"]) for x in found[1:]))
             n["routes"] += 1
             n["also_listed"] += 1 if also else 0
@@ -841,16 +936,20 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                 natives.append(key)
                 n["records"] += 1
             rc = roster.crags[ids.slug(crag["name"])]
-            entry = roster.route(rc, route["name"],
+            entry = roster.route(rc, line["name"] if line else route["name"],
                          {"source": source, "source_id": sid, "url": route.get("url"),
                           "capture": capture, "record": key},
-                         (rec or {}).get("grade") and rec["grade"]["value"],
-                         (rec or {}).get("pitch_count") and rec["pitch_count"]["value"],
-                         (rec or {}).get("length") and rec["length"]["value"]["value"], also)
+                         ((rec or {}).get("grade") and rec["grade"]["value"])
+                         or (line and {"value": line["grade"], "system": None, "original": line["grade"]}) or None,
+                         ((rec or {}).get("pitch_count") and rec["pitch_count"]["value"])
+                         or (line and line["pitches"]) or None,
+                         ((rec or {}).get("length") and rec["length"]["value"]["value"])
+                         or (line and line["length_m"]) or None, also)
+            # the line as printed is not another name (the searches would then look for
+            # "239. Girona  47m VS (4c, 4c)"): it stays in the source's own record
             for alt in (rec or {}).get("alternate_names", []):
                 target = entry if alt["of"] == "route" else rc
-                if alt["value"] != target["name"] and alt["value"] not in target["other_names"]:
-                    target["other_names"].append(alt["value"])
+                _add_other(target, alt["value"])
 
     items = legacy_routes(brief) if legacy else []
     if items:
@@ -897,9 +996,13 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                                                     "suggestion": widen_suggestion(every), "outside": every[:OUTSIDE_LIMIT]},
                        research_id=research_id, run=run, stage="roster", actor=actor)
     routes = [r for c in doc["crags"] for r in c["routes"]]
+    searched = sum(1 for r in routes if r["search"])
+    no_position = [c["name"] for c in doc["crags"] if c.get("lat") is None or c.get("lon") is None]
     return {"research_id": research_id, "run": run, "ingest_run": ingest_run, "sources": counts,
             "crags": len(doc["crags"]), "routes": len(routes),
-            "search": sum(1 for r in routes if r["search"]), "ticked": sum(1 for r in routes if r["ticked"])}
+            "search": searched, "ticked": sum(1 for r in routes if r["ticked"]),
+            "lines_not_routes": not_routes, "crags_without_position": no_position,
+            "warnings": build_warnings(counts, brief, len(routes), no_position, searched, srcs, set(REGISTRY))}
 
 
 @action("roster.get", stage="roster", summary="Read a research's roster",

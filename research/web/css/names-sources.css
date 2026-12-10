@@ -28,3 +28,7 @@
 .src-by{margin-left:4px;cursor:help}
 .src-partial{border-left-color:var(--warn)}
 .lead[data-route] .chips{flex-wrap:wrap}
+
+.n-nomatch{color:var(--warn,#c98a2b);font-size:12px}
+.n-dropped{margin:14px 22px}
+.n-dropped summary{cursor:pointer;font-weight:600}

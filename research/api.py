@@ -171,8 +171,18 @@ async def upload(request: Request, file: UploadFile = File(...), research_id: st
     return {**out, "stored": rel, "content_type": ctype, "bytes": len(data)}
 
 
+class _FreshFiles(StaticFiles):
+    """The screens' own files, always checked against the disk: without this the browser
+    keeps an old script for hours and shows an old screen after an update (seen 2026-12-10)."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 if WEB_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    app.mount("/", _FreshFiles(directory=WEB_DIR, html=True), name="web")
 
 
 def main() -> None:
