@@ -3,7 +3,7 @@
 // already leads of the research; pages that only mention it are shown here and go no further.
 import { call } from '../api.js';
 import { h, clear, chip, ext, short, toast, confirmDlg } from '../dom.js';
-import { rail, setKeys, setQuery } from '../app.js';
+import { rail, setKeys, setQuery, href } from '../app.js';
 
 const LABEL = { route: 'about the route', mentions: 'only mentions it', unclear: 'unclear', other: 'not about it' };
 const SORTS = [['crag', 'by crag'], ['fewest', 'fewest sites first'], ['most', 'most sites first']];
@@ -149,7 +149,7 @@ export async function render(ctx) {
         h('div', { class: 'muted', style: { fontSize: '12.5px' } }, 'Searched as: ' + (d.names_searched || []).join(' · ')),
         partial ? h('p', { class: 'note src-partial' }, h('b', {}, 'Searched on Google only. '), 'The index could not be queried, so this route is not searched in full. Searching again runs the index queries.') : null,
         (d.notes || []).map(n => h('p', { class: 'note' }, n)),
-        h('div', { class: 'hdr-actions' }, partial ? act('Search again') : h('span', { class: 'muted' }, 'Searched in full.'))),
+        h('div', { class: 'hdr-actions' }, partial ? act('Search again') : h('span', { class: 'muted' }, 'Searched in full.'), h('a', { class: 'src-link', href: href(rid, 'leads') + '?route=' + encodeURIComponent(sel) }, 'See the leads of this route'))),
       h('div', { class: 'filters' }, ['route', 'mentions', 'unclear', 'other'].map(fb)),
       h('div', { class: 'pane-b' },
         show === 'mentions' ? h('p', { class: 'note' }, 'These pages are about the peak or other routes. They are kept here and are not leads: nothing is extracted from them for this route.') : null,

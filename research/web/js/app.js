@@ -248,6 +248,12 @@ export async function route() {
   main.className = '';
   main.removeAttribute('style');
   document.body.classList.toggle('fluid', r.view === 'agents');   // the Agents screen also works on a narrow window
+  // a screen that reads a lot first shows nothing for seconds: say so until it draws
+  const loading = () => {
+    const box = main.querySelector('.pane.center') || main;
+    if (my === seq && !box.childElementCount) box.append(h('div', { class: 'empty', id: 'loading-line' }, 'Loading…'));
+  };
+  const early = setInterval(loading, 400);
   try {
     if (r.rid) await loadResearch(r.rid, current.view !== r.view || current.rid !== r.rid || r.view === 'home');
     else if (r.view !== 'home') await loadResearch(null);
@@ -264,6 +270,9 @@ export async function route() {
     clear(main);
     main.append(h('div', { class: 'pane', style: { gridColumn: '1 / -1' } }, h('div', { class: 'empty' },
       h('b', {}, 'This screen could not load.'), err.message, h('p', {}, h('a', { href: '#/' }, 'Back to the researches')))));
+  } finally {
+    clearInterval(early);
+    document.getElementById('loading-line')?.remove();
   }
 }
 

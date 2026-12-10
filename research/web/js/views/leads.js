@@ -19,9 +19,9 @@ export async function render(ctx) {
   const { rid, main, query } = ctx;
   let leads = (await call('leads.list', { research_id: rid })).leads;
   const unread = await call('leads.unread', { research_id: rid });
-  let filter = { state: query.state || null, kind: query.kind || null, perm: query.perm || null, src: query.src || null };
+  let filter = { state: query.state || null, kind: query.kind || null, perm: query.perm || null, src: query.src || null, route: query.route || null };
   let selId = query.sel || null;
-  const sync = (push) => setQuery({ state: filter.state, kind: filter.kind, perm: filter.perm, src: filter.src, sel: selId }, { push });
+  const sync = (push) => setQuery({ state: filter.state, kind: filter.kind, perm: filter.perm, src: filter.src, route: filter.route, sel: selId }, { push });
   main.className = 'l-wide';
   const center = h('section', { class: 'pane center' });
   const side = h('aside', { class: 'pane side' });
@@ -29,7 +29,7 @@ export async function render(ctx) {
   main.append(rail(activeKind), center, side);
 
   const visible = () => leads.filter(l => (!filter.state || l.state === filter.state) && (!filter.kind || l.kind === filter.kind)
-    && (!filter.perm || filter.perm === 'unread' || l.permission.status === filter.perm) && (!filter.src || fromSearch(l)));
+    && (!filter.perm || filter.perm === 'unread' || l.permission.status === filter.perm) && (!filter.src || fromSearch(l)) && (!filter.route || l.route === filter.route));
 
   // Search results tied to a route sit under one collapsible header per route.
   const collapseAll = leads.filter(l => l.route).length > MANY;
@@ -66,7 +66,7 @@ export async function render(ctx) {
     }
     return out;
   }
-  { const l0 = leads.find(l => l.id === selId); if (l0?.route) isOpen(routeKey(l0)), openRoutes.add(routeKey(l0)); }
+  { const l0 = leads.find(l => l.id === selId) || (filter.route ? leads.find(l => l.route === filter.route) : null); if (l0?.route) isOpen(routeKey(l0)), openRoutes.add(routeKey(l0)); }
 
   const WHY = { not_read: ['not read', 'A database the app reads only in a browser, and only when asked.'],
     refused: ['refused', 'The site refused the app\u2019s request.'], blocked: ['blocked', 'The site\u2019s terms or robots file forbid reading it.'] };
@@ -95,12 +95,13 @@ export async function render(ctx) {
     if (!vis.find(l => l.id === selId)) selId = ordered()[0]?.id || vis[0]?.id || null;
     const nSearch = leads.filter(fromSearch).length;
     const counts = Object.fromEntries(STATES.map(s => [s, leads.filter(l => l.state === s).length]));
-    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, src: null, [key]: filter[key] === val ? null : val }; sync(true); drawCenter(); drawSide(); } }, label);
+    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, src: null, route: null, [key]: filter[key] === val ? null : val }; sync(true); drawCenter(); drawSide(); } }, label);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · leads'), h('h1', {}, `${leads.length} leads`),
         h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))))),
-      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm && !filter.src), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
+      h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm && !filter.src && !filter.route), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
+        filter.route ? fb(`only route: ${routeName(filter.route)} ×`, 'route', filter.route) : null,
         STATES.filter(s => counts[s]).map(s => fb(`${s} ${counts[s]}`, 'state', s)),
         h('span', { class: 'fsep' }), unread.sites.length ? fb(`cannot read ${unread.sites.length}`, 'perm', 'unread') : null, fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
         KINDS.filter(([k]) => leads.some(l => l.kind === k) || filter.kind === k).map(([k, label]) => fb(`${label.toLowerCase()} ${leads.filter(l => l.kind === k).length}`, 'kind', k)),
