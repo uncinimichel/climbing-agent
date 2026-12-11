@@ -7,6 +7,7 @@ these by their $id, e.g. "https://schemas.research.invalid/native-record.json".
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -65,3 +66,24 @@ def validate_with(schema_doc: dict, doc) -> None:
 def validate(kind: str, doc) -> None:
     """Raise SchemaError if doc is not a valid `kind`."""
     validate_with(schema(kind), doc)
+
+
+_VALID: set = set()
+
+
+def validate_parsed(kind: str, doc) -> None:
+    """validate() for a document just parsed from JSON (only dicts, lists, strings, numbers,
+    booleans, null): one that passed before with the same schema text and the same content
+    is not checked again. A native record took 12 ms to check, and match.list checked every
+    record on every call (profile 2026-12-11). Failures are never remembered."""
+    text = (DIR / f"{kind}.json").read_text()
+    try:   # parsed JSON writes back exactly, so equal text means an equal document
+        key = hashlib.blake2b(f"{kind}\0{text}\0{json.dumps(doc, sort_keys=True)}".encode(), digest_size=20).digest()
+    except (TypeError, ValueError):
+        return validate(kind, doc)
+    if key in _VALID:
+        return
+    validate_with(json.loads(text), doc)
+    if len(_VALID) > 200_000:
+        _VALID.clear()
+    _VALID.add(key)

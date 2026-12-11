@@ -287,7 +287,9 @@ def get(actor, research_id, crag, route):
     open_disputes = [t for f, n, df in all_targets(draft)
                      if df["disputed"] and (t := target_key(f, n)) not in dec["fields"]]
     ungated = lineage.ungated(k["draft"])
-    return {"research_id": research_id, "crag": crag, "route": route,
+    from research.stages import webread   # the pictures sources link, with rights: shown, never decided
+    pics = webread.linked_pictures(research_id, draft.get("pictures") or [])
+    return {"research_id": research_id, "crag": crag, "route": route, "pictures": pics,
             "draft_key": k["draft"], "decisions_key": k["decisions"], "version": dec["version"],
             "ungated": ungated,
             "gate_warning": (f"{len(ungated)} artefact(s) behind this draft were made by an agent that has not "

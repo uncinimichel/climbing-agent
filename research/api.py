@@ -95,7 +95,10 @@ async def run_action(name: str, request: Request):
     if RESERVED & set(params):
         raise HTTPException(400, f"the actor is not a param: remove {sorted(RESERVED & set(params))}")
     # stages run for minutes: off the event loop, so status polls and other screens keep answering
-    return await run_in_threadpool(_dispatch, name, current_actor(request), params)
+    out = await run_in_threadpool(_dispatch, name, current_actor(request), params)
+    # sent as is: dispatch has checked the result is plain JSON, and FastAPI's own encoder
+    # took 30 ms over a large result for the same bytes (2026-12-11)
+    return JSONResponse(out)
 
 
 def _dispatch(name: str, actor: dict, params: dict):

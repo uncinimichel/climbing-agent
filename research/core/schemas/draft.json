@@ -78,6 +78,25 @@
         }
       }
     },
+    "pictures": {
+      "description": "Every picture a source's native record links to this route, a pitch, the approach, the parking or the descent (or a step of one), listed per source with its place. Never merged, never chosen between, never decided: publish attaches the free-rights ones and keeps the rest as private evidence. Absent on drafts written before 2026-12-11.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["picture", "capture", "record", "place", "target"],
+        "properties": {
+          "picture": {"$ref": "common.json#/$defs/key"},
+          "capture": {"$ref": "common.json#/$defs/key", "description": "the page the source linked it on"},
+          "caption": {"type": ["string", "null"]},
+          "record": {"$ref": "common.json#/$defs/key", "description": "native record key"},
+          "place": {"enum": ["route", "pitch", "approach", "parking", "descent"]},
+          "pitch": {"type": ["integer", "null"], "minimum": 1},
+          "step": {"type": ["integer", "null"], "minimum": 1},
+          "target": {"type": "string", "description": "pictures, p<n>:pictures, <section>.pictures or <section>.step.<n>"}
+        }
+      }
+    },
     "labels": {
       "description": "Made by code for filtering and comparing, never a statement of a source: the kinds, forms and rocks that the sources' own words name (research/climbtypes.py), the protection style derived from the gear to bring and the protection in place, and the largest stated length and pitch count. Each entry says which record and which words it came from. Absent on drafts written before 2026-12-05.",
       "type": "object"

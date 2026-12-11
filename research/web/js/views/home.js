@@ -3,7 +3,7 @@
 import { call } from '../api.js';
 import { h, ago, actorName, chip, confirmDlg, toast, disclosure, about } from '../dom.js';
 import { decisionTitle, unit, explain } from '../inbox.js';
-import { state, href, go, setKeys, inboxHref, loadResearch, renderTop, runsLine } from '../app.js';
+import { state, href, go, setKeys, inboxHref, loadResearch, renderTop, runsLine, stageRank } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
 import { stagePanel } from '../runs.js';
 import { helpBody } from '../help.js';
@@ -11,13 +11,15 @@ import { helpBody } from '../help.js';
 export async function render({ rid, main, isCurrent }) {
   const list = (await call('research.list')).research;
   if (!rid) { await loadResearch(null); renderTop('home'); if (isCurrent()) front(main, list); return; }
-  // the other researches' inboxes are slow to work out: their counts are filled in afterwards
+  // the other researches' inboxes take a while to work out: their counts come in one call, after drawing
   const inboxes = { [rid]: state.inbox };
-  const later = () => list.filter(r => r.research_id !== rid).forEach(async r => {
-    try { const ib = await call('inbox.list', { research_id: r.research_id });
-      const el = document.querySelector(`[data-waiting="${CSS.escape(r.research_id)}"]`);
-      if (el) el.textContent = String(ib.waiting_for_human.filter(i => i.scope !== 'all researches').length); } catch { /* leave "…" */ }
-  });
+  const others = list.filter(r => r.research_id !== rid).map(r => r.research_id);
+  const later = () => others.length && call('inbox.counts', { research_ids: others }).then(c => {
+    for (const [id, n] of Object.entries(c.counts || {})) {
+      const el = document.querySelector(`[data-waiting="${CSS.escape(id)}"]`);
+      if (el && n.kinds_here != null) el.textContent = String(n.kinds_here);
+    }
+  }).catch(() => { /* leave "…" */ });
   if (!isCurrent()) return;
 
   // rail: every research, one line each (place and decisions waiting); the list can be closed
@@ -45,7 +47,8 @@ export async function render({ rid, main, isCurrent }) {
     catch (e) { toast(e.message, true); }
   }
   const here = i => i.scope !== 'all researches';   // the agents' test sets are every research's work: listed last
-  const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || b.count - a.count);
+  // grouped by stage in pipeline order; in a stage, the one that unblocks most first
+  const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);
   const max = Math.max(1, ...items.map(i => i.count));
   let sel = 0;
   // one line per decision: stage, title, count. Opening it shows what it unblocks, who may do it and the action.
@@ -82,10 +85,11 @@ export async function render({ rid, main, isCurrent }) {
     h('div', { class: 'ib-h' }, h('div', {},
       h('div', { class: 'eyebrow' }, state.brief.place.name),
       h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
-      about('home', items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.waiting_here ?? ib.total} items for this place). Open a row to see what it unblocks and who may do it.` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
-      h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'), ' · ',
+      about('home', items.length ? `The agents have stopped where a person has to decide. The decisions are grouped by stage, in pipeline order. In each stage the one that unblocks the most work comes first (${ib.waiting_here ?? ib.total} items for this place). Open a row to see what it unblocks and who may do it.` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
+      h('div', { class: 'ib-sort' }, 'Grouped by ', h('b', {}, 'stage'), ', in pipeline order · ',
         h('button', { class: 'btn link', title: 'Take this research out of the list. Nothing is deleted.', onclick: archiveThis }, 'Archive this research…'))),
-    h('div', { class: 'ibl' }, rows),
+    h('div', { class: 'ibl' }, rows.map((r, n) => [n === 0 || items[n - 1].stage !== items[n].stage || here(items[n - 1]) !== here(items[n])
+      ? h('div', { class: 'ib-stage eyebrow' }, here(items[n]) ? items[n].stage : 'every research') : null, r])),
     disclosure('home-running', h('span', { class: 'eyebrow' }, `Running or queued, nothing to decide · ${idle ? 'idle' : [pending.length ? `${pending.reduce((a, [, n]) => a + n, 0)} pending capture` : '', pw.count ? `${pw.count} pages to extract` : ''].filter(Boolean).join(' · ')}`),
       h('div', { class: 'ibl' }, running), { open: !idle, cls: 'ib-group-d' }));
 
@@ -144,11 +148,7 @@ function front(main, list) {
   main.className = 'front';
   const card = r => {
     const [country, region] = r.research_id.split('/');
-    const waiting = h('span', { class: 'front-wait' }, '…');
-    call('inbox.list', { research_id: r.research_id }).then(ib => {
-      const mine = ib.waiting_for_human.filter(i => i.blocks !== false);
-      waiting.textContent = mine.length ? `${mine.length} kind${mine.length === 1 ? '' : 's'} of decision waiting` : 'Nothing waiting for you';
-    }).catch(() => { waiting.textContent = 'Could not read its inbox'; });
+    const waiting = h('span', { class: 'front-wait', dataset: { front: r.research_id } }, '…');
     return h('a', { class: 'front-card', href: href(r.research_id) },
       h('span', { class: 'eyebrow' }, `${country.replace(/-/g, ' ')} · ${region.replace(/-/g, ' ')}`),
       h('b', {}, r.place), h('span', { class: 'muted' }, r.radius_km ? `${r.radius_km} km around the place` : ''),
@@ -159,6 +159,14 @@ function front(main, list) {
     const n = (o.queues || []).reduce((a, q) => a + (q.count || 0), 0);
     agentsLine.textContent = `${o.strip?.the_gate?.open ?? '?'} of ${o.strip?.the_gate?.agents ?? '?'} agents have passed their test · ${n} item${n === 1 ? '' : 's'} waiting for you`;
   }).catch(() => { agentsLine.textContent = 'How the agents are tested and what they need from you'; });
+  // every research's count in one call, filled in when it lands
+  if (list.length) call('inbox.counts', { research_ids: list.map(r => r.research_id) }).then(c => {
+    for (const el of main.querySelectorAll('[data-front]')) {
+      const n = c.counts?.[el.dataset.front];
+      el.textContent = !n || n.error ? 'Could not read its inbox'
+        : n.kinds_blocking ? `${n.kinds_blocking} kind${n.kinds_blocking === 1 ? '' : 's'} of decision waiting` : 'Nothing waiting for you';
+    }
+  }).catch(() => { main.querySelectorAll('[data-front]').forEach(el => { el.textContent = 'Could not read its inbox'; }); });
   main.append(h('div', { class: 'front-in' },
     h('header', { class: 'front-head' }, LOGO(), h('div', {}, h('h1', {}, 'Research desk'),
       h('p', { class: 'front-lead' }, 'From a place name to a curated climbing route. Agents search and read; you approve, confirm, decide and publish. Nothing about a descent is ever filled in for you.'))),

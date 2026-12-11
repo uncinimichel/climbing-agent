@@ -1033,10 +1033,11 @@ def _set_lead_state(rid: str, lead_id: str, state: str, reason: str | None, run:
     _save_leads(rid, doc, run, actor)
 
 
-def browser_pages(rid: str) -> list[dict]:
-    """Captured pages of a research tagged needs_browser: [{capture_id, source, url, domain, reason}]."""
+def browser_pages(rid: str, ms: list[dict] | None = None) -> list[dict]:
+    """Captured pages of a research tagged needs_browser: [{capture_id, source, url, domain, reason}].
+    ms: the research's manifests when the caller has them already."""
     out = []
-    for m in manifests(rid):
+    for m in manifests(rid) if ms is None else ms:
         if m.get("status") == "ok" and m.get("needs_browser"):
             out.append({"capture_id": m["capture_id"], "source": m["source"], "url": m["url"],
                         "domain": engine.domain_of(m["url"]), "reason": m.get("needs_browser_reason"),
@@ -1044,16 +1045,17 @@ def browser_pages(rid: str) -> list[dict]:
     return out
 
 
-def browser_domains(rid: str) -> dict[str, dict]:
+def browser_domains(rid: str, ms: list[dict] | None = None) -> dict[str, dict]:
     """The needs-browser tag rolled up per domain: {domain: {"pages", "needs_browser",
     "reason"}} over the research's ok HTML captures (domains with no tagged page left out)."""
+    ms = manifests(rid) if ms is None else ms
     pages: dict[str, int] = {}
-    for m in manifests(rid):
+    for m in ms:
         if m.get("status") == "ok" and (m.get("content_type") or "") in ("text/html", "application/xhtml+xml"):
             d = engine.domain_of(m["url"])
             pages[d] = pages.get(d, 0) + 1
     out: dict[str, dict] = {}
-    for b in browser_pages(rid):
+    for b in browser_pages(rid, ms):
         o = out.setdefault(b["domain"], {"pages": pages.get(b["domain"], 0), "needs_browser": 0, "reason": b["reason"]})
         o["needs_browser"] += 1
     return out
@@ -1384,15 +1386,16 @@ def status(actor, research_id):
         jobs.setdefault(j["kind"], {}).setdefault(j["state"], 0)
         jobs[j["kind"]][j["state"]] += 1
     per: dict[str, dict[str, int]] = {}
-    for m in manifests(research_id):
+    ms = manifests(research_id)   # read once for the three counts below
+    for m in ms:
         per.setdefault(m["source"], {}).setdefault(m["status"], 0)
         per[m["source"]][m["status"]] += 1
-    nb = browser_pages(research_id)
+    nb = browser_pages(research_id, ms)
     for b in nb:
         per[b["source"]]["needs_browser"] = per[b["source"]].get("needs_browser", 0) + 1
     uses_serpapi = search_backend(research_id) == "serpapi"   # SerpAPI quota read only when it is in use
     return {"research_id": research_id, "jobs": jobs, "stopped": q.get("stopped"), "captures": per,
-            "needs_browser": nb, "browser_domains": browser_domains(research_id),
+            "needs_browser": nb, "browser_domains": browser_domains(research_id, ms),
             "quota": _quota(_search_api()) if uses_serpapi else None}
 
 

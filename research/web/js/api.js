@@ -28,19 +28,41 @@ async function body(r, name) {
   return b;
 }
 
+// Actions that only read (each checked with a store that refuses writes, 2026-12-11). Any
+// other call may change data, so the shell's counts are out of date until read again
+// (app.js). An action missing here only costs a reload, never a wrong count.
+const READS = new Set(['research.list', 'research.status', 'brief.get', 'brief.lookup', 'inbox.list', 'inbox.counts', 'inbox.stamp',
+  'web.overview', 'web.gates', 'web.drafts', 'web.records', 'web.audit', 'web.published_map', 'web.published', 'web.capture',
+  'web.pictures', 'web.picture', 'web.rules', 'web.stage_plan', 'web.stage_runs', 'web.geocode', 'roster.get', 'roster.outside',
+  'leads.list', 'leads.unread', 'names.list', 'routesearch.list', 'routesearch.get', 'routesearch.plan', 'sitelabels.list',
+  'match.list', 'review.get', 'verify.get', 'capture.plan', 'capture.status', 'lineage.trace', 'training.overview', 'training.agent',
+  'training.facts_list', 'training.pages_list', 'training.grades_list', 'training.prose_list', 'disputes.list', 'vocabulary.list',
+  'changes.list', 'corrections.list']);
+export const isRead = (name, params) => READS.has(name) || (name === 'publish.route' && params?.check === true);
+// told 'start' and 'end' of every call that may write, and 'changed' when a run seen elsewhere ended
+const writeHooks = [];
+export function onWrite(fn) { writeHooks.push(fn); }
+export function dataChanged(ev = 'changed') { writeHooks.forEach(f => f(ev)); }
+
 export async function call(name, params = {}) {
   const send = () => fetch(`/api/actions/${encodeURIComponent(name)}`, {
     method: 'POST', headers: { 'content-type': 'application/json', ...userHeaders() }, body: JSON.stringify(params),
   });
-  let r = await send();
-  if (r.status === 403) {      // refused as "not a person": the key is missing or wrong; ask once and try again
-    const d = await r.clone().json().catch(() => null);
-    if (d && /no-key:/.test(d.detail || '')) {
-      try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
-      if (askKey()) r = await send();
+  const writes = !isRead(name, params);
+  if (writes) dataChanged('start');
+  try {
+    let r = await send();
+    if (r.status === 403) {      // refused as "not a person": the key is missing or wrong; ask once and try again
+      const d = await r.clone().json().catch(() => null);
+      if (d && /no-key:/.test(d.detail || '')) {
+        try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
+        if (askKey()) r = await send();
+      }
     }
+    return await body(r, name);
+  } finally {
+    if (writes) dataChanged('end');
   }
-  return body(r, name);
 }
 
 export async function actor() {
@@ -55,6 +77,9 @@ export async function upload(fields, file) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') fd.append(k, v);
   fd.append('file', file, file.name);
-  const r = await fetch('/api/upload', { method: 'POST', headers: userHeaders(), body: fd });
-  return body(r, 'upload');
+  dataChanged('start');
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', headers: userHeaders(), body: fd });
+    return await body(r, 'upload');
+  } finally { dataChanged('end'); }
 }

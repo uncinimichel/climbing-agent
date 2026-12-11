@@ -220,7 +220,8 @@ def update_brief(actor, research_id, radius_km=None, languages=None, route_filte
         params={"type": "object", "additionalProperties": False, "properties": {"include_archived": {"type": "boolean"}}})
 def list_research(actor, include_archived=False):
     out, archived = [], 0
-    for k in store.list_keys("research"):
+    # a brief sits three folders down (country/region/place): no need to walk every capture
+    for k in store.list_keys("research", max_depth=3):
         if k.endswith("/brief.json"):
             b = store.read_json(k)
             a = _archived(b["research_id"])
@@ -320,7 +321,8 @@ def status(actor, research_id):
     for k in store.list_keys(f"{p}/runs"):
         run = k.rsplit("/", 1)[1].removesuffix(".json")
         runs.setdefault(run.rsplit("-", 1)[0], []).append(run)
-    log = store.read_jsonl(f"{p}/log.jsonl")
+    # counted, not parsed: the log gains a line on every call, reads included
+    log = store.read_bytes(f"{p}/log.jsonl") if store.exists(f"{p}/log.jsonl") else b""
     return {"research_id": research_id, "stages": st,
             "runs": {s: sorted(r, key=lambda x: int(x.rsplit("-", 1)[1])) for s, r in runs.items()},
-            "log_entries": len(log)}
+            "log_entries": sum(1 for line in log.splitlines() if line.strip())}

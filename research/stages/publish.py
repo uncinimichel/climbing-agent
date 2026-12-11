@@ -17,8 +17,10 @@ Preconditions (otherwise nothing is written and the problems are listed):
   row of it has been cleared by a human with a reason. How each safety fact was checked
   is written into the record (`safety_check`).
 Agreed, non-descent fields without a decision take the draft's suggestion, accepted by
-the publisher. Pictures are attached only when their capture's rights label is own,
-open licence or permission held; the rest are listed as private evidence links.
+the publisher. Pictures (the draft's linked pictures, and any inside a decided value) are
+attached only when their capture's rights label is own, open licence or permission held;
+the rest are listed as private evidence links. Each keeps its target (place). Pictures
+need no decision and never block publishing.
 """
 from __future__ import annotations
 
@@ -146,12 +148,21 @@ def take_pictures(value, target, found: list):
     return value
 
 
+def draft_pictures(draft: dict) -> list:
+    """The draft's linked pictures (normalise), each with its place as a target. They need
+    no decision and never block publishing."""
+    return [{"picture": p["picture"], "capture": p["capture"], "caption": p.get("caption"), "target": p.get("target")}
+            for p in draft.get("pictures") or [] if isinstance(p, dict) and p.get("picture")]
+
+
 def sort_pictures(refs: list) -> tuple[list, list]:
+    """Free rights -> attached, the rest -> private evidence. One picture linked at two
+    places is kept at both (a picture is never dropped for its place)."""
     attached, private, seen = [], [], set()
     for r in refs:
-        if r["picture"] in seen:
+        if (r["picture"], r.get("target")) in seen:
             continue
-        seen.add(r["picture"])
+        seen.add((r["picture"], r.get("target")))
         m = capture_manifest(r["picture"]) or capture_manifest(r["capture"]) or {}
         pic = {"picture": r["picture"], "capture": r["capture"], "caption": r.get("caption"),
                "rights": m.get("rights"), "url": m.get("url"), "target": r.get("target")}
@@ -256,7 +267,7 @@ def build(actor, research_id, crag, route):
         if feat["record"]:
             natives.add(feat["record"])
 
-    attached, private = sort_pictures(pictures)
+    attached, private = sort_pictures(pictures + draft_pictures(draft))
     rec = {"research_id": research_id, "legacy": False, "fields": fields, "pitches": pitches,
            "map_features": map_features, "pictures": attached, "private_evidence": private}
     return rec, problems, sorted(natives), dec

@@ -138,7 +138,10 @@ def test_private_pictures_never_appear():
     got = mp.convert(FULL)
     assert [p["picture"] for p in got["climbData"]["pictures"]] == ["research/x/capture/s/p1.jpg"]
     assert got["card"]["tileImage"]["picture"] == "research/x/capture/s/p1.jpg"
-    assert "p2.jpg" not in json.dumps(got) and "Copyright topo" not in json.dumps(got)
+    site = json.dumps({k: v for k, v in got.items() if k != "private"})   # the website shape
+    assert "p2.jpg" not in site and "Copyright topo" not in site
+    # kept apart for the local app only, marked private
+    assert [p["picture"] for p in got["private"]["pictures"]] == ["research/x/capture/s/p2.jpg"]
     # a picture in the attached list with rights that do not allow it is left out too
     bad = record(fields={"name": cf(val("X"))},
                  pictures=[{"picture": "research/x/capture/s/p3.jpg", "capture": "c", "rights": None}])

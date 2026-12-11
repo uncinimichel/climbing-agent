@@ -1,0 +1,208 @@
+"""Clicking a stage shows its screen fast, and every screen still opens: a real browser over
+the app, on a made-up research of realistic size (research/tests/uidata.py).
+
+The app runs in this process on a copy of that research; Chromium (Playwright, in agent/.venv)
+clicks each stage in the top strip and opens each main screen in turn, then the Published
+screen's route card and climb page. For each click it checks:
+
+  (a) the time from the click until the screen finished drawing is under a budget (the aim
+      is 150 ms; the budget has headroom so a busy laptop does not fail it). The table is printed.
+  (b) a plain change of screen does not read the shell's counts again (inbox.list,
+      research.status, web.overview, brief.get): they are read when a research opens, after
+      a write, and when its files changed.
+  (c) no console error and no failed request.
+
+Then the two ways counts must come back right: after a write made in the page, and after a
+change on disk made by another program. And the rail: a stage's screen lists that stage's
+decisions, the rest one click away.
+
+No network: every request off this machine gets an empty answer (maps say they did not load).
+Skipped, with the reason, when Playwright or its Chromium is missing.
+"""
+import shutil
+import socket
+import statistics
+import threading
+import time
+
+import pytest
+
+from research import perf
+from research.core import actions, store
+from research.tests import uidata
+
+DRAWN_BUDGET_MS = 600       # any one click
+MEDIAN_BUDGET_MS = 250      # over all clicks of the measured round
+SHELL = {"inbox.list", "research.status", "web.overview", "brief.get"}
+HUMAN = {"kind": "human", "name": "tester"}
+
+
+def _playwright_or_skip():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("Playwright is not installed (pip install playwright in agent/.venv)")
+    try:
+        with sync_playwright() as p:
+            p.chromium.launch().close()
+    except Exception as e:
+        pytest.skip(f"Playwright's Chromium cannot start ({type(e).__name__}): run `playwright install chromium`")
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    """The app on a private copy of the made-up research (the tests here write to it)."""
+    _playwright_or_skip()
+    src, info = uidata.built(tmp_path_factory)
+    data = tmp_path_factory.mktemp("ui") / "data"
+    shutil.copytree(src, data)
+    import uvicorn
+
+    from research import api, search
+    mp = pytest.MonkeyPatch()
+    mp.setenv("RESEARCH_DATA_DIR", str(data))
+    mp.setenv("RESEARCH_USER", "tester")
+    mp.setattr(search, "ROBOTS_FETCH", lambda url: (404, ""))     # no network
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(api.app, host="127.0.0.1", port=sock.getsockname()[1], log_level="warning"))
+    t = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    t.start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield {"url": f"http://localhost:{sock.getsockname()[1]}/", "data": data, **info}
+    server.should_exit = True
+    t.join(5)
+    mp.undo()
+
+
+@pytest.fixture
+def env(app, monkeypatch):
+    # each test gets its own empty store from conftest: point it back at the app's data
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(app["data"]))
+    store.set_backend(store.DiskBackend())
+    return app
+
+
+def _steps(app):
+    crag, route = app["crag"], app["route"]
+    return perf.screen_plan(app["rid"], crag, route)
+
+
+def _published(b: perf.Browser) -> list[dict]:
+    """Open a published route's card on the map page, then its climb page."""
+    pg, out = b.page, []
+    for name, click, shown in (("route card", ".pr.pub", ".pub-card:not([hidden])"),
+                               ("climb page", ".pub-card .open-tile", ".pub-full:not([hidden])")):
+        e0, f0 = len(b.errors), len(b.failed)
+        t0 = pg.evaluate("() => performance.now()")
+        pg.locator(click).first.click()
+        pg.wait_for_selector(shown, timeout=10000)
+        ms = pg.evaluate("() => performance.now()") - t0
+        out.append({"name": name, "view": "published", "drawn_ms": round(ms, 1), "settled_ms": round(ms, 1), "calls": [],
+                    "error": None, "console_errors": b.errors[e0:], "failed_requests": b.failed[f0:]})
+    return out
+
+
+def test_every_screen_opens_fast_without_reading_the_counts_again(env, capsys):
+    b = perf.Browser(env["url"])
+    try:
+        rid = env["rid"]
+        b.open(perf._href(rid))
+        warm = [b.step(rid, s) for s in _steps(env)]          # first visit: modules load, caches fill
+        b.step(rid, {"name": "published", "strip": "Publish"})
+        warm += _published(b)
+        b.page.reload()                                       # the shell reads the counts once more, then:
+        b.page.wait_for_function("() => window.__drawn", timeout=60000)
+        b.settle()
+        rows = [b.step(rid, s) for s in _steps(env)]
+        b.step(rid, {"name": "published", "strip": "Publish"})
+        rows += _published(b)
+    finally:
+        b.close()
+    with capsys.disabled():
+        print("\nmeasured round (after one warm-up round):")
+        perf.print_screens(rows)
+    problems = [f"{r['name']}: {r['error'] or ''} {r['console_errors']} {r['failed_requests']}"
+                for r in warm + rows if r["error"] or r["console_errors"] or r["failed_requests"]]
+    assert not problems, problems
+    slow = [f"{r['name']} {r['drawn_ms']:.0f} ms" for r in rows if r["drawn_ms"] > DRAWN_BUDGET_MS]
+    assert not slow, f"over {DRAWN_BUDGET_MS} ms: {slow}"
+    med = statistics.median(r["drawn_ms"] for r in rows)
+    assert med <= MEDIAN_BUDGET_MS, f"median {med:.0f} ms, budget {MEDIAN_BUDGET_MS} ms"
+    reread = [f"{r['name']}: {sorted(SHELL & set(r['calls']))}" for r in rows if SHELL & set(r["calls"])]
+    assert not reread, f"a plain change of screen read the shell's counts again: {reread}"
+    assert all(r["calls"].count(c) <= 1 for r in rows for c in SHELL | {"inbox.counts"}), "an action was called twice"
+
+
+def _strip(b, label):
+    return b.page.locator("#stages a.stg", has=b.page.locator(".lbl", has_text=label)).first.locator(".st").inner_text()
+
+
+def _expected_survey(rid):
+    box = actions.dispatch("inbox.list", HUMAN, research_id=rid)["waiting_for_human"]
+    n = sum(i["count"] for i in box if i["stage"] == "survey" and i["who"] != "agent")
+    return f"{n} need you" if n else None
+
+
+def _found_leads(rid, n):
+    return [x for x in actions.dispatch("leads.list", HUMAN, research_id=rid)["leads"]
+            if x["state"] == "found" and x["permission"]["status"] == "allowed"][:n]
+
+
+def test_counts_are_right_after_a_write_and_after_a_change_on_disk(env):
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, "match"))
+        before = _strip(b, "Survey")
+        assert before == _expected_survey(rid)
+        # 1. a write made in the page: the next screen reads the counts before drawing
+        lead = _found_leads(rid, 1)[0]
+        b.page.evaluate("async a => { const m = await import('/js/api.js'); await m.call('leads.approve', a) }",
+                        {"research_id": rid, "lead_id": lead["id"]})
+        assert b.page.evaluate("() => document.body.classList.contains('shell-updating')")   # old counts are dimmed
+        r = b.step(rid, {"name": "review", "strip": "Review"})
+        assert "inbox.list" in r["calls"]
+        after = _strip(b, "Survey")
+        assert after == _expected_survey(rid) != before
+        assert not b.page.evaluate("() => document.body.classList.contains('shell-updating')")
+        # 2. a change on disk by another program (here: this test, not the page)
+        other = _found_leads(rid, 1)[0]
+        actions.dispatch("leads.approve", HUMAN, research_id=rid, lead_id=other["id"])
+        b.step(rid, {"name": "match", "strip": "Match"})
+        want = _expected_survey(rid)
+        b.page.wait_for_function("([w]) => [...document.querySelectorAll('#stages a.stg')].some(a => a.textContent.includes(w))",
+                                 arg=[want], timeout=10000)
+        assert _strip(b, "Survey") == want != after
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
+
+
+def test_a_stage_screen_lists_its_own_decisions_and_the_rest_on_a_click(env):
+    rid = env["rid"]
+    box = actions.dispatch("inbox.list", HUMAN, research_id=rid)["waiting_for_human"]
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, "match"))
+        rail = b.page.locator("aside.rail[data-shell-rail]")
+        shown = rail.locator(".q a.qi").evaluate_all("els => els.filter(e => e.offsetParent).map(e => e.title.split(':')[0])")
+        assert shown and set(shown) == {"match"}
+        others = [i for i in box if i["stage"] != "match"]
+        more = rail.locator(".rail-more")
+        assert more.inner_text() == f"{sum(i['count'] for i in others)} more in other stages"
+        more.click()
+        every = rail.locator(".q a.qi").evaluate_all("els => els.filter(e => e.offsetParent).map(e => e.title.split(':')[0])")
+        assert len(every) == len(box)                     # nothing waiting is out of reach
+        # the research home keeps everything, grouped by stage in pipeline order
+        b.step(rid, {"name": "home", "strip": "Brief"})
+        stages = b.page.locator(".pane.center > .ibl > .ibr-d .stage").all_text_contents()
+        assert len(stages) == len(box)
+        order = ["brief", "survey", "roster", "capture", "extract", "match", "normalise", "review", "audit", "publish", "rules", "agents"]
+        assert stages == sorted(stages, key=order.index)
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()

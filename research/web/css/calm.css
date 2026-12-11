@@ -92,3 +92,13 @@ body{line-height:1.5}
 .ag-nav .pane-b,.rules-nav .pane-b{padding-left:14px;padding-right:14px}
 .ag-nav .pane-h,.rules-nav .pane-h{padding-left:22px;padding-right:14px}
 .ag-sec>p,.ag-sec .ag-sub{max-width:80ch}
+
+/* ---------- the rail shows this stage's decisions; the rest one click away ---------- */
+.rail .rail-more{display:block;margin:6px 14px 2px;font-size:12px;color:var(--muted);text-align:left}
+.rail .rail-more:hover{color:var(--text);text-decoration:underline}
+.rail .rail-stage{margin:10px 14px 2px;font-size:10.5px}
+.rail .rail-none{margin:6px 14px;font-size:12px}
+.ibl .ib-stage{margin:14px 0 4px;font-size:11px}
+.ibl .ib-stage:first-child{margin-top:0}
+/* counts read before a change the person just made: dimmed until read again */
+.shell-updating #stages .st,.shell-updating .rail[data-shell-rail] .q .n{opacity:.4;transition:opacity .2s}

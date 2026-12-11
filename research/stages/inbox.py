@@ -58,6 +58,7 @@ def _leads(rid):
 def _drafts(rid, actor):
     """(to review [(draft key, open problems)], ready to publish [draft key])."""
     to_review, ready = [], []
+    seen_lineage: dict = {}   # drafts share their records' and pages' lineage: read each once
     for k in normalise.draft_keys(rid):
         crag, route = k.rsplit("/", 2)[1], k.rsplit("/", 1)[1][:-5]
         rk = publish.record_key(rid, crag, route)
@@ -71,7 +72,7 @@ def _drafts(rid, actor):
         except Exception as e:  # a broken draft is itself something to look at
             to_review.append((k, [f"cannot build: {type(e).__name__}: {e}"]))
             continue
-        ungated = any(lineage.ungated(x) for x in [k] + natives)
+        ungated = any(lineage.ungated(x, seen_lineage) for x in [k] + natives)
         if problems:
             to_review.append((k, [p["problem"] for p in problems]))
         else:
@@ -84,8 +85,23 @@ def _drafts(rid, actor):
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"}}})
 def inbox(actor, research_id):
+    return _inbox(actor, research_id)
+
+
+def _shared() -> dict:
+    """The queues every research shares (they belong to no place)."""
+    from research import evaldisputes, training, vocabulary
+    try:
+        gold = training.waiting_gold()
+    except Exception:   # a broken gold file must not take the inbox down
+        gold = []
+    return {"words": vocabulary.waiting(), "cases": evaldisputes.waiting(), "gold": gold}
+
+
+def _inbox(actor, research_id, shared: dict | None = None):
     rid = research_id
     p = ids.research_prefix(rid)
+    shared = shared or _shared()
     if not store.exists(f"{p}/brief.json"):
         raise LookupError(f"no research {rid!r}")
     items = []
@@ -133,13 +149,14 @@ def inbox(actor, research_id):
                            {"details": [{"id": x["id"], "kind": x["kind"], "name": x["name"], "route": x.get("route"),
                                          "crag": x.get("crag"), "sites": x.get("sites")} for x in wn[:SHOW]]}))
 
-    browser = capture.browser_pages(rid)
+    ms = capture.manifests(rid)   # read once: three helpers below need them
+    browser = capture.browser_pages(rid, ms)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser
         items.append(_item("capture", "needs_browser", "Pages the app could not read because they are drawn by a script",
                            [b["capture_id"] for b in browser],
                            "Nothing to do now. These pages are saved but not read. A later version of the app will open them in a real browser.",
                            "capture.status (nothing to do yet)",
-                           {"blocks": False, "domains": capture.browser_domains(rid),
+                           {"blocks": False, "domains": capture.browser_domains(rid, ms),
                             "pages": [{k: b[k] for k in ("capture_id", "url", "reason")} for b in browser[:SHOW]]}))
 
     q = capture._load_queue(rid)
@@ -196,15 +213,13 @@ def inbox(actor, research_id):
                            {"who": "human", "domain": r["domain"], "records": r["records"], "source_kind": r.get("kind"),
                             "command": r["command"], "blocks": False}))
 
-    from research import vocabulary
-    words = vocabulary.waiting()
+    words = shared["words"]
     if words:   # the same in every research: the vocabulary is shared. Blocks nothing here.
         items.append(_item("rules", "vocabulary_to_approve", "Proposed climbing words to approve", words,
                            "Approving a word adds it to the climbing dictionary and the public vocabulary page. This list is the same in every research.",
                            "vocabulary.decide", {"blocks": False}))
 
-    from research import evaldisputes
-    cases = evaldisputes.waiting()
+    cases = shared["cases"]
     if cases:   # shared too: an agent's gate stays closed until a person has judged these
         # the keys name held-back routes: the inbox, which agents read too, lists only the agent of each case
         cases = [k.split("|", 1)[0] for k in cases]
@@ -213,10 +228,7 @@ def inbox(actor, research_id):
                            "disputes.decide", {"blocks": False}))
 
     from research import training
-    try:
-        gold = training.waiting_gold()
-    except Exception:   # a broken gold file must not take the inbox down
-        gold = []
+    gold = shared["gold"]
     if gold:    # shared too: pages a person labels so the agents have known answers. Blocks nothing here.
         items.append(_item("agents", "gold_to_label", "Pages to label so the agents have known answers", gold,
                            "Labelling a page gives the reading agents a known right answer to be tested against. This is work on the agents' test sets, not on this place (see the Agents screen).",
@@ -257,3 +269,40 @@ def inbox(actor, research_id):
     return {"research_id": rid, "waiting_for_human": items,
             "total": sum(i["count"] for i in items),
             "waiting_here": sum(i["count"] for i in items if i["scope"] == HERE), "activity": activity}
+
+
+@action("inbox.counts", stage="inbox",
+        summary="For every research in the list (or the ones named), how many kinds of decision wait for a human: one call for the home screen instead of one inbox.list each (read only)",
+        params={"type": "object", "additionalProperties": False,
+                "properties": {"research_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 200}}})
+def counts(actor, research_ids=None):
+    from research.stages import brief
+    rids = research_ids if research_ids is not None else [r["research_id"] for r in brief.list_research(actor)["research"]]
+    shared = _shared()     # the same for every research: worked out once
+    out = {}
+    for rid in rids:
+        try:
+            ib = _inbox(actor, rid, shared)
+        except Exception as e:   # one broken research must not hide the others' counts
+            out[rid] = {"error": f"{type(e).__name__}: {e}"}
+            continue
+        w = ib["waiting_for_human"]
+        out[rid] = {"kinds_here": sum(1 for i in w if i["scope"] != EVERYWHERE),
+                    "kinds_blocking": sum(1 for i in w if i.get("blocks") is not False),
+                    "waiting_here": ib["waiting_here"]}
+    return {"counts": out}
+
+
+# what the inbox and the stage strip read: the research's own folder, its published records,
+# and the folders of the queues every research shares
+SHARED_PREFIXES = ("_gold", "_vocabulary", "_evals", "_settings", "_proposals", "_reviews")
+
+
+@action("inbox.stamp", stage="inbox",
+        summary="A short text that changes when files of this research (or the shared queues) change: the screens ask it to know when to read the inbox again. A hint only (read only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}}})
+def stamp(actor, research_id):
+    country, region, _ = research_id.split("/")
+    return {"research_id": research_id,
+            "stamp": store.tree_stamp([ids.research_prefix(research_id), f"record/{country}/{region}", *SHARED_PREFIXES])}

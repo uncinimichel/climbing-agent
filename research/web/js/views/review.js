@@ -5,7 +5,7 @@
 import { call } from '../api.js';
 import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight, about } from '../dom.js';
 import { state, rail, setKeys, refresh, href, go, setQuery } from '../app.js';
-import { evidencePane, pictureList, thumb } from '../evidence.js';
+import { evidencePane, pictureList, pictureStrip, thumb } from '../evidence.js';
 import { startButton } from '../runs.js';
 import { makeMap, featureLayer, setHot, lineStyle } from '../map.js';
 
@@ -727,6 +727,8 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
         h('div', { class: 'agreed-list' }, p.agreed.filter(f => !f.descent).map(agreedRow))));
     }
 
+    if (v.pictures?.length) dec.append(picturesSec(v.pictures));
+
     for (const s of ['approach', 'parking']) {
       const sec = v.sections[s];
       const fs = allViews(v).filter(f => sec.fields.includes(f.target));
@@ -741,6 +743,19 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     dec.append(h('div', { style: { padding: '8px 22px 40px' } }, h('a', { class: 'btn primary', href: href(rid, `publish/${crag}/${route}`) }, 'Go to the publish checklist')));
     dec.scrollTop = top;
     markActive();
+  }
+  // the pictures the sources link to this route, by place, with their rights: nothing to decide
+  function picturesSec(pics) {
+    const where = p => p.place === 'pitch' ? `Pitch ${p.pitch}` : p.place === 'route' ? 'The route'
+      : `${p.place[0].toUpperCase()}${p.place.slice(1)}${p.step ? `, step ${p.step}` : ''}`;
+    const groups = new Map();
+    for (const p of pics) { const k = where(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    const priv = pics.filter(p => p.private).length;
+    return h('div', { class: 'sec' },
+      h('div', { class: 'sec-h' }, h('h2', {}, 'Pictures'), h('span', { class: 'n' }, `${pics.length} linked · ${pics.length - priv} publishable · ${priv} private`)),
+      h('p', { class: 'muted', style: { padding: '0 22px', margin: '0 0 6px', fontSize: '12.5px' } }, 'Pictures the sources link to this route. Nothing to decide here. Publishing attaches the ones whose rights allow it and keeps the others as private evidence.'),
+      h('div', { style: { padding: '0 22px 8px' } }, [...groups].map(([k, list]) =>
+        pictureStrip(rid, list.map(p => ({ ...p, caption: [p.caption, p.site ? `from ${p.site}` : null].filter(Boolean).join(' · ') || null })), { title: k }))));
   }
   function toDescent() {
     const el = dec.querySelector('#descent'), head = dec.querySelector('.dec-h');

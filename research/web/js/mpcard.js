@@ -2,7 +2,7 @@
 // and its full page (components/climbCard.js), from the export view of research/export/multipitch.py.
 // Every value is a text node. Links multi-pitch.com carries (share, save, weather, maps, shops,
 // outside sites) are left out or shown as plain icons. A value the record does not hold reads "not stated".
-import { h } from './dom.js';
+import { h, clear } from './dom.js';
 
 const ns = (what = 'not stated') => h('span', { class: 'ns' }, what);
 const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s);
@@ -60,11 +60,80 @@ export function projectMark(climb) {
   return climb.card.project ? h('span', { class: 'proj', title: 'The source calls this route a project: prepared, not climbed yet' }, 'Project: not climbed yet') : null;
 }
 
+
+// -- pictures ---------------------------------------------------------------------------------
+// Each picture loads only when it scrolls into view (`picture(pic)` resolves to a data: URL or
+// null). Clicking one shows it larger. A private picture always carries its private mark.
+const RIGHTS = { own: 'own', open_licence: 'open licence', permission_held: 'permission held', copyrighted: 'copyrighted' };
+const rightsText = r => RIGHTS[r] || (r ? String(r).replace(/_/g, ' ') : 'rights unknown');
+const PRIVATE_NOTE = 'Kept private. Rights not held. Not for the website.';
+const placeText = p => p.place === 'pitch' ? `pitch ${p.pitch}` : p.place === 'route' ? 'the route' : p.place;
+
+let io = null;
+function whenSeen(el, fn) {
+  if (typeof IntersectionObserver === 'undefined') { fn(); return; }
+  io = io || new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._seen?.(); } }), { rootMargin: '300px' });
+  el._seen = fn;
+  io.observe(el);
+}
+
+export function lazyPic(pic, picture, { cls = 'mp-img', alt } = {}) {
+  const box = h('button', { type: 'button', class: `mp-picbox ${cls}${pic.private ? ' is-priv' : ''}`, title: 'Show it larger' }, h('span', { class: 'mp-wait' }, 'Loading picture…'));
+  let src = null;
+  whenSeen(box, () => {
+    if (!picture) { box.firstChild.textContent = 'Picture not loaded here'; return; }
+    picture(pic).then(u => {
+      src = u;
+      clear(box).append(u ? h('img', { src: u, alt: alt ?? (pic.caption || '') }) : h('span', { class: 'mp-wait' }, 'Picture could not be shown'),
+        pic.private ? h('span', { class: 'mp-privmark' }, 'Private · not for the website') : null);
+    });
+  });
+  box.addEventListener('click', () => { if (src) bigPic(src, pic); });
+  return box;
+}
+
+function bigPic(src, pic) {
+  const close = () => { lb.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const lb = h('div', { class: 'mp mp-lightbox', role: 'dialog', 'aria-label': 'Picture, larger', onclick: close },
+    h('img', { src, alt: pic.caption || '' }),
+    h('div', { class: 'mp-lb-cap' }, picLine(pic), h('span', { class: 'ns' }, ' Click or press Escape to close.')));
+  document.addEventListener('keydown', key, true);
+  document.body.append(lb);
+}
+
+function picLine(p) {
+  return [p.caption ? h('span', {}, p.caption, ' ') : null,
+    p.topo ? h('span', { class: 'mp-topomark', title: `Called a topo because ${p.topo_by}` }, 'topo') : null, ' ',
+    h('span', { class: 'src', title: `Rights: ${rightsText(p.rights)}` }, `${p.site || 'a source'} · ${rightsText(p.rights)}`)];
+}
+
+function figure(p, picture) {
+  return h('figure', { class: 'mp-fig' + (p.private ? ' is-priv' : '') }, lazyPic(p, picture),
+    h('figcaption', {}, picLine(p), p.private ? h('div', { class: 'mp-where' }, `Linked to ${placeText(p)}`) : null));
+}
+
+export function picRow(list, picture, title) {
+  if (!list?.length) return null;
+  return h('div', { class: 'mp-pics' }, title ? h('p', { class: 'mp-pics-h' }, title) : null,
+    h('div', { class: 'mp-pics-row' }, list.map(p => figure(p, picture))));
+}
+
+// the app only: pictures whose rights are not held, in a strip of their own
+export function privateStrip(climb, picture) {
+  const list = climb.private?.pictures || [];
+  if (!list.length) return null;
+  return h('section', { class: 'mp-private' },
+    h('h3', {}, 'Private pictures'),
+    h('p', { class: 'mp-private-note' }, climb.private.note || PRIVATE_NOTE, ' They are shown here so you can see them. They are not part of the page for the website.'),
+    h('div', { class: 'mp-pics-row' }, list.map(p => figure(p, picture))));
+}
+
 // -- the card ---------------------------------------------------------------------------------
 export function mpCard(climb, { onMore, picture } = {}) {
   const c = climb.card;
-  const pic = h('div', { class: 'pic' }, c.tileImage ? 'Loading picture…' : 'No publishable picture in this record');
-  if (c.tileImage && picture) picture(c.tileImage).then(src => { pic.textContent = ''; if (src) pic.append(h('img', { src, alt: c.tileImage.caption || '' })); else pic.textContent = 'Picture could not be shown'; });
+  const tile = c.tileImage || climb.private?.tile;   // a private tile only with its private mark on it
+  const pic = h('div', { class: 'pic' }, tile ? lazyPic(tile, picture, { cls: 'mp-tile' }) : 'No picture in this record');
   return h('div', { class: 'mp' }, h('div', { class: 'card', dataset: { climb: `${climb.crag_slug}/${climb.route_slug}` } },
     h('span', { class: 'climb-status', title: 'Saving is off in the app', 'aria-hidden': 'true' }, h('i', { class: 'icon-heart-empty' })),
     pic,
@@ -121,11 +190,10 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
   const mapBox = h('div', { class: 'big-card-map' });
   if (c.geoLocation && miniMap) setTimeout(() => miniMap(mapBox, c.geoLocation), 0);
   else mapBox.append(h('div', { class: 'topo-none', style: { height: '200px' } }, 'No position for this crag in the roster'));
-  const topo = h('div', {});
-  if (d.topo) {
-    topo.append(h('div', { class: 'topo-none' }, 'Loading picture…'));
-    picture && picture(d.topo).then(src => { topo.textContent = ''; topo.append(src ? h('img', { class: 'crag-hero', src, alt: d.topo.caption || '' }) : h('div', { class: 'topo-none' }, 'Picture could not be shown')); });
-  } else topo.append(h('div', { class: 'topo-none' }, 'No publishable topo picture in this record'));
+  const topo = d.topo ? h('div', { class: 'mp-topo' }, lazyPic(d.topo, picture, { cls: 'crag-hero' }),
+    h('p', { class: 'credit' }, picLine(d.topo), h('br'), `Shown as the topo because ${d.topo.topo_by}.`))
+    : h('div', { class: 'topo-none' }, d.pictures.length ? 'No publishable picture is stated to be a topo' : 'No publishable picture in this record');
+  const routePics = d.pictures.filter(p => p.place === 'route' && p !== d.topo && p.picture !== d.topo?.picture);
   const abseils = d.descent.find(x => x.field === 'descent.abseil_count');
   const aspect = climb.more.find(x => /^conditions\.aspect\./.test(x.field));
   const more = climb.more;
@@ -151,28 +219,32 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
         h('h2', {}, 'The Route Topography'),
         h('p', {}, sentence(climb)),
         topo,
-        d.topo?.caption ? h('p', { class: 'credit' }, d.topo.caption) : null,
+        picRow(routePics, picture, 'Pictures'),
         h('aside', {}, h('em', {}, h('small', {}, 'Please note: every value on this page is the curated record as published, with its source. Nothing is converted or worked out. A value the record does not hold reads "not stated". Climbing is dangerous.'))))),
       h('hr'),
       h('section', { class: 'row' }, h('div', { class: 'col' },
         h('h3', {}, 'Approach & Descent Information'),
         d.approach.length ? h('ul', { class: 'fact-list' }, d.approach.map(f => factItem(f))) : h('p', {}, h('strong', {}, 'Approach'), ': ', ns()),
+        picRow(d.approachPictures, picture, 'Approach pictures'),
         h('p', {}, h('strong', {}, 'Descent')),
         d.descent.length ? h('ul', { class: 'fact-list' }, d.descent.map(f => factItem(f)))
-          : h('p', {}, ns('Descent not stated in this record. Do not climb it from this page.')))),
+          : h('p', {}, ns('Descent not stated in this record. Do not climb it from this page.')),
+        picRow(d.descentPictures, picture, 'Descent pictures'))),
       h('hr'),
       h('section', { class: 'row' }, h('div', { class: 'col' },
         h('h3', {}, 'Pitch By Pitch Information'),
-        d.pitchInfo.length ? d.pitchInfo.map(p => h('p', {},
+        d.pitchInfo.length ? d.pitchInfo.map(p => h('div', { class: 'mp-pitch' },
           h('strong', { class: 'pitch-title' }, `Pitch ${p.number} · `, h('span', { class: 'length' }, p.length ? vals(p.length) : ns('length not stated')), ' ',
             h('span', { class: 'pitchGrade' }, p.grade ? vals(p.grade) : ns('grade not stated')),
             p.crux ? [' ', h('span', { class: 'proj', title: 'The page calls this pitch the hardest part of the route' }, 'crux')] : null),
           h('br'), p.description ? [vals(p.description), original(p.description)] : ns('No description stated.'),
-          p.other.length ? h('ul', { class: 'fact-list' }, p.other.map(f => factItem({ ...f, label: f.field }))) : null))
+          p.other.length ? h('ul', { class: 'fact-list' }, p.other.map(f => factItem({ ...f, label: f.field }))) : null,
+          picRow(p.pictures, picture)))
           : h('p', {}, ns('No pitches stated in this record.')))),
       more.length ? [h('hr'), h('section', { class: 'row' }, h('div', { class: 'col' },
         h('h3', {}, 'Protection, conditions and more'),
         h('ul', { class: 'fact-list' }, more.map(f => factItem(f)))))] : null,
+      climb.private?.pictures?.length ? [h('hr'), privateStrip(climb, picture)] : null,
       h('hr'),
       h('section', { class: 'row' }, h('div', { class: 'col' },
         h('h3', {}, 'Sources'),

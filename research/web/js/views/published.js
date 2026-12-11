@@ -17,10 +17,11 @@ export async function render({ rid, main, query }) {
     sel: query.sel, full: query.full === '1',
     links: [{ text: 'Routes ready to publish', href: href(rid, 'review?show=ready') }],
     onReview: r => go(href(rid, `review/${r.crag}/${r.route}`)),
+    // private pictures load too: the app is local, and the page marks them as private
     picture: async pic => {
       if (!pictures.has(pic.picture)) {
         pictures.set(pic.picture, call('web.picture', { research_id: rid, key: pic.picture })
-          .then(p => (p.private ? null : `data:${p.content_type};base64,${p.data}`)).catch(() => null));
+          .then(p => `data:${p.content_type};base64,${p.data}`).catch(() => null));
       }
       return pictures.get(pic.picture);
     },

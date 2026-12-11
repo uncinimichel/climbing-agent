@@ -27,6 +27,7 @@ theCrag and UKC refuse automated reads of their help pages; they were not read.
 """
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 
@@ -199,7 +200,13 @@ SITE_VALUES = {
 
 
 def fold(s) -> str:
-    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return _fold(str(s or ""))
+
+
+@functools.lru_cache(maxsize=8192)
+def _fold(s: str) -> str:
+    # pure; remembered because the same word lists are folded for every record (match.list, 2026-12-11)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9']+", " ", s).strip()
 
 

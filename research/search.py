@@ -29,6 +29,7 @@ The key is never printed, logged or stored.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -554,6 +555,15 @@ def _held_on_all() -> str | None:
     return _table().get("permission_on_all") if HELD_ON_ALL == "table" else HELD_ON_ALL
 
 
+@functools.lru_cache(maxsize=256)
+def _parsed_robots(text: str) -> urllib.robotparser.RobotFileParser:
+    """One parse per robots.txt text: the site labels screen asked it again for every page
+    of a site (profile 2026-12-11). Only read after parsing (can_fetch)."""
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(text.splitlines())
+    return rp
+
+
 def _by_robots(url: str, p, host: str) -> dict:
     out = {"contact": None, "rights": "copyrighted", "social": False}
     r = robots(p.scheme or "https", host)
@@ -562,8 +572,7 @@ def _by_robots(url: str, p, host: str) -> dict:
         return {**out, "status": "allowed", "basis": f"robots.txt: none on {host} (HTTP {st})"}
     if st != 200:
         return {**out, "status": "ask_first", "basis": f"robots.txt unreadable on {host} (HTTP {st})"}
-    rp = urllib.robotparser.RobotFileParser()
-    rp.parse(text.splitlines())
+    rp = _parsed_robots(text)
     path = url if p.path else url + "/"
     if not rp.can_fetch("*", path) or not rp.can_fetch(USER_AGENT.split("/")[0], path):
         return {**out, "status": "blocked", "basis": f"robots.txt on {host} disallows this path for crawlers"}

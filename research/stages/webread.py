@@ -66,6 +66,7 @@ def drafts(actor, research_id):
     if not store.exists(f"{ids.research_prefix(research_id)}/brief.json"):
         raise LookupError(f"no research {research_id!r}")
     rows = []
+    seen_lineage: dict = {}   # drafts share their records' and pages' lineage: read each once
     for k in normalise.draft_keys(research_id):
         d = store.read_json(k)
         crag, route = _draft_parts(k)
@@ -87,7 +88,7 @@ def drafts(actor, research_id):
                      "name": d.get("route"), "crag_name": d.get("crag"),
                      "sources": len(sources), "fields": len(d["fields"]), "pitches": len(d["pitches"]),
                      "disputed": len(disputed), "open_disputes": len(open_), "decided": len(dec.get("fields", {})),
-                     "descent": descent, "ungated": bool(lineage.ungated(k)),
+                     "descent": descent, "ungated": bool(lineage.ungated(k, seen_lineage)),
                      "decisions_version": dec.get("version", 0), "run": (d.get("lineage") or {}).get("run"),
                      "labels": _label_view(d.get("labels")),
                      "published": {"key": rk, "version": pub.get("version")} if pub else None})
@@ -225,7 +226,9 @@ def published(actor, research_id, crag, route):
 IMAGE_TYPES = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",),
                "image/gif": (b"GIF87a", b"GIF89a"), "image/webp": (b"RIFF",)}
 IMAGE_EXT = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
-PICTURE_CAP = 12_000_000  # bytes served at most
+PICTURE_CAP = 12_000_000  # bytes served whole at most
+SCALE_CAP = 60_000_000    # bigger stored files than PICTURE_CAP up to this are sent as a smaller copy
+SCALE_SIDE = 3000         # pixels on the longer side of that copy
 PUBLISHABLE_RIGHTS = ("own", "open_licence", "permission_held")
 AGENTS = ("survey", *topics.TOPICS, "picture", "matching", "translation")
 # which agent(s) each startable stage runs behind; extract adds "picture" only with label_pictures
@@ -286,6 +289,36 @@ def picture_row(m: dict, mk: str, labels: dict) -> dict:
             "label": label if isinstance(label, dict) else None}
 
 
+def _site(url: str | None, slug: str | None) -> str | None:
+    """A site's name for display, from its page address (no link) or its folder slug."""
+    m = re.match(r"https?://([^/:?#]+)", url or "")
+    return m.group(1).removeprefix("www.") if m else slug
+
+
+def linked_pictures(research_id: str, refs: list) -> list[dict]:
+    """Rows like web.pictures for pictures a draft or record links (refs carry picture,
+    capture, caption and place). Adds the site name of the page and the picture agent's
+    label when one exists. A missing manifest gives a row that is not servable."""
+    out, labels, pages = [], {}, {}
+    for r in refs or []:
+        mk, m = _manifest_for(r["picture"])
+        page = r.get("capture") or ""
+        if page not in pages:
+            pages[page] = _manifest_for(page)[1] if page else {}
+        pm = pages[page]
+        src, cid = m.get("source") or pm.get("source") or "", m.get("parent") or pm.get("capture_id")
+        if (src, cid) not in labels:
+            labels[(src, cid)] = _labels_for(research_id, src, cid) if cid else {}
+        row = picture_row(m, mk, labels[(src, cid)]) if mk else {
+            "key": None, "raw_key": r["picture"], "servable": False, "status": "missing",
+            "reason": "no capture manifest", "rights": None, "private": True, "label": None}
+        out.append({**row, "picture": r["picture"], "capture": page,
+                    "caption": r.get("caption") or row.get("caption"),
+                    "site": _site(pm.get("url"), pm.get("source") or m.get("source")), "page_url": pm.get("url"),
+                    **{k: r.get(k) for k in ("record", "place", "pitch", "step", "target") if k in r}})
+    return out
+
+
 @action("web.pictures", stage="web",
         summary="The pictures captured with one page (or the page itself when it is a picture): caption, alt, rights, private flag and the picture agent's label (read only)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id", "key"],
@@ -312,7 +345,7 @@ def pictures(actor, research_id, key):
 
 
 @action("web.picture", stage="web",
-        summary="One captured picture's bytes (base64) for showing in the app: raster images inside the data root only, never SVG or any other type (read only)",
+        summary="One captured picture's bytes (base64) for showing in the app: raster images inside the data root only, never SVG or any other type; a file over 12 MB comes as a smaller JPEG copy marked scaled (read only)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id", "key"],
                 "properties": {**_RID, "key": {"type": "string", "minLength": 1}}})
 def picture(actor, research_id, key):
@@ -332,16 +365,40 @@ def picture(actor, research_id, key):
         path = (store.root() / raw).resolve()
         if not path.is_relative_to(root) or not path.is_file():
             raise ValueError("the picture's file is outside the research data root")
-        if path.stat().st_size > PICTURE_CAP:
+        if path.stat().st_size > SCALE_CAP:
             raise ValueError("picture too large to show")
     data = store.read_bytes(raw)
-    if len(data) > PICTURE_CAP:
+    if len(data) > SCALE_CAP:
         raise ValueError("picture too large to show")
     if not data.startswith(IMAGE_TYPES[itype]) or (itype == "image/webp" and data[8:12] != b"WEBP"):
         raise ValueError("the stored bytes are not the picture type the manifest says")
-    return {"research_id": research_id, "key": mk, "content_type": itype, "bytes": len(data),
-            "rights": m.get("rights"), "private": private_rights(m.get("rights")),
-            "data": base64.b64encode(data).decode("ascii")}
+    out = {"research_id": research_id, "key": mk, "content_type": itype, "bytes": len(data),
+           "rights": m.get("rights"), "private": private_rights(m.get("rights"))}
+    if len(data) > PICTURE_CAP:     # too big to send whole: a smaller copy for the screen, the stored file unchanged
+        data, out["content_type"], out["scaled"] = _scaled(data, itype)
+    return {**out, "data": base64.b64encode(data).decode("ascii")}
+
+
+def _scaled(data: bytes, itype: str) -> tuple[bytes, str, dict]:
+    """A JPEG copy at most SCALE_SIDE pixels on its longer side, made in memory for showing."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+    except ImportError:
+        raise ValueError("picture too large to show") from None
+    with Image.open(BytesIO(data)) as im:
+        if Image.MIME.get(im.format) != itype:
+            raise ValueError("the stored bytes are not the picture type the manifest says")
+        size = im.size
+        im.thumbnail((SCALE_SIDE, SCALE_SIDE))
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, "white")
+            bg.paste(im, mask=im.getchannel("A"))
+            im = bg
+        buf = BytesIO()
+        im.convert("RGB").save(buf, "JPEG", quality=88)
+    return buf.getvalue(), "image/jpeg", {"from_bytes": len(data), "from_size": list(size), "size": list(im.size)}
 
 
 # -- gates and stage plans ----------------------------------------------------------
@@ -617,7 +674,9 @@ def published_map(actor, research_id):
         row = {**r, "position": pos, "published": None, "climb": None,
                "grade": None, "grade_system": None, "length_m": None, "length_approximate": False, "project": False}
         if rec is not None:
-            climb = multipitch.convert(rec, crag_position=pos)
+            info = {p["picture"]: p for p in linked_pictures(
+                research_id, [*(rec.get("pictures") or []), *(rec.get("private_evidence") or [])])}
+            climb = multipitch.convert(rec, crag_position=pos, picture_info=info)
             card = climb["card"]
             g = (card["grade"] or {}).get("values") or [{}]
             ln = (card["length"] or {}).get("values") or [{}]

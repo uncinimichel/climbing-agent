@@ -28,6 +28,11 @@ draft is MOVED: its review files (<route>.decisions.json, .decisions-v<n>.json,
 history gets a "move" entry, and the move is logged in draft/_moves.jsonl. A move never
 overwrites review files already at the target: the draft then stays where it was and the
 conflict is reported.
+
+Pictures: every picture a source links to the route, a pitch, the approach, the parking or
+the descent (or one of their steps) is listed in the draft's `pictures`, per source, with
+its capture, caption and place. Not a field: nothing to decide, nothing chosen. Publish
+sorts them by rights.
 """
 from __future__ import annotations
 
@@ -161,6 +166,36 @@ def _pitch_fields(rec: dict) -> dict:
         f = {"length": ("length", p.get("length")), "grade": ("grade", p.get("grade")),
              "description": ("prose", p.get("description")), "crux": ("text", p.get("crux"))}
         out[p["number"]] = {k: v for k, v in f.items() if v[1]}
+    return out
+
+
+PICTURE_SECTIONS = ("approach", "parking", "descent")
+
+
+def picture_links(key: str, rec: dict) -> list[dict]:
+    """Every picture one native record links to the route, a pitch, a section or a section
+    step, with its place exactly as the record states it. One source's own list: never
+    merged with another source's, never chosen between, never dropped. `target` is the
+    place in publish's terms: "pictures", "p<n>:pictures", "<section>.pictures",
+    "<section>.step.<n>"."""
+    out, seen = [], set()
+
+    def add(refs, place, target, pitch=None, step=None):
+        for p in refs or []:
+            if not isinstance(p, dict) or not p.get("picture") or (p["picture"], target) in seen:
+                continue
+            seen.add((p["picture"], target))
+            out.append({"picture": p["picture"], "capture": p.get("capture") or rec.get("capture"),
+                        "caption": p.get("caption"), "record": key, "place": place,
+                        "pitch": pitch, "step": step, "target": target})
+    add(rec.get("pictures"), "route", "pictures")
+    for p in rec.get("pitches") or []:
+        add(p.get("pictures"), "pitch", f"p{p['number']}:pictures", pitch=p["number"])
+    for sec in PICTURE_SECTIONS:
+        s = rec.get(sec) or {}
+        add(s.get("pictures"), sec, f"{sec}.pictures")
+        for st in s.get("steps") or []:
+            add(st.get("pictures"), sec, f"{sec}.step.{st['number']}", step=st["number"])
     return out
 
 
@@ -480,7 +515,9 @@ def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None =
     route = _pick(match._v(r.get("name")) for r in members.values()) or "unknown-route"
     doc = {"research_id": rid, "crag": crag, "route": route,
            "match_group": match._gkey(rid, group["id"]), "fields": fields, "pitches": pitches,
-           "labels": labels(members)}
+           "labels": labels(members),
+           # every source's linked pictures, per source and place: no decision, never a best one
+           "pictures": [p for key, rec in members.items() for p in picture_links(key, rec)]}
     if crag in names:
         doc["crag_group"], doc["crag_alternates"] = names[crag][2], list(names[crag][1])
     return doc

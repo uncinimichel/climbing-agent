@@ -17,8 +17,9 @@ const fromSearch = l => l.found_via?.template === 'routesearch';
 
 export async function render(ctx) {
   const { rid, main, query } = ctx;
-  let leads = (await call('leads.list', { research_id: rid })).leads;
-  const unread = await call('leads.unread', { research_id: rid });
+  // both at once: neither needs the other
+  const [listed, unread] = await Promise.all([call('leads.list', { research_id: rid }), call('leads.unread', { research_id: rid })]);
+  let leads = listed.leads;
   let filter = { state: query.state || null, kind: query.kind || null, perm: query.perm || null, src: query.src || null, route: query.route || null };
   let selId = query.sel || null;
   const sync = (push) => setQuery({ state: filter.state, kind: filter.kind, perm: filter.perm, src: filter.src, route: filter.route, sel: selId }, { push });

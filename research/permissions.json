@@ -207,6 +207,14 @@
     "human",
     "agent"
   ],
+  "inbox.counts": [
+    "human",
+    "agent"
+  ],
+  "inbox.stamp": [
+    "human",
+    "agent"
+  ],
   "audit.run": [
     "human",
     "agent"

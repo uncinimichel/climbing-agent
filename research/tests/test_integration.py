@@ -18,6 +18,7 @@ from research import fetch, mcp_server, search
 from research.core import actions, gate, ids, lineage, store
 from research.core.actions import PermissionDenied
 from research.core.schemas import validate
+from research.export import multipitch
 from research.stages import brief, capture, extract, match, normalise, roster, survey
 from research.tests.conftest import AGENT, HUMAN, as_topics, clear_safety
 from research.tests.test_brief import fake_geocoder
@@ -39,14 +40,34 @@ PAGES = {
 <p>Soste di calata attrezzate con anelli.</p>
 <figure><img src="/img/topo.jpg" width="400" alt="Topo dello Spigolo Giallo">
 <figcaption>Topo: lo Spigolo Giallo sulla Cima Piccola</figcaption></figure>
+<p>Primo tiro: diedro giallo.</p>
+<figure><img src="/img/tiro1.jpg" width="400"><figcaption>Il primo tiro</figcaption></figure>
+<figure><img src="/img/calata.jpg" width="400"><figcaption>La calata</figcaption></figure>
 <img src="/img/flag-it.png" width="16" height="11">
 <table class="infobox"><tr><td><img src="/img/dolomites_location_map.png" width="300"></td></tr></table>
 </main></body></html>""",
     SITE_B: b"""<html><head><title>Yellow Edge</title></head><body><main>
 <h1>Yellow Edge</h1><p>Cima Piccola. Grade VI, 350 m, 12 pitches.</p>
+<figure><img src="/img/edge.jpg" width="400"><figcaption>Topo of the Yellow Edge</figcaption></figure>
+<p>From the Auronzo hut walk to the foot of the edge.</p>
+<figure><img src="/img/path.jpg" width="400"><figcaption>The path from the hut</figcaption></figure>
+<p>Pitch 2 follows the yellow corner.</p>
+<figure><img src="/img/corner.jpg" width="400"><figcaption>The corner</figcaption></figure>
 </main></body></html>""",
     "https://alpi.example/img/topo.jpg": b"\xff\xd8topo-jpeg",
+    "https://alpi.example/img/tiro1.jpg": b"\xff\xd8pitch-jpeg",
+    "https://alpi.example/img/calata.jpg": b"\xff\xd8abseil-jpeg",
+    "https://climbs.example/img/edge.jpg": b"\xff\xd8edge-jpeg",
+    "https://climbs.example/img/path.jpg": b"\xff\xd8path-jpeg",
+    "https://climbs.example/img/corner.jpg": b"\xff\xd8corner-jpeg",
 }
+# picture file name -> (page, where the fake reader links it, caption on the page)
+LINKED = {"topo.jpg": (SITE_A, "pictures", "Topo: lo Spigolo Giallo sulla Cima Piccola"),
+          "tiro1.jpg": (SITE_A, "p1:pictures", "Il primo tiro"),
+          "calata.jpg": (SITE_A, "descent.pictures", "La calata"),
+          "edge.jpg": (SITE_B, "pictures", "Topo of the Yellow Edge"),
+          "path.jpg": (SITE_B, "approach.pictures", "The path from the hut"),
+          "corner.jpg": (SITE_B, "p2:pictures", "The corner")}
 TYPES = {"jpg": "image/jpeg", "png": "image/png"}
 
 
@@ -77,6 +98,14 @@ def _route(name, grade, grade_q, length, length_q, pitches_q, descent=None, park
             "restriction_text": None, "first_ascent": None, "description": None, "pictures": list(pictures)}
 
 
+def _pic(inp, name):
+    """The page's picture key whose address ends with this file name."""
+    return next(p["picture"] for p in inp["pictures"] if SEEN_URLS.get(p["picture"], "").endswith("/" + name))
+
+
+SEEN_URLS = {}
+
+
 def extraction(prompt, model, tools):
     inp = _input(prompt)
     if "records" in inp:                          # the leftovers check
@@ -93,11 +122,17 @@ def extraction(prompt, model, tools):
                                  "quote": "Soste di calata attrezzate con anelli."}],
                    "text": "Discesa: in doppia lungo la via normale, 8 doppie.", "steps": [],
                    "abseil_count": {"value": 8, "quote": "8 doppie"}, "abseils": [], "rope_length": None,
-                   "pictures": [], "map_features": []}
+                   "pictures": [_pic(inp, "calata.jpg")], "map_features": []}
         r = _route("Spigolo Giallo", "VI-", "Difficoltà VI-", 330, "sviluppo 330 m", "12 tiri",
                    descent, parking, topo)
+        r["pitches"] = [{"number": 1, "length": None, "grade": None, "description": "Primo tiro: diedro giallo.",
+                         "pictures": [_pic(inp, "tiro1.jpg")]}]
         return json.dumps({"language": "it", "routes": [r], "names_only": []})
-    r = _route("Yellow Edge", "VI", "Grade VI", 350, "350 m", "12 pitches")
+    r = _route("Yellow Edge", "VI", "Grade VI", 350, "350 m", "12 pitches", pictures=[_pic(inp, "edge.jpg")])
+    r["approach"] = {"text": "From the Auronzo hut walk to the foot of the edge.", "time": None, "steps": [],
+                     "pictures": [_pic(inp, "path.jpg")], "map_features": []}
+    r["pitches"] = [{"number": 2, "length": None, "grade": None, "description": "Pitch 2 follows the yellow corner.",
+                     "pictures": [_pic(inp, "corner.jpg")]}]
     return json.dumps({"language": "en", "routes": [r], "names_only": []})
 
 
@@ -150,6 +185,7 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(match, "CALL", matcher)
     monkeypatch.setattr(normalise, "TRANSLATE", translate)
     SEEN.clear()
+    SEEN_URLS.clear()
     return requests
 
 
@@ -213,8 +249,9 @@ def test_whole_chain_through_dispatch(offline):
     assert s["gate"] == "ungated" and lineage.read(s["report"])["gate"] == "ungated"
     leads = {x["url"]: x for x in d("leads.list", AGENT, research_id=rid)["leads"]}
     assert SITE_A in leads and SITE_B in leads and SHOP not in leads
-    for url in (SITE_A, SITE_B):
-        d("leads.approve", AGENT, research_id=rid, lead_id=leads[url]["id"])
+    d("leads.approve", AGENT, research_id=rid, lead_id=leads[SITE_A]["id"])     # copyrighted, the default
+    d("leads.approve", HUMAN, research_id=rid, lead_id=leads[SITE_B]["id"],      # its pictures may be published
+      permission="test: the site allows reuse", rights="open_licence")
 
     # inbox: before capture, the search queue waits for a budget, nothing else for a human yet
     box = d("inbox.list", AGENT, research_id=rid)
@@ -234,13 +271,18 @@ def test_whole_chain_through_dispatch(offline):
     topo = next(m for m in capture.manifests(rid) if m["url"].endswith("/img/topo.jpg"))
     assert topo["caption"] == "Topo: lo Spigolo Giallo sulla Cima Piccola" and topo["alt"] == "Topo dello Spigolo Giallo"
     assert "Discesa" in topo["nearby"] or "Parcheggio" in topo["nearby"]
+    SEEN_URLS.update({m["raw_key"]: m["url"] for m in capture.manifests(rid)})
+    pic_key = {u.rsplit("/", 1)[1]: k for k, u in SEEN_URLS.items() if "/img/" in u}
+    assert set(LINKED) <= set(pic_key)
+    rights = {m["url"].rsplit("/", 1)[1]: m["rights"] for m in capture.manifests(rid) if "/img/" in m["url"]}
+    assert {n: rights[n] for n in LINKED} == {n: "copyrighted" if LINKED[n][0] == SITE_A else "open_licence" for n in LINKED}
 
     # 5 extract: picture context reaches the agent; DMS coordinates survive the quote check
     with pytest.raises(gate.GateClosed):
         d("extract.run", AGENT, research_id=rid)
     e = d("extract.run", AGENT, research_id=rid, ungated=True)
     assert e["pages"] == 2 and e["repairs"] == 0 and e["descent_rejected"] == [], e
-    assert SEEN[SITE_A]["pictures"][0]["caption"].startswith("Topo")
+    assert any((p["caption"] or "").startswith("Topo") for p in SEEN[SITE_A]["pictures"])
     recs = extract.current_records(rid)
     rec_a = next(k for k, v in recs.items() if v["source_url"] == SITE_A)
     rec_b = next(k for k, v in recs.items() if v["source_url"] == SITE_B)
@@ -250,6 +292,11 @@ def test_whole_chain_through_dispatch(offline):
     assert "46°36'44\"" in feat["evidence"][0]["note"]
     assert a["pictures"][0]["caption"].startswith("Topo")
     assert lineage.read(rec_a)["gate"] == "ungated"
+    b = recs[rec_b]
+    native_at = {"topo.jpg": a["pictures"], "tiro1.jpg": a["pitches"][0]["pictures"], "calata.jpg": a["descent"]["pictures"],
+                 "edge.jpg": b["pictures"], "path.jpg": b["approach"]["pictures"], "corner.jpg": b["pitches"][0]["pictures"]}
+    for n, refs in native_at.items():
+        assert [(r["picture"], r["caption"]) for r in refs] == [(pic_key[n], LINKED[n][2])], n
 
     # 6 match: the agent proposes the pair; an agent cannot confirm it; a human does
     with pytest.raises(gate.GateClosed):
@@ -271,11 +318,18 @@ def test_whole_chain_through_dispatch(offline):
     draft_key = next(k for k in n["drafts"] if store.read_json(k)["match_group"] == group["key"])
     crag, route = draft_key.rsplit("/", 2)[1], draft_key.rsplit("/", 1)[1][:-5]
     args = dict(research_id=rid, crag=crag, route=route)
+    dpics = {(p["picture"], p["target"]): p for p in store.read_json(draft_key)["pictures"]}
+    for n, (site, target, caption) in LINKED.items():
+        p = dpics[(pic_key[n], target)]
+        assert p["record"] == (rec_a if site == SITE_A else rec_b) and p["caption"] == caption, n
+    assert len(dpics) == len(LINKED)
 
     # 8 review: disputed name, grade and length; descent from one source, never suggested
     view = d("review.get", AGENT, **args)
     assert view["ungated"] and view["gate_warning"]
     disputed = {v["field"] for v in view["disputed"]}
+    assert not any("picture" in t for t in view["open_disputes"])
+    assert sorted(p["picture"] for p in view["pictures"]) == sorted(pic_key[n] for n in LINKED)
     assert {"name", "length"} <= disputed
     assert all(v["suggestion"] is None for v in view["agreed"] + view["disputed"] if v["descent"])
     park = view["sections"]["parking"]["map_features"]
@@ -334,6 +388,28 @@ def test_whole_chain_through_dispatch(offline):
     assert rec["lineage"]["gate"] == "ungated" and rec["version"] == 1
     assert len(rec["fields"]["length"]["values"]) == 2 and rec["fields"]["length"]["decision"] == "several"
     assert [(f["kind"], f["origin"], f["record"]) for f in rec["map_features"]] == [("parking", "from_source", rec_a)]
+    free = {n for n, v in LINKED.items() if v[0] == SITE_B}
+    got_pub = {(p["picture"], p["target"], p["caption"], p["rights"], p["capture"]) for p in rec["pictures"]}
+    got_priv = {(p["picture"], p["target"], p["caption"], p["rights"], p["capture"]) for p in rec["private_evidence"]}
+    page_of = {SITE_A: a["capture"], SITE_B: b["capture"]}
+    assert got_pub == {(pic_key[n], LINKED[n][1], LINKED[n][2], "open_licence", page_of[SITE_B]) for n in free}
+    assert got_priv == {(pic_key[n], LINKED[n][1], LINKED[n][2], "copyrighted", page_of[SITE_A]) for n in set(LINKED) - free}
+    assert (pub["pictures_attached"], pub["pictures_private"]) == (3, 3)
+
+    # the Published screen and the multi-pitch.com view: only free pictures in the website shape
+    row = next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"] if r["route"] == route and r["crag"] == crag)
+    for climb in (row["climb"], multipitch.convert(rec)):
+        site = json.dumps({k: v for k, v in climb.items() if k != "private"})
+        assert all(pic_key[n] in site for n in free) and not any(pic_key[n] in site for n in set(LINKED) - free)
+        cd = climb["climbData"]
+        assert climb["card"]["tileImage"]["picture"] == pic_key["edge.jpg"]
+        assert cd["topo"]["picture"] == pic_key["edge.jpg"] and "caption" in cd["topo"]["topo_by"]
+        assert [p["picture"] for p in cd["approachPictures"]] == [pic_key["path.jpg"]]
+        assert {p["number"]: [x["picture"] for x in p["pictures"]] for p in cd["pitchInfo"]} == {1: [], 2: [pic_key["corner.jpg"]]}
+        priv = {p["picture"]: (p["place"], p["pitch"], p["private"]) for p in climb["private"]["pictures"]}
+        assert priv == {pic_key["topo.jpg"]: ("route", None, True), pic_key["tiro1.jpg"]: ("pitch", 1, True),
+                        pic_key["calata.jpg"]: ("descent", None, True)}
+        assert climb["private"]["tile"] is None
     assert "routes_to_publish" not in {i["kind"] for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]} \
         or draft_key not in next(i for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]
                                  if i["kind"] == "routes_to_publish")["items"]

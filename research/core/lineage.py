@@ -75,22 +75,31 @@ def write_bytes(key: str, data: bytes, *, research_id: str, run: str, stage: str
     return key
 
 
-def read(key: str) -> dict | None:
-    """The lineage envelope of any artefact, or None if it has none."""
+def read(key: str, memo: dict | None = None) -> dict | None:
+    """The lineage envelope of any artefact, or None if it has none. memo: a dict the caller
+    owns for one read-only pass over many artefacts that share ancestors (never across a write)."""
+    if memo is not None and key in memo:
+        return memo[key]
+    env = None
     if store.exists(key + SIDECAR):
-        return store.read_json(key + SIDECAR)
-    if key.endswith(".json") and store.exists(key):
-        doc = store.read_json(key)
-        if isinstance(doc, dict):
-            return doc.get("lineage")
-    return None
+        env = store.read_json(key + SIDECAR)
+    elif key.endswith(".json") and store.exists(key):
+        # only the envelope, remembered while the file is unchanged: drafts are large
+        env = store.derived(key, "lineage", _envelope)
+    if memo is not None:
+        memo[key] = env
+    return env
 
 
-def walk(key: str) -> list[str]:
+def _envelope(doc):
+    return doc.get("lineage") if isinstance(doc, dict) else None
+
+
+def walk(key: str, memo: dict | None = None) -> list[str]:
     """Every ancestor of key (breadth first, no duplicates, key excluded)."""
     seen, order, queue = {key}, [], [key]
     while queue:
-        env = read(queue.pop(0)) or {}
+        env = read(queue.pop(0), memo) or {}
         for parent in env.get("derived_from", []):
             if parent not in seen:
                 seen.add(parent)
@@ -99,9 +108,9 @@ def walk(key: str) -> list[str]:
     return order
 
 
-def ungated(key: str) -> list[str]:
+def ungated(key: str, memo: dict | None = None) -> list[str]:
     """key and every ancestor of key whose lineage says gate "ungated"."""
-    return [k for k in [key] + walk(key) if (read(k) or {}).get("gate") == "ungated"]
+    return [k for k in [key] + walk(key, memo) if (read(k, memo) or {}).get("gate") == "ungated"]
 
 
 def captures(key: str) -> list[str]:

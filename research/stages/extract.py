@@ -27,7 +27,7 @@ from research import conditions as cond
 from research import grades
 from research.core import agents, gate, ids, lineage, store
 from research.core.actions import action
-from research.core.schemas import SchemaError, errors, validate
+from research.core.schemas import SchemaError, errors, validate, validate_parsed
 
 CALL = None                 # call(prompt, model, tools) -> text; None = claude -p
 TEXT_SUFFIX = ".clean.txt"  # cleaned text beside the raw page (<raw minus ext>.clean.txt) when the manifest has no text_key
@@ -1175,7 +1175,7 @@ def current_records(research_id: str, *, valid_only: bool = True) -> dict[str, d
             continue
         if valid_only:
             try:
-                validate("native-record", doc)
+                validate_parsed("native-record", doc)   # just read from JSON: a passed check is remembered
             except SchemaError:
                 continue
         out[k] = doc

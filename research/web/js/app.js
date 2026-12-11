@@ -1,6 +1,6 @@
 // Shell: router, top bar (research + nine-stage strip + theme), the needs-a-human rail,
 // keyboard shortcuts shown in the footer. Each screen lives in views/<name>.js.
-import { call, actor, userName, setUserName, NAME_RE } from './api.js';
+import { call, actor, userName, setUserName, NAME_RE, onWrite } from './api.js';
 import { resumeRuns } from './runs.js';
 import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
 import { shortTitle } from './inbox.js';
@@ -99,21 +99,85 @@ function parse() {
   return { view: 'home', query };
 }
 
-// -- research context (status + inbox), loaded once per screen change ---------------
-export async function loadResearch(rid, force = false) {
-  if (!rid) { state.rid = null; state.status = state.inbox = state.brief = null; return; }
-  if (!force && state.rid === rid && state.status) return;
-  state.rid = rid;
-  const [status, inbox, brief, overview] = await Promise.all([
-    call('research.status', { research_id: rid }),
-    call('inbox.list', { research_id: rid }),
-    call('brief.get', { research_id: rid }),
-    call('web.overview', { research_id: rid }).catch(() => null),
-  ]);
-  Object.assign(state, { status, inbox, brief: brief.brief, overview });
+// -- research context (status + inbox) ------------------------------------------------
+// Read when a research is opened and after every call that may write; a plain change of
+// screen draws from what is held. The held values are fresh only when no write started
+// or ended since they were read (writeGen) and none is going on (writesOpen).
+let writeGen = 0, writesOpen = 0, loadSeq = 0, appliedSeq = 0, inflight = null;
+onWrite(ev => {
+  writeGen++;
+  if (ev === 'start') writesOpen++;
+  if (ev === 'end') writesOpen = Math.max(0, writesOpen - 1);
+  markUpdating(true);     // counts on screen may be old from now until they are read again
+});
+export const fresh = () => !!state.status && state.loadedGen === writeGen && writesOpen === 0;
+
+function startLoad(rid) {
+  const my = ++loadSeq, g = writeGen, clean = writesOpen === 0;
+  const p = (async () => {
+    // the stamp first: a change made while the rest is read shows at the next check
+    const st = await call('inbox.stamp', { research_id: rid }).catch(() => null);
+    const [status, inbox, brief, overview] = await Promise.all([
+      call('research.status', { research_id: rid }),
+      call('inbox.list', { research_id: rid }),
+      call('brief.get', { research_id: rid }),
+      call('web.overview', { research_id: rid }).catch(() => null),
+    ]);
+    if (state.rid !== rid || my < appliedSeq) return;   // another research, or a newer read landed first
+    appliedSeq = my;
+    Object.assign(state, { status, inbox, brief: brief.brief, overview, stamp: st?.stamp ?? null, loadedAt: Date.now() });
+    state.loadedGen = clean && g === writeGen ? g : -1;
+  })();
+  inflight = { p, g, rid, clean };
+  p.finally(() => { if (inflight?.p === p) inflight = null; }).catch(() => {});
+  return p;
 }
 
-export async function refresh() { await loadResearch(state.rid, true); renderTop(current.view); }
+export async function loadResearch(rid, force = false) {
+  if (!rid) { state.rid = null; state.status = state.inbox = state.brief = state.overview = null; return; }
+  if (state.rid !== rid) { state.rid = rid; state.status = state.inbox = state.brief = state.overview = null; state.loadedGen = -1; }
+  if (!force && fresh()) return;
+  // a read already going that started after the last write gives the same answer
+  if (inflight && inflight.rid === rid && inflight.g === writeGen && inflight.clean) return inflight.p;
+  return startLoad(rid);
+}
+
+// read again now; the strip and the rail are drawn again when it lands
+export async function refresh() {
+  try { await loadResearch(state.rid, true); } finally { markUpdating(!fresh()); }
+  redrawShell();
+}
+
+// After a screen drew from held values: read again in the background when a write is going
+// on (a run), when the research's files changed (inbox.stamp, cheap), or after a minute.
+async function checkInBackground(rid) {
+  let changed = writesOpen > 0 || !fresh() || Date.now() - (state.loadedAt || 0) > 60e3;
+  if (!changed) {
+    const s = await call('inbox.stamp', { research_id: rid }).catch(() => null);
+    changed = !s || s.stamp == null || s.stamp !== state.stamp;
+  }
+  if (!changed || state.rid !== rid) return;
+  const before = JSON.stringify(state.inbox);
+  markUpdating(true);
+  try { await loadResearch(rid, true); } catch { /* the next screen change tries again */ }
+  markUpdating(!fresh());
+  if (state.rid !== rid) return;
+  if (current.view === 'home' && JSON.stringify(state.inbox) !== before) route();   // home lists the inbox itself
+  else redrawShell();
+}
+
+function markUpdating(on) {
+  document.body.classList.toggle('shell-updating', on);
+  const nav = document.getElementById('stages');
+  if (nav) nav.title = on ? 'Updating the counts…' : '';
+}
+
+function redrawShell() {
+  if (!current.view) return;
+  renderTop(current.view);
+  const old = document.querySelector('aside.rail[data-shell-rail]');
+  if (old) old.replaceWith(rail(old.dataset.active || null));
+}
 
 // -- top bar ---------------------------------------------------------------------------
 function stageStates() {
@@ -178,19 +242,50 @@ export function renderTop(view) {
 }
 
 // -- rail: what needs a human in this research -------------------------------------
+// The inbox's stages in pipeline order (audit findings are settled at Review). Work shared by
+// every research (the agents' words, answers and test sets) comes last.
+export const STAGE_ORDER = ['brief', 'survey', 'roster', 'capture', 'extract', 'match', 'normalise', 'review', 'audit', 'publish', 'rules', 'agents'];
+export const stageRank = s => { const n = STAGE_ORDER.indexOf(s); return n < 0 ? STAGE_ORDER.length : n; };
+// the stages whose decisions a screen's rail shows; a screen not listed shows them all
+const RAIL_STAGES = {
+  leads: ['survey'], sitelabels: ['survey'], names: ['roster'], roster: ['roster', 'capture', 'extract'], sources: ['capture'],
+  match: ['match'], review: ['normalise', 'review', 'audit'], audit: ['audit', 'review'], verify: ['publish'], publish: ['publish'],
+  published: ['publish'],
+};
+let railAll = false;   // the other stages' decisions opened under this screen's own
+
 export function rail(activeKind) {
   // work on this place first; work shared by every research (the agents' test sets) last and marked
   const here = i => i.scope !== 'all researches';
   const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const total = items.reduce((a, i) => a + i.count, 0);
+  const stages = RAIL_STAGES[current.view];
+  const mine = i => !stages || stages.includes(i.stage) || i.kind === activeKind;
+  const shown = items.filter(mine);
+  const others = items.filter(i => !mine(i)).sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);
   // one line per item: a short name and its count; the full title, stage and who may do it on hover
-  const el = h('aside', { class: 'pane rail' },
+  const line = i => h('li', {}, h('a', {
+    class: 'qi one' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
+    title: `${i.stage}: ${i.title}${here(i) ? (i.who === 'human' ? ' (human only)' : '') : ' (every research)'}`,
+  }, h('span', { class: 't' }, shortTitle(i)), h('span', { class: 'n' }, String(i.count))));
+  // the rest, grouped by stage in pipeline order, one click away
+  const rest = h('div', { class: 'rail-rest', hidden: !railAll },
+    others.map((i, n) => [n === 0 || others[n - 1].stage !== i.stage ? h('div', { class: 'rail-stage eyebrow' }, i.stage) : null,
+      h('ul', { class: 'q' }, line(i))]));
+  const moreN = others.reduce((a, i) => a + i.count, 0);
+  const more = others.length ? h('button', {
+    class: 'linklike rail-more', type: 'button', 'aria-expanded': String(railAll),
+    title: `${others.length} kinds of decision in other stages, ${moreN} items in all`,
+    onclick: e => { railAll = !railAll; rest.hidden = !railAll; e.currentTarget.setAttribute('aria-expanded', String(railAll)); e.currentTarget.textContent = moreText(); },
+  }) : null;
+  const moreText = () => railAll ? 'Hide the other stages' : `${moreN} more in other stages`;
+  if (more) more.textContent = moreText();
+  const el = h('aside', { class: 'pane rail', dataset: { shellRail: '1', active: activeKind || '' } },
     h('a', { class: 'btn-s rail-act', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox'),
-    disclosure('rail-inbox', h('span', { class: 'eyebrow' }, `Needs a human · ${items.filter(here).length}`),
-      h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
-        class: 'qi one' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
-        title: `${i.stage}: ${i.title}${here(i) ? (i.who === 'human' ? ' (human only)' : '') : ' (every research)'}`,
-      }, h('span', { class: 't' }, shortTitle(i)), h('span', { class: 'n' }, String(i.count)))))),
+    disclosure('rail-inbox', h('span', { class: 'eyebrow' }, `${stages ? 'Needs a human here' : 'Needs a human'} · ${shown.filter(here).length}`),
+      [h('ul', { class: 'q' }, shown.map(line)),
+        stages && !shown.length ? h('p', { class: 'muted rail-none' }, 'Nothing waiting in this stage.') : null,
+        more, rest],
       { open: true, cls: 'rail-d' }),
     h('div', { class: 'rail-foot' }, runsLine(), total ? '' : 'Nothing waiting for a human.'),
   );
@@ -249,6 +344,9 @@ $('#help').addEventListener('click', openHelp);
 applyTheme(currentTheme());
 
 // -- router ----------------------------------------------------------------------------
+// for the speed tests (research/perf.py, test_ui_speed.py): when the last screen finished drawing
+let drawnN = 0;
+function markDrawn(view, error = null) { window.__drawn = { n: ++drawnN, view, hash: location.hash, at: performance.now(), error }; }
 let current = { view: null };
 let seq = 0;
 export async function route() {
@@ -264,10 +362,16 @@ export async function route() {
     if (my === seq && !box.childElementCount) box.append(h('div', { class: 'empty', id: 'loading-line' }, 'Loading…'));
   };
   const early = setInterval(loading, 400);
+  let held = false;
   try {
-    if (r.rid) await loadResearch(r.rid, current.view !== r.view || current.rid !== r.rid || r.view === 'home');
-    else if (r.view !== 'home') await loadResearch(null);
+    if (r.rid) {
+      // opening a research, or the first screen after a write: read before drawing.
+      // Otherwise draw from what is held (a run going on is read again in the background).
+      held = state.rid === r.rid && !!state.status && (fresh() || writesOpen > 0);
+      if (!held) { await loadResearch(r.rid, true); markUpdating(!fresh()); }
+    } else if (r.view !== 'home') await loadResearch(null);
     if (my !== seq) return;
+    if (current.view !== r.view) railAll = false;   // a new screen starts with its own stage's decisions
     current = r;
     renderTop(r.view);
     const mod = await VIEWS[r.view]();
@@ -275,7 +379,10 @@ export async function route() {
     clear(main);
     setKeys([]);
     await mod.render({ ...r, main, isCurrent: () => my === seq });
+    if (my === seq) markDrawn(r.view);
+    if (held && my === seq) checkInBackground(r.rid);
   } catch (err) {
+    if (my === seq) markDrawn(r.view, err.message);
     console.error(err);
     clear(main);
     main.append(h('div', { class: 'pane', style: { gridColumn: '1 / -1' } }, h('div', { class: 'empty' },

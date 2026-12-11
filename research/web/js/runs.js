@@ -2,7 +2,7 @@
 // agent behind it has passed its eval gate), then an explicit confirm; an ungated run needs a
 // second, separate tick. While it runs the API holds the request open; the run card polls the
 // research status so you can see the run appear and its files grow.
-import { call } from './api.js';
+import { call, dataChanged } from './api.js';
 import { h, clear, toast, confirmDlg, fmtVal, short } from './dom.js';
 
 const RUN_KEY = 'rd-running';
@@ -167,6 +167,7 @@ export async function resumeRuns() {
   const meta = RUNNABLE.find(x => x.action === r.action);
   if (!meta || Date.now() - r.t0 > 12 * 3600e3) { saveRun(null); return; }
   running = { label: meta.label };
+  dataChanged('start');    // a run seen again after a reload: the counts are read again until it ends
   const card = runCard();
   const draw = (st, fin) => {
     const secs = Math.round((Date.now() - r.t0) / 1000);
@@ -186,7 +187,7 @@ export async function resumeRuns() {
       call('web.stage_runs', { research_id: r.rid }).catch(() => null)]);
     const fin = (sr?.finished || []).find(e => e.action === r.action && serverTime(e.at) >= r.t0 - 120e3);
     draw(st, fin);
-    if (fin) { saveRun(null); running = null; toast(`${meta.label} ${fin.outcome === 'ok' ? 'finished' : 'failed'}`, fin.outcome !== 'ok'); return; }
+    if (fin) { saveRun(null); running = null; dataChanged('end'); toast(`${meta.label} ${fin.outcome === 'ok' ? 'finished' : 'failed'}`, fin.outcome !== 'ok'); return; }
     await new Promise(res => setTimeout(res, 2000));
   }
 }
