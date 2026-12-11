@@ -2,17 +2,6 @@
   "comment": "SerpApi (Google Flights) quota, sampled each run via account.json (consumes no search). Newest entries appended; capped history.",
   "history": [
     {
-      "at": "2026-08-12 07:25 UTC",
-      "ok": true,
-      "plan": "Starter Plan",
-      "per_month": 1000,
-      "left": 839,
-      "total_left": 839,
-      "month_usage": 161,
-      "hour": 17,
-      "hour_limit": 200
-    },
-    {
       "at": "2026-08-12 20:29 UTC",
       "ok": true,
       "plan": "Starter Plan",
@@ -1972,6 +1961,17 @@
     },
     {
       "at": "2026-12-11 11:26 UTC",
+      "ok": true,
+      "plan": "Starter Plan",
+      "per_month": 1000,
+      "left": 945,
+      "total_left": 945,
+      "month_usage": 55,
+      "hour": 0,
+      "hour_limit": 200
+    },
+    {
+      "at": "2026-12-11 14:06 UTC",
       "ok": true,
       "plan": "Starter Plan",
       "per_month": 1000,
