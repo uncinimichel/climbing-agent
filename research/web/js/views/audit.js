@@ -1,7 +1,7 @@
 // Citation audit findings: an agent re-read sampled quotes in their page and says where a quote
 // may not support its value. These are an agent's remarks to look at, never decisions.
 import { call } from '../api.js';
-import { h, clear, chip, short } from '../dom.js';
+import { h, clear, chip, short, about, disclosure } from '../dom.js';
 import { rail, setKeys, href, go, setQuery } from '../app.js';
 
 export const VERDICT = {
@@ -26,7 +26,7 @@ export async function render({ rid, main, query }) {
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Citation audit · ${(a.run || '').split('/').pop().replace('.json', '')}`),
         h('h1', {}, `${a.findings.length} findings to look at`),
-        h('div', { class: 'muted', style: { fontSize: '13px' } }, 'The audit agent read each quote in its page and flagged these. Its reasons are remarks, not decisions: open the draft and decide the field yourself.')),
+        about('audit', 'The audit agent read each quote in its page and flagged these. Its reasons are remarks, not decisions: open the draft and decide the field yourself.')),
       h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter), onclick: () => { filter = null; setQuery({ verdict: null }); draw(); } }, `All ${a.findings.length}`),
         Object.entries(a.counts).map(([v, n]) => h('button', { class: 'fbtn', 'aria-pressed': String(filter === v), onclick: () => { filter = v; sel = 0; setQuery({ verdict: v }); draw(); } }, `${(VERDICT[v] || [v])[0].toLowerCase()} ${n}`))),
       list().length ? h('div', {}, list().map((f, i) => {
@@ -42,8 +42,8 @@ export async function render({ rid, main, query }) {
             f.draft?.earlier_extraction ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, 'The audit read an earlier extraction of this page; the draft now holds a newer one.') : null));
       })) : h('div', { class: 'empty' }, h('b', {}, 'No findings here.'), 'Every audited quote was judged to support its value.'));
   }
-  side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'What the verdicts mean')),
-    h('div', { class: 'pane-b' }, h('dl', { class: 'kv' }, Object.entries(VERDICT).map(([, [t, d]]) => [h('dt', {}, t), h('dd', {}, d)])),
+  side.append(h('div', { class: 'pane-b' }, disclosure('audit-verdicts', h('span', { class: 'disc-t' }, 'What the verdicts mean'),
+      h('dl', { class: 'kv' }, Object.entries(VERDICT).map(([, [t, d]]) => [h('dt', {}, t), h('dd', {}, d)])), { cls: 'sec-d' }),
       h('p', { class: 'note' }, 'Every descent and abseil fact is audited, plus a random sample of the other fields. Supported quotes are not listed.')));
   draw();
   setKeys([[['j', 'k'], 'finding', e => { sel = Math.max(0, Math.min(list().length - 1, sel + (e.key === 'j' ? 1 : -1))); draw(); center.querySelector('.afind.on')?.scrollIntoView({ block: 'nearest' }); }],

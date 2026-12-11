@@ -1,7 +1,7 @@
 // Survey: leads grouped by kind. Approve, park or reject; add a link, book or note;
 // attach a local file with a rights label. Nothing is captured until a human approves.
 import { call, upload } from '../api.js';
-import { h, clear, chip, browserChip, domain, toast, ext, actorName, short, confirmDlg } from '../dom.js';
+import { h, clear, chip, browserChip, domain, toast, ext, actorName, short, confirmDlg, about } from '../dom.js';
 import { state, rail, setKeys, refresh, go, href, setQuery } from '../app.js';
 import { startButton } from '../runs.js';
 
@@ -98,7 +98,7 @@ export async function render(ctx) {
     const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, src: null, route: null, [key]: filter[key] === val ? null : val }; sync(true); drawCenter(); drawSide(); } }, label);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · leads'), h('h1', {}, `${leads.length} leads`),
-        h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
+        about('leads', 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'survey.run', 'Run the survey…', () => go(href(rid, 'leads'))),
           h('a', { class: 'btn-s', href: href(rid, 'sitelabels'), style: { textDecoration: 'none' } }, 'Label the sites: good or junk'))),
       h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm && !filter.src && !filter.route), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),

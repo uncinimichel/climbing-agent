@@ -3,7 +3,7 @@
 // plain setting and any agent's model or pass marks here, with a note (rules.set); every
 // change is kept in a history and written into the log of each run started while active.
 import { call } from '../api.js';
-import { h, clear, chip, toast } from '../dom.js';
+import { h, clear, chip, toast, about, aboutSec, disclosure } from '../dom.js';
 
 const val = v => Array.isArray(v) ? v.join(', ') : v === true ? 'yes' : v === false ? 'no' : String(v);
 const setChip = s => {
@@ -48,13 +48,12 @@ export async function render({ main, query }) {
   const body = h('div', { class: 'pane-b rules' });
   center.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Values are read live · ${Object.keys(r.overrides.active).length} changed from the code`),
     h('h1', {}, 'Rules and settings'),
-    h('p', { class: 'muted', style: { margin: '4px 0 10px', fontSize: '13px' } },
-      'Everything that decides how the app behaves. Use "edit" to change a value for an experiment: it needs a note, takes effect at once and is recorded on every run started while it is active. The rules that never bend are not settings and cannot be changed here.'),
-    filter), body);
+    about('rules', 'Everything that decides how the app behaves. Use "edit" to change a value for an experiment: it needs a note, takes effect at once and is recorded on every run started while it is active. The rules that never bend are not settings and cannot be changed here.'),
+    h('div', { style: { marginTop: '12px' } }, filter)), body);
 
   const blocks = [];   // {id, title, node, rows: [{node, text}]}
   let moved = null;
-  const block = (id, title, about, node, rows) => { blocks.push({ id, title, node: h('section', { class: 'rules-sec', id: `rs-${id}` }, h('h2', {}, title), about ? h('p', { class: 'muted rules-about' }, about) : null, node), rows }); };
+  const block = (id, title, about, node, rows) => { blocks.push({ id, title, node: h('section', { class: 'rules-sec', id: `rs-${id}` }, h('h2', {}, title), about ? aboutSec(`rules-${id}`, about) : null, node), rows }); };
   const table = (heads, rows) => {
     const trs = rows.map(r => ({ node: h('tr', {}, r.cells.map(c => h('td', {}, c))), text: r.text.toLowerCase() }));
     return { node: h('table', { class: 'tbl rules-tbl' }, h('thead', {}, h('tr', {}, heads.map(x => h('th', {}, x)))), h('tbody', {}, trs.map(t => t.node))), rows: trs };
@@ -138,8 +137,8 @@ export async function render({ main, query }) {
     block('kinds', 'Kinds of climbing and of rock', 'The record keeps the words a source uses. This catalogue says which kind those words name, using the codes of the project data dictionary (knowledge/data/taxonomy.md), so sites and languages can be compared. One pitch or several is a property of the route, not a kind. A kind is recognised from its word; the one derived value is how the route is protected, from the gear the page says to bring and the protection it says is in place, and it is always shown with the words it came from. (research/climbtypes.py)', t.node, t.rows); }
 
   // how values are changed
-  const how = h('div', { class: 'note' }, h('b', {}, 'How a value is changed. '),
-    Object.entries(r.how_to_change).map(([k, v]) => h('div', {}, setChip(k), ' ', v)));
+  const how = disclosure('rules-how', 'How a value is changed',
+    h('div', { class: 'note' }, Object.entries(r.how_to_change).map(([k, v]) => h('div', {}, setChip(k), ' ', v))), { cls: 'about' });
 
   const nav = h('ul', { class: 'q', style: { padding: 0 } });
   side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'On this page')), h('div', { class: 'pane-b' }, nav, how));
@@ -154,8 +153,8 @@ export async function render({ main, query }) {
       for (const row of b.rows) { const ok = !f || row.text.includes(f); row.node.hidden = !ok; n += ok; total++; }
       b.node.hidden = n === 0;
       shown += n;
-      if (n) nav.append(h('li', {}, h('a', { class: 'qi', href: `#rs-${b.id}`, onclick: e => { e.preventDefault(); b.node.scrollIntoView({ block: 'start' }); } },
-        h('span', { class: 't' }, b.title), h('span', { class: 'm' }, h('span', {}, `${n}`)))));
+      if (n) nav.append(h('li', {}, h('a', { class: 'qi one', href: `#rs-${b.id}`, title: b.title, onclick: e => { e.preventDefault(); b.node.scrollIntoView({ block: 'start' }); } },
+        h('span', { class: 't' }, b.title), h('span', { class: 'n' }, `${n}`))));
     }
     count.textContent = f ? `${shown} of ${total} rows match “${filter.value.trim()}”.` : `${total} rules and settings.`;
   };

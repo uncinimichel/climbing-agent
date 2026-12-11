@@ -1,7 +1,7 @@
 // Names: the other names a route goes by and routes missing from the list, each proposed
 // with the pages that write it. A person accepts or rejects; nothing changes on its own.
 import { call } from '../api.js';
-import { h, clear, chip, toast, ext, short, confirmDlg, ago } from '../dom.js';
+import { h, clear, chip, toast, ext, short, confirmDlg, ago, about } from '../dom.js';
 import { rail, refresh, setKeys, setQuery } from '../app.js';
 
 const SHOWS = ['waiting', 'accepted', 'rejected', 'all'];
@@ -136,8 +136,7 @@ export async function render(ctx) {
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Route list · names'), h('h1', {}, all.length ? `${n.waiting} to decide` : 'Other names and missing routes'),
         all.length ? h('div', { class: 'n-progress' }, h('b', {}, `${decided} decided of ${all.length}`), ` · ${n.accepted} accepted · ${n.rejected} rejected`,
           h('span', { class: 'n-bar', 'aria-hidden': 'true' }, h('i', { style: { width: (all.length ? Math.round(100 * decided / all.length) : 0) + '%' } }))) : null,
-        h('div', { class: 'muted', style: { fontSize: '13px' } },
-          `From ${plural(doc.pages, 'search result')} about the place. A name is only proposed when the page cited writes it. Accepting another name makes the searches use it; a missing route you accept is added to the list with its name only, and searched. Proposals seen on more sites come first.`),
+        about('names', `From ${plural(doc.pages, 'search result')} about the place. A name is only proposed when the page cited writes it. Accepting another name makes the searches use it; a missing route you accept is added to the list with its name only, and searched. Proposals seen on more sites come first.`),
         h('div', { class: 'hdr-actions' },
           h('button', { class: 'btn small', disabled: searching || null, onclick: searchAgain }, searching ? 'Searching the place…' : 'Search the place again'),
           searching ? h('span', { class: 'muted' }, 'This takes a minute or two.') : null)),

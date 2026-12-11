@@ -3,7 +3,7 @@
 // collapsed, pitches, approach and parking with their map features, then the descent
 // ledger, which works differently: nothing prefilled, nothing suggested, every fact quoted.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight } from '../dom.js';
+import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight, about } from '../dom.js';
 import { state, rail, setKeys, refresh, href, go, setQuery } from '../app.js';
 import { evidencePane, pictureList, thumb } from '../evidence.js';
 import { startButton } from '../runs.js';
@@ -70,7 +70,8 @@ async function renderList({ rid, main, query, isCurrent }) {
     const fb = (k, l) => h('button', { class: 'fbtn', 'aria-pressed': String(show === k), onclick: () => { show = k; sel = 0; setQuery({ show: k }); draw(); } }, l);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Review · ${rows[0]?.run || ''}`), h('h1', {}, `${rows.length} drafts`),
-        h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Most disagreements first, then most sources. A draft is ready to publish once its disputes and its descent are decided.'),
+        about('review', h('p', {}, 'Most disagreements first, then most sources. A draft is ready to publish once its disputes and its descent are decided.'),
+          h('p', {}, 'A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.')),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'normalise.run', 'Rewrite drafts (normalise)…', () => go(href(rid, 'review'))))),
       h('div', { class: 'filters' }, fb('open', `All ${rows.length}`), fb('disputed', `With disagreements ${rows.filter(r => r.disputed).length}`),
         fb('ready', `Ready to publish ${ready.size}`), fb('published', `Published ${rows.filter(r => r.published).length}`)),
@@ -83,7 +84,7 @@ async function renderList({ rid, main, query, isCurrent }) {
           [['', 'any rock shape'], ...[...new Set(rows.flatMap(r => r.labels?.terrain || []))].sort().map(k => [k, k])].map(([v, t]) => h('option', { value: v, selected: want.terrain === v }, t))),
         h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '74px' }, value: want.minLen, placeholder: 'm', 'aria-label': 'minimum length in metres', onchange: e => { want.minLen = e.target.value; sel = 0; draw(); } }), ' m'),
         h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '60px' }, value: want.minPitch, 'aria-label': 'minimum pitches', onchange: e => { want.minPitch = e.target.value; sel = 0; draw(); } }), ' pitches'),
-        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown. A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.`)),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown.`)),
       list.length ? h('table', { class: 'tbl', style: { margin: '6px 0' } },
         h('thead', {}, h('tr', {}, h('th', { style: { paddingLeft: '22px' } }, 'Route'), h('th', {}, 'Crag'), h('th', { class: 'num' }, 'Sources'),
           h('th', { class: 'num' }, 'Open / disputed'), h('th', {}, 'Descent'), h('th', {}, 'Gate'), h('th', {}, 'Published'))),

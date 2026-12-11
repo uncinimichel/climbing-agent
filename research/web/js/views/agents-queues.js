@@ -5,7 +5,7 @@
 // (training.*), the test answers and the proposed words by disputes.* and vocabulary.*
 // (the code of those two cards moved here from the Rules screen).
 import { call } from '../api.js';
-import { h, clear, chip, ext, toast, fmtDate, highlight } from '../dom.js';
+import { h, clear, chip, ext, toast, fmtDate, highlight, about } from '../dom.js';
 import { setKeys } from '../app.js';
 
 export const QUEUE_NAMES = {
@@ -455,7 +455,7 @@ export async function renderQueue({ main, queue, overview, query, isCurrent }) {
   center.append(
     h('div', { class: 'pane-h' }, h('a', { class: 'ag-back', href: '#/agents' }, '← Agents'),
       h('div', { class: 'ag-qh' }, h('h1', {}, TITLE[queue]), progress),
-      h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue]))),
+      about(`queue-${queue}`, h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue])))),
     filters, body);
   let cards = [], sel = -1, meta = {};
   const ctx = { counts: setCounts };

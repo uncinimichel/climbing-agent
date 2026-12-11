@@ -2,7 +2,7 @@
 // of the small model and what returned it. Read only: pages judged about the route are
 // already leads of the research; pages that only mention it are shown here and go no further.
 import { call } from '../api.js';
-import { h, clear, chip, ext, short, toast, confirmDlg } from '../dom.js';
+import { h, clear, chip, ext, short, toast, confirmDlg, about } from '../dom.js';
 import { rail, setKeys, setQuery, href } from '../app.js';
 
 const LABEL = { route: 'about the route', mentions: 'only mentions it', unclear: 'unclear', other: 'not about it' };
@@ -93,8 +93,7 @@ export async function render(ctx) {
     const sortBtn = ([k, l]) => h('button', { class: 'fbtn', 'aria-pressed': String(sort === k), onclick: () => { sort = k; setQuery({ sort: k === 'crag' ? null : k }, { push: true }); drawCenter(); } }, l);
     center.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Capture · route search'),
       h('h1', {}, `${doc.searched} of ${doc.routes.length} routes searched`),
-      h('div', { class: 'muted', style: { fontSize: '13px' } },
-        `Each route is searched under every name it goes by. Spent on the index so far: ${money(doc.cost)}. Google service: ${doc.google_service || 'none has a key'}.`),
+      about('sources', `Each route is searched under every name it goes by. Spent on the index so far: ${money(doc.cost)}. Google service: ${doc.google_service || 'none has a key'}.`),
       none.length ? h('div', { class: 'src-none' }, h('b', {}, `${plural(none.length, 'route')} with no page of their own`), `: ${none.filter(r => (r.listed_on || []).length).length} of them are listed on a page of the place (now a lead); the others may need another name. `,
         none.map((r, i) => [i ? ' · ' : '', h('a', { href: '#', class: 'src-link', onclick: e => { e.preventDefault(); pick(r.route); } }, r.name)])) : null,
       h('div', { class: 'hdr-actions' },

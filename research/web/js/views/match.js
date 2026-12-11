@@ -1,7 +1,7 @@
 // Match: proposed groups with score, reasons and members (source, name, grade, length,
 // link to the capture). Confirm, reject, remove a member; map by hand below the threshold.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, short, ext } from '../dom.js';
+import { h, clear, chip, toast, confirmDlg, short, ext, about } from '../dom.js';
 import { rail, setKeys, refresh, go, href, setQuery, setRest } from '../app.js';
 import { startButton } from '../runs.js';
 import { evidencePane } from '../evidence.js';
@@ -47,13 +47,14 @@ export async function render({ rid, main, query, rest }) {
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Match · threshold ${groups.find(g => g.threshold)?.threshold ?? '?'}`),
         h('h1', {}, counts.proposed + counts.needs_mapping + counts.needs_recheck ? `${counts.proposed + counts.needs_mapping + counts.needs_recheck} groups to settle` : 'No groups to settle'),
-        h('div', { class: 'muted', style: { fontSize: '13px' } }, 'Confirmed and hand-made groups go into the matching gold set. Watch for link-up pages folded into one route.'),
+        about('match', h('p', {}, 'Confirmed and hand-made groups go into the matching gold set. Watch for link-up pages folded into one route.'),
+          h('p', {}, 'The kind is what the group\'s sources state; "kind not stated" lists the groups no source names a kind for.')),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'match.run', 'Run matching…', () => go(href(rid, 'match'))), startButton(rid, 'normalise.run', 'Write drafts (normalise)…', () => go(href(rid, 'review'))))),
       h('div', { class: 'filters' }, ORDER.filter(s => counts[s] || s === tab).map(s => h('button', { class: 'fbtn', 'aria-pressed': String(s === tab), onclick: () => { tab = s; selId = null; mapping = null; setRest(rid, 'match', []); setQuery({ state: s }); draw(); } }, `${LABEL[s]} ${counts[s]}`))),
       h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; selId = null; mapping = null; draw(); } },
           [['', 'any kind'], ...[...new Set(groups.flatMap(codesOf))].sort().map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
-        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} shown in this tab. The kind is what the group's sources state; "kind not stated" lists the groups no source names a kind for.`)),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} shown in this tab.`)),
       h('div', { style: { height: '14px' } }));
     if (!list.length) center.append(h('div', { class: 'empty' }, h('b', {}, `No ${LABEL[tab].toLowerCase()} groups.`), 'Pick another tab.'));
     for (const g of list.slice(0, 120)) center.append(card(g));

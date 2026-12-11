@@ -40,7 +40,7 @@ export async function render({ rid, main, rest }) {
         h('div', { class: 'row', style: { fontSize: '13px' } },
           chk.ready ? h('span', { style: { color: 'var(--ok)', fontWeight: 600 } }, 'Ready to publish') : h('span', { style: { color: 'var(--conf)', fontWeight: 600 } }, `${probs.length} thing${probs.length === 1 ? ' blocks' : 's block'} publishing`),
           pub.published ? h('span', { class: 'muted' }, `· published v${pub.version} by ${pub.published_by?.name} ${ago(pub.published_at)}`) : h('span', { class: 'muted' }, '· never published'),
-          h('span', { class: 'spacer' }), h('a', { class: 'btn small', href: href(rid, `review/${crag}/${route}`) }, 'Back to review'))),
+          h('span', { class: 'spacer' }), h('a', { class: 'btn small', href: href(rid, 'published') }, 'All published routes'), h('a', { class: 'btn small', href: href(rid, `review/${crag}/${route}`) }, 'Back to review'))),
       h('div', { class: 'pane-b' },
         CHECKS.map(c => {
           const hits = probs.filter(c.test);

@@ -1,7 +1,7 @@
 // Roster and capture: crags and routes on the map and in a list, the search flag and the
 // hand ticks; the budget plan is shown before anything runs, then the queue status.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short } from '../dom.js';
+import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short, disclosure } from '../dom.js';
 import { state, rail, setKeys, refresh } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
 import { startStage, startButton, backendCosts } from '../runs.js';
@@ -162,16 +162,23 @@ export async function render({ rid, main }) {
         kinds.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Job'), st.map(s => h('th', { class: 'num' }, s)))),
           h('tbody', {}, kinds.map(k => h('tr', {}, h('td', {}, k), st.map(s => h('td', { class: 'num' }, String(jobs[k][s] ?? 0)))))))
           : h('p', { class: 'muted' }, 'No jobs queued.'),
-        h('h2', { style: { margin: '18px 0 6px' } }, 'Captures per source'),
-        h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
+        capDisc(h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
           h('tbody', {}, Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0)).map(([s, v]) => h('tr', {},
             h('td', {}, s, v.needs_browser ? [' ', browserChip(`${v.needs_browser} of ${v.ok ?? 0} pages from this source`)] : null),
-            h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0)))))),
-        (cstat.needs_browser || []).length ? [
-          h('h2', { style: { margin: '18px 0 6px' } }, 'Pages that need a browser'),
+            h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0))))))),
+        (cstat.needs_browser || []).length ? disclosure('roster-needs-browser', [h('span', { class: 'disc-t' }, 'Pages that need a browser'), h('span', { class: 'muted' }, ` · ${cstat.needs_browser.length}`)], [
           h('p', { class: 'note' }, 'Kept, but not extracted: their saved HTML is drawn by script. Nothing else waits on them.'),
           h('ul', { class: 'nb-list' }, cstat.needs_browser.map(b => h('li', {}, browserChip(b.reason), ' ', ext(b.url, short(b.url, 70)),
-            h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))] : null));
+            h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))], { cls: 'sec-d side-sec' }) : null));
+  }
+
+  // the captures of each source: a reference table, folded to one line with its totals
+  function capDisc(table) {
+    const v = Object.values(cstat.captures || {});
+    const failed = v.reduce((a, x) => a + (x.failed || 0), 0);
+    return disclosure('roster-captures', [h('span', { class: 'disc-t' }, 'Captures per source'),
+      h('span', { class: 'muted' }, ` · ${v.length} source${v.length === 1 ? '' : 's'}, ${v.reduce((a, x) => a + (x.ok || 0), 0)} ok`),
+      failed ? h('span', { style: { color: 'var(--conf)' } }, `, ${failed} failed`) : null], table, { cls: 'sec-d side-sec' });
   }
 
   async function runCapture() {

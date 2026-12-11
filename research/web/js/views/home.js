@@ -1,7 +1,8 @@
 // Home: the researches, and for the open one the inbox of decisions waiting for a person,
 // sorted by how much work each one unblocks. Right: the area on the map and what ran last.
 import { call } from '../api.js';
-import { h, ago, actorName, chip, kbd, confirmDlg, toast } from '../dom.js';
+import { h, ago, actorName, chip, confirmDlg, toast, disclosure, about } from '../dom.js';
+import { decisionTitle, unit, explain } from '../inbox.js';
 import { state, href, go, setKeys, inboxHref, loadResearch, renderTop, runsLine } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
 import { stagePanel } from '../runs.js';
@@ -15,18 +16,19 @@ export async function render({ rid, main, isCurrent }) {
   const later = () => list.filter(r => r.research_id !== rid).forEach(async r => {
     try { const ib = await call('inbox.list', { research_id: r.research_id });
       const el = document.querySelector(`[data-waiting="${CSS.escape(r.research_id)}"]`);
-      if (el) el.textContent = `${ib.waiting_for_human.filter(i => i.scope !== 'all researches').length} decisions waiting`; } catch { /* leave "…" */ }
+      if (el) el.textContent = String(ib.waiting_for_human.filter(i => i.scope !== 'all researches').length); } catch { /* leave "…" */ }
   });
   if (!isCurrent()) return;
 
-  // rail: every research
+  // rail: every research, one line each (place and decisions waiting); the list can be closed
   const railEl = h('aside', { class: 'pane rail' },
-    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, 'Researches'), h('a', { class: 'btn-s', href: '#/new', style: { textDecoration: 'none' } }, 'New research')),
-    h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi' + (r.research_id === rid ? ' on' : ''), href: href(r.research_id) },
-      h('span', { class: 'stage' }, r.research_id.split('/').slice(0, 2).join(' · ')),
-      h('span', { class: 't' }, r.place),
-      h('span', { class: 'm' }, h('span', { dataset: { waiting: r.research_id } }, inboxes[r.research_id] ? `${inboxes[r.research_id].waiting_for_human.filter(i => i.scope !== 'all researches').length} decisions waiting` : '…'),
-        h('span', { class: 'mono' }, r.research_id.split('-').pop())))))),
+    h('a', { class: 'btn-s rail-act', href: '#/new', style: { textDecoration: 'none' } }, 'New research'),
+    disclosure('rail-researches', h('span', { class: 'eyebrow' }, `Researches · ${list.length}`),
+      h('ul', { class: 'q' }, list.map(r => h('li', {}, h('a', { class: 'qi one' + (r.research_id === rid ? ' on' : ''), href: href(r.research_id),
+        title: `${r.research_id.split('/').slice(0, 2).join(' · ')} · ${r.research_id.split('-').pop()}` },
+        h('span', { class: 't' }, r.place, list.filter(x => x.place === r.place).length > 1 ? h('span', { class: 'mono muted' }, ' ' + r.research_id.split('-').pop()) : null),
+        h('span', { class: 'n', dataset: { waiting: r.research_id }, title: 'decisions waiting' }, inboxes[r.research_id] ? String(inboxes[r.research_id].waiting_for_human.filter(i => i.scope !== 'all researches').length) : '…'))))),
+      { open: true, cls: 'rail-d' }),
     h('div', { class: 'rail-foot' }, runsLine() || 'Start with a place name: the app finds the point, you set the radius.'));
 
   later();
@@ -46,58 +48,70 @@ export async function render({ rid, main, isCurrent }) {
   const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const max = Math.max(1, ...items.map(i => i.count));
   let sel = 0;
-  const rows = items.map((i, n) => h('a', { class: 'ibr', href: inboxHref(rid, i.kind), dataset: { n } },
-    h('span', { class: 'stage' }, i.stage),
-    h('div', {}, h('div', { class: 't' }, decisionTitle(i)), h('div', { class: 'd' }, i.kind === 'label_request' ? `Asks only, blocks nothing. Gives ${i.unblocks}. Run ${i.command}` : i.kind === 'vocabulary_to_approve' ? 'Blocks nothing in this research. An agent has looked each word up; you accept it, reject it or ask for more on the Agents screen.' : i.kind === 'test_answers_to_judge' ? 'Blocks nothing in this research. Each is an answer of an agent where the gold is silent or differs; until you judge it on the Agents screen it counts against that agent.' : i.kind === 'gold_to_label' ? `Blocks nothing in this research. Pages to label so the agents have known answers to be tested on: ${Object.entries(i.queues || {}).filter(([, n]) => n).map(([q, n]) => `${n} ${(GOLD_Q[q] || [q, q])[n === 1 ? 0 : 1]}`).join(', ')}. On the Agents screen.` : i.kind === 'needs_browser' ? 'Blocks nothing. Their text is not trusted, so Extract skips them; a later deployment can fetch them with a headless browser.' : i.unblocks)),
-    h('div', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('div', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } }))),
-    h('div', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, '')))));
+  // one line per decision: stage, title, count. Opening it shows what it unblocks, who may do it and the action.
+  const rows = items.map((i, n) => {
+    const to = inboxHref(rid, i.kind);
+    return disclosure(null, [h('span', { class: 'stage' }, i.stage),
+      h('a', { class: 't', href: to, onclick: e => e.stopPropagation() }, decisionTitle(i)),
+      h('span', { class: 'unb' }, h('span', { class: 'n' }, String(i.count), h('small', {}, unit(i))), h('span', { class: 'bar' }, h('i', { style: { width: `${Math.max(3, 100 * i.count / max)}%` } })))],
+    h('div', { class: 'ibr-more' }, h('p', { class: 'd' }, explain(i)),
+      h('p', { class: 'who' }, h('b', {}, i.who === 'human' ? 'Human only' : 'Human or agent'), ' · ', h('span', { class: 'mono' }, i.action.split(' ')[0].replace(/,$/, ''))),
+      h('a', { class: 'btn small', href: to }, 'Open')),
+    { cls: 'ibr-d' });
+  });
+  rows.forEach((r, n) => { r.dataset.n = n; });
   const mark = () => rows.forEach((r, n) => r.classList.toggle('on', n === sel));
   mark();
 
   const act = ib.activity || {};
-  const running = [];
+  // what runs without a person: one line each, the detail when opened
   const cq = act.capture_queue || {};
   const pending = Object.entries(cq.jobs || {}).map(([k, v]) => [k, v.pending || 0]).filter(([, n]) => n);
-  running.push(h('div', { class: 'ibr', style: { cursor: 'default' } }, h('span', { class: 'stage' }, 'capture'),
-    h('div', {}, h('div', { class: 't' }, pending.length ? `Capture queue: ${pending.map(([k, n]) => `${n} ${k}`).join(', ')} pending` : 'Capture queue is empty'),
-      h('div', { class: 'd' }, cq.stopped ? `Stopped ${ago(cq.stopped.at)} (${cq.stopped.reason}) · ${cq.stopped.run}` : 'Not started')),
-    h('div', {}), h('div', { class: 'who' }, 'queue')));
   const pw = act.pages_waiting_for_extraction || {};
-  running.push(h('div', { class: 'ibr', style: { cursor: 'default' } }, h('span', { class: 'stage' }, 'extract'),
-    h('div', {}, h('div', { class: 't' }, pw.count ? `${pw.count} captured pages wait for extraction` : 'Every captured page has been extracted'),
-      h('div', { class: 'd' }, pw.count ? `Run ${pw.action} (${pw.who})` : 'Nothing queued')),
-    h('div', {}), h('div', { class: 'who' }, 'agent')));
+  const running = [
+    disclosure(null, [h('span', { class: 'stage' }, 'capture'),
+      h('span', { class: 't' }, pending.length ? `Capture queue: ${pending.map(([k, n]) => `${n} ${k}`).join(', ')} pending` : 'Capture queue is empty'), h('span', { class: 'unb' })],
+    h('div', { class: 'ibr-more' }, h('p', { class: 'd' }, cq.stopped ? `Stopped ${ago(cq.stopped.at)} (${cq.stopped.reason}) · ${cq.stopped.run}` : 'Not started'), h('p', { class: 'who' }, 'queue')), { cls: 'ibr-d' }),
+    disclosure(null, [h('span', { class: 'stage' }, 'extract'),
+      h('span', { class: 't' }, pw.count ? `${pw.count} captured pages wait for extraction` : 'Every captured page has been extracted'), h('span', { class: 'unb' })],
+    h('div', { class: 'ibr-more' }, h('p', { class: 'd' }, pw.count ? `Run ${pw.action} (${pw.who})` : 'Nothing queued'), h('p', { class: 'who' }, 'agent')), { cls: 'ibr-d' }),
+  ];
+  const idle = !pending.length && !pw.count;
 
   const center = h('section', { class: 'pane center' },
     h('div', { class: 'ib-h' }, h('div', {},
       h('div', { class: 'eyebrow' }, state.brief.place.name),
       h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
-      h('p', { class: 'sum' }, items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.waiting_here ?? ib.total} items for this place).` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
+      about('home', items.length ? `The agents have stopped where a person has to decide. The top item unblocks the most work (${ib.waiting_here ?? ib.total} items for this place). Open a row to see what it unblocks and who may do it.` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
       h('div', { class: 'ib-sort' }, 'Sorted by ', h('b', {}, 'work unblocked'), ' · ',
         h('button', { class: 'btn link', title: 'Take this research out of the list. Nothing is deleted.', onclick: archiveThis }, 'Archive this research…'))),
     h('div', { class: 'ibl' }, rows),
-    h('div', { class: 'ib-group eyebrow' }, 'Running or queued, nothing to decide'),
-    h('div', { class: 'ibl' }, running));
+    disclosure('home-running', h('span', { class: 'eyebrow' }, `Running or queued, nothing to decide · ${idle ? 'idle' : [pending.length ? `${pending.reduce((a, [, n]) => a + n, 0)} pending capture` : '', pw.count ? `${pw.count} pages to extract` : ''].filter(Boolean).join(' · ')}`),
+      h('div', { class: 'ibl' }, running), { open: !idle, cls: 'ib-group-d' }));
 
   // right: the area and the last runs
   const mapEl = h('div', { class: 'lmap', style: { height: '300px' } });
   const panelSlot = h('div', {});
-  stagePanel(rid, () => go(href(rid))).then(p => panelSlot.append(p));
+  const gateNote = h('span', { class: 'muted' });
+  stagePanel(rid, () => go(href(rid))).then(p => {
+    panelSlot.append(p);
+    const n = p.querySelectorAll('.chip.gate').length;   // stages whose agent has not passed: said on the closed line too
+    if (n) gateNote.append(' · ', h('span', { class: 'chip gate' }, `${n} ungated`));
+  });
   const runs = Object.entries(act.last_runs || {}).sort((a, b) => (b[1].started_at || '').localeCompare(a[1].started_at || ''));
   const side = h('aside', { class: 'pane side' },
     h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, `Area · ${state.brief.radius_km} km around the point`)),
-    h('div', { style: { padding: '12px 14px 0' } }, mapEl,
+    h('div', { style: { padding: '14px 18px 0' } }, mapEl,
       h('div', { class: 'map-legend' }, h('span', { class: 'sw' }, h('span', { class: 'mk-crag', style: { display: 'inline-block' } }), 'crag in the roster'),
         h('span', { class: 'sw' }, 'circle: research radius'))),
-    h('div', { style: { padding: '6px 18px 20px' } },
-      h('h2', { style: { margin: '10px 0 2px' } }, 'Start a stage'),
-      h('p', { class: 'muted', style: { fontSize: '12px', margin: '0 0 4px' } }, 'Each start shows what it will do and cost, and asks you to confirm.'),
-      panelSlot,
-      h('h2', { style: { margin: '18px 0 6px' } }, 'Last runs'),
+    h('div', { class: 'side-secs' },
+      disclosure('home-start', [h('span', { class: 'disc-t' }, 'Start a stage'), gateNote],
+        [h('p', { class: 'muted', style: { margin: '0 0 4px' } }, 'Each start shows what it will do and cost, and asks you to confirm.'), panelSlot], { cls: 'sec-d' }),
+      h('h2', { style: { margin: '22px 0 8px' } }, 'Last runs'),
       h('table', { class: 'tbl' }, h('tbody', {}, runs.map(([stage, r]) => h('tr', {},
         h('td', {}, h('span', { class: 'mono' }, r.run)), h('td', {}, actorName(r.actor)),
         h('td', {}, r.gate === 'ungated' ? chip('ungated', 'gate') : ''), h('td', { class: 'muted num' }, ago(r.started_at)))))),
-      h('p', { class: 'note' }, 'An ', h('b', {}, 'ungated'), ' run was made by an agent that has not passed its eval. Anything built on it says so in review, and publishing it needs your explicit acceptance.')));
+      runs.some(([, r]) => r.gate === 'ungated') ? h('p', { class: 'note' }, 'An ', h('b', {}, 'ungated'), ' run was made by an agent that has not passed its eval. Anything built on it says so in review, and publishing it needs your explicit acceptance.') : null));
 
   main.append(railEl, center, side);
 
@@ -118,7 +132,8 @@ export async function render({ rid, main, isCurrent }) {
 
   setKeys([
     [['j', 'k'], 'move', e => { sel = Math.max(0, Math.min(rows.length - 1, sel + (e.key === 'j' ? 1 : -1))); mark(); rows[sel]?.scrollIntoView({ block: 'nearest' }); }],
-    ['Enter', 'open', () => rows[sel] && rows[sel].click()],
+    ['Enter', 'open', () => rows[sel]?.querySelector('a.t')?.click()],
+    ['o', 'show more', () => { if (rows[sel]) rows[sel].open = !rows[sel].open; }],
   ]);
 }
 
@@ -157,23 +172,3 @@ function front(main, list) {
   setKeys([['n', 'new research', null]]);
 }
 
-const GOLD_Q = { facts: ['page to check for descent, approach and protection', 'pages to check for descent, approach and protection'], pages: ['page with several routes', 'pages with several routes'], grades: ['grade to list', 'grades to list'], prose: ['prose page', 'prose pages'] };
-function decisionTitle(i) {
-  const t = {
-    leads_to_approve: `Approve ${i.count} leads`, permission_to_record: `Record permission for ${i.count} ask-first sites`,
-    books_to_buy: `${i.count} guidebook${i.count === 1 ? "" : "s"} to buy`,
-    search_budget: `Confirm the search budget`, matches_to_confirm: `Confirm ${i.count} proposed matches`,
-    records_to_map: `Map ${i.count} groups by hand`, matches_to_recheck: `Recheck ${i.count} confirmed match${i.count === 1 ? '' : 'es'} whose page changed`,
-    audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,
-    routes_to_publish: `Publish ${i.count} routes`,
-    label_request: i.title,
-    vocabulary_to_approve: `Decide on ${i.count} proposed climbing word${i.count === 1 ? '' : 's'}`,
-    test_answers_to_judge: `Judge ${i.count} test answer${i.count === 1 ? '' : 's'} of the agents`,
-    gold_to_label: `Label ${i.count} page${i.count === 1 ? '' : 's'} so the agents can be tested`,
-    needs_browser: `${i.count} page${i.count === 1 ? ' needs' : 's need'} a browser`,
-  }[i.kind];
-  return t || i.title;
-}
-function unit(i) {
-  return { gold_to_label: 'cards', vocabulary_to_approve: 'words', test_answers_to_judge: 'answers', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
-}

@@ -2,7 +2,7 @@
 // what the verifier says of each quote, and its status. A person clears a red row with a
 // reason, or records a report from the rock. Nothing here changes a value.
 import { call } from '../api.js';
-import { h, clear, toast, short, chip } from '../dom.js';
+import { h, clear, toast, short, chip, disclosure } from '../dom.js';
 import { rail, href, go, refresh } from '../app.js';
 
 const TONE = { ready: 'ok', checked_on_rock: 'ok', cleared: 'ok', one_source: 'warn', compare_words: 'warn' };
@@ -85,15 +85,14 @@ export async function render({ rid, main, rest }) {
 
   async function draw() { const v = await call('verify.get', args); draw.last = v; paint(v); }
 
-  side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'What the statuses mean')),
-    h('div', { class: 'pane-b' }, h('dl', { class: 'kv' },
+  side.append(h('div', { class: 'pane-b' }, disclosure('verify-statuses', h('span', { class: 'disc-t' }, 'What the statuses mean'), h('dl', { class: 'kv' },
       [['Ready', 'Two or more sources state it, they agree exactly, and the verifier found it in each page.'],
         ['One source only', 'Only one source states it. It can be published and the route will say so.'],
         ['Sources disagree', 'Sources give different numbers. The app never picks one: you clear the row after deciding at Review.'],
         ['The verifier reads the page differently', 'A second model, shown only the page and the claim, did not find it there.'],
         ['Alarm', 'A cross-check by code, for example an abseil longer than half the stated rope. It corrects nothing.'],
         ['Checked on the rock', 'Someone climbed it and reported what they found. That outranks every web source.']]
-        .map(([t, d]) => [h('dt', {}, t), h('dd', {}, d)])),
+        .map(([t, d]) => [h('dt', {}, t), h('dd', {}, d)])), { cls: 'sec-d' }),
       h('p', { class: 'note' }, 'Safety facts are the descent section (ways down, abseils, anchors, rope length), the protection section, every pitch length, and what a source says about the tide and the dangers it names. If every source repeats the same wrong number, this sheet shows green: only a report from the rock catches that.')));
   await draw();
 }

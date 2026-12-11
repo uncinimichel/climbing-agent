@@ -2,7 +2,8 @@
 // keyboard shortcuts shown in the footer. Each screen lives in views/<name>.js.
 import { call, actor, userName, setUserName, NAME_RE } from './api.js';
 import { resumeRuns } from './runs.js';
-import { h, $, clear, append, kbd, toast, ago, confirmDlg } from './dom.js';
+import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
+import { shortTitle } from './inbox.js';
 import { openHelp } from './help.js';
 
 const VIEWS = {
@@ -16,6 +17,7 @@ const VIEWS = {
   match: () => import('./views/match.js'),
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
+  published: () => import('./views/published.js'),
   audit: () => import('./views/audit.js'),
   verify: () => import('./views/verify.js'),
   rules: () => import('./views/rules.js'),
@@ -31,7 +33,7 @@ export const STAGES = [
   { id: 'match', label: 'Match', screen: 'match' },
   { id: 'normalise', label: 'Normalise', screen: 'review' },
   { id: 'review', label: 'Review', screen: 'review' },
-  { id: 'publish', label: 'Publish', screen: 'review?show=ready' },
+  { id: 'publish', label: 'Publish', screen: 'published' },
 ];
 
 // where an inbox item is decided
@@ -150,7 +152,7 @@ function stageStates() {
   return out;
 }
 
-const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', new: 'brief' };
+const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', published: 'publish', new: 'brief' };
 
 export function renderTop(view) {
   const box = $('#rid-box');
@@ -181,22 +183,25 @@ export function rail(activeKind) {
   const here = i => i.scope !== 'all researches';
   const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const total = items.reduce((a, i) => a + i.count, 0);
+  // one line per item: a short name and its count; the full title, stage and who may do it on hover
   const el = h('aside', { class: 'pane rail' },
-    h('div', { class: 'rail-h' }, h('span', { class: 'eyebrow' }, `Needs a human · ${items.filter(here).length}`),
-      h('a', { class: 'btn-s', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox')),
-    h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
-      class: 'qi' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
-    }, h('span', { class: 'stage' }, i.stage), h('span', { class: 't' }, i.title),
-      h('span', { class: 'm' }, h('span', {}, `${i.count} waiting`), h('span', {}, here(i) ? (i.who === 'human' ? 'human only' : '') : 'every research')))))),
+    h('a', { class: 'btn-s rail-act', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox'),
+    disclosure('rail-inbox', h('span', { class: 'eyebrow' }, `Needs a human · ${items.filter(here).length}`),
+      h('ul', { class: 'q' }, items.map(i => h('li', {}, h('a', {
+        class: 'qi one' + (i.kind === activeKind ? ' on' : ''), href: inboxHref(state.rid, i.kind),
+        title: `${i.stage}: ${i.title}${here(i) ? (i.who === 'human' ? ' (human only)' : '') : ' (every research)'}`,
+      }, h('span', { class: 't' }, shortTitle(i)), h('span', { class: 'n' }, String(i.count)))))),
+      { open: true, cls: 'rail-d' }),
     h('div', { class: 'rail-foot' }, runsLine(), total ? '' : 'Nothing waiting for a human.'),
   );
   return el;
 }
 
+// the latest run of each stage: closed until asked for
 export function runsLine() {
   const runs = state.status?.runs || {};
   const last = Object.values(runs).map(r => r[r.length - 1]).filter(Boolean);
-  return last.length ? h('div', {}, 'Latest runs: ', h('span', { class: 'mono' }, last.join(', '))) : null;
+  return last.length ? disclosure('rail-runs', `Latest runs · ${last.length}`, h('div', { class: 'mono rail-runs' }, last.join(', ')), { cls: 'rail-runs-d' }) : null;
 }
 
 // -- keys --------------------------------------------------------------------------
@@ -220,6 +225,8 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && t.blur) t.blur();
     return;
   }
+  // Enter or Space on a focused link, button or disclosure header does what that element does
+  if ((e.key === 'Enter' || e.key === ' ') && t.closest && t.closest('a,button,summary')) return;
   if (keymap[e.key]) { e.preventDefault(); keymap[e.key](e); return; }
   if (e.key === 't') cycleTheme();
   else if (e.key === 'n') go('#/new');

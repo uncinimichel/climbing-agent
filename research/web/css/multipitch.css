@@ -1,0 +1,118 @@
+/* The multi-pitch.com look for the Published screen: a trimmed copy of multi-pitch.com's
+   style.css and fontello.css. Every rule is scoped under .mp so nothing leaks into the app.
+   Light only, as multi-pitch.com shows by default. */
+@font-face { font-family: "mp-fontello"; src: url("../fonts/mp/fontello.woff2") format("woff2"), url("../fonts/mp/fontello.woff") format("woff"); font-weight: normal; font-style: normal; font-display: swap; }
+@font-face { font-family: "mp-Roboto"; font-style: normal; font-weight: 300 400; font-display: swap; src: url("../fonts/mp/roboto-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "mp-Roboto"; font-style: normal; font-weight: 300 400; font-display: swap; src: url("../fonts/mp/roboto-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+.mp { font-family: "mp-Roboto", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 16px; font-weight: 300; line-height: 1.5; color: #212529; text-align: left; }
+.mp *, .mp *::before, .mp *::after { box-sizing: border-box; }
+
+/* icons (fontello) */
+.mp [class^="icon-"]:before, .mp [class*=" icon-"]:before { font-family: "mp-fontello"; font-style: normal; font-weight: normal; display: inline-block; text-decoration: inherit; width: 1em; margin-right: .2em; margin-left: .2em; text-align: center; font-variant: normal; text-transform: none; line-height: 1em; -webkit-font-smoothing: antialiased; }
+.mp .icon-mail:before { content: '\e800'; }
+.mp .icon-heart-empty:before { content: '\e801'; }
+.mp .icon-location:before { content: '\e809'; }
+.mp .icon-attention:before { content: '\e80b'; }
+.mp .icon-tag:before { content: '\e80c'; }
+.mp .icon-info-circled:before { content: '\e80d'; }
+.mp .icon-help-circled:before { content: '\e80e'; }
+.mp .icon-twitter:before { content: '\f099'; }
+.mp .icon-facebook:before { content: '\f09a'; }
+.mp .icon-whatsapp:before { content: '\f232'; }
+.mp .icon-share:before { content: '\f1e0'; }
+
+/* grid (the parts the climb page uses) */
+.mp .container { width: 100%; padding: 0 15px; margin: 0 auto; max-width: 1020px; }
+.mp .row { display: flex; flex-wrap: wrap; margin: 0 -15px; }
+.mp .col, .mp .col-12, .mp .col-sm, .mp .col-md-12, .mp .col-lg-9, .mp .col-lg-3 { width: 100%; min-height: 1px; padding: 0 15px; }
+.mp .col, .mp .col-sm { flex-basis: 0; flex-grow: 1; max-width: 100%; }
+.mp .col-12, .mp .col-md-12 { flex: 0 0 100%; max-width: 100%; }
+@media (min-width: 992px) { .mp .col-lg-9 { flex: 0 0 75%; max-width: 75%; } .mp .col-lg-3 { flex: 0 0 25%; max-width: 25%; } }
+
+/* elements */
+/* undo the app's own heading and row styles inside .mp */
+.mp h1, .mp h2, .mp h3, .mp h4 { font-family: inherit; font-stretch: normal; letter-spacing: normal; text-transform: none; color: inherit; font-weight: 300; line-height: 1.2; }
+.mp .row { gap: 0; align-items: stretch; }
+.mp h1, .mp h3, .mp h4, .mp p, .mp ul { margin-top: 0; }
+.mp h1 { font-size: 2rem; }
+.mp h2 { font-size: 1.6rem; font-weight: 300; margin: .6rem 0 .5rem; }
+.mp h3 { font-size: 1.5rem; padding-top: .8rem; }
+.mp h4 { font-size: 1.4rem; margin-bottom: 0; }
+.mp h1, .mp h3, .mp h4 { font-family: inherit; font-weight: 300; line-height: 1.2; color: inherit; }
+.mp h1, .mp h3 { margin-bottom: .5rem; }
+.mp p, .mp ul { margin-bottom: 1rem; }
+.mp ul { padding-left: .5rem; }
+.mp li { list-style: none; }
+.mp strong { font-weight: bolder; }
+.mp small { font-size: 80%; font-weight: 300; }
+.mp a { color: #0055B8; text-decoration: none; }
+.mp abbr { cursor: default; text-decoration: underline dotted; }
+.mp hr { margin: 1.5rem 0 1rem; box-sizing: content-box; height: 0; border: 0; border-bottom: 1px solid rgba(0,0,0,.1); clear: both; display: block; }
+.mp img { vertical-align: middle; border-style: none; }
+
+/* the climb card (components/card.html) */
+.mp.card, .mp .card { position: relative; display: flex; flex-direction: column; min-width: 0; word-wrap: break-word; background-color: #fff; background-clip: border-box; border: 1px solid rgba(0,0,0,.125); border-radius: 0 0 .25rem .25rem; width: 20rem; margin: 1rem auto; line-height: 1.6rem; }
+.mp .climb-status { background: none; position: absolute; right: 0; top: 0; padding: 0; border-width: 24px 12px 12px 12px; border-color: rgba(0,0,0,.1); border-bottom-color: rgba(0,0,0,0); width: 0; height: 0; display: block; border-style: solid; margin-right: 8px; z-index: 2; }
+.mp .climb-status i { font-size: 14px; top: -24px; left: -10px; position: absolute; color: rgba(255,255,255,.6); }
+.mp .card .pic { height: 10rem; width: 100%; display: flex; align-items: center; justify-content: center; background: #b4b4b4; color: #555; font-size: .8rem; text-align: center; padding: 0 1rem; }
+.mp .card .pic img { width: 100%; height: 10rem; object-fit: cover; }
+.mp .card-body { flex: 1 1 auto; padding: 1.25rem; }
+.mp .what { display: inline-block; width: 5.8rem; font-weight: 300; vertical-align: top; }
+.mp .card .card-body .card-text { color: #4f4f4f; margin-top: .8rem; font-weight: 400; font-size: .9rem; line-height: 1.5rem; margin-bottom: 0; }
+.mp .card .card-body .card-text .what { font-weight: 300; font-size: .7rem; }
+.mp .card h4 { text-align: center; }
+.mp .card h4 .flag { float: none; display: inline-block; vertical-align: middle; margin-bottom: 0; height: 26px; }
+.mp .card .val { display: inline-block; max-width: calc(100% - 6rem); vertical-align: top; }
+.mp .open-tile, .mp .primary-link { text-align: center; color: #0055B8; background: transparent; font: inherit; font-weight: 400; width: 14rem; border: 1px solid #CCC; padding: 2px 15px; margin: 0 auto 1rem; display: block; cursor: pointer; }
+.mp .open-tile:hover { background: #f2f2f2; }
+
+/* flags */
+.mp .flag { width: 35px; background-size: 100%; background-repeat: no-repeat; display: block; height: 41px; margin-bottom: -5px; float: left; margin-right: 10px; }
+.mp .big-flag { width: 40px; margin-top: 5px; }
+.mp .flag.spain { background-image: url("../img/mp-flags/es.png"); }
+.mp .flag.italy { background-image: url("../img/mp-flags/it.png"); }
+.mp .flag.ireland { background-image: url("../img/mp-flags/ie.png"); }
+.mp .flag.france { background-image: url("../img/mp-flags/fr.png"); }
+.mp .flag.uk, .mp .flag.united-kingdom { background-image: url("../img/mp-flags/gb.png"); }
+.mp .crag-hero { max-width: 100%; max-height: 90vh; object-fit: cover; margin: 0 auto; display: block; }
+
+/* the climb page (components/climbCard.js) */
+.mp .big-card-map { width: 100%; object-fit: cover; min-height: 200px; height: 200px; display: block; }
+.mp .map-card-body { flex: 1 1 auto; position: relative; background: #fff; padding: 0; }
+.mp .map-card-body:after { bottom: 100%; left: 50%; border: solid transparent; content: " "; height: 0; width: 0; position: absolute; pointer-events: none; border-color: rgba(255,255,255,0); border-bottom-color: #FFF; border-width: 40px; margin-left: -40px; }
+.mp .big-card-body { background-color: #FFF; margin-top: -60px; position: relative; padding: 1.5rem 1rem 2rem 1rem; }
+.mp .info-ring { display: inline-block; border: 1px solid #111; width: 76px; border-radius: 38px; padding: 0; height: 76px; margin: .4rem; font-size: .9rem; vertical-align: top; overflow: hidden; }
+.mp .single-attribute { display: table-cell; vertical-align: middle; height: inherit; padding: 0 4px; font-size: .7rem; text-align: center; width: inherit; line-height: 1.15; }
+.mp .info-divider { width: 74px; display: block; border-bottom: 1px solid #111; padding: 0; margin: 0; left: 0; position: relative; }
+.mp .grade { width: 74px; text-align: center; display: block; padding-top: 2px; height: 35px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp .grade:first-of-type { padding-top: 10px; }
+.mp .grade.what { font-size: .7rem; font-weight: 300; }
+.mp .amount { font-weight: 700; }
+.mp .amount.long { font-size: .62rem; padding-top: 6px; }
+.mp .pitch-title { padding: 1rem 0 0 0; display: inline-block; }
+.mp .social-share { text-decoration: none; text-align: center; padding: .5rem; font-size: 32px; }
+.mp .social-share i { color: #b8b8b8; }
+.mp .share-tip { font-size: 12px; margin: 0; }
+.mp .credit { margin-top: 0; position: relative; font-size: .7rem; text-align: right; }
+@media (max-width: 960px) { .mp .info-ring-holder, .mp .social-share { text-align: center; } }
+
+/* app additions, kept in the same look: source marks, the not stated text, the project mark */
+.mp .src { font-size: .62rem; font-weight: 400; color: #6b6b6b; border: 1px solid #d6d6d6; border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: super; line-height: 1; white-space: nowrap; cursor: help; }
+.mp .src.cur { color: #1B59A8; border-color: #b9cdea; }
+.mp .ns { color: #8a8a8a; font-style: italic; font-weight: 300; }
+.mp .about { font-style: italic; }
+.mp .orig { display: block; color: #6b6b6b; font-size: .8rem; margin-top: 2px; }
+.mp .orig::before { content: "Original words: "; font-style: normal; }
+.mp .proj { display: inline-block; background: #fff3cd; border: 1px solid #e0c36a; color: #6b5200; font-size: .75rem; font-weight: 400; padding: 0 6px; border-radius: 3px; }
+.mp .fact-list { padding-left: 0; }
+.mp .fact-list li { margin-bottom: .5rem; }
+.mp .fact-list .lbl { font-weight: 400; }
+.mp .numbers { font-size: .82rem; color: #4f4f4f; margin: 2px 0 0 0; padding-left: 0; }
+.mp .numbers li { list-style: none; }
+.mp .empty-note { font-size: .8rem; color: #555; background: #fafafa; border: 1px solid #eee; padding: .6rem .8rem; }
+.mp .empty-note dt { font-weight: 400; float: left; clear: left; width: 11rem; }
+.mp .empty-note dd { margin-left: 11.5rem; }
+.mp .topo-none { height: 220px; display: flex; align-items: center; justify-content: center; background: #ececec; color: #666; font-size: .9rem; }

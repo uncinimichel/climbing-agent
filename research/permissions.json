@@ -263,6 +263,10 @@
     "human",
     "agent"
   ],
+  "web.published_map": [
+    "human",
+    "agent"
+  ],
   "verify.run": [
     "human",
     "agent"

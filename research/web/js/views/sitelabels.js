@@ -2,7 +2,7 @@
 // The labels are the known answers the survey agent is tested on. The app's own opinion is
 // shown as a suggestion and never saved by itself.
 import { call } from '../api.js';
-import { h, clear, chip, toast, ext, short, confirmDlg, ago } from '../dom.js';
+import { h, clear, chip, toast, ext, short, confirmDlg, ago, about } from '../dom.js';
 import { rail, setKeys, setQuery } from '../app.js';
 
 const SHOWS = ['unlabelled', 'good', 'junk', 'unsure', 'all'];
@@ -143,7 +143,7 @@ export async function render(ctx) {
     barBox = h('div', { class: 'hdr-actions' });
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · known answers'), h('h1', {}, 'Sites seen for this place: good or junk?'),
-        h('div', { class: 'sl-why' }, 'The labels you give become the known answers the survey agent is tested on. Nothing else changes: no lead, page or route is touched. Good means worth keeping for climbing here; junk means not.'),
+        about('sitelabels', 'The labels you give become the known answers the survey agent is tested on. Nothing else changes: no lead, page or route is touched. Good means worth keeping for climbing here; junk means not.'),
         h('div', { class: 'sl-progress' }, h('b', {}, `${t.labelled} labelled of ${t.sites}`), ` · ${t.good} good · ${t.junk} junk · ${t.unsure} unsure`,
           h('span', { class: 'sl-bar', 'aria-hidden': 'true' }, h('i', { style: { width: (t.sites ? Math.round(100 * t.labelled / t.sites) : 0) + '%' } }))),
         barBox),

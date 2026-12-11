@@ -1,0 +1,164 @@
+"""The multi-pitch.com export view of a curated record: nothing inferred, converted or guessed."""
+import copy
+import json
+
+from research.export import multipitch as mp
+
+KEY = "record/italy/veneto/cima-test/via-prova.json"
+NAT = "research/italy/veneto/test-ab12/extract/somesite/0123456789abcdef/extract-1/via-prova.json"
+HUMAN = {"kind": "human", "name": "tester"}
+
+
+def val(value, original=None, quote=None, site="example.org", approximate=False, numbers=None):
+    v = {"value": value, "attribution": {"kind": "source", "record": NAT, "actor": HUMAN,
+                                         "evidence": [{"capture": "research/x/capture/a.json", "quote": quote or str(value)}],
+                                         "source_check": {"state": "by scraper", "domain": site}}}
+    if original is not None:
+        v["original"] = original
+    if approximate:
+        v["approximate"] = True
+    if numbers:
+        v["numbers"] = numbers
+    return v
+
+
+def cf(*values, decision="accepted"):
+    return {"values": list(values), "decision": decision, "decided_by": HUMAN, "decided_at": "t"}
+
+
+def grade(text, system):
+    return {"value": text, "system": system, "original": text,
+            "parts": {"free": [{"value": text, "system": system}], "obligatory": None, "aid": None, "alpine": "TD",
+                      "british_adjectival": None, "commitment": None, "objective_danger": None, "equipment": None,
+                      "exposure": None, "other": [], "unassigned": []}}
+
+
+def record(fields=None, pitches=None, pictures=None, private=None):
+    return {"key": KEY, "version": 2, "research_id": "italy/veneto/test-ab12", "legacy": False,
+            "fields": fields or {}, "pitches": pitches or [], "map_features": [],
+            "pictures": pictures or [], "private_evidence": private or [],
+            "published_by": HUMAN, "published_at": "2026-12-11T10:00:00+0000", "derived_from": []}
+
+
+FULL = record(
+    fields={"name": cf(val("Via Prova")), "crag": cf(val("Cima Test")),
+            "grade": cf(val(grade("VI+", "uiaa"), original="VI+")),
+            "length": cf(val(300, original="300 m")), "pitch_count": cf(val(8)),
+            "rock_type": cf(val("dolomite", original="dolomia")),
+            "description": cf(val("A fine line.", original="Una bella linea.")),
+            "approach.time": cf(val("1 h 30 min", original="1 h 30 min")),
+            "approach.text": cf(val("From the hut, path 101.")),
+            "descent.methods.1": cf(val("Abseil the route, 4 abseils of 30 m.",
+                                        numbers=[{"what": "abseil count", "value": 4, "unit": None, "quote": "4 abseils"},
+                                                 {"what": "each abseil", "value": 30, "unit": "m", "quote": "30 m"}]),
+                                    decision="picked"),
+            "descent.rope_length": cf(val(60, original="corde da 60 m")),
+            "protection.belays.1": cf(val("two bolts with chain")),
+            "conditions.aspect.1": cf(val("South", original="Sud")),
+            "sector": cf(val("Parete Sud"))},
+    pitches=[{"number": 2, "fields": {"grade": cf(val(grade("V", None), original="V")), "length": cf(val(40))}},
+             {"number": 1, "fields": {"grade": cf(val(grade("VI+", "uiaa"))), "length": cf(val(35)),
+                                      "description": cf(val("Up the crack.")), "crux": cf(val("crux"))}}],
+    pictures=[{"picture": "research/x/capture/s/p1.jpg", "capture": "research/x/capture/s/a.json",
+               "caption": "The face", "rights": "open_licence", "url": "https://example.org/p1.jpg", "target": "pictures"}],
+    private=[{"picture": "research/x/capture/s/p2.jpg", "capture": "research/x/capture/s/a.json",
+              "caption": "Copyright topo", "rights": "copyrighted", "url": "https://example.org/p2.jpg", "target": None}])
+
+
+def texts(f):
+    return [v["text"] for v in f["values"]]
+
+
+def test_full_record_fills_the_card_and_the_page():
+    before = copy.deepcopy(FULL)
+    got = mp.convert(FULL, crag_position={"lat": 46.6, "lon": 12.3, "from": "roster"})
+    assert FULL == before, "the stored record is never changed"
+    c = got["card"]
+    assert texts(c["routeName"]) == ["Via Prova"] and texts(c["cliff"]) == ["Cima Test"]
+    assert c["length"]["values"][0]["value"] == 300 and c["length"]["values"][0]["unit"] == "m"
+    assert c["length"]["values"][0]["as_written"] == "300 m"
+    assert texts(c["pitches"]) == ["8"] and texts(c["approachTime"]) == ["1 h 30 min"]
+    assert c["geoLocation"] == {"lat": 46.6, "lon": 12.3, "from": "roster", "of": "crag"}
+    assert c["country"]["text"] == "Italy" and c["county"]["text"] == "Veneto"
+    assert c["approachDifficulty"] is None and c["project"] is None
+    page = got["climbData"]
+    assert texts(page["rock"]) == ["dolomite"] and page["rock"]["values"][0]["as_written"] == "dolomia"
+    assert [p["number"] for p in page["pitchInfo"]] == [1, 2]
+    assert texts(page["pitchInfo"][0]["crux"]) == ["crux"]
+    down = {d["field"]: d for d in page["descent"]}
+    assert down["descent.methods.1"]["values"][0]["numbers"][0]["value"] == 4
+    assert down["descent.rope_length"]["values"][0]["as_written"] == "corde da 60 m"
+    assert [a["field"] for a in page["approach"]] == ["approach.time", "approach.text"]
+    more = {m["field"]: m["label"] for m in got["more"]}
+    assert more == {"protection.belays.1": "Belays", "conditions.aspect.1": "Facing", "sector": "Sector"}
+    src = c["routeName"]["values"][0]["source"]
+    assert src == {"kind": "source", "label": "example.org", "record": NAT, "quote": "Via Prova"}
+    assert got["sources"][0]["label"] == "example.org"
+    assert set(mp.NO_PLACE) <= set(page) and all(page[k] is None for k in mp.NO_PLACE)
+    assert got["empty"]["not_stated"] == []
+    assert "http" not in json.dumps({k: v for k, v in got.items() if k != "empty"})
+
+
+def test_almost_nothing_stated_stays_empty():
+    got = mp.convert(record(fields={"name": cf(val("Nameless"))}))
+    c, page = got["card"], got["climbData"]
+    for k in ("cliff", "grade", "length", "pitches", "approachTime", "geoLocation", "tileImage"):
+        assert c[k] is None, k
+    assert page["rock"] is None and page["intro"] is None and page["descent"] == [] and page["pitchInfo"] == []
+    assert set(got["empty"]["not_stated"]) >= {"cliff", "grade", "length", "pitches", "approachTime",
+                                               "geoLocation", "tileImage", "descent"}
+    assert "routeName" not in got["empty"]["not_stated"]
+
+
+def test_approximate_marks_are_kept():
+    rec = record(fields={"name": cf(val("X")), "length": cf(val(200, original="circa 200 m", approximate=True)),
+                         "descent.methods.1": cf(val("abseil about 25 m", numbers=[
+                             {"what": "each abseil", "value": 25, "unit": "m", "quote": "about 25 m", "approximate": True}]))},
+                 pitches=[{"number": 1, "fields": {"length": cf(val(20, original="unos 20 m", approximate=True))}}])
+    got = mp.convert(rec)
+    assert got["card"]["length"]["values"][0]["approximate"] is True
+    assert got["climbData"]["pitchInfo"][0]["length"]["values"][0]["approximate"] is True
+    assert got["climbData"]["descent"][0]["values"][0]["numbers"][0]["approximate"] is True
+    assert got["card"]["length"]["values"][0]["as_written"] == "circa 200 m"
+
+
+def test_a_project_keeps_its_mark_and_its_guess_is_not_the_grade():
+    rec = record(fields={"name": cf(val("Proj")), "status": cf(val("project", original="progetto")),
+                         "proposed_grade": cf(val(grade("7b?", "french")))})
+    got = mp.convert(rec)
+    assert texts(got["card"]["project"]) == ["project"]
+    assert got["card"]["project"]["values"][0]["as_written"] == "progetto"
+    assert got["card"]["grade"] is None
+    assert texts(got["climbData"]["proposedGrade"]) == ["7b?"]
+    assert any(m["field"] == "proposed_grade" for m in got["more"])
+    assert mp.convert(record(fields={"name": cf(val("Not one"))}))["card"]["project"] is None
+
+
+def test_private_pictures_never_appear():
+    got = mp.convert(FULL)
+    assert [p["picture"] for p in got["climbData"]["pictures"]] == ["research/x/capture/s/p1.jpg"]
+    assert got["card"]["tileImage"]["picture"] == "research/x/capture/s/p1.jpg"
+    assert "p2.jpg" not in json.dumps(got) and "Copyright topo" not in json.dumps(got)
+    # a picture in the attached list with rights that do not allow it is left out too
+    bad = record(fields={"name": cf(val("X"))},
+                 pictures=[{"picture": "research/x/capture/s/p3.jpg", "capture": "c", "rights": None}])
+    assert mp.convert(bad)["climbData"]["pictures"] == [] and mp.convert(bad)["card"]["tileImage"] is None
+
+
+def test_no_grade_conversion():
+    for text, system in (("VI+", "uiaa"), ("E1 5b", "british"), ("5.10a", "yds"), ("V", None), ("6a+", "french")):
+        got = mp.convert(record(fields={"name": cf(val("X")), "grade": cf(val(grade(text, system), original=text))}))
+        g = got["card"]["grade"]["values"][0]
+        assert g["text"] == text and g["grade"]["as_written"] == text and g["grade"]["system"] == system
+        assert got["climbData"]["dataGrade"] is None and got["climbData"]["tradGrade"] is None
+        assert got["climbData"]["techGrade"] is None
+    # printed parts are kept as printed, never filled in
+    g = mp.convert(FULL)["card"]["grade"]["values"][0]["grade"]
+    assert g["parts"] == {"free": [{"value": "VI+", "system": "uiaa"}], "alpine": "TD"}
+
+
+def test_curator_entry_is_named_as_such():
+    v = {"value": "Walk off north", "attribution": {"kind": "curator", "record": None, "evidence": [], "actor": HUMAN}}
+    got = mp.convert(record(fields={"name": cf(val("X")), "descent.text": cf(v, decision="typed")}))
+    s = got["climbData"]["descent"][0]["values"][0]["source"]
+    assert s == {"kind": "curator", "label": "entered by tester", "record": None, "quote": None}

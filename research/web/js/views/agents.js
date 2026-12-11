@@ -5,7 +5,7 @@
 //   #/agents/<queue>         one queue (answers, facts, pages, grades, prose, words)
 //   #/agents/a/<name>        one agent
 import { call } from '../api.js';
-import { h, clear, chip, toast } from '../dom.js';
+import { h, clear, chip, toast, disclosure, about, aboutSec } from '../dom.js';
 import { editable } from './rules.js';
 import { setKeys } from '../app.js';
 import { renderQueue, QUEUE_NAMES } from './agents-queues.js';
@@ -29,18 +29,23 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const pct = x => x == null ? '–' : `${Math.round(x * 100)}%`;
 
 // -- the left nav: overview, the queues, the agents ----------------------------------------
+// one line per item: its name and its count (or its gate); each list can be closed
 function nav(o, here) {
-  const item = (href, t, m, on) => h('li', {}, h('a', { class: 'qi' + (on ? ' on' : ''), href }, h('span', { class: 't' }, t), m ? h('span', { class: 'm' }, m) : null));
+  const item = (href, t, m, on, title) => h('li', {}, h('a', { class: 'qi one' + (on ? ' on' : ''), href, title: title || t }, h('span', { class: 't' }, t), m ? h('span', { class: 'n' }, m) : null));
+  const waiting = o.queues.reduce((a, q) => a + (q.count || 0), 0);
+  const open = o.agents.filter(a => a.gate_open).length;
   return h('aside', { class: 'pane side rules-nav ag-nav' },
     h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'Agents')),
     h('div', { class: 'pane-b' },
       h('ul', { class: 'q', style: { padding: 0 } }, item('#/agents', 'Overview', null, here === 'overview')),
-      h('div', { class: 'eyebrow ag-nav-h' }, 'Waiting for you'),
-      h('ul', { class: 'q', style: { padding: 0 } }, o.queues.map(q => item(q.route, QUEUE_NAMES[q.id], h('span', {}, q.count ? `${q.count} ${q.unit}` : 'nothing waiting'), here === q.id))),
-      h('div', { class: 'eyebrow ag-nav-h' }, 'The agents, by stage'),
-      o.pipeline.filter(s => s.agents.length).map(s => [h('div', { class: 'ag-nav-st' }, s.title),
-        h('ul', { class: 'q', style: { padding: 0 } }, s.agents.map(n => o.agents.find(a => a.agent === n)).map(a => item(`#/agents/a/${encodeURIComponent(a.agent)}`, a.agent,
-          h('span', { class: a.gate_open ? 'ag-open' : 'ag-closed' }, a.gate_open ? 'gate open' : 'gate closed'), here === `a/${a.agent}`)))])));
+      disclosure('agents-nav-queues', h('span', { class: 'eyebrow' }, `Waiting for you · ${waiting}`),
+        h('ul', { class: 'q', style: { padding: 0 } }, o.queues.map(q => item(q.route, QUEUE_NAMES[q.id], String(q.count || 0), here === q.id,
+          `${QUEUE_NAMES[q.id]}: ${q.count ? `${q.count} ${q.unit} waiting` : 'nothing waiting'}`))), { open: true, cls: 'sec-d' }),
+      disclosure('agents-nav-stages', h('span', { class: 'eyebrow' }, `The agents · ${open} of ${o.agents.length} open`),
+        o.pipeline.filter(s => s.agents.length).map(s => [h('div', { class: 'ag-nav-st' }, s.title),
+          h('ul', { class: 'q', style: { padding: 0 } }, s.agents.map(n => o.agents.find(a => a.agent === n)).map(a => item(`#/agents/a/${encodeURIComponent(a.agent)}`, a.agent,
+            h('span', { class: a.gate_open ? 'ag-open' : 'ag-closed' }, a.gate_open ? 'open' : 'closed'), here === `a/${a.agent}`, `${a.agent}: gate ${a.gate_open ? 'open' : 'closed'}`)))]),
+        { open: here.startsWith('a/'), cls: 'sec-d' })));
 }
 
 // -- marks: a small bar per pass mark --------------------------------------------------------
@@ -81,11 +86,9 @@ function strip(s, scrollTo) {
 }
 
 function primer(s) {
-  let open = true;
-  try { open = localStorage.getItem(PRIMER) !== 'closed'; } catch { /* private mode */ }
   const p = (n, title, ...body) => h('div', { class: 'ag-pp', id: `ag-pp-${n}` }, h('h3', {}, `${n}. ${title}`), h('p', {}, ...body));
-  const d = h('details', { class: 'box ag-primer', open },
-    h('summary', {}, 'How this works'),
+  // closed until asked for; the boxes of the strip above open it at their step
+  return disclosure(null, 'How this works', [
     p(1, 'Known answers', 'Before an agent can be trusted, we need pages where the right answer is already settled: a person settled it, or the site\'s own data did (Camptocamp\'s rating fields, for example). These pages and their answers are called ', term('gold'), `. There are ${s.known_answers.pages} pages of gold today.`),
     p(2, 'Two halves', 'The gold is split in two. The ', term('tuning half'), ' is used to improve an agent: Claude reads those pages and the agent\'s mistakes on them, and changes its instructions. The ', term('held-back half'), ' is never read by whoever improves the agent, so it stays a fair test.'),
     p(3, 'The test', 'To test an agent, it reads every page of the held-back half and its answers are compared with the known ones, fact by fact. Scores are counted per ', term('source'), ' and per kind of site, so one site cannot carry an agent that fails on the others.'),
@@ -98,9 +101,8 @@ function primer(s) {
       h('li', {}, 'You ', h('b', {}, 'accept the pass marks'), ' (on the Rules screen) and decide what is good enough.'),
       h('li', {}, 'Claude ', h('b', {}, 'tunes'), ' the agents on the tuning half only and never reads the held-back half.')),
     h('h3', { class: 'ag-yp' }, 'Words used on this screen'),
-    h('dl', { class: 'kv ag-gloss' }, Object.entries(GLOSS).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
-  d.addEventListener('toggle', () => { try { localStorage.setItem(PRIMER, d.open ? 'open' : 'closed'); } catch { /* private mode */ } });
-  return d;
+    h('dl', { class: 'kv ag-gloss' }, Object.entries(GLOSS).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))],
+  { storeKey: PRIMER, cls: 'box ag-primer' });
 }
 
 function waitingRows(o) {
@@ -137,9 +139,9 @@ function rail(o) {
 function stageBlock(s, o) {
   const rows = s.agents.map(n => o.agents.find(a => a.agent === n));
   return h('section', { class: 'ag-stage', id: `ag-st-${s.id}` },
-    h('div', { class: 'ag-stage-h' }, h('h3', {}, s.title),
+    disclosure(`agents-stage-${s.id}`, h('div', { class: 'ag-stage-h' }, h('h3', {}, s.title),
       rows.length ? chip(`${s.open} of ${rows.length} ${rows.length === 1 ? 'gate' : 'gates'} open`, s.open === rows.length ? 's-captured' : s.open ? 's-found' : 's-failed') : chip('no agent', '')),
-    h('p', { class: 'muted ag-about' }, s.about),
+      h('p', { class: 'muted ag-about' }, s.about), { cls: 'ag-stage-d', title: 'What this stage does' }),
     rows.length ? h('div', { class: 'ag-rows' }, rows.map(agentRow)) : null);
 }
 
@@ -149,15 +151,18 @@ function overviewBody(o) {
   center.append(
     h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `${plural(o.waiting, 'card')} waiting for you · ${o.strip.the_gate.open} of ${o.strip.the_gate.agents} gates open`),
       h('h1', {}, 'Agents'),
-      h('p', { class: 'muted ag-sub' }, 'The readers that do the work, how they are tested, and what they need from you.')),
+      about('agents', 'The readers that do the work, how they are tested, and what they need from you.')),
     h('div', { class: 'pane-b' },
       strip(o.strip, scrollTo), primer(o.strip),
-      h('section', { class: 'ag-sec', id: 'ag-waiting' }, h('h2', {}, 'Waiting for you'),
-        h('p', { class: 'muted ag-about' }, 'Each queue holds pages only a person can settle. Labelled pages become ', term('gold'), ', so the agents can be tested on them. The queue that helps the most agents comes first.'),
-        h('div', { class: 'ibl ag-ibl' }, waitingRows(o))),
+      h('section', { class: 'ag-sec', id: 'ag-waiting' }, o.queues.some(q => q.count)
+        ? [h('h2', {}, 'Waiting for you'),
+          aboutSec('agents-waiting', 'Each queue holds pages only a person can settle. Labelled pages become ', term('gold'), ', so the agents can be tested on them. The queue that helps the most agents comes first.'),
+          h('div', { class: 'ibl ag-ibl' }, waitingRows(o))]
+        : disclosure('agents-waiting-empty', [h('h2', {}, 'Waiting for you'), h('span', { class: 'muted' }, '· nothing waiting')],
+          [h('p', { class: 'muted ag-about' }, 'Each queue holds pages only a person can settle. Labelled pages become ', term('gold'), ', so the agents can be tested on them. The queue that helps the most agents comes first.'), waitingRows(o)], { cls: 'sec-d' })),
       h('section', { class: 'ag-sec', id: 'ag-agents' }, h('h2', {}, 'The agents, stage by stage'),
         o.running ? h('p', { class: 'note' }, 'A test of ', h('a', { href: `#/agents/a/${o.running.agent}` }, o.running.agent), ` is running on the ${o.running.half === 'test' ? 'held-back' : 'tuning'} half: ${o.running.calls} agent calls so far, ${o.running.pages} pages.`) : null,
-        h('p', { class: 'muted ag-about' }, 'A research goes through these stages in order. Each stage lists the agents that work in it. Open an agent to see and set everything about it: its model, its pass marks, its test and its gold. One row per agent: what it does, whether its ', term('gate'), ' is open, its latest result on the ', term('held-back half'),
+        aboutSec('agents-stages', 'A research goes through these stages in order. Each stage lists the agents that work in it. Open an agent to see and set everything about it: its model, its pass marks, its test and its gold. One row per agent: what it does, whether its ', term('gate'), ' is open, its latest result on the ', term('held-back half'),
           ' against each ', term('pass mark'), ' (a tick on the bar is the mark; a bar with a solid end is a ', term('no-mistake mark'), ', counted in pages that fail), and what stands in the way, with who can move it.'),
         rail(o), o.pipeline.map(s => stageBlock(s, o)))));
   return center;
@@ -180,12 +185,12 @@ function modelControl(m, redraw) {
 function controls(a, redraw) {
   const c = a.controls, score = Object.fromEntries(a.marks.map(m => [m.mark, m]));
   return h('section', { class: 'ag-sec', id: 'ag-controls' }, h('h2', {}, 'Controls'),
-    h('p', { class: 'muted ag-about' }, 'What you can set for this agent. Every change needs a note saying why, is kept in the history on the Rules screen, and is written into every run started while it is active.'),
+    aboutSec('agent-controls', 'What you can set for this agent. Every change needs a note saying why, is kept in the history on the Rules screen, and is written into every run started while it is active.'),
     h('h3', { class: 'ag-h3' }, 'Model'),
-    h('p', { class: 'muted ag-about' }, 'The model that does the reading. A cheaper model costs less on every page; a changed model closes the gate until the test has been run on it.'),
+    aboutSec('agent-model', 'The model that does the reading. A cheaper model costs less on every page; a changed model closes the gate until the test has been run on it.'),
     modelControl(c.model, redraw),
     h('h3', { class: 'ag-h3' }, 'Pass marks'),
-    h('p', { class: 'muted ag-about' }, 'The share of pages the agent must get right for each kind of fact, written as a number between 0 and 1 (0.9 is 90%). A mark of 1 allows no mistake. After changing a mark, press "Score the stored run again" below: no agent is called.'),
+    aboutSec('agent-passmarks', 'The share of pages the agent must get right for each kind of fact, written as a number between 0 and 1 (0.9 is 90%). A mark of 1 allows no mistake. After changing a mark, press "Score the stored run again" below: no agent is called.'),
     c.marks.length ? h('div', { class: 'ag-tw' }, h('table', { class: 'tbl ag-set' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Kind of fact'), h('th', {}, 'Pass mark now'), h('th', { class: 'num' }, 'In the code'), h('th', { class: 'num' }, 'Latest score'), h('th', {}, ''))),
       h('tbody', {}, c.marks.map(m => { const sc = score[m.mark]; return h('tr', {}, h('td', { class: 'mono' }, m.mark.replace(/_/g, ' ')),
@@ -214,7 +219,7 @@ function testSection(a, redraw, isCurrent) {
     onclick: () => { if (confirm(`Run the ${a.agent} agent on the ${halfWords(half)}? ${t.pages[half]} pages, each one a model call on the subscription. It can take from minutes to an hour.`)) act('training.test_start', { agent: a.agent, half }, 'Test started')(); } },
     half === 'test' ? `Run the test (${t.pages[half] || 0} held-back pages)` : `Run on the tuning half (${t.pages[half] || 0} pages)`);
   return h('section', { class: 'ag-sec', id: 'ag-test' }, h('h2', {}, 'Its test'),
-    h('p', { class: 'muted ag-about' }, 'The test is this agent reading every page of the ', term('held-back half'), ' and being scored against the known answers. Only the test on the held-back half opens the ', term('gate'), '. A run on the ', term('tuning half'), ' is for finding mistakes to fix.'),
+    aboutSec('agent-test', 'The test is this agent reading every page of the ', term('held-back half'), ' and being scored against the known answers. Only the test on the held-back half opens the ', term('gate'), '. A run on the ', term('tuning half'), ' is for finding mistakes to fix.'),
     t.can_run ? h('div', { class: 'row wrap ag-test-btns' }, runBtn('test'), runBtn('dev'),
       h('button', { class: 'btn', disabled: !a.runs.length, title: 'Uses the answers the agent already gave. No agent is called.', onclick: act('training.rescore', { agent: a.agent }, 'Scored again: the gate reads the new report') }, 'Score the stored run again'))
       : h('p', { class: 'note' }, 'This agent has no scorer yet, so there is no test to run. It needs known answers and a scorer first.'),
@@ -238,7 +243,7 @@ function testSection(a, redraw, isCurrent) {
 function goldSection(a, o) {
   const g = a.gold, queues = o.queues.filter(q => a.queues.includes(q.id));
   return h('section', { class: 'ag-sec', id: 'ag-gold' }, h('h2', {}, 'Its gold'),
-    h('p', { class: 'muted ag-about' }, 'The pages with known answers this agent is tuned and tested on, by ', term('source'), '. Counts only: held-back pages are never shown here.'),
+    aboutSec('agent-gold', 'The pages with known answers this agent is tuned and tested on, by ', term('source'), '. Counts only: held-back pages are never shown here.'),
     g.has_gold && g.sites.length ? h('div', { class: 'ag-tw' }, h('table', { class: 'tbl ag-set' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', { class: 'num' }, 'Tuning half'), h('th', { class: 'num' }, 'Held-back half'), h('th', {}, ''))),
       h('tbody', {}, g.sites.map(s => h('tr', {}, h('td', { class: 'mono' }, s.site), h('td', { class: 'num' }, String(s.tuning)), h('td', { class: 'num' }, String(s.held_back)),
@@ -262,7 +267,7 @@ function agentBody(a, o, redraw, isCurrent) {
     h('div', { class: 'pane-h' }, h('a', { class: 'ag-back', href: '#/agents' }, '← Agents'),
       h('div', { class: 'row wrap' }, h('h1', {}, a.agent), gateChip(a), roleChip(a), h('span', { class: 'chip' }, a.model || '?')),
       h('p', { class: 'ag-sub' }, a.does || ''),
-      a.stage ? h('p', { class: 'muted ag-sub' }, 'Stage: ', h('b', {}, a.stage.title), `. ${a.stage.about} `, h('b', {}, a.role.words), '.') : null,
+      a.stage ? about('agent', 'Stage: ', h('b', {}, a.stage.title), `. ${a.stage.about} `, h('b', {}, a.role.words), '.') : null,
       h('nav', { class: 'ag-jump', 'aria-label': 'On this page' }, [['ag-status', 'Status'], ['ag-controls', 'Controls'], ['ag-test', 'Its test'], ['ag-gold', 'Its gold'], ['ag-prompt', 'Its instructions'], ['ag-settings', 'Stage settings']]
         .map(([id, t]) => h('a', { href: `#${id}`, onclick: e => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ block: 'start' }); } }, t)))),
     h('div', { class: 'pane-b' },
@@ -271,7 +276,7 @@ function agentBody(a, o, redraw, isCurrent) {
         a.result?.from_report ? h('p', { class: 'note' }, 'The per-page file of that run is missing, so the scores below come from its report.') : null,
         a.result?.error ? h('p', { class: 'note' }, `Could not score the stored run again: ${a.result.error}`) : null),
       h('section', { class: 'ag-sec' }, h('h2', {}, 'Pass marks'),
-        h('p', { class: 'muted ag-about' }, 'Over all pages of its latest held-back run. A ', term('pass mark'), ' must also be met on every ', term('source'), ' with enough pages, so a bar can reach the tick and still be marked as not met. Totals only: the pages themselves are never shown here.'),
+        aboutSec('agent-marks', 'Over all pages of its latest held-back run. A ', term('pass mark'), ' must also be met on every ', term('source'), ' with enough pages, so a bar can reach the tick and still be marked as not met. Totals only: the pages themselves are never shown here.'),
         h('div', { class: 'ag-marks-big' }, a.marks.length ? a.marks.map(m => markBar(m, true)) : h('p', { class: 'muted' }, 'No pass marks.'))),
       h('section', { class: 'ag-sec' }, h('h2', {}, 'What stands in the way'),
         a.gate_open ? h('p', { class: 'muted' }, 'Nothing: its gate is open.') : inTheWay(a.in_the_way) || h('p', { class: 'muted' }, 'Nothing listed.')),
@@ -281,10 +286,10 @@ function agentBody(a, o, redraw, isCurrent) {
       h('section', { class: 'ag-sec' }, h('h2', {}, 'Last runs'), runs),
       goldSection(a, o),
       h('section', { class: 'ag-sec', id: 'ag-prompt' }, h('h2', {}, 'Its instructions'),
-        a.prompt ? [h('p', { class: 'muted ag-about' }, 'The text the agent is given before every page (its prompt). Claude changes it when tuning, using mistakes on the tuning half only; each change is a code change with its test result. ', h('span', { class: 'mono' }, a.prompt.where)),
+        a.prompt ? [aboutSec('agent-prompt', 'The text the agent is given before every page (its prompt). Claude changes it when tuning, using mistakes on the tuning half only; each change is a code change with its test result. ', h('span', { class: 'mono' }, a.prompt.where)),
           h('details', { class: 'box' }, h('summary', {}, `Read the instructions (${a.prompt.lines} lines)`), h('pre', { class: 'ag-prompt' }, a.prompt.text))] : h('p', { class: 'muted' }, 'No instructions file.')),
       h('section', { class: 'ag-sec', id: 'ag-settings' }, h('h2', {}, 'Settings of its stage'),
-        a.settings.length ? [h('p', { class: 'muted ag-about' }, `Values the ${a.stage?.title || ''} stage works with. They apply to every agent of the stage. The full list is on the `, h('a', { href: '#/rules' }, 'Rules screen'), '.'),
+        a.settings.length ? [aboutSec('agent-settings', `Values the ${a.stage?.title || ''} stage works with. They apply to every agent of the stage. The full list is on the `, h('a', { href: '#/rules' }, 'Rules screen'), '.'),
           h('div', { class: 'ag-tw' }, h('table', { class: 'tbl ag-set' }, h('thead', {}, h('tr', {}, h('th', {}, 'Setting'), h('th', {}, 'Now'), h('th', {}, 'What it means'))),
             h('tbody', {}, a.settings.map(x => h('tr', {}, h('td', { class: 'mono' }, x.name), h('td', {}, editable(x.key, x.value, x.default, x.overridden, redraw)), h('td', {}, x.meaning || h('span', { class: 'muted' }, 'no description in the code')))))))]
           : h('p', { class: 'muted' }, 'This stage has no setting a person can change. All settings are on the ', h('a', { href: '#/rules' }, 'Rules screen'), '.'))));

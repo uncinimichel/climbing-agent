@@ -14,6 +14,7 @@ Actions:
     web.overview   drafts and published routes, for the stage strip
     web.audit      open citation-audit findings, each placed on the draft field it concerns
     web.stage_runs the latest finished starts of the startable stages (from the action log)
+    web.published_map  every drafted or published route with its crag position and its multi-pitch.com view
 
 They only read through the shared store and the other stages' readers; they never
 change a draft, a decision, a lead or a capture.
@@ -23,6 +24,7 @@ from __future__ import annotations
 import base64
 import json
 import posixpath
+import re
 
 from research.core import ids, lineage, store
 from research.core.actions import action
@@ -542,3 +544,112 @@ def stage_runs(actor, research_id, limit=20):
              "actor": e.get("actor")}
             for e in store.read_jsonl(f"{p}/log.jsonl") if e.get("action") in STAGE_AGENTS]
     return {"research_id": research_id, "finished": done[-limit:][::-1]}
+
+
+# -- the Published screen: every drafted or published route, on a map and in a list --------
+
+HASH_SUFFIX = re.compile(r"-[0-9a-f]{6}$")
+
+
+def _roster_points(research_id: str) -> dict:
+    """crag slug -> the roster's point for that crag. Matched on the crag id, or on the slug of
+    one of its names, exactly. Never a guess: a crag with no such match has no position."""
+    k = f"{ids.research_prefix(research_id)}/roster.json"
+    if not store.exists(k):
+        return {}
+    out = {}
+    for c in store.read_json(k).get("crags") or []:
+        if c.get("lat") is None or c.get("lon") is None:
+            continue
+        pt = {"lat": c["lat"], "lon": c["lon"], "from": "roster", "roster_crag": c.get("id"), "roster_name": c.get("name")}
+        for s in [c.get("id"), *(ids.slug(n) for n in [c.get("name"), *(c.get("other_names") or [])] if n)]:
+            if s:
+                out.setdefault(s, pt)
+    return out
+
+
+def _first_text(f) -> str | None:
+    return ((f or {}).get("values") or [{}])[0].get("text")
+
+
+def _one_letter_apart(a: str, b: str) -> bool:
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    s, t = (a, b) if len(a) < len(b) else (b, a)
+    return any(t[:i] + t[i + 1:] == s for i in range(len(t)))
+
+
+@action("web.published_map", stage="web",
+        summary="Every route of a research with a draft or a published record: crag, the crag's roster position "
+                "if it has one, published or not (and version), and for published ones the multi-pitch.com "
+                "export view of the curated record (read only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"], "properties": _RID})
+def published_map(actor, research_id):
+    from research.export import multipitch
+    from research.stages import normalise, publish
+    if not store.exists(f"{ids.research_prefix(research_id)}/brief.json"):
+        raise LookupError(f"no research {research_id!r}")
+    country, region, _ = research_id.split("/")
+    points = _roster_points(research_id)
+    rows = {}
+    for k in normalise.draft_keys(research_id):
+        d = store.read_json(k)
+        crag, route = _draft_parts(k)
+        rows[(crag, route)] = {"crag": crag, "route": route, "name": d.get("route"), "crag_name": d.get("crag"),
+                               "has_draft": True, "draft_key": k}
+    base = f"record/{country}/{region}/"
+    for k in store.list_keys(base):
+        parts = k[len(base):].split("/")
+        if len(parts) != 2 or not k.endswith(".json") or k.endswith(lineage.SIDECAR):
+            continue
+        rec = store.read_json(k)
+        if not isinstance(rec, dict) or rec.get("research_id") != research_id:
+            continue
+        crag, route = parts[0], parts[1][:-5]
+        rows.setdefault((crag, route), {"crag": crag, "route": route, "name": None, "crag_name": None,
+                                        "has_draft": False, "draft_key": None})["record"] = (k, rec)
+    out = []
+    for (crag, route), r in sorted(rows.items()):
+        pos = points.get(crag)
+        k, rec = r.pop("record", (publish.record_key(research_id, crag, route), None))
+        row = {**r, "position": pos, "published": None, "climb": None,
+               "grade": None, "grade_system": None, "length_m": None, "length_approximate": False, "project": False}
+        if rec is not None:
+            climb = multipitch.convert(rec, crag_position=pos)
+            card = climb["card"]
+            g = (card["grade"] or {}).get("values") or [{}]
+            ln = (card["length"] or {}).get("values") or [{}]
+            row.update(published={"key": k, "version": rec.get("version"), "published_at": rec.get("published_at"),
+                                  "published_by": (rec.get("published_by") or {}).get("name")},
+                       climb=climb, name=_first_text(card["routeName"]) or row["name"],
+                       crag_name=_first_text(card["cliff"]) or row["crag_name"],
+                       grade=g[0].get("text"), grade_system=(g[0].get("grade") or {}).get("system"),
+                       length_m=ln[0].get("value"), length_approximate=bool(ln[0].get("approximate")),
+                       project=card["project"] is not None)
+        flags = []
+        if crag == "unknown-crag":
+            flags.append("crag not known")
+        if HASH_SUFFIX.search(route):
+            flags.append("slug has a hash suffix")
+        if not pos:
+            flags.append("no position")
+        row["flags"] = flags
+        out.append(row)
+    # two published routes with the same crag and name: shown as they are, flagged
+    seen = {}
+    for row in out:
+        if row["published"] and row["name"]:
+            seen.setdefault((row["crag"], row["name"].strip().lower()), []).append(row)
+    for group in seen.values():
+        if len(group) > 1:
+            for row in group:
+                row["possible_duplicate_of"] = [x["route"] for x in group if x is not row]
+                row["flags"].append("possible duplicate")
+    crags = sorted({r["crag"] for r in out})
+    similar = [[a, b] for i, a in enumerate(crags) for b in crags[i + 1:]
+               if _one_letter_apart(a, b) or a.startswith(b + "-") or b.startswith(a + "-")]
+    return {"research_id": research_id, "routes": out, "similar_crags": similar,
+            "counts": {"routes": len(out), "published": sum(1 for r in out if r["published"]),
+                       "with_position": sum(1 for r in out if r["position"])}}

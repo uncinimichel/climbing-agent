@@ -160,6 +160,36 @@ export function confirmDlg(title, body, okLabel = 'OK', { ready = null, wide = f
   return new Promise(res => dlg.addEventListener('close', () => { b.oninput = b.onchange = null; ok.disabled = false; res(dlg.returnValue === 'ok'); }, { once: true }));
 }
 
+// A disclosure: a header line you click (or focus and press Enter or Space) to open or close
+// a body. It is a real <details>, so it is keyboard reachable and read out as expandable.
+// With a key, the open or closed state is kept per key in this browser. `head` is the
+// header line (nodes or text); `body` is the content (nodes, text, or a function called the
+// first time it opens). Options: open (the default when nothing is stored), cls, title,
+// storeKey (a full localStorage key, for states kept under an older name).
+const DISC = 'rd-open:';
+export function disclosure(key, head, body, { open = false, cls = '', title = null, storeKey = null } = {}) {
+  const sk = storeKey || (key ? DISC + key : null);
+  let isOpen = open;
+  if (sk) { try { const v = localStorage.getItem(sk); if (v === 'open') isOpen = true; else if (v === 'closed') isOpen = false; } catch { /* private mode */ } }
+  const inner = h('div', { class: 'disc-b' });
+  let filled = false;
+  const fill = () => { if (filled) return; filled = true; append(inner, [typeof body === 'function' ? body() : body]); };
+  const d = h('details', { class: ('disc ' + cls).trim(), open: isOpen }, h('summary', { class: 'disc-h', title }, head), inner);
+  if (isOpen) fill();
+  d.addEventListener('toggle', () => {
+    if (d.open) fill();
+    if (sk) { try { localStorage.setItem(sk, d.open ? 'open' : 'closed'); } catch { /* private mode */ } }
+  });
+  return d;
+}
+// the explanation of a screen or a section, closed until asked for
+export function about(key, ...body) {
+  return disclosure('about:' + key, 'About this screen', h('div', { class: 'about-t' }, body), { cls: 'about' });
+}
+export function aboutSec(key, ...body) {
+  return disclosure('about:' + key, 'What this means', h('div', { class: 'about-t' }, body), { cls: 'about' });
+}
+
 export function kbd(k) { return h('span', { class: 'k' }, k); }
 export function chip(text, cls = '') { return h('span', { class: 'chip ' + cls }, text); }
 export const NEEDS_BROWSER_HELP = 'This page is drawn by script: the saved HTML does not hold its content, so its cleaned text is not trusted and Extract does not read it. A later deployment can fetch it with a headless browser.';
