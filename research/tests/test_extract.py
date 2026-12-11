@@ -838,3 +838,19 @@ def test_ropes_needed_are_read_by_code_from_the_records_own_sentences():
     assert r["tag"] == {"value": "2 half ropes of 50 m", "by": "keyword", "keyword": "2 mezze corde"}
     assert r["evidence"] == [{"capture": "cap", "quote": "2 mezze corde da 50 m"}]
     assert extract.ropes_needed({"capture": "cap", "gear": f("Rope: 60 m. Ten quickdraws."), "descent": None}) == []
+
+
+def test_a_usage_limit_stops_the_run_and_leaves_the_pages_waiting(monkeypatch):
+    """The usage limit is not a fault of a page: the run stops, nothing is marked failed,
+    and the next run reads the same pages (found on the Altea end-to-end run, 2026-12-11)."""
+    from research.core import agents
+    add_capture("ex", "https://example.invalid/a", PAGE)
+    add_capture("ex", "https://example.invalid/b", PAGE)
+
+    def limited(prompt, model, tools):
+        raise agents.UsageLimitError("usage limit: resets 12:50pm")
+    monkeypatch.setattr(extract, "CALL", limited)
+    r = actions.dispatch("extract.run", HUMAN, research_id=RID, leftovers=False)
+    assert r["stopped"].startswith("usage limit") and r["pages"] == 0 and r["failed"] == []
+    monkeypatch.setattr(extract, "CALL", as_topics(fake(reply([sogni()]))))
+    assert actions.dispatch("extract.run", HUMAN, research_id=RID, leftovers=False)["pages"] == 2

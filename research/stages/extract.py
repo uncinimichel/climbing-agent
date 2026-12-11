@@ -1059,6 +1059,11 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
         try:
             inp = page_input(research_id, e, entries)
             got = topic_agents.process(inp, source=e["source"], call=CALL, topics=tuple(readers))
+        except agents.UsageLimitError as err:
+            # not a fault of the page: stop here, the page stays waiting (found 2026-12-11:
+            # the run went on and marked every remaining page as failed)
+            result["stopped"] = f"usage limit: {str(err)[:200]}"
+            break
         except (agents.AgentError, SchemaError) as err:
             result["failed"].append({"capture_id": e["capture_id"], "error": str(err)[:300]})
             continue
@@ -1083,6 +1088,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
             except (agents.AgentError, SchemaError) as err:
                 left = []
                 result["failed"].append({"capture_id": e["capture_id"], "error": f"leftovers: {str(err)[:200]}"})
+                if isinstance(err, agents.UsageLimitError):     # this page's records are kept; no further page is started
+                    result["stopped"] = f"usage limit: {str(err)[:200]}"
             for x in left:
                 store.append_jsonl(f"{p}/extract/_leftovers.jsonl",
                                    {**x, "quote": ws(x["quote"]), "capture": e["raw_key"], "source": e["source"],
@@ -1110,6 +1117,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
         result["repairs"] += got["repairs"]
         result["descent_rejected"] += [{"capture_id": e["capture_id"], **d} for d in got["descent_rejected"]]
         result["leftovers"] += left_n
+        if result.get("stopped"):
+            break
     return result
 
 
