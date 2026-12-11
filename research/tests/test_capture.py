@@ -264,6 +264,16 @@ def test_run_stops_at_fetch_cap_and_resumes(site):
     assert site.page_requests().count("https://climb.example/crag/alpha") == 1   # resumed, not refetched
 
 
+def test_run_with_only_each_leads_own_page_stops_cleanly_at_the_fetch_cap(site):
+    """site_pages=1 (the lead's own page and its pictures): a spent fetch limit used to
+    crash the run instead of stopping it (found on the Altea end-to-end run, 2026-12-11)."""
+    write_leads(RID, [lead(1, "https://climb.example/crag/alpha"), lead(2, "https://climb.example/crags")])
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=1, site_pages=1)
+    assert "cap" in r["stopped"] and r["pending"] >= 1
+    r = actions.dispatch("capture.run", AGENT, research_id=RID, max_fetches=20, site_pages=1)
+    assert r["stopped"] == "queue empty" and r["fetched_leads"] == 2
+
+
 def test_pictures_in_a_page_wide_wrapper_named_like_navigation_are_kept():
     """climber.co.uk wraps the whole page in div.nav_wrapper: its article pictures, topo included, were all dropped."""
     body = "<p>" + "A long article about the route, pitch by pitch. " * 40 + "</p>"

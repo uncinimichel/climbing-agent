@@ -1551,7 +1551,12 @@ def crawl_site(ctx: Ctx, lead: dict, stats: dict, opts: dict) -> dict:
     doc = site_crawls(rid)
     done = (doc["sites"].get(domain) or {}).get("state") == "done"
     if opts["site_pages"] <= 1 or done or lead.get("kind") == "database" or domain in scraper_domains(rid):
-        got = cap(url, True)   # this page (and its pictures) only
+        try:
+            got = cap(url, True)   # this page (and its pictures) only
+        except fetchmod.FetchCapReached as e:
+            # the run's fetch limit was spent on this page or one of its pictures: stop the run
+            # cleanly; the job stays pending and the next run picks it up (found 2026-12-11)
+            return {"pages": [], "content": [], "failed": [], "complete": False, "stopped": str(e), "crawled": False}
         m = got["manifest"]
         return {"pages": [m], "content": [m] if m["status"] == "ok" else [], "failed": [] if m["status"] == "ok" else [m],
                 "complete": True, "stopped": None, "crawled": False}
