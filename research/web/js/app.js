@@ -219,7 +219,15 @@ function stageStates() {
   return out;
 }
 
-const SCREEN_STAGE = { home: null, leads: 'survey', roster: 'capture', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', published: 'publish', new: 'brief' };
+// Stages that share a screen (Roster, Capture and Extract; Normalise and Review) carry the
+// stage in the address (?stage=capture), so the strip marks the one that was clicked.
+const SHARED = id => { const st = STAGES.find(x => x.id === id); return !!st && STAGES.filter(x => x.screen === st.screen).length > 1; };
+export const stageHref = (rid, st) => href(rid, st.screen) + (SHARED(st.id) ? `?stage=${st.id}` : '');
+export function stageOf(view, query) {
+  const st = STAGES.find(x => x.id === query?.stage);
+  return st && st.screen === view ? st.id : SCREEN_STAGE[view];
+}
+const SCREEN_STAGE = { home: 'brief', leads: 'survey', roster: 'roster', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', published: 'publish', new: 'brief' };
 
 export function renderTop(view) {
   const box = $('#rid-box');
@@ -234,11 +242,13 @@ export function renderTop(view) {
   const nav = clear($('#stages'));
   if (!state.rid) return;
   const ss = stageStates();
+  const cur = stageOf(view, current.view === view ? current.query : null);
   for (const st of STAGES) {
     const s = ss[st.id];
     const label = { waiting: 'waiting', running: 'running', needs: 'needs you', done: 'done' }[s.cls];
     nav.append(h('a', {
-      class: `stg ${s.cls}${SCREEN_STAGE[view] === st.id ? ' cur' : ''}`, href: href(state.rid, st.screen),
+      class: `stg ${s.cls}${cur === st.id ? ' cur' : ''}`, href: stageHref(state.rid, st),
+      'aria-current': cur === st.id ? 'step' : null,
       title: `${st.label}: ${label} · ${s.txt}`, style: { textDecoration: 'none' },
     }, h('div', { class: 'bar' }, h('i')), h('span', { class: 'lbl' }, st.label), h('span', { class: 'st' }, s.txt)));
   }
@@ -262,7 +272,9 @@ export function rail(activeKind) {
   const here = i => i.scope !== 'all researches';
   const items = [...(state.inbox?.waiting_for_human || [])].sort((a, b) => here(b) - here(a) || b.count - a.count);
   const total = items.reduce((a, i) => a + i.count, 0);
-  const stages = RAIL_STAGES[current.view];
+  let stages = RAIL_STAGES[current.view];
+  // on the screen Roster, Capture and Extract share, the rail follows the stage that was clicked
+  if (current.view === 'roster' && stages.includes(current.query?.stage)) stages = [current.query.stage];
   const mine = i => !stages || stages.includes(i.stage) || i.kind === activeKind;
   const shown = items.filter(mine);
   const others = items.filter(i => !mine(i)).sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);

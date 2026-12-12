@@ -102,3 +102,6 @@ body{line-height:1.5}
 .ibl .ib-stage:first-child{margin-top:0}
 /* counts read before a change the person just made: dimmed until read again */
 .shell-updating #stages .st,.shell-updating .rail[data-shell-rail] .q .n{opacity:.4;transition:opacity .2s}
+
+/* the part of a shared screen that belongs to the stage clicked in the strip */
+.part-on{outline:2px solid var(--pub,#1E8A4C);outline-offset:6px;border-radius:6px}

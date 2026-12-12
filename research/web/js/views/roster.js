@@ -7,7 +7,8 @@ import { makeMap, cragIcon } from '../map.js';
 import { startStage, startButton, backendCosts } from '../runs.js';
 import { go, href } from '../app.js';
 
-export async function render({ rid, main }) {
+export async function render({ rid, main, query }) {
+  const part = ['capture', 'extract'].includes(query?.stage) ? query.stage : 'roster';
   let [roster, plan, cstat] = await Promise.all([
     call('roster.get', { research_id: rid }).then(r => r.roster).catch(() => null),
     call('capture.plan', { research_id: rid }),
@@ -136,7 +137,7 @@ export async function render({ rid, main }) {
       toast(`${ticked ? 'Ticked' : 'Unticked'}: ${r.name}`);
       [roster, plan] = await Promise.all([call('roster.get', { research_id: rid }).then(x => x.roster), call('capture.plan', { research_id: rid })]);
       await refresh();
-      drawSide();
+      drawSide(); showPart();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -162,6 +163,7 @@ export async function render({ rid, main }) {
         kinds.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Job'), st.map(s => h('th', { class: 'num' }, s)))),
           h('tbody', {}, kinds.map(k => h('tr', {}, h('td', {}, k), st.map(s => h('td', { class: 'num' }, String(jobs[k][s] ?? 0)))))))
           : h('p', { class: 'muted' }, 'No jobs queued.'),
+        extractBox(),
         capDisc(h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
           h('tbody', {}, Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0)).map(([s, v]) => h('tr', {},
             h('td', {}, s, v.needs_browser ? [' ', browserChip(`${v.needs_browser} of ${v.ok ?? 0} pages from this source`)] : null),
@@ -170,6 +172,24 @@ export async function render({ rid, main }) {
           h('p', { class: 'note' }, 'Kept, but not extracted: their saved HTML is drawn by script. Nothing else waits on them.'),
           h('ul', { class: 'nb-list' }, cstat.needs_browser.map(b => h('li', {}, browserChip(b.reason), ' ', ext(b.url, short(b.url, 70)),
             h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))], { cls: 'sec-d side-sec' }) : null));
+  }
+
+  // Extract has no screen of its own: what it has read, what still waits, and its button
+  function extractBox() {
+    const ex = state.status?.stages?.extract, waiting = state.inbox?.activity?.pages_waiting_for_extraction?.count || 0;
+    return h('div', { class: 'part-extract' },
+      h('h2', { style: { margin: '18px 0 6px' } }, 'Extract'),
+      h('p', { class: 'note' }, ex?.files ? `${ex.files} files extracted.` : 'Nothing extracted yet.', waiting ? ` ${waiting} captured pages wait.` : ''),
+      startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster') + '?stage=extract')));
+  }
+
+  // the stage clicked in the strip: mark its part of this screen and bring it into view
+  function showPart() {
+    main.querySelectorAll('.part-on').forEach(e => e.classList.remove('part-on'));
+    const el = part === 'roster' ? null : part === 'capture' ? side.querySelector('.pane-b > .box') : side.querySelector('.part-extract');
+    if (!el) return;
+    el.classList.add('part-on');
+    el.scrollIntoView({ block: 'nearest' });
   }
 
   // the captures of each source: a reference table, folded to one line with its totals
@@ -184,11 +204,11 @@ export async function render({ rid, main }) {
   async function runCapture() {
     await startStage(rid, 'capture.run', { onDone: async () => {
       [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
-      await refresh(); drawSide();
+      await refresh(); drawSide(); showPart();
     } });
   }
 
-  drawCenter(); drawSide();
+  drawCenter(); drawSide(); showPart();
   const ids = () => roster ? roster.crags.map(c => c.id) : [];
   setKeys([
     [['j', 'k'], 'crag', e => { const a = ids(); const i = a.indexOf(selCrag); focusCrag(a[Math.max(0, Math.min(a.length - 1, i + (e.key === 'j' ? 1 : -1)))]); }],

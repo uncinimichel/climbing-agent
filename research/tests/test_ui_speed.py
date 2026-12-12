@@ -206,3 +206,32 @@ def test_a_stage_screen_lists_its_own_decisions_and_the_rest_on_a_click(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_the_strip_marks_the_stage_that_was_clicked(env):
+    """Roster, Capture and Extract share a screen, and so do Normalise and Review: a click on
+    any stage must mark that stage, and on the shared roster screen show its part."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, "published"))            # a click on the stage already open draws nothing
+        labels = b.page.locator("#stages a.stg .lbl").all_text_contents()
+        assert labels == ["Brief", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
+        for label in labels:
+            row = b.step(rid, {"name": label, "strip": label})
+            assert not row["error"], row
+            cur = b.page.locator("#stages a.stg.cur .lbl").all_text_contents()
+            assert cur == [label], f"clicked {label}, the strip marks {cur}"
+            marked = b.page.locator(".part-on").count()
+            if label == "Capture":
+                assert b.page.locator(".part-on", has_text="name searches waiting").count() == 1
+            elif label == "Extract":
+                assert b.page.locator(".part-on.part-extract").count() == 1
+            else:
+                assert marked == 0
+        # the old address without a stage still opens the screen, marked as Roster
+        b.open(perf._href(rid, "roster"))
+        assert b.page.locator("#stages a.stg.cur .lbl").all_text_contents() == ["Roster"]
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
