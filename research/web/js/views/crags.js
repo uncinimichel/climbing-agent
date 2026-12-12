@@ -42,11 +42,15 @@ export async function render({ rid, main, query }) {
   async function act(name, params, msg) {
     if (busy) return;
     busy = true; f.setBusy(true);
+    const at = shown().findIndex(i => i.id === sel);
     try {
       await call(name, { research_id: rid, ...params });
       toast(msg);
       q = await call('review.crag_questions', { research_id: rid });
       await refresh();
+      // keep his place: the answered one left the list, so the one that came after it is now at its index
+      const list = shown();
+      if (!list.some(i => i.id === sel)) { sel = (list[Math.min(Math.max(at, 0), list.length - 1)] || {}).id || null; sync(); }
     } catch (e) { toast(e.message, true); }
     busy = false; draw();
   }
@@ -117,16 +121,20 @@ export async function render({ rid, main, query }) {
       f.setActions([
         { label: 'Place it at this crag', key: 'a', hint: 'place', tone: 'primary',
           fn: () => (pickEl.value ? act('review.place_crag', { crag: d.crag, route: d.route, choice: 'picked', to_crag: pickEl.value, ...note() }, `Placed under ${pickEl.value}`) : (toast('Pick a crag first', true), pickEl.focus())) },
-        { label: 'Crag not known', key: 'x', hint: 'not known', fn: () => act('review.place_crag', { crag: d.crag, route: d.route, choice: 'not_known', note: noteEl.value.trim() }, 'Recorded: crag not known') },
+        { label: 'Crag not known', key: 'x', hint: 'not known',
+          fn: () => (noteEl.value.trim() ? act('review.place_crag', { crag: d.crag, route: d.route, choice: 'not_known', note: noteEl.value.trim() }, 'Recorded: crag not known')
+            : (toast('Crag not known needs a note: write what you checked.', true), noteEl.focus())) },
       ], h('div', { class: 'fr-act-form' }, pickEl, noteEl));
       return;
     }
     const [a, b] = i.t.crags;
     const names = [...new Set([...i.t.names[a], ...i.t.names[b]])].sort();
-    pickEl = h('select', { class: 'inp', 'aria-label': 'Name to publish under' }, names.map(n => h('option', { value: n }, n)));
+    // nothing is preselected: joining two crags under a name is his choice of name too
+    pickEl = h('select', { class: 'inp', 'aria-label': 'Name to publish under' }, h('option', { value: '' }, 'Pick the name to publish under…'), names.map(n => h('option', { value: n }, n)));
     noteEl = h('input', { class: 'inp', placeholder: 'Note (optional)', 'aria-label': 'Note' });
     f.setActions([
-      { label: 'Same crag', key: 'a', hint: 'same crag', tone: 'primary', fn: () => act('review.same_crag', { crags: [a, b], answer: 'same', main: pickEl.value, ...note() }, `One crag: ${pickEl.value}`) },
+      { label: 'Same crag', key: 'a', hint: 'same crag', tone: 'primary', fn: () => (pickEl.value ? act('review.same_crag', { crags: [a, b], answer: 'same', main: pickEl.value, ...note() }, `One crag: ${pickEl.value}`)
+          : (toast('Pick the name to publish under first', true), pickEl.focus())) },
       { label: 'Two different crags', key: 'x', hint: 'two crags', fn: () => act('review.same_crag', { crags: [a, b], answer: 'different', ...note() }, 'Recorded: two crags') },
     ], h('div', { class: 'fr-act-form' }, h('span', { class: 'muted' }, 'If one crag, publish under'), pickEl, noteEl));
   }
@@ -137,15 +145,18 @@ export async function render({ rid, main, query }) {
     if (!kind || !KINDS.includes(kind)) kind = ['place', 'twins', 'same'].find(k => all[k].length) || 'place';
     const list = all[kind];
     if (!list.some(i => i.id === sel)) sel = list[0]?.id || null;
-    const waiting = all.place.length + all.twins.length + all.same.length;
+    const waiting = all.place.length + all.twins.length + (sameItem()?.count ?? all.same.length);
     f.setCount({ text: waiting ? `${waiting} waiting` : 'nothing waiting' });
     f.setAsk(ASK[kind]);
     f.setTags([{ id: 'place', label: 'Routes with no crag', n: all.place.length }, { id: 'twins', label: 'Crags with twin names', n: all.twins.length },
-      { id: 'same', label: 'Same name as a published route', n: all.same.length }, { id: 'notknown', label: 'Marked crag not known', n: all.notknown.length }],
+      { id: 'same', label: 'Same name as a published route', n: sameItem()?.count ?? all.same.length }, { id: 'notknown', label: 'Marked crag not known', n: all.notknown.length }],
     kind, id => { kind = id || 'place'; sel = null; sync(); draw(); });
     clear(f.work);
     f.work.append(...list.map(row));
     if (!list.length) f.work.append(h('div', { class: 'empty' }, h('b', {}, 'None waiting.'), 'Pick another kind above.'));
+    // the inbox lists only the first few of a long kind
+    const sameN = sameItem()?.count || 0;
+    if (kind === 'same' && sameN > list.length) f.work.append(h('p', { class: 'muted fr-list-foot' }, `Showing the first ${list.length} of ${sameN}.`));
     f.work.append(h('div', { class: 'fr-list-foot' },
       about('crags', h('p', {}, 'The app never picks a crag and never joins two crags by itself. You do, and publishing waits until you have.'))));
     drawPicked();
