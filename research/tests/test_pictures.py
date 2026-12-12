@@ -211,19 +211,28 @@ def test_topo_only_when_stated():
         assert mp.convert(record(pics[:2]), picture_info={pics[1]["picture"]: {"label": lab}})["climbData"]["topo"] is None
 
 
-def test_private_pictures_stay_out_of_the_website_shape():
+def test_pictures_without_held_rights_fill_their_places_with_a_tag():
     closed = [ref(7, "copyrighted", "pictures", "topo"), ref(8, None, "p1:pictures")]
     got = mp.convert(record([ref(1, "own", "pictures")], closed))
-    site = json.dumps({k: got[k] for k in ("card", "climbData", "more", "sources", "empty")})
-    assert "7.jpg" not in site and "8.jpg" not in site
-    assert [p["picture"][-5:] for p in got["private"]["pictures"]] == ["7.jpg", "8.jpg"]
-    assert all(p["private"] for p in got["private"]["pictures"])
-    assert got["private"]["note"] == "Kept private. Rights not held. Not for the website."
-    assert got["private"]["tile"] is None                               # a publishable tile exists
+    d = got["climbData"]
+    assert "private" not in got
+    assert [p["picture"][-5:] for p in d["pictures"]] == ["1.jpg", "7.jpg", "8.jpg"]     # nothing dropped
+    assert got["card"]["tileImage"]["picture"].endswith("1.jpg")
+    assert d["topo"]["picture"].endswith("7.jpg") and d["topo"]["free"] is False        # its caption says topo
+    assert d["topo"]["tag"] == "© sitea · copyrighted"
+    assert [p["picture"][-5:] for p in d["pitchInfo"][0]["pictures"]] == ["8.jpg"]
+    assert d["pitchInfo"][0]["pictures"][0]["tag"] == "sitea · rights not recorded"
+    assert [p["free"] for p in d["pictures"]] == [True, False, False]
     only = mp.convert(record([], closed))
-    assert only["card"]["tileImage"] is None and only["climbData"]["topo"] is None
-    assert only["private"]["tile"]["picture"].endswith("7.jpg") and only["private"]["tile"]["private"]
-    assert only["private"]["pictures"][0]["topo"] and only["private"]["pictures"][1]["pitch"] == 1
+    assert only["card"]["tileImage"]["picture"].endswith("7.jpg") and only["card"]["tileImage"]["free"] is False
+    assert only["climbData"]["topo"]["picture"].endswith("7.jpg")
+
+
+def test_order_in_a_place_keeps_the_record_order():
+    # a copyrighted picture listed first stays first: freeness only breaks ties between the lists
+    got = mp.convert(record([ref(2, "copyrighted", "pictures"), ref(3, "own", "pictures")]))
+    assert [p["picture"][-5:] for p in got["climbData"]["pictures"]] == ["2.jpg", "3.jpg"]
+    assert got["card"]["tileImage"]["picture"].endswith("2.jpg")
 
 
 def test_published_map_reads_labels_and_site_names():

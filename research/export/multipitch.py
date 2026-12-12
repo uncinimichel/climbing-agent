@@ -6,8 +6,9 @@ An export view only: the stored record is never changed. Safety rules, not style
 - grades keep their own system, exactly as recorded (no converted grade, no grade ladder);
 - descent, abseils, ropes, approach time and protection are the record's own words;
 - a value marked approximate keeps the mark; a project keeps its mark;
-- only pictures the record lists as publishable fill the website shape; private evidence
-  sits apart under `private`, for the local app, marked as such;
+- every picture of the record (both its lists) fills its multi-pitch.com place, each with
+  its rights, its credit (source site and any credit its caption states) and a `free` flag,
+  so the website can later choose what to show;
 - a picture is a topo only when its picture agent label, caption or alt text says so;
 - every value carries where it came from (site name and quote), never a link.
 """
@@ -170,7 +171,12 @@ def _family(field: str) -> tuple[str, str]:
 
 TOPO_KINDS = ("topo_line", "topo_diagram")      # the picture agent's kinds that are a topo
 TOPO_WORDS = re.compile(r"\btop[oó]s?\b|\bcroquis\b|\btopogra(?:f|ph)\w*", re.I)
-PRIVATE_NOTE = "Kept private. Rights not held. Not for the website."
+RIGHTS_WORDS = {"own": "own", "open_licence": "open licence", "permission_held": "permission held",
+                "copyrighted": "copyrighted"}
+# credit words a caption states itself, kept exactly as written; nothing else counts
+CREDIT_WORDS = re.compile(
+    r"(?:©|\(c\)|\bcopyright\s*(?::|©|by\b|(?=\d{4}))|\b(?:photo|foto|picture|image|imagen|immagine|credits?|cr[eé]ditos?|autor|author)"
+    r"(?:\s*:|\s+(?:by|por)\b)|\b(?:courtesy|cortes[ií]a)(?:\s+(?:of|de))?\b)\s*(?:[^.;|\n—–]|\.(?=\S)|(?<=\b[A-Z])\.){1,80}", re.I)
 
 
 def picture_place(target: str | None) -> tuple[str, int | None]:
@@ -200,31 +206,41 @@ def _site_of(capture: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def stated_credit(caption: str | None) -> str | None:
+    """The caption's own credit words (for example "Foto: A. Name"), or None. Never guessed."""
+    m = CREDIT_WORDS.search(caption or "") if isinstance(caption, str) else None
+    return m.group(0).strip(" ,:-") if m else None
+
+
+def picture_tag(rights: str | None, site: str | None, stated: str | None) -> str:
+    """The short tag every picture carries on screen: credit, then rights as recorded."""
+    words = RIGHTS_WORDS.get(rights) or (str(rights).replace("_", " ") if rights else "rights not recorded")
+    who = " · ".join(x for x in (site or "site not recorded", stated) if x)
+    return f"{'© ' if rights == 'copyrighted' else ''}{who} · {words}"
+
+
 def _picture(p: dict, info: dict) -> dict:
     i = info.get(p.get("picture")) or {}
     label = i.get("label") if isinstance(i.get("label"), dict) and not i["label"].get("error") else None
     place, pitch = picture_place(p.get("target"))
     why = topo_statement(p.get("caption"), i.get("alt"), label)
+    site = i.get("site") or _site_of(p.get("capture"))
+    stated = stated_credit(p.get("caption"))
     return {"picture": p.get("picture"), "capture": p.get("capture"), "caption": p.get("caption"),
-            "rights": p.get("rights"), "target": p.get("target"), "place": place, "pitch": pitch,
-            "site": i.get("site") or _site_of(p.get("capture")),
+            "rights": p.get("rights"), "free": p.get("rights") in FREE_RIGHTS,
+            "credit": {"site": site, "stated": stated}, "tag": picture_tag(p.get("rights"), site, stated),
+            "target": p.get("target"), "place": place, "pitch": pitch, "site": site,
             "label": (label or {}).get("kind"), "topo": why is not None, "topo_by": why}
 
 
 def pictures(rec: dict, info: dict | None = None) -> list[dict]:
-    """Pictures the record lists as publishable, each with its place. Private evidence is never read."""
-    return [_picture(p, info or {}) for p in rec.get("pictures") or []
-            if isinstance(p, dict) and p.get("rights") in FREE_RIGHTS]
-
-
-def private_pictures(rec: dict, info: dict | None = None) -> list[dict]:
-    """Pictures whose rights are not held (private evidence, and any listed picture without
-    free rights). For the local app only: never part of the website shape."""
-    out = [_picture(p, info or {}) for p in rec.get("private_evidence") or [] if isinstance(p, dict)]
-    out += [_picture(p, info or {}) for p in rec.get("pictures") or []
-            if isinstance(p, dict) and p.get("rights") not in FREE_RIGHTS]
-    for p in out:
-        p["private"] = True
+    """Every picture of the record, each with its place, rights and credit: the attached list
+    first, then the private evidence, each in its own order (the only tie break)."""
+    out, seen = [], set()
+    for p in [*(rec.get("pictures") or []), *(rec.get("private_evidence") or [])]:
+        if isinstance(p, dict) and (p.get("picture"), p.get("target")) not in seen:
+            seen.add((p.get("picture"), p.get("target")))
+            out.append(_picture(p, info or {}))
     return out
 
 
@@ -251,13 +267,12 @@ def convert(rec: dict, *, crag_position: dict | None = None, picture_info: dict 
     It is the crag's point, not the start of the route, and it is never worked out here.
     picture_info: {picture key: {"label", "alt", "site"}} from the captures, when known. A
     picture fills the topo place only when its label, caption or alt text says it is a topo.
-    Pictures whose rights are not held go under `private`, outside the website shape."""
+    Every picture fills its place whatever its rights, tagged with rights, credit and `free`."""
     fields = rec.get("fields") or {}
     country, region, crag_slug, route_slug = _slugs(rec.get("key"))
     f = {k: fact(k, cf) for k, cf in fields.items()}
     project = f.get("status") if any(v.get("value") == "project" for v in (f.get("status") or {}).get("values", [])) else None
     pics = pictures(rec, picture_info)
-    priv = private_pictures(rec, picture_info)
     # stated topos; one the picture agent labels a topo comes before one only its words call so
     topos = sorted((p for p in pics if p["topo"]), key=lambda p: p["label"] not in TOPO_KINDS)
     tile = _first(pics)
@@ -309,6 +324,4 @@ def convert(rec: dict, *, crag_position: dict | None = None, picture_info: dict 
             "published_at": rec.get("published_at"), "published_by": (rec.get("published_by") or {}).get("name"),
             "card": card, "climbData": climb, "more": sections["more"],
             "sources": sorted(sources.values(), key=lambda s: -s["values"]),
-            "empty": {"not_stated": not_stated, "no_place": NO_PLACE},
-            # the local app only: pictures whose rights are not held, never for the website
-            "private": {"note": PRIVATE_NOTE, "pictures": priv, "tile": None if tile else _first(priv)}}
+            "empty": {"not_stated": not_stated, "no_place": NO_PLACE}}

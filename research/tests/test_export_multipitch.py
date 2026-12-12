@@ -134,18 +134,37 @@ def test_a_project_keeps_its_mark_and_its_guess_is_not_the_grade():
     assert mp.convert(record(fields={"name": cf(val("Not one"))}))["card"]["project"] is None
 
 
-def test_private_pictures_never_appear():
+def test_every_picture_appears_with_its_tag():
     got = mp.convert(FULL)
-    assert [p["picture"] for p in got["climbData"]["pictures"]] == ["research/x/capture/s/p1.jpg"]
-    assert got["card"]["tileImage"]["picture"] == "research/x/capture/s/p1.jpg"
-    site = json.dumps({k: v for k, v in got.items() if k != "private"})   # the website shape
-    assert "p2.jpg" not in site and "Copyright topo" not in site
-    # kept apart for the local app only, marked private
-    assert [p["picture"] for p in got["private"]["pictures"]] == ["research/x/capture/s/p2.jpg"]
-    # a picture in the attached list with rights that do not allow it is left out too
-    bad = record(fields={"name": cf(val("X"))},
-                 pictures=[{"picture": "research/x/capture/s/p3.jpg", "capture": "c", "rights": None}])
-    assert mp.convert(bad)["climbData"]["pictures"] == [] and mp.convert(bad)["card"]["tileImage"] is None
+    assert [p["picture"] for p in got["climbData"]["pictures"]] == ["research/x/capture/s/p1.jpg", "research/x/capture/s/p2.jpg"]
+    assert got["card"]["tileImage"]["picture"] == "research/x/capture/s/p1.jpg"   # list order, the free one first
+    free, held = got["climbData"]["pictures"]
+    assert (free["rights"], free["free"], free["credit"]) == ("open_licence", True, {"site": "s", "stated": None})
+    assert free["tag"] == "s · open licence"
+    assert (held["rights"], held["free"], held["tag"]) == ("copyrighted", False, "© s · copyrighted")
+    assert "private" not in got                                                    # no separate strip
+    # a picture with no recorded rights is kept and tagged so
+    bare = record(fields={"name": cf(val("X"))},
+                  pictures=[{"picture": "research/x/capture/s/p3.jpg", "capture": "c", "rights": None}])
+    got = mp.convert(bare)
+    p = got["card"]["tileImage"]
+    assert p["picture"].endswith("p3.jpg") and p["free"] is False and p["rights"] is None
+    assert p["tag"] == "site not recorded · rights not recorded"
+
+
+def test_credit_is_the_site_and_only_what_the_caption_states():
+    assert mp.stated_credit("La vía. Foto: J. Smith") == "Foto: J. Smith"
+    assert mp.stated_credit("© Club Alpino 2019") == "© Club Alpino 2019"
+    assert mp.stated_credit("Photo by Ann Lee; the slab") == "Photo by Ann Lee"
+    for words in (None, "The face", "Foto de la vía", "image of the wall", "Croquis de la vía"):
+        assert mp.stated_credit(words) is None
+    assert mp.picture_tag("copyrighted", "site.example", "Foto: J. Smith") == "© site.example · Foto: J. Smith · copyrighted"
+    assert mp.picture_tag("permission_held", "site.example", None) == "site.example · permission held"
+    assert mp.picture_tag("own", None, None) == "site not recorded · own"
+    pic = {"picture": "research/x/capture/s/p4.jpg", "capture": "research/x/capture/s/a.json",
+           "caption": "North face. Foto: A. Person", "rights": "copyrighted", "target": "pictures"}
+    got = mp.convert(record(fields={"name": cf(val("X"))}, private=[pic]))["climbData"]["pictures"][0]
+    assert got["credit"] == {"site": "s", "stated": "Foto: A. Person"} and got["tag"] == "© s · Foto: A. Person · copyrighted"
 
 
 def test_no_grade_conversion():

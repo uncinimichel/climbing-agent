@@ -117,14 +117,16 @@
 .mp .empty-note dd { margin-left: 11.5rem; }
 .mp .topo-none { height: 220px; display: flex; align-items: center; justify-content: center; background: #ececec; color: #666; font-size: .9rem; }
 
-/* pictures: loaded when seen, larger on a click; a private one always carries its mark */
+/* pictures: loaded when seen, larger on a click; each carries its credit and rights tag */
 .mp .mp-picbox { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: #e4e4e4; cursor: zoom-in; overflow: hidden; }
 .mp .mp-picbox img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mp .mp-wait { color: #666; font-size: .8rem; padding: 0 .6rem; }
 .mp .card .pic .mp-picbox { height: 10rem; }
 .mp .mp-picbox.crag-hero { height: auto; min-height: 220px; max-height: 70vh; background: #ececec; }
 .mp .mp-picbox.crag-hero img { width: auto; max-width: 100%; height: auto; max-height: 70vh; object-fit: contain; margin: 0 auto; }
-.mp .mp-privmark { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(122, 20, 20, .86); color: #fff; font-size: .68rem; font-weight: 400; letter-spacing: .02em; padding: 3px 6px; text-align: center; }
+.mp .mp-picbox .mp-tag { position: absolute; left: 0; bottom: 0; max-width: 100%; }
+.mp .mp-tag { display: inline-block; background: rgba(24, 32, 42, .82); color: #fff; font-size: .64rem; font-weight: 400; line-height: 1.3; letter-spacing: .01em; padding: 2px 6px; text-align: left; word-break: break-word; cursor: help; }
+.mp .mp-tag.held { background: rgba(110, 28, 28, .86); }
 .mp .mp-pics { margin: .6rem 0 1rem; }
 .mp .mp-pics-h { font-weight: 400; margin-bottom: .3rem; }
 .mp .mp-pics-row { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -132,14 +134,9 @@
 .mp .mp-fig .mp-picbox { height: 124px; border-radius: 2px; }
 .mp .mp-fig figcaption { margin-top: 4px; color: #4f4f4f; word-wrap: break-word; }
 .mp .mp-fig .src { vertical-align: baseline; margin-left: 0; }
-.mp .mp-where { color: #6b6b6b; margin-top: 2px; }
 .mp .mp-topomark { display: inline-block; background: #e6f0fb; border: 1px solid #9dbbe0; color: #134a8c; font-size: .66rem; font-weight: 400; padding: 0 4px; border-radius: 3px; cursor: help; }
 .mp .mp-topo .credit { text-align: left; }
 .mp .mp-pitch { margin-bottom: 1rem; }
-.mp .mp-private { border: 2px dashed #a33; background: #fff6f6; padding: .4rem 1rem 1rem; margin: 0; }
-.mp .mp-private h3 { color: #7a1414; padding-top: .4rem; }
-.mp .mp-private-note { color: #7a1414; font-weight: 400; }
-.mp .mp-fig.is-priv .mp-picbox { outline: 2px solid #a33; }
 .mp.mp-lightbox { position: fixed; inset: 0; z-index: 5000; background: rgba(10, 12, 16, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem; cursor: zoom-out; }
 .mp.mp-lightbox img { height: 82vh; width: auto; max-width: 94vw; object-fit: contain; background: #fff; }
 .mp.mp-lightbox .mp-lb-cap { color: #eee; margin-top: .8rem; font-size: .9rem; max-width: 80ch; text-align: center; }

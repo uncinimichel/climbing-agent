@@ -17,7 +17,7 @@ export async function render({ rid, main, query }) {
     sel: query.sel, full: query.full === '1',
     links: [{ text: 'Routes ready to publish', href: href(rid, 'review?show=ready') }],
     onReview: r => go(href(rid, `review/${r.crag}/${r.route}`)),
-    // private pictures load too: the app is local, and the page marks them as private
+    // every picture loads, each with its credit and rights tag
     picture: async pic => {
       if (!pictures.has(pic.picture)) {
         pictures.set(pic.picture, call('web.picture', { research_id: rid, key: pic.picture })

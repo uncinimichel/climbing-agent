@@ -396,20 +396,28 @@ def test_whole_chain_through_dispatch(offline):
     assert got_priv == {(pic_key[n], LINKED[n][1], LINKED[n][2], "copyrighted", page_of[SITE_A]) for n in set(LINKED) - free}
     assert (pub["pictures_attached"], pub["pictures_private"]) == (3, 3)
 
-    # the Published screen and the multi-pitch.com view: only free pictures in the website shape
+    # the Published screen and the multi-pitch.com view: every picture in its place, each tagged
     row = next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"] if r["route"] == route and r["crag"] == crag)
     for climb in (row["climb"], multipitch.convert(rec)):
-        site = json.dumps({k: v for k, v in climb.items() if k != "private"})
-        assert all(pic_key[n] in site for n in free) and not any(pic_key[n] in site for n in set(LINKED) - free)
+        assert "private" not in climb
         cd = climb["climbData"]
+        assert {p["picture"] for p in cd["pictures"]} == {pic_key[n] for n in LINKED}
+        tags = {p["picture"]: (p["rights"], p["free"], p["credit"]["site"], p["tag"]) for p in cd["pictures"]}
+        for n, (site, _t, _c) in LINKED.items():
+            host = site.split("/")[2].removeprefix("www.")
+            if n in free:
+                assert tags[pic_key[n]][:2] == ("open_licence", True) and tags[pic_key[n]][3].endswith("· open licence")
+            else:
+                assert tags[pic_key[n]][:2] == ("copyrighted", False) and tags[pic_key[n]][3].startswith("© ")
+                assert tags[pic_key[n]][3].endswith("· copyrighted")
+            assert host.split(".")[0] in (tags[pic_key[n]][2] or ""), (n, tags[pic_key[n]])
         assert climb["card"]["tileImage"]["picture"] == pic_key["edge.jpg"]
         assert cd["topo"]["picture"] == pic_key["edge.jpg"] and "caption" in cd["topo"]["topo_by"]
+        assert pic_key["topo.jpg"] in [p["picture"] for p in cd["pictures"] if p["place"] == "route"]
         assert [p["picture"] for p in cd["approachPictures"]] == [pic_key["path.jpg"]]
-        assert {p["number"]: [x["picture"] for x in p["pictures"]] for p in cd["pitchInfo"]} == {1: [], 2: [pic_key["corner.jpg"]]}
-        priv = {p["picture"]: (p["place"], p["pitch"], p["private"]) for p in climb["private"]["pictures"]}
-        assert priv == {pic_key["topo.jpg"]: ("route", None, True), pic_key["tiro1.jpg"]: ("pitch", 1, True),
-                        pic_key["calata.jpg"]: ("descent", None, True)}
-        assert climb["private"]["tile"] is None
+        assert [p["picture"] for p in cd["descentPictures"]] == [pic_key["calata.jpg"]]
+        assert {p["number"]: [x["picture"] for x in p["pictures"]] for p in cd["pitchInfo"]} == \
+            {1: [pic_key["tiro1.jpg"]], 2: [pic_key["corner.jpg"]]}
     assert "routes_to_publish" not in {i["kind"] for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]} \
         or draft_key not in next(i for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]
                                  if i["kind"] == "routes_to_publish")["items"]
