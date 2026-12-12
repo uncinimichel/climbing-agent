@@ -1,216 +1,247 @@
-// Roster and capture: crags and routes on the map and in a list, the search flag and the
-// hand ticks; the budget plan is shown before anything runs, then the queue status.
+// Roster, Capture and Extract: three steps drawn by this one file, each in the shared frame
+// (js/shell.js). The address says which: roster (the route list and its hand ticks, the map
+// beside it), roster?stage=capture (the search budget and the queue; Start capture opens the
+// plan first) and roster?stage=extract (what has been read, what waits, the pages that need a
+// browser). Nothing runs from here without its plan dialog being confirmed.
 import { call } from '../api.js';
-import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short, disclosure } from '../dom.js';
-import { state, rail, setKeys, refresh } from '../app.js';
+import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short, about } from '../dom.js';
+import { state, refresh, go, href } from '../app.js';
+import { frame, stepLink } from '../shell.js';
 import { makeMap, cragIcon } from '../map.js';
-import { startStage, startButton, backendCosts } from '../runs.js';
-import { go, href } from '../app.js';
+import { startStage, backendCosts } from '../runs.js';
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const STEP = { roster: 'route_list', capture: 'search_budget', extract: 'needs_browser' };
+const NAME = { roster: ['Roster', 'Route list'], capture: ['Capture', 'Search budget'], extract: ['Extract', 'Extract'] };
 
 export async function render({ rid, main, query }) {
   const part = ['capture', 'extract'].includes(query?.stage) ? query.stage : 'roster';
-  let [roster, plan, cstat] = await Promise.all([
-    call('roster.get', { research_id: rid }).then(r => r.roster).catch(() => null),
-    call('capture.plan', { research_id: rid }),
-    call('capture.status', { research_id: rid }),
-  ]);
-  main.className = 'l-wide';
-  // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
-  let outside = null;
-  try { outside = await call('roster.outside', { research_id: rid }); } catch { outside = null; }
-  const center = h('section', { class: 'pane center' });
-  const side = h('aside', { class: 'pane side' });
-  main.append(rail('search_budget'), center, side);
-  let selCrag = null, map = null;
-  const markers = {};
-  const onlyFilter = { v: false };
+  // the route list is a wide table: it takes more of the width than the map beside it
+  const f = frame(main, { kind: STEP[part], eyebrow: NAME[part][0], title: NAME[part][1], wide: part === 'roster' });
+  const before = stepLink(rid, STEP[part], -1), after = stepLink(rid, STEP[part], 1);
+  const steps = { prevStep: before && { name: before.name, go: () => go(before.hash) }, nextStep: after && { name: after.name, go: () => go(after.hash) } };
+  // Continue only changes the address: it never saves and never starts a run
+  const cont = main => (after ? { label: `Continue: ${after.name}`, ...(main ? { key: 'a', hint: 'continue', tone: 'primary' } : {}), fn: () => go(after.hash) } : null);
+  const here = suffix => href(rid, 'roster') + (suffix || '');
+  if (part === 'capture') return capture();
+  if (part === 'extract') return extract();
+  return roster();
 
-  function drawCenter() {
-    clear(center);
-    if (!roster) {
-      center.append(h('div', { class: 'empty' }, h('b', {}, 'No roster yet.'), 'The roster is built from the climbing databases over the brief’s box. ',
-        h('div', { style: { marginTop: '10px' } }, startButton(rid, 'roster.build', 'Build the roster…', () => go(href(rid, 'roster'))))));
+  // the captures of each source: a table to look at
+  function captures(cstat) {
+    const rows = Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0));
+    if (!rows.length) return h('p', { class: 'muted' }, 'Nothing captured yet.');
+    return h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
+      h('tbody', {}, rows.map(([s, v]) => h('tr', {},
+        h('td', {}, s, v.needs_browser ? [' ', browserChip(`${v.needs_browser} of ${v.ok ?? 0} pages from this source`)] : null),
+        h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0))))));
+  }
+
+  // -- Roster: the route list, ticked by hand ------------------------------------------------
+  async function roster() {
+    let [doc, outside] = await Promise.all([
+      call('roster.get', { research_id: rid }).then(r => r.roster).catch(() => null),
+      // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
+      call('roster.outside', { research_id: rid }).catch(() => null),
+    ]);
+    const build = () => startStage(rid, 'roster.build', { onDone: () => go(here()) });
+    f.setNav({ ...steps });
+    if (!doc) {
+      f.setAsk('The roster is built from the climbing databases over the brief’s box.');
+      f.work.append(h('div', { class: 'empty' }, h('b', {}, 'No roster yet.'), 'Build it to see the crags and routes of this place.'));
+      f.setBeside(h('div', { class: 'fr-b' }, h('p', { class: 'muted' }, 'The map appears once the roster is built.')), 'none');
+      f.setActions([{ label: 'Build the roster…', key: 'a', hint: 'build the roster', tone: 'primary', fn: build }]);
       return;
     }
-    const routes = roster.crags.flatMap(c => c.routes);
+    let selCrag = null, map = null, only = null, kind = '';
+    const markers = {};
+    const routesOf = () => doc.crags.flatMap(c => c.routes);
+    const codes = [...new Set(routesOf().flatMap(r => [...(r.kinds || []), ...(r.forms || [])]))].sort();
     // kinds and forms the databases state; listing only, it never changes what is searched
-    const codes = [...new Set(routes.flatMap(r => [...(r.kinds || []), ...(r.forms || [])]))].sort();
     const hasKind = (r, k) => k === '' ? true : k === '-' ? !(r.kinds || []).length : [...(r.kinds || []), ...(r.forms || [])].includes(k);
-    const mapEl = h('div', { class: 'lmap', style: { height: '300px' } });
-    center.append(
-      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Roster · ${roster.lineage?.run || ''}`),
-        h('h1', {}, `${roster.crags.length} crags, ${routes.length} routes`),
-        h('div', { class: 'row muted', style: { fontSize: '13px' } },
-          `${routes.filter(r => r.search).length} routes pass the search filter (${state.brief?.route_filter?.min_pitches ?? 2}+ pitches) · ${routes.filter(r => r.ticked).length} ticked by hand`,
-          h('span', { class: 'spacer' }),
-          h('label', { class: 'row' }, 'Show ', h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { onlyFilter.kind = e.target.value; drawCenter(); } },
-            [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: (onlyFilter.kind || '') === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`)))),
-          h('label', { class: 'row' }, h('input', { type: 'checkbox', class: 'cb', checked: onlyFilter.v, onchange: e => { onlyFilter.v = e.target.checked; drawCenter(); } }), 'only routes that will be searched')),
-        h('div', { class: 'hdr-actions' }, startButton(rid, 'roster.build', 'Rebuild the roster…', () => go(href(rid, 'roster'))), startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster'))),
-          h('a', { class: 'btn-s', href: href(rid, 'names'), style: { textDecoration: 'none' } }, 'Other names and missing routes'),
-          h('a', { class: 'btn-s', href: href(rid, 'sources'), style: { textDecoration: 'none' } }, 'Route search results'))),
-      radiusNotice(),
-      h('div', { style: { padding: '12px 22px 6px' } }, mapEl),
-    );
-    for (const c of roster.crags) {
-      const rs = c.routes.filter(r => (!onlyFilter.v || r.search || r.ticked) && hasKind(r, onlyFilter.kind || ''));
-      if ((onlyFilter.v || onlyFilter.kind) && !rs.length) continue;
-      center.append(h('div', { class: 'crag', dataset: { id: c.id } },
-        h('div', { class: 'crag-h', onclick: () => focusCrag(c.id) },
-          h('h3', {}, c.name), h('span', { class: 'd' }, `${c.routes.length} routes`),
-          c.distance_km != null ? h('span', { class: 'd' }, `${c.distance_km} km from the point`) : h('span', { class: 'd' }, 'no position'),
-          h('span', { class: 'spacer' }), ...c.sources.map(s => chip(s.source))),
-        rs.length ? h('table', { class: 'tbl route-tbl' },
-          h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', { title: 'as the databases state it; a route with none is not "not trad", its kind is not stated' }, 'Kind'), h('th', {}, 'Grade'),
-            h('th', { class: 'num' }, 'Length'), h('th', { class: 'num' }, 'Pitches'), h('th', {}, 'Sources'), h('th', {}, 'Searched by name'))),
-          h('tbody', {}, rs.map(r => h('tr', {},
-            h('td', {}, h('input', { type: 'checkbox', class: 'cb', checked: r.ticked, 'aria-label': `tick ${r.name}`, onchange: e => tick(r, e.target.checked) })),
-            h('td', {}, r.name, r.other_names?.length ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, r.other_names.join(' · ')) : null),
-            h('td', {}, [...(r.kinds || []), ...(r.forms || [])].join(', ') || h('span', { class: 'muted' }, 'not stated')),
-            h('td', {}, fmtVal(r.grade)), h('td', { class: 'num' }, r.length_m != null ? `${r.length_m} m` : '—'),
-            h('td', { class: 'num' }, r.pitches ?? '—'), h('td', {}, r.sources.map(s => s.source).join(', ')),
-            h('td', {}, r.search ? chip('filter', 's-approved') : r.ticked ? chip('ticked', 's-approved') : h('span', { class: 'muted' }, 'crag search only'))))))
-          : null));
-    }
-    drawMap(mapEl);
-  }
+    const shownRoutes = c => c.routes.filter(r => (!only || r.search || r.ticked) && hasKind(r, kind));
+    const shownCrags = () => doc.crags.filter(c => !(only || kind) || shownRoutes(c).length);
 
-  function radiusNotice() {
-    try {
-      const rows = outside?.outside || [];
-      if (!rows.length) return null;
+    function head() {
+      const routes = routesOf();
+      f.setCount({ text: `${plural(doc.crags.length, 'crag')} · ${plural(routes.length, 'route')}` });
+      f.setAsk(`${plural(routes.filter(r => r.search).length, 'route')} pass the search filter (${state.brief?.route_filter?.min_pitches ?? 2}+ pitches) and are searched by name. `
+        + `${routes.filter(r => r.ticked).length} ticked by hand. Tick a route to search it by name too.`);
+      f.setTags([{ id: null, label: 'All routes', n: routes.length }, { id: 'searched', label: 'Will be searched', n: routes.filter(r => r.search || r.ticked).length }],
+        only, id => { only = id; drawList(); });
+    }
+
+    function drawList() {
+      const y = f.work.scrollTop;
+      clear(f.work);
+      head();
+      const routes = routesOf();
+      f.work.append(h('div', { class: 'fr-find' }, h('label', { class: 'row' }, 'Kind of climbing ',
+        h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { kind = e.target.value; drawList(); } },
+          [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: kind === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`))))));
+      for (const c of shownCrags()) {
+        const rs = shownRoutes(c);
+        f.work.append(h('div', { class: 'crag' + (c.id === selCrag ? ' on' : ''), dataset: { id: c.id } },
+          h('div', { class: 'crag-h', onclick: () => focusCrag(c.id) },
+            h('h3', {}, c.name), h('span', { class: 'd' }, `${c.routes.length} routes`),
+            c.distance_km != null ? h('span', { class: 'd' }, `${c.distance_km} km from the point`) : h('span', { class: 'd' }, 'no position'),
+            h('span', { class: 'spacer' }), ...c.sources.map(s => chip(s.source))),
+          rs.length ? h('table', { class: 'tbl route-tbl' },
+            h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', { title: 'as the databases state it; a route with none is not "not trad", its kind is not stated' }, 'Kind'), h('th', {}, 'Grade'),
+              h('th', { class: 'num' }, 'Length'), h('th', { class: 'num' }, 'Pitches'), h('th', {}, 'Sources'), h('th', {}, 'Searched by name'))),
+            h('tbody', {}, rs.map(r => h('tr', {},
+              h('td', {}, h('input', { type: 'checkbox', class: 'cb', checked: r.ticked, 'aria-label': `tick ${r.name}`, onchange: e => tick(r, e.target) })),
+              h('td', {}, r.name, r.other_names?.length ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, r.other_names.join(' · ')) : null),
+              h('td', {}, [...(r.kinds || []), ...(r.forms || [])].join(', ') || h('span', { class: 'muted' }, 'not stated')),
+              h('td', {}, fmtVal(r.grade)), h('td', { class: 'num' }, r.length_m != null ? `${r.length_m} m` : '—'),
+              h('td', { class: 'num' }, r.pitches ?? '—'), h('td', {}, r.sources.map(s => s.source).join(', ')),
+              h('td', { class: 'by-name' }, byName(r))))))
+            : null));
+      }
+      if (!shownCrags().length) f.work.append(h('div', { class: 'empty' }, h('b', {}, 'No route matches.'), 'Pick another filter above.'));
+      f.work.append(h('div', { class: 'fr-list-foot' }, about('roster', 'The route list comes from the climbing databases. Routes that pass the filter are searched by name at Capture; a tick adds a route to that search by hand. Nothing is searched until you start Capture and confirm its plan.')));
+      f.work.scrollTop = y;
+      nav();
+    }
+    const byName = r => (r.search ? chip('filter', 's-approved') : r.ticked ? chip('ticked', 's-approved') : h('span', { class: 'muted' }, 'crag search only'));
+
+    function nav() {
+      const ids = shownCrags().map(c => c.id), i = ids.indexOf(selCrag);
+      f.setNav({ ...steps, pos: ids.length ? `${i >= 0 ? i + 1 : '–'} / ${ids.length} crags` : '',
+        prev: i > 0 ? () => focusCrag(ids[i - 1]) : null,
+        next: ids.length && i < ids.length - 1 ? () => focusCrag(ids[i + 1]) : null });
+    }
+
+    function focusCrag(id, pan = true) {
+      selCrag = id;
+      const c = doc.crags.find(x => x.id === id);
+      f.work.querySelectorAll('.crag').forEach(e => e.classList.toggle('on', e.dataset.id === id));
+      const el = f.work.querySelector(`.crag[data-id="${CSS.escape(id)}"]`);
+      if (el) el.scrollIntoView({ block: pan ? 'nearest' : 'start', behavior: pan ? 'auto' : 'smooth' });
+      if (pan && map && c?.lat != null) { map.setView([c.lat, c.lon], 15); markers[id]?.openTooltip(); }
+      nav();
+    }
+
+    // one tick, one call: the box is off while it is saved and goes back if the save is refused
+    async function tick(r, box) {
+      const ticked = box.checked;
+      box.disabled = true;
+      try {
+        await call('roster.tick', { research_id: rid, route_ids: [r.id], ticked });
+        toast(`${ticked ? 'Ticked' : 'Unticked'}: ${r.name}`);
+        doc = await call('roster.get', { research_id: rid }).then(x => x.roster);
+        await refresh();
+        const now = routesOf().find(x => x.id === r.id);
+        const cell = box.closest('tr')?.querySelector('.by-name');
+        if (now && cell) { clear(cell); cell.append(byName(now)); }
+        head();
+      } catch (e) { box.checked = !ticked; toast(e.message, true); }
+      box.disabled = false;
+    }
+
+    // beside: the map, and the crags the last build left outside the circle
+    const sg = outside?.suggestion, rows = outside?.outside || [];
+    const mapEl = h('div', { class: 'lmap', style: { height: '46vh', minHeight: '280px' } });
+    f.setBeside(h('div', { class: 'fr-b' }, mapEl,
+      rows.length ? h('details', { class: 'fr-more' }, h('summary', {}, (outside.crags_outside ?? rows.length) > rows.length ? `Crags outside the circle (the nearest ${rows.length} of ${outside.crags_outside})` : `Crags outside the circle (${outside.crags_outside ?? rows.length})`),
+        h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Crag'), h('th', {}, 'Source'), h('th', { class: 'num' }, 'Distance'), h('th', { class: 'num' }, 'Routes'))),
+          h('tbody', {}, rows.map(c => h('tr', {}, h('td', {}, c.name), h('td', { class: 'muted' }, c.source),
+            h('td', { class: 'num' }, `${c.distance_km} km`), h('td', { class: 'num' }, String(c.routes))))))) : null), 'map');
+    // the one warning: crags the sources returned that lie outside the circle
+    if (rows.length) {
       const km = outside.radius_km ?? state.brief?.radius_km;
-      const nr = outside.routes_outside ?? rows.reduce((a, c) => a + c.routes, 0);
-      const nc = outside.crags_outside ?? rows.length;
-      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-      const near = rows[0], sg = outside.suggestion;
-      const text = `${plural(nc, 'crag')} with ${plural(nr, 'route')} that the sources returned lie outside the ${km} km circle. The nearest is ${near.name} at ${near.distance_km} km.`
-        + (sg ? ` Widening to ${sg.radius_km} km would include ${plural(sg.crags, 'crag')} and ${plural(sg.routes, 'route')}.` : ' None of them lists any routes.');
-      return h('div', { class: 'radius-notice' },
-        h('p', { class: 'note' }, text),
-        sg ? h('div', { class: 'row' }, h('button', { class: 'btn-s', onclick: () => widen(sg.radius_km) }, `Widen to ${sg.radius_km} km and rebuild`)) : null,
-        h('details', { class: 'box' }, h('summary', {}, nc > rows.length ? `Crags outside the circle (the nearest ${rows.length} of ${nc})` : `Crags outside the circle (${nc})`),
-          h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Crag'), h('th', {}, 'Source'), h('th', { class: 'num' }, 'Distance'), h('th', { class: 'num' }, 'Routes'))),
-            h('tbody', {}, rows.map(c => h('tr', {}, h('td', {}, c.name), h('td', { class: 'muted' }, c.source),
-              h('td', { class: 'num' }, `${c.distance_km} km`), h('td', { class: 'num' }, String(c.routes))))))));
-    } catch { return null; }
-  }
+      const nr = outside.routes_outside ?? rows.reduce((a, c) => a + c.routes, 0), nc = outside.crags_outside ?? rows.length;
+      f.setWarning(`${plural(nc, 'crag')} with ${plural(nr, 'route')} that the sources returned lie outside the ${km} km circle. The nearest is ${rows[0].name} at ${rows[0].distance_km} km.`
+        + (sg ? ` Widening to ${sg.radius_km} km would include ${plural(sg.crags, 'crag')} and ${plural(sg.routes, 'route')} (the ⋯ menu).` : ' None of them lists any routes.'));
+    }
+    async function widen(radius) {
+      const ok = await confirmDlg(`Widen the radius to ${radius} km?`,
+        h('p', {}, `The radius changes from ${state.brief?.radius_km} km to ${radius} km and the box is recomputed. Then the roster build starts; you see its plan before it runs.`),
+        `Widen to ${radius} km`);
+      if (!ok) return;
+      try {
+        await call('brief.update', { research_id: rid, radius_km: radius });
+        await refresh();
+      } catch (e) { toast(e.message, true); return; }
+      await build();
+    }
+    f.setMenu([
+      { label: 'Rebuild the roster…', fn: build },
+      sg ? { label: `Widen to ${sg.radius_km} km and rebuild…`, fn: () => widen(sg.radius_km) } : null,
+      { label: 'Other names and missing routes', fn: () => go(href(rid, 'names')) },
+      { label: 'Route search results', fn: () => go(href(rid, 'sources')) },
+    ]);
+    f.setActions([cont(true)]);
+    drawList();
 
-  async function widen(radius) {
-    const ok = await confirmDlg(`Widen the radius to ${radius} km?`,
-      h('p', {}, `The radius changes from ${state.brief?.radius_km} km to ${radius} km and the box is recomputed. Then the roster build starts; you see its plan before it runs.`),
-      `Widen to ${radius} km`);
-    if (!ok) return;
-    try {
-      await call('brief.update', { research_id: rid, radius_km: radius });
-      await refresh();
-    } catch (e) { toast(e.message, true); return; }
-    await startStage(rid, 'roster.build', { onDone: () => go(href(rid, 'roster')) });
-  }
-
-  function drawMap(el) {
-    map = makeMap(el, { center: [state.brief.place.lat, state.brief.place.lon], zoom: 12 });
-    if (!map) return;
-    const L = window.L;
-    const circle = L.circle([state.brief.place.lat, state.brief.place.lon], { radius: state.brief.radius_km * 1000, color: '#888', weight: 1.2, fillOpacity: 0.03, dashArray: '4 4' }).addTo(map);
-    map.fitBounds(circle.getBounds(), { padding: [4, 4] });
-    for (const c of roster.crags) {
-      if (c.lat == null) continue;
-      markers[c.id] = L.marker([c.lat, c.lon], { icon: cragIcon() }).addTo(map)
-        .bindTooltip(`${c.name} · ${c.routes.length} routes`, { direction: 'top' })
-        .on('click', () => focusCrag(c.id, false));
+    map = makeMap(mapEl, { center: [state.brief.place.lat, state.brief.place.lon], zoom: 12 });
+    if (map) {
+      const L = window.L;
+      const circle = L.circle([state.brief.place.lat, state.brief.place.lon], { radius: state.brief.radius_km * 1000, color: '#888', weight: 1.2, fillOpacity: 0.03, dashArray: '4 4' }).addTo(map);
+      map.fitBounds(circle.getBounds(), { padding: [4, 4] });
+      for (const c of doc.crags) {
+        if (c.lat == null) continue;
+        markers[c.id] = L.marker([c.lat, c.lon], { icon: cragIcon() }).addTo(map)
+          .bindTooltip(`${c.name} · ${c.routes.length} routes`, { direction: 'top' })
+          .on('click', () => focusCrag(c.id, false));
+      }
     }
   }
 
-  function focusCrag(id, pan = true) {
-    selCrag = id;
-    const c = roster.crags.find(x => x.id === id);
-    center.querySelectorAll('.crag').forEach(e => e.classList.toggle('on', e.dataset.id === id));
-    const el = center.querySelector(`.crag[data-id="${CSS.escape(id)}"]`);
-    if (!pan && el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    if (pan && map && c?.lat != null) { map.setView([c.lat, c.lon], 15); markers[id]?.openTooltip(); }
-  }
-
-  async function tick(r, ticked) {
-    try {
-      await call('roster.tick', { research_id: rid, route_ids: [r.id], ticked });
-      toast(`${ticked ? 'Ticked' : 'Unticked'}: ${r.name}`);
-      [roster, plan] = await Promise.all([call('roster.get', { research_id: rid }).then(x => x.roster), call('capture.plan', { research_id: rid })]);
-      await refresh();
-      drawSide(); showPart();
-    } catch (e) { toast(e.message, true); }
-  }
-
-  function drawSide() {
-    clear(side);
-    const q = plan.quota || {};
-    const jobs = cstat.jobs || {};
-    const kinds = Object.keys(jobs);
-    const st = [...new Set(kinds.flatMap(k => Object.keys(jobs[k])))];
-    side.append(
-      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Capture · before anything runs'), h('h2', {}, 'Search budget')),
-      h('div', { class: 'pane-b' },
-        h('div', { class: 'box' },
-          h('div', { style: { fontSize: '15px', fontWeight: 600, marginBottom: '2px' } }, `${plan.searches} name searches waiting`),
-          h('div', { class: 'muted', style: { fontSize: '12px', marginBottom: '8px' } }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them; you choose when you start.`),
-          backendCosts(plan, 'agent'),
-          h('div', { class: 'muted', style: { fontSize: '12px', marginBottom: '10px' } }, `Languages: ${(plan.languages || []).join(', ')} · ${plan.fetch_jobs} approved leads to fetch`),
-          h('div', { class: 'row' },
-            h('button', { class: 'btn primary', onclick: runCapture, disabled: !plan.searches && !plan.fetch_jobs }, 'Start capture…'),
-            h('span', { class: 'muted', style: { fontSize: '12px' } }, 'You see the plan and confirm before anything is fetched or searched.'))),
-        h('h2', { style: { margin: '18px 0 6px' } }, 'Queue'),
-        cstat.stopped ? h('p', { class: 'note' }, `Stopped ${ago(cstat.stopped.at)}: ${cstat.stopped.reason} (${cstat.stopped.run}).`) : h('p', { class: 'note' }, 'The queue has not run yet.'),
+  // -- Capture: the search budget, then the queue --------------------------------------------
+  async function capture() {
+    let [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
+    f.setNav({ ...steps });
+    f.setMenu([{ label: 'Route search results', fn: () => go(href(rid, 'sources')) }]);
+    const run = () => startStage(rid, 'capture.run', { onDone: async () => {
+      [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
+      await refresh(); draw();
+    } });
+    function draw() {
+      const jobs = cstat.jobs || {}, kinds = Object.keys(jobs);
+      const st = [...new Set(kinds.flatMap(k => Object.keys(jobs[k])))];
+      const waiting = !!(plan.searches || plan.fetch_jobs);
+      f.setCount({ text: waiting ? `${plan.searches} searches · ${plan.fetch_jobs} leads waiting` : 'nothing waiting' });
+      f.setAsk(waiting ? 'Start capture when you are ready. You see the plan and confirm before anything is fetched or searched.'
+        : 'Nothing needs you here: no search and no approved lead is waiting.');
+      clear(f.work).append(h('div', { class: 'fr-b part-capture' },
+        h('p', { class: 'fr-what' }, h('b', {}, `${plan.searches} name searches waiting`)),
+        h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them; you choose when you start.`),
+        backendCosts(plan, 'agent'),
+        h('p', { class: 'muted' }, `Languages: ${(plan.languages || []).join(', ')} · ${plural(plan.fetch_jobs, 'approved lead')} to fetch`),
+        h('h2', {}, 'Queue'),
+        cstat.stopped ? h('p', { class: 'note' }, `Stopped ${ago(cstat.stopped.at)}: ${cstat.stopped.reason}.`) : h('p', { class: 'note' }, 'The queue has not run yet.'),
         kinds.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Job'), st.map(s => h('th', { class: 'num' }, s)))),
           h('tbody', {}, kinds.map(k => h('tr', {}, h('td', {}, k), st.map(s => h('td', { class: 'num' }, String(jobs[k][s] ?? 0)))))))
-          : h('p', { class: 'muted' }, 'No jobs queued.'),
-        extractBox(),
-        capDisc(h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Source'), h('th', { class: 'num' }, 'ok'), h('th', { class: 'num' }, 'failed'))),
-          h('tbody', {}, Object.entries(cstat.captures || {}).sort((a, b) => (b[1].ok || 0) - (a[1].ok || 0)).map(([s, v]) => h('tr', {},
-            h('td', {}, s, v.needs_browser ? [' ', browserChip(`${v.needs_browser} of ${v.ok ?? 0} pages from this source`)] : null),
-            h('td', { class: 'num' }, String(v.ok ?? 0)), h('td', { class: 'num', style: v.failed ? { color: 'var(--conf)' } : null }, String(v.failed ?? 0))))))),
-        (cstat.needs_browser || []).length ? disclosure('roster-needs-browser', [h('span', { class: 'disc-t' }, 'Pages that need a browser'), h('span', { class: 'muted' }, ` · ${cstat.needs_browser.length}`)], [
-          h('p', { class: 'note' }, 'Kept, but not extracted: their saved HTML is drawn by script. Nothing else waits on them.'),
-          h('ul', { class: 'nb-list' }, cstat.needs_browser.map(b => h('li', {}, browserChip(b.reason), ' ', ext(b.url, short(b.url, 70)),
-            h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))], { cls: 'sec-d side-sec' }) : null));
+          : h('p', { class: 'muted' }, 'No jobs queued.')));
+      f.setBeside(h('div', { class: 'fr-b' }, h('h2', {}, 'Captures per source'), captures(cstat),
+        cstat.stopped?.run ? h('details', { class: 'fr-more' }, h('summary', { class: 'muted' }, 'Where this came from'), h('p', { class: 'mono muted' }, cstat.stopped.run)) : null), 'captures');
+      // Start capture opens the plan with its cost and limits; nothing runs until that is confirmed
+      f.setActions(waiting ? [{ label: 'Start capture…', key: 'a', hint: 'open the capture plan', tone: 'primary', fn: run }, cont(false)]
+        : [cont(true), { label: 'Start capture…', disabled: 'Nothing is waiting to be fetched or searched.', fn: run }]);
+    }
+    draw();
   }
 
-  // Extract has no screen of its own: what it has read, what still waits, and its button
-  function extractBox() {
+  // -- Extract: what has been read, what waits ------------------------------------------------
+  async function extract() {
+    const cstat = await call('capture.status', { research_id: rid });
+    f.setNav({ ...steps });
     const ex = state.status?.stages?.extract, waiting = state.inbox?.activity?.pages_waiting_for_extraction?.count || 0;
-    return h('div', { class: 'part-extract' },
-      h('h2', { style: { margin: '18px 0 6px' } }, 'Extract'),
-      h('p', { class: 'note' }, ex?.files ? `${ex.files} files extracted.` : 'Nothing extracted yet.', waiting ? ` ${waiting} captured pages wait.` : ''),
-      startButton(rid, 'extract.run', 'Extract captured pages…', () => go(href(rid, 'roster') + '?stage=extract')));
+    const nb = cstat.needs_browser || [];
+    f.setCount({ text: waiting ? `${plural(waiting, 'page')} waiting` : 'nothing waiting' });
+    f.setAsk(waiting ? 'Captured pages wait to be read. Extract opens its plan first; nothing runs until you confirm it.'
+      : 'Nothing needs you here: every captured page has been read.');
+    f.work.append(h('div', { class: 'fr-b part-extract' },
+      h('p', { class: 'fr-what' }, h('b', {}, ex?.files ? `${ex.files} files extracted.` : 'Nothing extracted yet.'), waiting ? ` ${plural(waiting, 'captured page')} wait.` : ''),
+      h('h2', {}, `Pages that need a browser · ${nb.length}`),
+      nb.length ? [h('p', { class: 'note' }, 'Kept, but not extracted: their saved HTML is drawn by script. Nothing else waits on them.'),
+        h('ul', { class: 'nb-list' }, nb.map(b => h('li', {}, browserChip(b.reason), ' ', ext(b.url, short(b.url, 70)),
+          h('div', { class: 'muted', style: { fontSize: '12px' } }, b.reason || ''))))]
+        : h('p', { class: 'muted' }, 'None.')));
+    f.setBeside(h('div', { class: 'fr-b' }, h('h2', {}, 'Captures per source'), captures(cstat)), 'captures');
+    const run = () => startStage(rid, 'extract.run', { onDone: () => go(here('?stage=extract')) });
+    f.setActions(waiting ? [{ label: 'Extract captured pages…', key: 'a', hint: 'open the extract plan', tone: 'primary', fn: run }, cont(false)]
+      : [cont(true), { label: 'Extract captured pages…', fn: run }]);
   }
-
-  // the stage clicked in the strip: mark its part of this screen and bring it into view
-  function showPart() {
-    main.querySelectorAll('.part-on').forEach(e => e.classList.remove('part-on'));
-    const el = part === 'roster' ? null : part === 'capture' ? side.querySelector('.pane-b > .box') : side.querySelector('.part-extract');
-    if (!el) return;
-    el.classList.add('part-on');
-    el.scrollIntoView({ block: 'nearest' });
-  }
-
-  // the captures of each source: a reference table, folded to one line with its totals
-  function capDisc(table) {
-    const v = Object.values(cstat.captures || {});
-    const failed = v.reduce((a, x) => a + (x.failed || 0), 0);
-    return disclosure('roster-captures', [h('span', { class: 'disc-t' }, 'Captures per source'),
-      h('span', { class: 'muted' }, ` · ${v.length} source${v.length === 1 ? '' : 's'}, ${v.reduce((a, x) => a + (x.ok || 0), 0)} ok`),
-      failed ? h('span', { style: { color: 'var(--conf)' } }, `, ${failed} failed`) : null], table, { cls: 'sec-d side-sec' });
-  }
-
-  async function runCapture() {
-    await startStage(rid, 'capture.run', { onDone: async () => {
-      [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
-      await refresh(); drawSide(); showPart();
-    } });
-  }
-
-  drawCenter(); drawSide(); showPart();
-  const ids = () => roster ? roster.crags.map(c => c.id) : [];
-  setKeys([
-    [['j', 'k'], 'crag', e => { const a = ids(); const i = a.indexOf(selCrag); focusCrag(a[Math.max(0, Math.min(a.length - 1, i + (e.key === 'j' ? 1 : -1)))]); }],
-  ]);
 }

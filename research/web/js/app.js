@@ -253,7 +253,7 @@ export function rail(activeKind) {
   const total = items.reduce((a, i) => a + i.count, 0);
   let stages = RAIL_STAGES[current.view];
   // on the screen Roster, Capture and Extract share, the rail follows the stage that was clicked
-  if (current.view === 'roster' && stages.includes(current.query?.stage)) stages = [current.query.stage];
+  if (current.view === 'roster') stages = [stages.includes(current.query?.stage) ? current.query.stage : 'roster'];
   const mine = i => !stages || stages.includes(i.stage) || i.kind === activeKind;
   const shown = items.filter(mine);
   const others = items.filter(i => !mine(i)).sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);

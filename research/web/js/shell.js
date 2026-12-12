@@ -31,7 +31,8 @@ export function tagRow(tags, active, onPick) {
 // Going there only changes the address.
 export function stepLink(rid, kind, d) {
   const steps = STEPS.filter(x => x.stage !== 'agents');
-  const screen = x => x.link.split('?')[0];
+  // the route list, capture and extract are three steps at one address, told apart by ?stage=
+  const screen = x => (x.link.startsWith('roster?stage=') ? x.link : x.link.split('?')[0]);
   const i = steps.findIndex(x => x.kind === kind || x.id === kind);
   if (i < 0) return null;
   const waiting = new Set((state.inbox?.waiting_for_human || []).filter(x => x.count > 0).map(x => x.kind));

@@ -210,7 +210,7 @@ def test_a_stage_screen_lists_its_own_decisions_and_the_rest_on_a_click(env):
 
 def test_the_strip_marks_the_stage_that_was_clicked(env):
     """Roster, Capture and Extract share a screen, and so do Normalise and Review: a click on
-    any stage must mark that stage, and on the shared roster screen show its part."""
+    any stage must mark that stage, and Roster, Capture and Extract each show their own step."""
     rid = env["rid"]
     b = perf.Browser(env["url"])
     try:
@@ -222,13 +222,15 @@ def test_the_strip_marks_the_stage_that_was_clicked(env):
             assert not row["error"], row
             cur = b.page.locator("#stages a.stg.cur .lbl").all_text_contents()
             assert cur == [label], f"clicked {label}, the strip marks {cur}"
-            marked = b.page.locator(".part-on").count()
-            if label == "Capture":
-                assert b.page.locator(".part-on", has_text="name searches waiting").count() == 1
+            if label == "Roster":
+                assert b.page.locator(".fr-title").inner_text() == "Route list"
+                assert b.page.locator(".part-capture, .part-extract").count() == 0
+            elif label == "Capture":
+                assert b.page.locator(".fr-body .part-capture", has_text="name searches waiting").count() == 1
+                assert b.page.locator(".part-extract, .crag").count() == 0
             elif label == "Extract":
-                assert b.page.locator(".part-on.part-extract").count() == 1
-            else:
-                assert marked == 0
+                assert b.page.locator(".fr-body .part-extract").count() == 1
+                assert b.page.locator(".part-capture, .crag").count() == 0
         # the old address without a stage still opens the screen, marked as Roster
         b.open(perf._href(rid, "roster"))
         assert b.page.locator("#stages a.stg.cur .lbl").all_text_contents() == ["Roster"]
