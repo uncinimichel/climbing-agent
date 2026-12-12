@@ -83,7 +83,7 @@ export async function render({ rid, main, rest }) {
           h('label', { class: 'row', style: { marginTop: '8px' } }, h('input', { type: 'checkbox', class: 'cb', checked: acceptUngated, onchange: e => { acceptUngated = e.target.checked; draw(); } }),
             'I checked the values myself and accept the ungated output for this version')) : null,
         h('div', { class: 'row', style: { marginTop: '18px' } },
-          h('button', { class: 'btn primary', disabled: !canPublish, onclick: publish }, pub.published ? `Publish version ${(pub.version || 0) + 1}` : 'Publish', h('span', { class: 'k' }, 'P')),
+          h('button', { class: 'btn primary', dataset: { publish: '1' }, disabled: !canPublish, onclick: publish }, pub.published ? `Publish version ${(pub.version || 0) + 1}` : 'Publish', h('span', { class: 'k' }, 'P')),
           h('span', { class: 'muted', style: { fontSize: '12.5px' } }, canPublish ? 'Writes a new numbered version of the curated record; earlier versions are kept.' : 'Fix what is listed above in review, then come back.'))));
     drawSide(pub);
     return canPublish;
@@ -178,5 +178,6 @@ export async function render({ rid, main, rest }) {
   }
 
   await draw();
-  f.setExtraKeys([['P', 'publish', () => center.querySelector('.btn.primary:not(:disabled)')?.click()]]);
+  // P presses the Publish button and nothing else: the button carries its own mark
+  f.setExtraKeys([['P', 'publish', () => center.querySelector('button[data-publish]:not(:disabled)')?.click()]]);
 }
