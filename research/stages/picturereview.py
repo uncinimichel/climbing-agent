@@ -169,6 +169,50 @@ def pictures_to_place(actor, research_id):
                        "attached": sum(r["attached"] for r in routes), "labelled": sum(r["labelled"] for r in routes)}}
 
 
+@action("web.page_pictures", stage="web",
+        summary="Every picture no reader linked, listed once under the page it sits on, with the routes that page "
+                "holds, the routes a reader linked it to and every attachment a person made (read only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": review._ROUTE["research_id"]}})
+def page_pictures(actor, research_id):
+    """The same pictures as web.route_pictures, but each once. A page that holds several
+    routes offers its pictures to each of them, so the per-route lists repeat a picture
+    (Altea: 176 pictures offered 383 times). Attaching still names one route."""
+    from research.stages import normalise
+    by_pic: dict[str, dict] = {}
+    for k in normalise.draft_keys(research_id):
+        crag, route = k.rsplit("/", 2)[1], k.rsplit("/", 1)[1][:-5]
+        try:
+            got = offered(research_id, crag, route)
+            name = review.load_draft(research_id, crag, route).get("route")
+        except (LookupError, ValueError, ActionError):
+            continue
+        for row in got["pictures"]:
+            e = by_pic.get(row["picture"])
+            if e is None:
+                e = by_pic[row["picture"]] = {**{x: v for x, v in row.items() if x not in ("attached", "linked_elsewhere", "page_routes")},
+                                              "routes": [], "attached": [], "linked_to": []}
+            e["routes"].append({"crag": crag, "route": route, "name": name})
+            e["attached"] += [{**a, "crag": crag, "route": route, "name": name} for a in row["attached"]]
+            e["linked_to"] += [n for n in row["linked_elsewhere"] if n not in e["linked_to"]]
+    pages: dict[str, dict] = {}
+    for e in by_pic.values():
+        pg = pages.setdefault(e["capture"], {"capture": e["capture"], "page_url": e.get("page_url"), "site": e.get("site"),
+                                             "routes": [], "pictures": []})
+        pg["pictures"].append(e)
+        pg["routes"] += [r for r in e["routes"] if r not in pg["routes"]]
+    waits = lambda e: not e["folded"] and not e["attached"]   # noqa: E731
+    out = sorted(pages.values(), key=lambda pg: (-sum(1 for e in pg["pictures"] if waits(e)), pg["site"] or "", pg["capture"]))
+    for pg in out:
+        pg["routes"].sort(key=lambda r: r["name"] or r["route"])
+        pg["waiting"] = sum(1 for e in pg["pictures"] if waits(e))
+    pics = list(by_pic.values())
+    return {"research_id": research_id, "pages": out,
+            "totals": {"pages": len(out), "pictures": len(pics), "waiting": sum(1 for e in pics if waits(e)),
+                       "attached": sum(1 for e in pics if e["attached"]), "folded": sum(1 for e in pics if e["folded"]),
+                       "labelled": sum(1 for e in pics if e.get("label"))}}
+
+
 @action("review.attach_picture", stage="review",
         summary="A person attaches a picture from the route's own pages to the route, a pitch, the approach, the parking "
                 "or the descent (op=detach takes it off again); stored beside the draft with their name and time",

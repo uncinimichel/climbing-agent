@@ -106,3 +106,20 @@ def test_one_list_of_every_route_with_pictures_to_place(page):
     again = actions.dispatch("web.pictures_to_place", AGENT, research_id=RID)
     row = next(r for r in again["routes"] if (r["crag"], r["route"]) == ("crag", "alpha"))
     assert (row["waiting"], row["attached"]) == (2, 1)                        # an attached picture no longer waits
+
+
+def test_each_picture_once_under_its_page_with_the_routes_of_that_page(page):
+    got = actions.dispatch("web.page_pictures", AGENT, research_id=RID)
+    pics = [p for pg in got["pages"] for p in pg["pictures"]]
+    assert len(pics) == len({p["picture"] for p in pics}) == got["totals"]["pictures"]      # each once
+    per_route = sum(len(actions.dispatch("web.route_pictures", AGENT, research_id=RID, crag=r["crag"], route=r["route"])["pictures"])
+                    for r in actions.dispatch("web.pictures_to_place", AGENT, research_id=RID)["routes"])
+    assert per_route >= len(pics)                                   # the per-route lists repeat them
+    three = next(p for p in pics if p["picture"] == page[3])
+    assert {"crag": "crag", "route": "alpha", "name": "Alpha"} in three["routes"] and three["attached"] == []
+    before = got["totals"]["waiting"]
+    actions.dispatch("review.attach_picture", HUMAN, **ARGS, picture=page[3], place="route")
+    again = actions.dispatch("web.page_pictures", AGENT, research_id=RID)
+    three = next(p for pg in again["pages"] for p in pg["pictures"] if p["picture"] == page[3])
+    assert [(a["route"], a["place"]) for a in three["attached"]] == [("alpha", "route")]
+    assert again["totals"]["waiting"] == before - 1                 # attached to one route: it no longer waits anywhere

@@ -207,6 +207,10 @@
     "human",
     "agent"
   ],
+  "web.page_pictures": [
+    "human",
+    "agent"
+  ],
   "publish.route": [
     "human"
   ],
