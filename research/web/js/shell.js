@@ -112,9 +112,10 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
     // button says so; with neither, the button is off.
     setNav(m) {
       moves = m || null;
+      const unit = (m && m.unit) || 'step';   // what lies past the end of the list: the next step, or the next draft
       const btn = (item, to, back) => item || !to
         ? h('button', { type: 'button', class: 'fr-mv', title: back ? 'Previous (left arrow)' : 'Next (right arrow)', 'aria-label': back ? 'Previous' : 'Next', disabled: !item, onclick: () => item && item() }, back ? '‹' : '›')
-        : h('button', { type: 'button', class: 'fr-mv fr-mv-step', title: `${back ? 'Previous' : 'Next'} step: ${to.name}`, onclick: () => to.go() }, back ? '‹ Previous step' : 'Next step ›');
+        : h('button', { type: 'button', class: 'fr-mv fr-mv-step', title: `${back ? 'Previous' : 'Next'} ${unit}: ${to.name}`, onclick: () => to.go() }, back ? `‹ Previous ${unit}` : `Next ${unit} ›`);
       set(nav, moves ? [btn(moves.prev, moves.prevStep, true), moves.pos ? h('span', { class: 'fr-pos mono' }, moves.pos) : null, btn(moves.next, moves.nextStep, false)] : []);
       keys();
     },

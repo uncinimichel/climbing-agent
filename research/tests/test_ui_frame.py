@@ -8,6 +8,7 @@ stations: a real browser over the app on the made-up research, like test_ui_spee
   - the names screen is drawn in the frame;
   - the home card's count and the research's own inbox agree.
 """
+import pytest
 from research import perf
 from research.core import actions
 from research.tests.test_ui_speed import HUMAN, app, env  # noqa: F401  (fixtures)
@@ -146,3 +147,33 @@ def test_the_home_card_and_the_inbox_count_the_same_decisions(env):
     here = [i for i in box["waiting_for_human"] if i["scope"] != "all researches"]
     assert card["kinds_here"] == len(here)
     assert card["waiting_here"] == box["waiting_here"]
+
+
+def test_a_held_accept_key_on_a_draft_decides_once_at_most(env):
+    """On the draft screen `a` accepts the picked field and the next field is then picked, so a
+    key held down could accept field after field. A repeat never acts: one press, at most one
+    review.decide, and the draft is drawn in the frame with its evidence beside."""
+    rid = env["rid"]
+    rows = actions.dispatch("web.drafts", HUMAN, research_id=rid)["drafts"]
+    crag, route = (rows[0]["crag"], rows[0]["route"]) if rows else (None, None)
+    if not crag:
+        pytest.skip("the test research has no draft")
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, f"review/{crag}/{route}"))
+        pg = b.page
+        assert pg.locator("main.l-frame > .pane.center.fr-work").count() == 1
+        assert pg.locator(".fr-beside .ev .ev-map").count() == 1          # the map and the captured text beside
+        assert pg.locator(".fr-act button").all_inner_texts()[0] == "Open the publish checklist"
+        assert pg.locator(".fr-act .k").count() == 0                       # no key in the action bar answers anything
+        assert "descent" in pg.locator(".fr-count").inner_text()           # the descent is said in words beside the count
+        b.calls.clear()
+        pg.keyboard.down("a")
+        for _ in range(6):
+            pg.keyboard.down("a")                                          # the same key still down: repeats
+        pg.keyboard.up("a")
+        pg.wait_for_timeout(600)
+        assert b.calls.count("review.decide") <= 1, b.calls
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()

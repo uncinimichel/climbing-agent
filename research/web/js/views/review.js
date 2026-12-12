@@ -4,7 +4,7 @@
 // ledger, which works differently: nothing prefilled, nothing suggested, every fact quoted.
 import { call } from '../api.js';
 import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight, about } from '../dom.js';
-import { state, rail, setKeys, refresh, href, go, setQuery } from '../app.js';
+import { state, refresh, href, go, setQuery } from '../app.js';
 import { evidencePane, pictureList, pictureStrip, thumb } from '../evidence.js';
 import { startStage } from '../runs.js';
 import { frame, stepLink } from '../shell.js';
@@ -194,14 +194,19 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   };
   await loadRecs();
 
-  main.className = 'l-review';
+  // The shared frame (js/shell.js): the decisions in the middle, the evidence (the map and the
+  // captured text) beside them. Every decision control stays inside its own card; the action
+  // bar only opens other screens. Nothing here answers the descent block.
+  const fr = frame(main, { kind: 'drafts_to_review', eyebrow: 'Review', title: route, wide: true });
+  main.style.gridTemplateColumns = '248px minmax(540px,1.12fr) minmax(400px,1fr)';
   const mapBox = h('div', { class: 'lmap' });
   const mapTools = h('div', { class: 'map-tools' });
   const mapNote = h('div', { class: 'map-note' });
   const ev = evidencePane(rid, { emptyText: 'Hover or pick a value on the right to see the page it came from, with the quote marked and the page’s pictures above it.' });
-  const evPane = h('section', { class: 'pane ev' }, h('div', { class: 'ev-map' }, mapTools, mapBox, mapNote), ev.el);
-  const dec = h('section', { class: 'pane', style: { background: 'var(--panel)' } });
-  main.append(rail('drafts_to_review'), evPane, dec);
+  const evPane = h('div', { class: 'ev', style: { height: '100%', borderRight: 0 } }, h('div', { class: 'ev-map' }, mapTools, mapBox, mapNote), ev.el);
+  const dec = fr.work;
+  fr.side.style.overflow = 'hidden';
+  fr.setBeside(evPane, 'evidence');      // mounted once: it follows the picked field, it is never rebuilt
 
   // -- the map: source features appear by themselves; the curator draws, moves, deletes ----
   const map = makeMap(mapBox, { center: [state.brief.place.lat, state.brief.place.lon], zoom: 13 });
@@ -824,21 +829,29 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     const agreedOpen = agreed.filter(f => !f.decision && f.suggestion);
     const dFields = allViews(v).filter(f => f.descent && !(f.candidates.length && f.candidates.every(c => c.legacy)));
     const dOpen = dFields.length ? dFields.filter(f => !f.decision).length : (v.sections.descent.not_stated ? 0 : 1);
-    dec.append(h('div', { class: 'dec-h' },
-      h('div', { class: 'row' }, h('span', { class: 'eyebrow' }, `Review · ${d0.crag_name || crag}`), h('span', { class: 'spacer' }),
-        prev ? h('a', { class: 'btn small', href: href(rid, `review/${prev.crag}/${prev.route}`) }, '[ previous') : null,
-        next ? h('a', { class: 'btn small', href: href(rid, `review/${next.crag}/${next.route}`) }, 'next ]') : null,
-        h('a', { class: 'btn small', href: href(rid, `verify/${crag}/${route}`) }, 'Safety check'),
-        h('a', { class: 'btn small primary', href: href(rid, `publish/${crag}/${route}`) }, 'Publish checklist')),
-      h('h1', {}, d0.name || route),
-      h('div', { class: 'lineage mono' }, h('span', {}, v.draft_key.split('/draft/')[1]), h('span', {}, d0.run || ''), h('span', {}, `${d0.sources ?? '?'} source${d0.sources === 1 ? '' : 's'}`), h('span', {}, `decisions v${v.version}`),
-        h('a', { href: '#descent', class: 'jump' + (dOpen ? ' open' : ''), onclick: e => { e.preventDefault(); toDescent(); } }, dOpen ? `descent: ${dOpen} open` : 'descent: decided')),
+    fr.setTitle(d0.name || route);
+    fr.setEyebrow(`Review · ${d0.crag_name || crag}`);
+    // the count is of the ordinary fields; the descent is said beside it in words, never folded into the number
+    const plain = allViews(v).filter(x => !x.descent);
+    fr.setCount({ text: `${plain.filter(x => x.decision).length} of ${plain.length} fields decided · descent ${dOpen ? 'not decided' : 'decided'}` });
+    // every warning of this draft is shown, none behind another: out of date first, then ungated, then the crag
+    fr.setWarning(oodBanner(),
       v.ungated?.length ? h('details', { class: 'warnbox gatebar' }, h('summary', {}, h('b', {}, `Built on ungated agent output (${v.ungated.length}). `), 'Check each value against the page; publishing asks you to accept it.'),
         h('ul', { class: 'mono', style: { margin: '6px 0 0', paddingLeft: '16px' } }, v.ungated.map(k => h('li', {}, k.replace(`research/${rid}/`, ''))))) : null,
-      oodBanner(),
       // no source places this route at a crag: a person places it first (2026-12-12)
       crag === 'unknown-crag' ? h('div', { class: 'warnbox' }, v.decisions.crag_placement ? `Crag marked not known by ${v.decisions.crag_placement.actor?.name}. ` : h('b', {}, 'No source places this route at a crag. '),
-        h('a', { href: href(rid, 'crags') }, v.decisions.crag_placement ? 'Change it' : 'Pick the crag, or mark it not known')) : null));
+        h('a', { href: href(rid, 'crags') }, v.decisions.crag_placement ? 'Change it' : 'Pick the crag, or mark it not known')) : null);
+    dec.append(h('div', { class: 'dec-h' },
+      h('div', { class: 'lineage' }, h('span', {}, `${d0.sources ?? '?'} source${d0.sources === 1 ? '' : 's'}`),
+        h('details', { class: 'fr-more', style: { margin: 0 } }, h('summary', { class: 'muted' }, 'Where this came from'),
+          h('div', { class: 'mono' }, v.draft_key.split('/draft/')[1], ' · ', d0.run || '', ' · ', `decisions v${v.version}`)),
+        h('a', { href: '#descent', class: 'jump' + (dOpen ? ' open' : ''), onclick: e => { e.preventDefault(); toDescent(); } }, dOpen ? `descent: ${dOpen} open` : 'descent: decided'))));
+    // the action bar only opens other screens; every decision is made in its own card above
+    fr.setActions([
+      { label: 'Open the publish checklist', tone: 'primary', fn: () => go(href(rid, `publish/${crag}/${route}`)) },
+      { label: 'Safety check', fn: () => go(href(rid, `verify/${crag}/${route}`)) },
+      next ? { label: 'Next draft', title: next.name || next.route, fn: () => go(href(rid, `review/${next.crag}/${next.route}`)) } : null,
+    ]);
 
     dec.append(h('div', { class: 'sec' },
       h('div', { class: 'sec-h' }, h('h2', {}, 'Disagreements'), h('span', { class: 'n' }, `${openN} open of ${disputed.length + v.pitches.reduce((a, p) => a + p.disputed.length, 0)}`)),
@@ -890,6 +903,11 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     dec.append(h('div', { style: { padding: '8px 22px 40px' } }, h('a', { class: 'btn primary', href: href(rid, `publish/${crag}/${route}`) }, 'Go to the publish checklist')));
     dec.scrollTop = top;
     markActive();
+  }
+  function moveField(d) {
+    const t = targets(); const i = t.indexOf(active); active = t[Math.max(0, Math.min(t.length - 1, i + d))];
+    drawDec(); dec.querySelector('.fld.on')?.scrollIntoView({ block: 'nearest' });
+    const fv = activeView(); if (fv?.candidates[0]) showCandidate(fv.candidates[0]);
   }
   // the pictures the sources link to this route, by place, with their rights: nothing to decide
   function picturesSec(pics) {
@@ -972,6 +990,13 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   function targets() { return [...dec.querySelectorAll('.fld[data-target]')].map(e => e.dataset.target); }
   function markActive() {
     dec.querySelectorAll('.fld').forEach(e => e.classList.toggle('on', e.dataset.target === active));
+    const idx = draftList.findIndex(d => d.crag === crag && d.route === route), prev = draftList[idx - 1], next = draftList[idx + 1];
+    // previous / next move through the fields; past the last one lies the next draft
+    const ts = targets(), at = ts.indexOf(active);
+    fr.setNav({ unit: 'draft', pos: ts.length && at >= 0 ? `${at + 1} / ${ts.length}` : '',
+      prev: at > 0 ? () => moveField(-1) : null, next: at >= 0 && at < ts.length - 1 ? () => moveField(1) : null,
+      prevStep: prev && { name: prev.name || prev.route, go: () => go(href(rid, `review/${prev.crag}/${prev.route}`)) },
+      nextStep: next && { name: next.name || next.route, go: () => go(href(rid, `review/${next.crag}/${next.route}`)) } });
   }
   const activeView = () => allViews(v).find(f => f.target === active);
 
@@ -990,8 +1015,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   }
   const prevD = () => { const i = draftList.findIndex(d => d.crag === crag && d.route === route); const d = draftList[i - 1]; if (d) go(href(rid, `review/${d.crag}/${d.route}`)); };
   const nextD = () => { const i = draftList.findIndex(d => d.crag === crag && d.route === route); const d = draftList[i + 1]; if (d) go(href(rid, `review/${d.crag}/${d.route}`)); };
-  setKeys([
-    [['j', 'k'], 'field', e => { const t = targets(); const i = t.indexOf(active); active = t[Math.max(0, Math.min(t.length - 1, i + (e.key === 'j' ? 1 : -1)))]; drawDec(); dec.querySelector('.fld.on')?.scrollIntoView({ block: 'nearest' }); const f = activeView(); if (f?.candidates[0]) showCandidate(f.candidates[0]); }],
+  fr.setExtraKeys([
     [['1', '9'], 'pick', null],
     ['a', 'accept', () => { const f = activeView(); if (f && !f.descent) accept(f); }],
     ['b', 'keep ticked', () => { const f = activeView(); if (f) several(f); }],
@@ -1004,6 +1028,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   ]);
   // number keys pick a source's value in the active field (never in the descent ledger)
   const digit = e => {
+    if (e.repeat) return;          // a key held down picks nothing more
     if (e.key === 'Enter' && mode?.type === 'line' && !e.target.closest('input,textarea,select,dialog[open]')) { e.preventDefault(); finishLine(); return; }
     if (!/^[1-9]$/.test(e.key) || e.target.closest('input,textarea,select,dialog[open]')) return;
     const f = activeView();
