@@ -46,8 +46,10 @@ export function stepLink(rid, kind, d) {
   return plain === null ? null : out(plain);
 }
 
-export function frame(main, { kind = null, eyebrow = '', title = '', ask = null, wide = false } = {}) {
-  main.className = 'l-frame' + (wide ? ' l-frame-wide' : '');
+// left: an element to stand in the left panel in place of the research rail (the agents' own
+// navigation); two: no panel beside the work. Neither makes a call.
+export function frame(main, { kind = null, eyebrow = '', title = '', ask = null, wide = false, left = null, two = false } = {}) {
+  main.className = 'l-frame' + (wide ? ' l-frame-wide' : '') + (two ? ' l-frame-two' : '');
   const eb = h('div', { class: 'eyebrow fr-eyebrow' }, eyebrow);
   const ttl = h('h1', { class: 'fr-title' }, title);
   const cnt = h('span', { class: 'fr-count mono' });
@@ -63,7 +65,7 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
     h('header', { class: 'fr-head' }, h('div', { class: 'fr-top' }, eb, h('span', { class: 'fr-right' }, cnt, nav, menu)), ttl, prog, warn, askEl, tags),
     work, act);
   const side = h('aside', { class: 'pane side fr-beside' });
-  main.append(rail(kind), center, side);
+  main.append(...[left || rail(kind), center, two ? null : side].filter(Boolean));
 
   let actions = [], moves = null, extra = [], besideKey;
   // A key moves to the next item; at the end of the list one press crosses to the next step,

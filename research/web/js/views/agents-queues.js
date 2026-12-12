@@ -6,7 +6,7 @@
 // (the code of those two cards moved here from the Rules screen).
 import { call } from '../api.js';
 import { h, clear, chip, ext, toast, fmtDate, highlight, about } from '../dom.js';
-import { setKeys } from '../app.js';
+import { frame } from '../shell.js';
 
 export const QUEUE_NAMES = {
   answers: 'Judge test answers', facts: 'Descent, approach and protection', pages: 'Pages with several routes',
@@ -436,27 +436,21 @@ async function load(queue, st, o) {
   throw new Error(`no queue called ${queue}`);
 }
 
-export async function renderQueue({ main, queue, overview, query, isCurrent }) {
-  const center = h('section', { class: 'pane center' });
-  main.append(center);
+// Drawn in the shared frame (js/shell.js) with the agents' own navigation on the left and no
+// panel beside: the frame gives the title, the count, the Waiting / Done / All tags and the
+// previous / next card. Every card keeps its own buttons; nothing here is answered by a key.
+export async function renderQueue({ main, left, queue, overview, query, isCurrent }) {
+  const f = frame(main, { left, two: true, eyebrow: 'Agents', title: TITLE[queue], ask: ASK[queue] });
+  const center = f.work;
   const st = { state: STATESET.has(query.state) ? query.state : 'waiting', offset: 0, source: query.source || '', half: query.half || '', agent: query.agent || '' };
   const unit = UNIT[queue];
-  const progress = h('div', { class: 'ag-prog' });
-  const setCounts = c => {
-    clear(progress);
-    const pctDone = c.all ? 100 * c.done / c.all : 0;
-    progress.append(h('span', { class: 'ag-prog-n' }, `${c.done} of ${c.all} done`), h('span', { class: 'ag-prog-bar', role: 'progressbar', 'aria-valuenow': String(c.done), 'aria-valuemin': '0', 'aria-valuemax': String(c.all), 'aria-label': `${c.done} of ${c.all} ${unit[1]} done` }, h('i', { style: { width: `${pctDone}%` } })),
-      h('span', { class: 'muted' }, `${c.waiting} ${c.waiting === 1 ? unit[0] : unit[1]} waiting`));
-  };
+  // the count comes from what the queue's own list returned: no call of its own
+  const setCounts = c => f.setCount(c.all ? { done: c.done, total: c.all } : { text: `${c.waiting} ${c.waiting === 1 ? unit[0] : unit[1]} waiting` });
   const list = h('div', { class: 'ag-list' });
   const more = h('div', {});
   const filters = h('div', { class: 'filters ag-filters', role: 'group', 'aria-label': 'Which cards to show' });
   const body = h('div', { class: 'pane-b' });
-  center.append(
-    h('div', { class: 'pane-h' }, h('a', { class: 'ag-back', href: '#/agents' }, '← Agents'),
-      h('div', { class: 'ag-qh' }, h('h1', {}, TITLE[queue]), progress),
-      about(`queue-${queue}`, h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue])))),
-    filters, body);
+  center.append(filters, body);
   let cards = [], sel = -1, meta = {};
   const ctx = { counts: setCounts };
   const reload = async (keepScroll = true) => {
@@ -468,6 +462,7 @@ export async function renderQueue({ main, queue, overview, query, isCurrent }) {
     clear(list); clear(more); cards = []; sel = -1;
     add(r);
     if (keepScroll) center.scrollTop = y;
+    drawNav();
   };
   const card = c => queue === 'facts' ? factsCard(c, ctx) : queue === 'pages' ? pagesCard(c, ctx) : queue === 'grades' ? gradesCard(c, ctx, meta)
     : queue === 'prose' ? proseCard(c, ctx) : queue === 'answers' ? dispute(c.group, () => reload())
@@ -481,27 +476,30 @@ export async function renderQueue({ main, queue, overview, query, isCurrent }) {
       list.append(h('div', { class: 'empty ag-empty' }, h('b', {}, st.state === 'waiting' ? 'Nothing left here.' : 'No cards to show.'),
         st.state === 'waiting' ? (overview.queues.find(q => q.id === queue)?.next || '') : 'Try another filter.'));
     }
+    drawNav();
     if (r.shown > cards.length) more.append(h('button', { class: 'btn', onclick: async () => { st.offset = cards.length; const r2 = await load(queue, st, overview); add(r2); } }, `Show ${Math.min(LIMIT, r.shown - cards.length)} more of ${r.shown}`));
   }
   function drawFilters(r) {
     clear(filters);
-    for (const [s, t] of [['waiting', 'Waiting'], ['done', 'Done'], ['all', 'All']]) {
-      filters.append(h('button', { class: 'fbtn', 'aria-pressed': String(st.state === s), onclick: () => { st.state = s; reload(false); } }, `${t} · ${r.counts[s]}`));
-    }
+    f.setTags([['waiting', 'Waiting'], ['done', 'Done'], ['all', 'All']].map(([id, label]) => ({ id, label, n: r.counts[id] })), st.state,
+      id => { if (!id || id === st.state) return; st.state = id; reload(false); });
     const sel_ = (label, key, opts) => h('label', { class: 'ag-fsel' }, label, ' ', h('select', { class: 'inp', onchange: e => { st[key] = e.target.value; reload(false); } },
       opts.map(([v, t]) => h('option', { value: v, selected: st[key] === v }, t))));
-    if (queue === 'facts') filters.append(h('span', { class: 'fsep' }), sel_('Site', 'source', [['', 'every site'], ...(r.sources || []).map(s => [s, s])]),
+    if (queue === 'facts') filters.append(sel_('Site', 'source', [['', 'every site'], ...(r.sources || []).map(s => [s, s])]),
       sel_('Half', 'half', [['', 'both halves'], ['tuning', 'tuning half'], ['held back', 'held-back half']]));
-    if (queue === 'answers') filters.append(h('span', { class: 'fsep' }), sel_('Agent', 'agent', [['', 'every agent'], ...(r.agents || []).map(a => [a, a])]),
+    if (queue === 'answers') filters.append(sel_('Agent', 'agent', [['', 'every agent'], ...(r.agents || []).map(a => [a, a])]),
       h('span', { class: 'spacer' }), rescoreBtn());
   }
   const rescoreBtn = () => { const b = h('button', { class: 'btn small', title: 'No agent is called: the answers already stored are scored against the gold with your verdicts', onclick: async () => { b.disabled = true; b.textContent = 'Scoring…';
     try { const out = await call('disputes.rescore', {}); toast('Scored again: ' + (Object.entries(out).map(([k, x]) => `${k.replace(' test', ', held-back half').replace(' dev', ', tuning half')}: ${x.status}`).join(' · ') || 'no stored runs')); } catch (err) { toast(err.message, true); }
     b.disabled = false; b.textContent = 'Score the stored runs again'; } }, 'Score the stored runs again'); return b; };
   if (queue === 'grades') body.append(gradesLegend());
-  body.append(list, more);
+  body.append(list, more, h('div', { class: 'fr-list-foot' }, about(`queue-${queue}`, h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue])))));
+  // previous / next only move the focus to a card: they decide nothing
+  const move = d => { if (!cards.length) return; sel = Math.max(0, Math.min(cards.length - 1, sel + d)); const n = list.querySelectorAll('article.ag-card')[sel]; if (n) { n.focus(); n.scrollIntoView({ block: 'start' }); } drawNav(); };
+  function drawNav() {
+    f.setNav({ pos: cards.length ? `${sel >= 0 ? sel + 1 : '–'} / ${cards.length}` : '', prev: sel > 0 ? () => move(-1) : null, next: sel < cards.length - 1 ? () => move(1) : null });
+  }
   await reload(false);
-  const move = d => { if (!cards.length) return; sel = Math.max(0, Math.min(cards.length - 1, sel + d)); const n = list.querySelectorAll('article.ag-card')[sel]; if (n) { n.focus(); n.scrollIntoView({ block: 'start' }); } };
-  setKeys([[['j', 'k'], 'next or previous card', e => move(e.key === 'j' ? 1 : -1)]]);
 }
 const STATESET = new Set(['waiting', 'done', 'all']);

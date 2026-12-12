@@ -105,3 +105,5 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.7fr) minmax(320px,.6fr)
 .fr-warn .warnbox{border:0;background:none;padding:0;margin:0}
 .fr-warn>*+*{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .fr-work .dec-h{position:static;padding:8px 22px}
+main.l-frame-two{grid-template-columns:280px minmax(0,1fr)}
+main.l-frame-two .fr-body .ag-filters:empty{display:none}

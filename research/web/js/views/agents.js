@@ -311,8 +311,7 @@ export async function render({ main, rest = [], query, isCurrent }) {
     return;
   }
   if (first && QUEUE_NAMES[first]) {
-    main.append(nav(o, first));
-    await renderQueue({ main, queue: first, overview: o, query, isCurrent, redraw: () => { clear(main); render({ main, rest, query, isCurrent }); } });
+    await renderQueue({ main, left: nav(o, first), queue: first, overview: o, query, isCurrent, redraw: () => { clear(main); render({ main, rest, query, isCurrent }); } });
     return;
   }
   main.append(nav(o, 'overview'), overviewBody(o));

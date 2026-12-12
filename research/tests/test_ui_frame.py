@@ -216,3 +216,29 @@ def test_no_key_answers_a_descent_field(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_the_agents_queues_are_in_the_frame_and_no_key_answers_a_card(env):
+    """Every agents queue is drawn in the frame with the agents' own navigation on the left and
+    no panel beside. The frame only moves between cards: no button in the action bar, no key
+    that answers, and pressing the movement and answer keys makes no call. (Run on the made-up
+    research only: the held-back queues are never opened on real data.)"""
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        for queue in ("words", "changes", "corrections", "facts", "pages", "grades", "prose", "answers"):
+            b.open(f"#/agents/{queue}")
+            assert pg.locator("main.l-frame.l-frame-two > aside.ag-nav").count() == 1, queue
+            assert pg.locator("main.l-frame > .pane.center.fr-work").count() == 1, queue
+            assert pg.locator("main.l-frame > .fr-beside, main.l-frame > aside.rail").count() == 0, queue
+            assert pg.locator(".fr-title").inner_text().strip(), queue
+            assert pg.locator(".fr-act button").count() == 0, queue          # nothing is answered from the action bar
+            assert pg.locator(".fr-tag").all_inner_texts()[0].startswith("Waiting"), queue
+            b.calls.clear()
+            for k in ("ArrowRight", "j", "ArrowLeft", "k", "a", "s", "x"):
+                pg.keyboard.press(k)
+            pg.wait_for_timeout(300)
+            assert not b.calls, (queue, b.calls)                              # moving and stray keys call nothing
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
