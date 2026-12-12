@@ -67,7 +67,11 @@ def test_rows_positions_and_published_state():
     assert "no position" in rows[("cima-ovest", "cassin")]["flags"]
     assert rows[("unknown-crag", "spigolo")]["has_draft"] is False
     assert {"crag not known", "no position"} <= set(rows[("unknown-crag", "spigolo")]["flags"])
-    assert got["counts"] == {"routes": 5, "published": 3, "with_position": 3}
+    assert got["counts"] == {"routes": 5, "published": 3, "with_position": 3, "published_current": 0,
+                             "published_out_of_date": 0, "published_left_behind": 2, "published_not_known": 1}
+    # out of date marks (outofdate.py): no fingerprint reads not known, no draft reads left behind
+    assert c["currency"]["state"] == "not_known" and c["climb"]["currency"]["state"] == "not_known"
+    assert rows[("unknown-crag", "spigolo")]["currency"]["state"] == "left_behind"
 
 
 def test_oddities_are_flagged_not_hidden():

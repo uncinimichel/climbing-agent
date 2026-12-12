@@ -65,3 +65,13 @@ main.l-pub { display: block; position: relative; min-height: 0; overflow: hidden
 .pub-full .mp-page .main { margin: 0; }
 .pub-full .leaflet-container { filter: none; }
 .pub-full .mp .big-card-body { z-index: 500; }
+
+/* the third state: published, but out of date, left behind or not known to be current (outofdate.py) */
+:root { --old: #B26A00; --old-bg: #FBEBD3; }
+:root[data-theme="dark"] { --old: #E9A65A; --old-bg: rgba(233,166,90,.14); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --old: #E9A65A; --old-bg: rgba(233,166,90,.14); } }
+.dot.old { background: repeating-linear-gradient(135deg, var(--old) 0 2px, transparent 2px 4px); border: 2px solid var(--old); }
+.pr.old { border-left-color: var(--old); border-left-style: dashed; }
+.pr.old .pr-state { color: var(--old); }
+.pr.old.on { background: var(--old-bg); }
+.pm-o { background: var(--old); color: #fff; }

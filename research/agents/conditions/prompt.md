@@ -49,6 +49,13 @@ Return one entry for every route the page describes (rules below), named exactly
   "via pericolosa, roccia marcia", "nicht zu empfehlen", "vía no recomendable"). Copy the whole sentence.
   Never leave one out, and never judge whether it is justified. A danger on one part of the route ("loose
   on pitch 4") is a hazard, not a warning; when a sentence is both, return it under both.
+- `flags` (route level, beside `conditions`): **does the page say in words that the route is, or is not,
+  tidal, seeping, polished, loose, on grass ledges, or that it has a traverse?** One entry per statement:
+  `flag` (tidal, seepage, polished, loose, grassLedges, traverse), `stated` "yes" when the page says so,
+  "no" only when the page says in words that it is not so ("non-tidal", "never seeps"), the page's own
+  words (`value`) and the `quote`. Silence is never "no": a flag the page does not mention is left out.
+  Keep listing the same statement under its question above as well. Omit `flags` or leave it empty when
+  the page states none.
 - A statement about how the route is protected, or about the way down, belongs to another reader, not here.
 - A route the page says nothing of this kind about gets `conditions`: null.
 

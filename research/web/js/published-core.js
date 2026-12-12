@@ -11,7 +11,13 @@ const SORTS = {
   grade: { label: 'Grade as written', key: r => r.grade || null },
   length: { label: 'Length', key: r => r.length_m ?? null },
   published: { label: 'Published first', key: r => (r.published ? 0 : 1) },
+  state: { label: 'Out of date first', key: r => (!r.published ? 4 : { left_behind: 0, out_of_date: 1, not_known: 2 }[r.currency?.state] ?? 3) },
 };
+// a published route is current only when the check says so: out of date, left behind and
+// not known (published before the check existed) are the third state (research/stages/outofdate.py)
+const stale = r => !!r.published && r.currency?.state !== 'current';
+const STATE_WORDS = { out_of_date: 'out of date', left_behind: 'left behind', not_known: 'not known if current' };
+const kindOf = r => (stale(r) ? 'old' : r.published ? 'pub' : 'unp');
 const cmp = (a, b) => {
   if (a == null && b == null) return 0;
   if (a == null) return 1;
@@ -26,6 +32,7 @@ export function renderPublished(root, data, opt = {}) {
   const rows = data.routes;
   const byId = new Map(rows.map(r => [id(r), r]));
   const nPub = rows.filter(r => r.published).length;
+  const nOld = rows.filter(stale).length;
 
   const wrap = h('div', { class: 'pub-wrap' + (st.hide ? ' list-hidden' : '') });
   const mapEl = h('div', { class: 'pub-map' });
@@ -41,7 +48,9 @@ export function renderPublished(root, data, opt = {}) {
     oninput: e => { st.q = e.target.value; drawList(); save(); } });
 
   const legend = h('div', { class: 'pub-legend' },
-    h('span', { class: 'lg' }, h('i', { class: 'dot pub' }), `Published · ${nPub}`),
+    h('span', { class: 'lg' }, h('i', { class: 'dot pub' }), `Published, current · ${nPub - nOld}`),
+    h('span', { class: 'lg', title: 'What it was built on changed after publishing, its draft moved, or it was published before this check existed' },
+      h('i', { class: 'dot old' }), `Published, out of date or not known · ${nOld}`),
     h('span', { class: 'lg' }, h('i', { class: 'dot unp' }), `Not published yet · ${rows.length - nPub}`),
     h('span', { class: 'lg muted' }, `${data.counts.with_position} of ${rows.length} have a crag position from the roster`));
 
@@ -78,12 +87,12 @@ export function renderPublished(root, data, opt = {}) {
     }
     const pts = [];
     for (const [k, g] of groups) {
-      const p = g.rows.filter(r => r.published).length, u = g.rows.length - p;
-      const html = `<div class="pm-mk">${p ? `<span class="pm-p">${p}</span>` : ''}${u ? `<span class="pm-u">${u}</span>` : ''}</div>`;
-      const w = (p ? 26 : 0) + (u ? 26 : 0);
+      const o = g.rows.filter(stale).length, p = g.rows.filter(r => r.published).length - o, u = g.rows.length - p - o;
+      const html = `<div class="pm-mk">${p ? `<span class="pm-p">${p}</span>` : ''}${o ? `<span class="pm-o">${o}</span>` : ''}${u ? `<span class="pm-u">${u}</span>` : ''}</div>`;
+      const w = (p ? 26 : 0) + (o ? 26 : 0) + (u ? 26 : 0);
       const m = window.L.marker([g.pos.lat, g.pos.lon], {
         icon: window.L.divIcon({ className: 'pm-icon', html, iconSize: [w, 26], iconAnchor: [w / 2, 13] }),
-        title: `${g.pos.roster_name || g.rows[0].crag_name || g.rows[0].crag}: ${p} published, ${u} not yet`, riseOnHover: true,
+        title: `${g.pos.roster_name || g.rows[0].crag_name || g.rows[0].crag}: ${p} published and current, ${o} out of date or not known, ${u} not yet`, riseOnHover: true,
       }).addTo(map);
       m.bindPopup(() => popup(g), { maxWidth: 320, minWidth: 240 });
       markers.set(k, m);
@@ -97,9 +106,9 @@ export function renderPublished(root, data, opt = {}) {
     const sorted = [...g.rows].sort((a, b) => (a.published ? 0 : 1) - (b.published ? 0 : 1) || cmp(a.name, b.name));
     return h('div', { class: 'pm-pop' },
       h('div', { class: 'pm-pop-h' }, g.pos.roster_name || g.rows[0].crag_name, h('span', { class: 'muted' }, ' · crag position from the roster')),
-      h('ul', {}, sorted.map(r => h('li', {}, h('button', { type: 'button', class: 'pm-pop-r ' + (r.published ? 'pub' : 'unp'), onclick: () => pick(r) },
-        h('i', { class: 'dot ' + (r.published ? 'pub' : 'unp') }), r.name || r.route,
-        h('span', { class: 'muted' }, r.published ? ` v${r.published.version}` : ' not published'))))));
+      h('ul', {}, sorted.map(r => h('li', {}, h('button', { type: 'button', class: 'pm-pop-r ' + kindOf(r), onclick: () => pick(r) },
+        h('i', { class: 'dot ' + kindOf(r) }), r.name || r.route,
+        h('span', { class: 'muted' }, r.published ? ` v${r.published.version}${stale(r) ? ` · ${STATE_WORDS[r.currency?.state] || STATE_WORDS.not_known}` : ''}` : ' not published'))))));
   }
 
   // -- list --------------------------------------------------------------------------------
@@ -116,10 +125,11 @@ export function renderPublished(root, data, opt = {}) {
 
   function row(r) {
     const len = r.length_m != null ? `${r.length_approximate ? 'about ' : ''}${r.length_m} m` : null;
-    return h('button', { type: 'button', class: 'pr ' + (r.published ? 'pub' : 'unp'), dataset: { id: id(r) }, onclick: () => pick(r),
+    const why = stale(r) ? (r.currency?.changes || []).join(' ') || 'Published before this check existed.' : '';
+    return h('button', { type: 'button', class: 'pr ' + kindOf(r), dataset: { id: id(r) }, onclick: () => pick(r),
       title: r.published ? 'Open its multi-pitch.com style card' : 'Not published yet: opens its review' },
       h('div', { class: 'pr-top' }, h('b', {}, r.name || r.route),
-        h('span', { class: 'pr-state' }, r.published ? `published v${r.published.version}` : 'not published')),
+        h('span', { class: 'pr-state', title: why }, r.published ? `published v${r.published.version}${stale(r) ? ` · ${STATE_WORDS[r.currency?.state] || STATE_WORDS.not_known}` : ''}` : 'not published')),
       h('div', { class: 'pr-sub' }, r.crag_name && r.crag_name !== r.crag ? [r.crag_name, ' '] : null, h('span', { class: 'mono muted' }, r.crag)),
       h('div', { class: 'pr-meta' },
         r.grade ? h('span', {}, r.grade, r.grade_system ? h('span', { class: 'muted' }, ` ${r.grade_system}`) : h('span', { class: 'muted' }, ' system not stated'))

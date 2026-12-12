@@ -238,6 +238,23 @@
         }
       }
     },
+    "built_from": {
+      "description": "What the record was built from, by content, so a later read can say whether it is still current (research/stages/outofdate.py, Michel 2026-12-12 \"Mark both\"): the draft key and match group key; fingerprints of the match group's sources, of each draft field by target, of the draft's names and pictures, of the review decisions and of the safety check. Absent on records published before 2026-12-12: their state reads not known",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "draft", "fields", "decisions"],
+      "properties": {
+        "check": {"type": "integer", "minimum": 1},
+        "draft": {"type": "string"},
+        "match_group": {"type": ["string", "null"]},
+        "group": {"type": ["string", "null"]},
+        "fields": {"type": "object", "additionalProperties": {"type": "string"}},
+        "names": {"type": "string"},
+        "pictures": {"type": "string"},
+        "decisions": {"type": "string"},
+        "safety": {"type": ["string", "null"]}
+      }
+    },
     "crag_placement": {
       "description": "No source states the crag: a person picked it (choice picked, the record sits under that crag) or marked it not known with a note (Michel 2026-12-12). Absent when a source states the crag",
       "type": "object",
@@ -455,6 +472,43 @@
                   "null"
                 ]
               }
+            }
+          }
+        },
+        "flag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "stated"
+          ],
+          "description": "flags.<n>: the yes or no the source states for one flag, as the reading agent read it in the source's words, with the catalogue word found in the quote (`keyword`, null when none; `proposed` when the word waits for a person). Absent on every other value",
+          "properties": {
+            "code": {
+              "enum": [
+                "tidal",
+                "seepage",
+                "polished",
+                "loose",
+                "grassLedges",
+                "traverse",
+                "boat"
+              ]
+            },
+            "stated": {
+              "enum": [
+                "yes",
+                "no"
+              ]
+            },
+            "keyword": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "proposed": {
+              "type": "boolean"
             }
           }
         }

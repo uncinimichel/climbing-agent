@@ -367,7 +367,9 @@ def same_name(actor, research_id, crag, route, existing, answer, note=None):
     if existing not in found:
         raise ActionError(f"{existing} is not a published route with the same name as this one")
     note = _note(note, "a different route with the same name") if answer == "different_route" else ((note or "").strip() or None)
-    dec.setdefault("same_name", {})[existing] = {"answer": answer, "note": note, "actor": actor, "at": lineage.now()}
+    dec.setdefault("same_name", {})[existing] = {"answer": answer, "note": note, "actor": actor, "at": lineage.now(),
+                                                 # the version answered about: a new one marks the answer (outofdate.py)
+                                                 "basis": {"version": store.read_json(existing).get("version")}}
     out = review._save(actor, rid, crag, route, dec, "same_name", existing, None)
     return {**out, "answer": answer, "existing": existing,
             "next": "merge the two in Match (match.map)" if answer == "same_route" else "publish"}

@@ -182,6 +182,18 @@
           ],
           "description": "descent.methods.<n>: a method tag assigned by code from a keyword in the source's words (never without its keyword)"
         },
+        "flag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "stated"],
+          "properties": {
+            "code": {"enum": ["tidal", "seepage", "polished", "loose", "grassLedges", "traverse", "boat"]},
+            "stated": {"enum": ["yes", "no"]},
+            "keyword": {"type": ["string", "null"]},
+            "proposed": {"type": "boolean"}
+          },
+          "description": "flags.<n>: the yes or no one source states for one flag, with the catalogue word found in its quote (proposed: the word waits for a person). Absent on every other candidate"
+        },
         "numbers": {
           "type": "array",
           "description": "descent.methods.<n>, abseils_on_route.<n>: the numbers the source gives for this one way down (or this one abseil on the route), each with the quote it was read from. They belong to this statement only and are never merged with another way's or another source's.",

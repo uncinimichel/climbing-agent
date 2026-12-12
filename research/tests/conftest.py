@@ -85,6 +85,9 @@ def as_topics(call):
                     continue
                 out[f] = ([{k: p.get(k) for k in pp} for p in r.get("pitches") or []] if f == "pitches" and pp
                           else r.get(f, [] if rp[f].get("type") == "array" else None))
+            if "flags" in out:      # each agent states only its own flags (two agents own the list)
+                mine = schema["$defs"]["flag"]["properties"]["flag"]["enum"]
+                out["flags"] = [x for x in out["flags"] or [] if x.get("flag") in mine]
             routes.append(out)
         ans = {"routes": routes}
         for k in schema["properties"]:

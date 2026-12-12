@@ -45,6 +45,7 @@ export const INBOX_LINK = {
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
   drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
   crags_to_place: 'crags', crag_twins: 'crags', same_names: 'crags',
+  decisions_out_of_date: 'review?show=outofdate', published_out_of_date: 'published?sort=state', published_left_behind: 'published?sort=state',
   // shared by every research: the Agents screen
   vocabulary_to_approve: '#/agents/words', test_answers_to_judge: '#/agents/answers', gold_to_label: '#/agents',
 };

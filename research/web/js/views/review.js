@@ -34,6 +34,9 @@ export function measuredMark(chk) {
 }
 
 const srcOfKey = k => (k.match(/\/(?:extract|capture)\/([^/]+)\//) || [])[1] || '?';
+const OOD_WORDS = { out_of_date: 'out of date', orphaned: 'gone from the draft', new_information: 'with new information', left_behind: 'left behind', not_known: 'not known if current' };
+const OOD_TITLE = { out_of_date: 'Out of date.', orphaned: 'Gone.', new_information: 'New information.' };
+const OOD_SAY = { out_of_date: ' What this decision rests on changed since it was made.', orphaned: ' What this decision rests on is no longer in the draft.', new_information: ' A source added something since this was decided.' };
 const DESCENT_LABEL = { not_decided: 'not decided', marked_not_stated: 'marked not stated', stated_open: 'stated, open', decided: 'decided' };
 
 export async function render(ctx) {
@@ -62,7 +65,8 @@ async function renderList({ rid, main, query, isCurrent }) {
     if (want.minLen && !(L.length_m >= Number(want.minLen))) return false;
     if (want.minPitch && !((L.pitches ?? r.pitches) >= Number(want.minPitch))) return false;
     return true; };
-  const filt = r => interest(r) && (show === 'ready' ? ready.has(r.key) : show === 'disputed' ? r.disputed > 0 : show === 'published' ? r.published : true);
+  const look = r => (r.out_of_date?.needs_a_look || 0) > 0 || ['out_of_date', 'left_behind'].includes(r.published_state);
+  const filt = r => interest(r) && (show === 'ready' ? ready.has(r.key) : show === 'disputed' ? r.disputed > 0 : show === 'published' ? r.published : show === 'outofdate' ? look(r) : true);
   const sorted = () => rows.filter(filt).sort((a, b) => b.open_disputes - a.open_disputes || b.sources - a.sources || a.key.localeCompare(b.key));
   function draw() {
     clear(center);
@@ -74,7 +78,8 @@ async function renderList({ rid, main, query, isCurrent }) {
           h('p', {}, 'A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.')),
         h('div', { class: 'hdr-actions' }, startButton(rid, 'normalise.run', 'Rewrite drafts (normalise)…', () => go(href(rid, 'review'))))),
       h('div', { class: 'filters' }, fb('open', `All ${rows.length}`), fb('disputed', `With disagreements ${rows.filter(r => r.disputed).length}`),
-        fb('ready', `Ready to publish ${ready.size}`), fb('published', `Published ${rows.filter(r => r.published).length}`)),
+        fb('ready', `Ready to publish ${ready.size}`), fb('published', `Published ${rows.filter(r => r.published).length}`),
+        fb('outofdate', `Out of date ${rows.filter(look).length}`)),
       h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; sel = 0; draw(); } },
           [['', 'any kind'], ...[...new Set(rows.flatMap(r => r.labels?.kinds || []))].sort().map(k => [k, k]), ['none', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
@@ -94,7 +99,8 @@ async function renderList({ rid, main, query, isCurrent }) {
           h('td', { class: 'num', style: r.open_disputes ? { color: 'var(--conf)' } : null }, `${r.open_disputes} / ${r.disputed}`),
           h('td', {}, chip(DESCENT_LABEL[r.descent], r.descent === 'not_decided' || r.descent === 'stated_open' ? 's-failed' : 's-captured')),
           h('td', {}, r.ungated ? chip('ungated', 'gate') : ''),
-          h('td', {}, r.published ? `v${r.published.version}` : ready.has(r.key) ? h('a', { href: href(rid, `publish/${r.crag}/${r.route}`), onclick: e => e.stopPropagation() }, 'publish') : '')))))
+          h('td', {}, r.out_of_date?.needs_a_look ? h('span', { title: [...Object.entries(r.out_of_date.counts || {}).map(([s, n]) => `${n} ${OOD_WORDS[s] || s}`), ...(r.out_of_date.upstream || [])].join('\n') }, chip('look again', 's-failed'), ' ') : null,
+            r.published ? `v${r.published.version}${r.published_state && r.published_state !== 'current' ? ` · ${OOD_WORDS[r.published_state]}` : ''}` : ready.has(r.key) ? h('a', { href: href(rid, `publish/${r.crag}/${r.route}`), onclick: e => e.stopPropagation() }, 'publish') : '')))))
         : h('div', { class: 'empty' }, h('b', {}, 'No drafts here.'), show === 'ready' ? 'Nothing is ready to publish yet: decide the descent and every disagreement first.' : 'Pick another filter.'));
     center.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' });
   }
@@ -411,13 +417,56 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   const ungatedField = f => f.candidates.some(c => recs.get(c.record)?.gate === 'ungated');
   const ungMark = f => ungatedField(f) ? h('span', { class: 'ung-mark', title: 'A value here comes from an extraction by an agent that has not passed its eval' }, 'ungated') : null;
 
+  // -- what changed under a decision (research/stages/outofdate.py): marks, never changes --
+  const markOf = t => v.out_of_date?.targets?.[t];
+  const isStale = m => !!m && m.state !== 'current';
+  const reconfirm = f => decide({ op: 'reconfirm', ...fieldParams(f) }, `${humanField(f.field)}: confirmed again, with the values as they are now`);
+  function staleBox(m, { onConfirm, onClear } = {}) {
+    if (!isStale(m)) return null;
+    const vals = c => (c.old !== undefined || c.new !== undefined) ? h('div', { class: 'stale-vals' },
+      c.old !== undefined ? ['was ', h('s', {}, fmtVal(c.old))] : null, c.old !== undefined && c.new !== undefined ? ' · ' : null,
+      c.new !== undefined ? ['now ', h('b', {}, fmtVal(c.new))] : null, c.source ? h('span', { class: 'muted' }, ` · ${c.source}`) : null) : null;
+    return h('div', { class: `stale ${m.state}`, onclick: e => e.stopPropagation() },
+      h('div', { class: 'stale-h' }, h('b', {}, OOD_TITLE[m.state]), h('span', {}, OOD_SAY[m.state])),
+      h('ul', {}, m.changes.map(c => h('li', {}, c.text, vals(c)))),
+      h('div', { class: 'row wrap' },
+        onConfirm && m.state !== 'orphaned' ? h('button', { class: 'btn small', onclick: onConfirm }, 'Confirm again') : null,
+        onClear ? h('button', { class: 'btn small', onclick: onClear }, 'Clear it') : null,
+        h('span', { class: 'muted', style: { fontSize: '11.5px' } }, m.state === 'orphaned' ? 'What it rested on is gone: pick another value or clear it.' : 'Or change it above.')));
+  }
+  const fieldStale = f => staleBox(markOf(f.target), { onConfirm: () => reconfirm(f), onClear: () => clearF(f) });
+  function oodBanner() {
+    const o = v.out_of_date;
+    if (!o || !o.needs_a_look) return null;
+    const n = Object.entries(o.counts || {}).filter(([s]) => s !== 'current');
+    const other = [...Object.entries(o.same_name || {}).filter(([, m]) => isStale(m)).map(([k, m]) => ({ k, m, what: 'Same-name answer' })),
+      ...Object.entries(o.pictures || {}).filter(([, m]) => isStale(m)).map(([k, m]) => ({ k, m, what: 'Attached picture' })),
+      ...(isStale(o.crag) ? [{ k: 'crag_placement', m: o.crag, what: 'Crag placement' }] : [])];
+    const first = Object.entries(o.targets || {}).find(([, m]) => isStale(m));
+    return h('div', { class: 'warnbox oodbar' }, h('b', {}, 'What some decisions rest on changed. '),
+      n.length ? n.map(([s, c]) => `${c} ${OOD_WORDS[s]}`).join(', ') + '. ' : null,
+      'Look again: confirm each one or change it. Nothing changes by itself.',
+      o.upstream?.length ? h('ul', {}, o.upstream.map(u => h('li', {}, u.text))) : null,
+      other.length ? h('ul', {}, other.map(x => h('li', {}, `${x.what}: `, x.m.changes.map(c => c.text).join(' '), ' ',
+        x.k.startsWith('record/') ? h('button', { class: 'btn link', onclick: () => decide({ op: 'reconfirm', field: `same_name:${x.k}` }, 'Answer confirmed again') }, 'confirm again') : null,
+        x.k === 'crag_placement' ? h('button', { class: 'btn link', onclick: () => decide({ op: 'clear', field: 'crag_placement' }, 'Crag placement cleared') }, 'clear it') : null))) : null,
+      first ? h('div', { style: { marginTop: '6px' } }, h('button', { class: 'btn small', onclick: () => {
+        const t = first[0]; const view = allViews(v).find(x => x.target === t);
+        if (view && !view.disputed && !view.descent) expanded.add(t);
+        active = t; drawDec();
+        const el = dec.querySelector(`[data-target="${CSS.escape(t)}"]`);
+        if (el) dec.scrollTop += el.getBoundingClientRect().top - dec.getBoundingClientRect().top - (dec.querySelector('.dec-h')?.offsetHeight || 0) - 8;
+      } }, 'Show the first one')) : null);
+  }
+
   function decidedPills(f) {
     const d = f.decision;
     if (!d) return null;
     return h('div', { class: 'decided' }, h('span', { class: 'lab' }, d.choice === 'several' ? 'Record holds' : 'Decided'),
       d.values.map(x => h('span', { class: 'val-pill' }, fmtField(f.field, x.value), h('small', {}, x.entered_by_curator ? `entered by ${d.actor?.name}` : `per ${sourceLabel(x.record)}`))),
       h('span', { class: 'muted', style: { fontSize: '11.5px' } }, `${d.actor?.name} · ${ago(d.at)}`),
-      h('button', { class: 'btn link', onclick: () => clearF(f) }, 'clear'));
+      h('button', { class: 'btn link', onclick: () => clearF(f) }, 'clear'),
+      fieldStale(f));
   }
 
   function fieldCard(f) {
@@ -455,7 +504,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   }
 
   function agreedRow(f) {
-    if (remarksFor(f.target).length && !autoOpened.has(f.target)) { autoOpened.add(f.target); expanded.add(f.target); }
+    if ((remarksFor(f.target).length || isStale(markOf(f.target))) && !autoOpened.has(f.target)) { autoOpened.add(f.target); expanded.add(f.target); }
     if (expanded.has(f.target)) return h('div', { style: { gridColumn: '1 / -1', padding: 0, margin: '0 -22px' } }, fieldCard(f),
       h('div', { style: { padding: '0 22px 8px' } }, h('button', { class: 'btn link', onclick: () => { expanded.delete(f.target); drawDec(); } }, 'collapse')));
     const d = f.decision;
@@ -463,9 +512,58 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       h('div', { style: { cursor: 'pointer' }, onclick: () => { expanded.add(f.target); active = f.target; drawDec(); },
         onmouseenter: () => f.candidates[0] && showCandidate(f.candidates[0]) },
         d ? h('b', {}, d.values.map(x => fmtField(f.field, x.value)).join(' · ')) : short(fmtField(f.field, f.suggestion?.value ?? f.candidates[0]?.value), 160),
-        !d && f.candidates.length && f.candidates.every(c => c.derived) ? h('span', { class: 'chip', title: f.candidates[0].derived_note || '' }, 'counted, not stated') : null),
+        !d && f.candidates.length && f.candidates.every(c => c.derived) ? h('span', { class: 'chip', title: f.candidates[0].derived_note || '' }, 'counted, not stated') : null,
+        f.candidates.map(c => flagChip(c.flag))),
       h('div', { class: 'c' }, `${f.agree} of ${f.sources}`,
         d ? chip(d.choice === 'type' ? 'yours' : 'decided', 's-captured') : f.suggestion ? h('button', { class: 'btn small', onclick: () => accept(f) }, 'Accept') : chip('open', 's-found'))];
+  }
+
+  // the yes or no a page states, with the word code found in its quote
+  function flagChip(fl) {
+    if (!fl) return null;
+    const why = fl.proposed ? `the word “${fl.keyword}” waits for a person on the words queue: the website flag stays empty until then`
+      : `read from the page's words; the word “${fl.keyword}” is in the vocabulary`;
+    return h('span', { class: 'chip', title: why, style: { marginLeft: '6px' } }, `${fl.code}: ${fl.stated}${fl.proposed ? ' (word waits)' : ''}`);
+  }
+
+  // -- the website's own fields: a person fills or corrects them by hand (Michel 2026-12-12) --
+  const FACES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  function siteSec() {
+    const rows = v.site_fields || [];
+    if (!rows.length) return h('div');
+    const typedVals = d => (d?.values || []).map(x => ({ value: x.value }));
+    const save = (field, value, label) => decide({ op: 'field', field, choice: 'type', value }, `${label}: your value saved`);
+    const add = (r, value, label) => {
+      const have = typedVals(r.decision);
+      return have.length ? decide({ op: 'field', field: r.field, choice: 'several', values: [...have, { value }] }, `${label}: added`) : save(r.field, value, label);
+    };
+    const shown = x => typeof x === 'object' && x ? Object.entries(x).filter(([, y]) => y).map(([k, y]) => `${k}: ${y}`).join(', ') : String(x);
+    const row = r => {
+      const name = r.field.replace(/^site\./, '');
+      const d = r.decision;
+      let ctl;
+      if (name === 'face') ctl = h('select', { class: 'inp', onchange: e => e.target.value && save(r.field, e.target.value, 'Compass face') },
+        h('option', { value: '' }, 'pick a face'), FACES.map(x => h('option', { value: x }, x)));
+      else if (name === 'approachDifficulty') ctl = h('select', { class: 'inp', onchange: e => e.target.value && save(r.field, e.target.value, 'Approach difficulty') },
+        h('option', { value: '' }, 'pick a level'), ['easy', 'moderate', 'involved'].map(x => h('option', { value: x }, x)));
+      else if (name === 'tradGrade' || name === 'techGrade') {
+        const i = h('input', { class: 'inp', placeholder: name === 'tradGrade' ? 'for example HVS' : 'for example 5a' });
+        ctl = [i, h('button', { class: 'btn small', onclick: () => i.value.trim() && save(r.field, i.value.trim(), name) }, 'Save')];
+      } else if (name === 'guideBooks') {
+        const ins = ['title', 'author', 'publisher', 'year', 'page'].map(k => h('input', { class: 'inp', placeholder: k, dataset: { k } }));
+        ctl = [...ins, h('button', { class: 'btn small', onclick: () => { const b = Object.fromEntries(ins.map(i => [i.dataset.k, i.value.trim() || null])); if (b.title) add(r, b, 'Guidebook'); else toast('A guidebook needs its title.', true); } }, 'Add')];
+      } else if (name === 'references') {
+        const ins = ['site', 'url'].map(k => h('input', { class: 'inp', placeholder: k === 'url' ? 'page address' : 'site name', dataset: { k } }));
+        ctl = [...ins, h('button', { class: 'btn small', onclick: () => { const b = Object.fromEntries(ins.map(i => [i.dataset.k, i.value.trim() || null])); if (b.site || b.url) add(r, b, 'Reference'); else toast('A reference needs its site or its address.', true); } }, 'Add')];
+      } else ctl = ['yes', 'no'].map(x => h('button', { class: 'btn small', onclick: () => save(r.field, x, name) }, x));
+      return [h('div', { class: 'l', title: r.what }, name),
+        h('div', {}, d ? h('b', {}, d.values.map(x => shown(x.value)).join(' · ')) : h('span', { class: 'muted' }, 'not entered'), ' ', h('span', { class: 'row', style: { display: 'inline-flex', gap: '4px', flexWrap: 'wrap' } }, ctl)),
+        h('div', { class: 'c' }, d ? [chip(`entered by ${d.actor?.name}`, 's-captured'), h('button', { class: 'btn link', onclick: () => decide({ op: 'clear', field: r.field }, `${name}: cleared`) }, 'clear')] : chip('optional', 's-found'))];
+    };
+    return h('div', { class: 'sec', id: 'site-fields' },
+      h('div', { class: 'sec-h' }, h('h2', {}, 'Website fields'), h('span', { class: 'n' }, `${rows.filter(r => r.decision).length} entered by hand`)),
+      h('p', { class: 'muted', style: { padding: '0 22px', margin: '0 0 6px', fontSize: '12.5px' } }, 'Optional. Your own value for a multi-pitch.com field, saved with your name. It comes before what the pages state. Leave a field empty when you do not know: empty reads "not stated", never "no".'),
+      h('div', { class: 'agreed-list' }, rows.map(row)));
   }
 
   function featRows(feats) {
@@ -475,6 +573,8 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
         f.geometry ? '' : h('span', { class: 'muted' }, f.order === 'not_known' ? ` (the page gives ${(f.coordinates_as_written || []).join(', ')} and does not say which is the latitude: place it yourself)` : ' (no position stated)'),
         f.evidence?.[0]?.quote ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `“${short(f.evidence[0].quote, 140)}”`) : null,
         f.decision?.note ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `${f.decision.actor?.name}: ${f.decision.note}`) : null,
+        staleBox(v.out_of_date?.features?.[f.id], { onConfirm: () => decide({ op: 'reconfirm', feature_id: f.id }, 'Confirmed again'),
+          onClear: () => decide({ op: 'clear', feature_id: f.id }, 'Decision on the feature cleared') }),
         h('div', { style: { marginTop: '3px' } }, f.origin === 'placed_by_curator' ? curTag(`${who(f)} · ${fmtDate(f.decision?.at)}`) : srcTag(who(f)))),
       h('div', { class: 'row' },
         f.origin === 'from_source' && !f.deleted ? h('button', { class: 'btn small', disabled: f.decision?.op === 'keep', onclick: () => decide({ op: 'keep_feature', feature_id: f.id }, 'Kept the feature') }, f.decision?.op === 'keep' ? 'Kept' : 'Keep') : null,
@@ -607,7 +707,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
           h('button', { class: 'btn small', onclick: () => several(f, cands.filter(c => c.evidence.length).map(c => c.i)) }, 'Keep all of them, each with its source')) : null,
         enterForm(f, cands)];
     }
-    return h('article', { class: 'df' + (d ? ' done' : ' open') + (conflict && !d ? ' conflict' : '') + (remarksFor(f.target).length ? ' audited' : ''), dataset: { target: f.target } }, head, bodyEl, auditRemarks(f.target),
+    return h('article', { class: 'df' + (d ? ' done' : ' open') + (conflict && !d ? ' conflict' : '') + (remarksFor(f.target).length ? ' audited' : ''), dataset: { target: f.target } }, head, d ? fieldStale(f) : null, bodyEl, auditRemarks(f.target),
       d ? h('div', { class: 'df-f' }, h('button', { class: 'btn link', onclick: () => clearF(f) }, 'Clear this decision')) : null);
   }
   function enterForm(f, cands) {
@@ -645,7 +745,8 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       parts.push(h('article', { class: 'df' + (ns ? ' done' : ' open') },
         h('div', { class: 'df-h' }, h('h3', {}, 'How to get down'),
           ns ? stamp('st-none', 'Not stated by any source', `marked by ${ns.actor?.name} · ${fmtDate(ns.at)}`) : stamp('st-open', 'Not decided', 'no source states it')),
-        ns ? h('div', { class: 'df-none' }, 'None of the sources says how to get down. The published record will say exactly that.', ns.note ? h('div', { class: 'c2' }, `${ns.actor?.name}: ${ns.note}`) : null)
+        ns ? h('div', { class: 'df-none' }, 'None of the sources says how to get down. The published record will say exactly that.', ns.note ? h('div', { class: 'c2' }, `${ns.actor?.name}: ${ns.note}`) : null,
+          staleBox(v.out_of_date?.descent, { onClear: () => decide({ op: 'clear', field: 'descent_not_stated' }, 'Cleared') }))
           : h('div', { class: 'df-none' }, 'No source states the descent, and nobody has recorded that yet.',
             h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn small', onclick: markNotStated }, 'Record: not stated by any source'),
               h('span', { class: 'muted', style: { fontSize: '12px' } }, 'or leave it open until you find one')))));
@@ -694,6 +795,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
         h('a', { href: '#descent', class: 'jump' + (dOpen ? ' open' : ''), onclick: e => { e.preventDefault(); toDescent(); } }, dOpen ? `descent: ${dOpen} open` : 'descent: decided')),
       v.ungated?.length ? h('details', { class: 'warnbox gatebar' }, h('summary', {}, h('b', {}, `Built on ungated agent output (${v.ungated.length}). `), 'Check each value against the page; publishing asks you to accept it.'),
         h('ul', { class: 'mono', style: { margin: '6px 0 0', paddingLeft: '16px' } }, v.ungated.map(k => h('li', {}, k.replace(`research/${rid}/`, ''))))) : null,
+      oodBanner(),
       // no source places this route at a crag: a person places it first (2026-12-12)
       crag === 'unknown-crag' ? h('div', { class: 'warnbox' }, v.decisions.crag_placement ? `Crag marked not known by ${v.decisions.crag_placement.actor?.name}. ` : h('b', {}, 'No source places this route at a crag. '),
         h('a', { href: href(rid, 'crags') }, v.decisions.crag_placement ? 'Change it' : 'Pick the crag, or mark it not known')) : null));
@@ -743,6 +845,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     }
     if (v.other_map_features.length) dec.append(h('div', { class: 'sec' }, h('div', { class: 'sec-h' }, h('h2', {}, 'Other map features')), featRows(v.other_map_features)));
 
+    dec.append(siteSec());
     dec.append(descentLedger());
     dec.append(h('div', { style: { padding: '8px 22px 40px' } }, h('a', { class: 'btn primary', href: href(rid, `publish/${crag}/${route}`) }, 'Go to the publish checklist')));
     dec.scrollTop = top;

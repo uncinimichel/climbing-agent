@@ -9,10 +9,12 @@ same cleaned page text for ONE kind of fact and name the routes themselves:
     grades        route and pitch grades, as printed, with their parts
     sizes         length, heights, pitch count, pitch lengths
     descent       ways down, abseils, rope length, stations (zero tolerance)
-    approach      approach and parking
+    approach      approach and parking; the approach difficulty in words and the boat
+                  flag (2026-12-12)
     protection    how the route is protected, the belays, fixed gear, gear to carry
     conditions    aspect, sun, wind, tide, seepage, season and the hazards the page names
-                  (added 2026-12-05)
+                  (added 2026-12-05); flags stated in words (tidal, seepage, polished,
+                  loose, grass ledges, traverse), added 2026-12-12
 
 They do not depend on each other: none sees another's answer, any one can be run, tuned,
 scored and replaced alone. Code joins their answers by route name and then runs exactly
@@ -44,15 +46,17 @@ OWNS = {
     "grades": ("grade",),
     "sizes": ("length", "heights", "pitch_count"),
     "descent": ("descent", "retreat", "abseils_on_route"),
-    "approach": ("approach", "parking"),
+    "approach": ("approach", "parking", "flags"),
     "protection": ("gear", "protection"),
-    "conditions": ("conditions",),
+    "conditions": ("conditions", "flags"),
 }
+# owned by more than one agent: their lists are joined, never one put in place of another
+SHARED_LISTS = ("flags",)
 PITCH_OWNS = {"description": ("description", "pictures"), "grades": ("grade",), "sizes": ("length",)}
 EMPTY = {"link_up": None, "crag": None, "sector": None, "grade": None, "length": None, "heights": None,
          "pitch_count": None, "gear": None, "protection": None, "conditions": None, "approach": None, "parking": None, "descent": None,
          "access_text": None, "restriction_text": None, "first_ascent": None, "history": None, "rock_type": None,
-         "climbing_type": None, "description": None, "pictures": [], "retreat": [], "abseils_on_route": []}
+         "climbing_type": None, "description": None, "pictures": [], "retreat": [], "abseils_on_route": [], "flags": []}
 
 
 def norm(name) -> str:
@@ -80,14 +84,16 @@ def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
                 # another agent may have named this route with or without its place
                 # ("Doorpost on Bosigran", "Bosigran - Doorpost", "Doorpost"): the same route
                 k = next((e for e in by if not apart(e, k) and extract.same_name(by[e]["name"]["value"], r["name"])), k)
-            route = by.setdefault(k, {**EMPTY, "pictures": [], "name": {"value": r["name"], "quote": r["name_quote"]},
+            route = by.setdefault(k, {**EMPTY, "pictures": [], "flags": [], "name": {"value": r["name"], "quote": r["name_quote"]},
                                       "_pitches": {}})
             seen.setdefault(k, []).append(topic)
             if len(norm(r["name"])) < len(norm(route["name"]["value"])):
                 # the shortest spelling is the route's own name; the longer ones add the place
                 route["name"] = {"value": r["name"], "quote": r["name_quote"]}
             for f in OWNS[topic]:
-                if r.get(f) is not None and r.get(f) != []:
+                if f in SHARED_LISTS:
+                    route[f] = [*route[f], *(r.get(f) or [])]
+                elif r.get(f) is not None and r.get(f) != []:
                     route[f] = r[f]
             for p in r.get("pitches") or []:
                 pitch = route["_pitches"].setdefault(p["number"], {"number": p["number"], "length": None, "grade": None,

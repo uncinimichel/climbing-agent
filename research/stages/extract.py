@@ -584,7 +584,10 @@ class Checker:
             out["ways"] = ways
             if len(ways) > 1:      # several approaches: no single time is chosen for the section (decided 2026-12-08)
                 out["time"] = None
-        empty = not (out["text"] or out["time"] or out["steps"] or out["pictures"] or out["map_features"] or ways)
+        hard = self.as_words(s.get("difficulty"), f"{what} difficulty") if s.get("difficulty") else None
+        if hard:                   # how hard the page says it is, in its words (2026-12-12)
+            out["difficulty"] = hard
+        empty = not (out["text"] or out["time"] or out["steps"] or out["pictures"] or out["map_features"] or ways or hard)
         return None if empty else out
 
     def ways_in(self, items, what) -> list[dict]:
@@ -680,6 +683,36 @@ class Checker:
             out["time"] = self.as_words(m["time"], f"{what} time")
         return {k: v for k, v in out.items() if v}
 
+    def flags(self, items, what) -> list[dict]:
+        """Yes or no flags the page states in words (Michel 2026-12-12). Each stands only
+        when its words are in its quote and the quote holds a catalogue word for the flag
+        (research/conditions.py). "No" stands only with a word of negation in the quote; a
+        "yes" whose word is negated ("non-tidal") is dropped. Silence is never a flag."""
+        out, seen = [], set()
+        for i, x in enumerate(items or [], 1):
+            w = f"{what} {x.get('flag')} {i}"
+            if x.get("flag") not in cond.FLAGS or x.get("stated") not in ("yes", "no"):
+                self.fail(w, "not a known flag with yes or no")
+                continue
+            f = self.as_words(x, w)
+            if not f:
+                continue
+            tag = cond.flag_tag(x["flag"], x["quote"])
+            if tag is None:
+                self.fail(w, f"its quote holds no word the vocabulary gives for {x['flag']}: kept only as words elsewhere")
+                continue
+            if x["stated"] == "no" and not cond.says_not(x["quote"]):
+                self.fail(w, "a stated no needs a word of negation in its quote")
+                continue
+            if x["stated"] == "yes" and cond.negated_word(tag["keyword"], x["quote"]):
+                self.fail(w, f"stated yes, but its quote says not {tag['keyword']!r}")
+                continue
+            if (x["flag"], x["stated"], f["value"]) in seen:
+                continue
+            seen.add((x["flag"], x["stated"], f["value"]))
+            out.append({**f, "flag": x["flag"], "stated": x["stated"], "tag": tag})
+        return out
+
     def retreat(self, items, what) -> list[dict]:
         """Where the page says the route can be abandoned, in its own words. Kept apart
         from the descent (decided 2026-12-08): a way to retreat is not the way down."""
@@ -750,6 +783,7 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
            "description": ck.verbatim(route.get("description"), f"{rn} description"),
            "pictures": ck.pictures(route.get("pictures"), rn)}
     for key, got in (("retreat", ck.retreat(route.get("retreat"), f"{rn} retreat")),
+                     ("flags", ck.flags(route.get("flags"), f"{rn} flag")),
                      ("abseils_on_route", ck.route_abseils(route.get("abseils_on_route"), f"{rn} abseil on the route"))):
         if got:
             rec[key] = got

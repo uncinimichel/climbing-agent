@@ -897,3 +897,14 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .same-box b{display:block;margin-bottom:4px}
 .cq{border-bottom:1px solid var(--line);padding:10px 22px}
 .cq .row{gap:8px;flex-wrap:wrap}
+
+/* a decision whose basis changed (research/stages/outofdate.py): a mark, never a change */
+.stale{margin:8px 0 4px;border:1px solid var(--warn);border-left-width:4px;background:var(--warn-bg);border-radius:3px;padding:7px 10px;font-size:12.5px;cursor:default}
+.stale.orphaned{border-color:var(--conf);background:var(--conf-bg)}
+.stale-h b{color:var(--warn)}
+.stale.orphaned .stale-h b{color:var(--conf)}
+.stale ul{margin:4px 0 6px;padding-left:18px}
+.stale-vals{font-size:12px;margin-top:2px}
+.stale-vals s{color:var(--muted)}
+.decided .stale{flex-basis:100%}
+.oodbar ul{margin:4px 0 0;padding-left:18px}

@@ -49,7 +49,8 @@ PAGES = {
     SITE_B: b"""<html><head><title>Yellow Edge</title></head><body><main>
 <h1>Yellow Edge</h1><p>Cima Piccola. Grade VI, 350 m, 12 pitches.</p>
 <figure><img src="/img/edge.jpg" width="400"><figcaption>Topo of the Yellow Edge</figcaption></figure>
-<p>From the Auronzo hut walk to the foot of the edge.</p>
+<p>From the Auronzo hut walk to the foot of the edge. Easy approach.</p>
+<p>South facing. Non-tidal at the base. The crux is polished.</p>
 <figure><img src="/img/path.jpg" width="400"><figcaption>The path from the hut</figcaption></figure>
 <p>Pitch 2 follows the yellow corner.</p>
 <figure><img src="/img/corner.jpg" width="400"><figcaption>The corner</figcaption></figure>
@@ -106,6 +107,7 @@ def _pic(inp, name):
 
 
 SEEN_URLS = {}
+LENGTH_B = []     # set to [n] when a test changes SITE_B's stated length
 
 
 # picture file name -> what the fake picture agent sees on it (made-up credits)
@@ -140,9 +142,18 @@ def extraction(prompt, model, tools):
         return json.dumps({"language": "it", "routes": [r], "names_only": []})
     r = _route("Yellow Edge", "VI", "Grade VI", 350, "350 m", "12 pitches", pictures=[_pic(inp, "edge.jpg")])
     r["approach"] = {"text": "From the Auronzo hut walk to the foot of the edge.", "time": None, "steps": [],
-                     "pictures": [_pic(inp, "path.jpg")], "map_features": []}
+                     "pictures": [_pic(inp, "path.jpg")], "map_features": [],
+                     "difficulty": {"value": "Easy", "quote": "Easy approach."}}
+    # website fields stated in words (2026-12-12): a facing, a stated no, a stated yes
+    r["conditions"] = {"aspect": [{"value": "South facing", "quote": "South facing."}], "sun": [], "wind": [],
+                       "tide": [{"value": "Non-tidal", "quote": "Non-tidal at the base."}], "seepage": [], "season": [],
+                       "hazards": [{"value": "The crux is polished", "quote": "The crux is polished."}]}
+    r["flags"] = [{"flag": "tidal", "stated": "no", "value": "Non-tidal", "quote": "Non-tidal at the base."},
+                  {"flag": "polished", "stated": "yes", "value": "The crux is polished", "quote": "The crux is polished."}]
     r["pitches"] = [{"number": 2, "length": None, "grade": None, "description": "Pitch 2 follows the yellow corner.",
                      "pictures": [_pic(inp, "corner.jpg")]}]
+    if LENGTH_B:      # the page was read again and now gives another length (made up)
+        r["length"] = {"value": LENGTH_B[0], "unit": "m", "quote": f"{LENGTH_B[0]} m"}
     return json.dumps({"language": "en", "routes": [r], "names_only": []})
 
 
@@ -196,6 +207,7 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(normalise, "TRANSLATE", translate)
     SEEN.clear()
     SEEN_URLS.clear()
+    LENGTH_B.clear()
     return requests
 
 
@@ -384,6 +396,17 @@ def test_whole_chain_through_dispatch(offline):
     decide(field="descent.stations.1", choice="pick", candidate=0)
     decide(field="descent.abseil_count", choice="pick", candidate=0)
     decide(field="descent.text", choice="type", value="Abseil down the normal route: eight abseils.")  # curator-entered
+    # website fields: the stated flags travel with their words; a person enters one by hand
+    flagged = {c["flag"]["code"]: c["flag"] for v in view["agreed"] + view["disputed"] if v["field"].startswith("flags.")
+               for c in v["candidates"]}
+    assert flagged["tidal"]["stated"] == "no" and flagged["polished"]["stated"] == "yes" and "loose" not in flagged
+    assert [r_["field"] for r_ in view["site_fields"]][:2] == ["site.face", "site.approachDifficulty"]
+    with pytest.raises(actions.ActionError, match="yes or no"):
+        decide(field="site.loose", choice="type", value="maybe")
+    with pytest.raises(PermissionDenied):
+        d("review.decide", AGENT, **args, op="field", field="site.loose", choice="type", value="no")
+    decide(field="site.loose", choice="type", value="no")          # a person's own no, with their name
+    d("leads.add", HUMAN, research_id=rid, kind="book_to_buy", title="Made Up Dolomites Guide (2020)")
     for f in ("descent.text", "length"):
         with pytest.raises(PermissionDenied):
             d("review.decide", AGENT, **args, op="field", field=f, choice="pick", candidate=0)
@@ -415,6 +438,18 @@ def test_whole_chain_through_dispatch(offline):
 
     # the Published screen and the multi-pitch.com view: every picture in its place, each tagged
     row = next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"] if r["route"] == route and r["crag"] == crag)
+    # the website fields from a fake page to the converter: stated words and a person's entry only
+    cd = row["climb"]["climbData"]
+    assert cd["face"]["value"] == "S" and cd["face"]["values"][0]["text"] == "South facing"
+    assert cd["approachDifficulty"]["value"] == 1 and row["climb"]["card"]["approachDifficulty"]["value"] == 1
+    assert cd["tidal"]["value"] is False and cd["polished"]["value"] is True
+    assert cd["loose"]["value"] is False and cd["loose"]["values"][0]["source"]["kind"] == "curator"
+    assert cd["seepage"] is None and row["climb"]["empty"]["website"]["seepage"] == "not stated"   # silence is never no
+    assert cd["abseil"]["value"] is True                                            # from the stated 8 abseils
+    assert cd["tradGrade"] is None and cd["techGrade"] is None                      # a UIAA grade is never split
+    assert [b["title"] for b in cd["guideBooks"]] == ["Made Up Dolomites Guide (2020)"]
+    assert {r_["url"] for r_ in cd["references"]} >= {SITE_A, SITE_B}
+    assert "face" not in row["climb"]["empty"]["no_place"] and "dataGrade" in row["climb"]["empty"]["no_place"]
     for climb in (row["climb"], multipitch.convert(rec)):
         assert "private" not in climb
         cd = climb["climbData"]
@@ -515,6 +550,49 @@ def test_whole_chain_through_dispatch(offline):
     assert ap[pic_key["crag.jpg"]]["attached_by"] == HUMAN["name"] and f"attached by {HUMAN['name']} · open licence" in ap[pic_key["crag.jpg"]]["tag"]
     assert ap[pic_key["crag.jpg"]]["credit"]["printed"] == "climbs.example" and not ap[pic_key["crag.jpg"]]["credit"]["printed_differs"]
     assert ap[pic_key["path.jpg"]]["attached_by"] is None and ap[pic_key["path.jpg"]]["credit"]["printed_differs"]
+
+    # 10 out of date (Michel 2026-12-12, "Mark both"): the yellow edge page now gives another
+    # length; the stages run again. Marks appear, nothing is rewritten, a republish clears them.
+    published_now = lambda: next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"]   # noqa: E731
+                                 if r["route"] == route and r["crag"] == crag)
+    assert published_now()["currency"]["state"] == "current" and published_now()["climb"]["currency"]["state"] == "current"
+    d("normalise.run", AGENT, research_id=rid, ungated=True)          # a rebuild that changes nothing marks nothing
+    assert published_now()["currency"]["state"] == "current"
+    assert not {"decisions_out_of_date", "published_out_of_date"} & {i["kind"] for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
+    mb = next(m for m in capture.manifests(rid) if m["url"] == SITE_B)
+    for k in (mb["raw_key"], mb.get("text_key")):
+        if k and store.exists(k):
+            store.write_bytes(k, store.read_bytes(k).replace(b"350 m", b"380 m"))
+    LENGTH_B.append(380)
+    rec_bytes, dec_key = store.read_bytes(pub2["key"]), review.keys(rid, crag, route)["decisions"]
+    dec_bytes = store.read_bytes(dec_key)
+    d("extract.run", AGENT, research_id=rid, captures=[mb["capture_id"]], ungated=True)
+    n2 = d("normalise.run", AGENT, research_id=rid, ungated=True)
+    assert n2["remap"]["remapped"] == 1 and draft_key in n2["drafts"]
+    mark = d("review.get", AGENT, **args)["out_of_date"]["targets"]["length"]
+    assert mark["state"] == "out_of_date"
+    assert [(c["old"], c["new"], c["source"]) for c in mark["changes"]] == [(350, 380, "climbs-example")]
+    cur = published_now()["currency"]
+    assert cur["state"] == "out_of_date" and any("length" in t for t in cur["changes"])
+    assert published_now()["climb"]["currency"]["banner"].startswith("Out of date.")
+    box = {i["kind"]: i for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
+    assert box["decisions_out_of_date"]["items"] == [draft_key] and box["published_out_of_date"]["items"] == [pub2["key"]]
+    assert box["decisions_out_of_date"]["who"] == box["published_out_of_date"]["who"] == "human"
+    assert store.read_bytes(pub2["key"]) == rec_bytes and store.read_bytes(dec_key) == dec_bytes   # nothing rewritten
+    chk = d("publish.route", HUMAN, **args, check=True, accept_ungated=True)
+    assert {p["target"] for p in chk["problems"]} == {"safety"}         # the length is a safety fact: the safety check asks again
+    assert "length" in chk["out_of_date"]["decisions"]                   # a mark, never a blocker
+    assert chk["out_of_date"]["record"]["state"] == "out_of_date"
+    with pytest.raises(PermissionDenied):
+        d("review.decide", AGENT, **args, op="reconfirm", field="length")
+    d("review.decide", HUMAN, **args, op="reconfirm", field="length")    # a person looked again
+    assert d("review.get", AGENT, **args)["out_of_date"]["targets"]["length"]["state"] == "current"
+    assert published_now()["currency"]["state"] == "out_of_date"           # until it is published again
+    clear_safety(**args)
+    pub3 = d("publish.route", HUMAN, **args, accept_ungated=True)
+    assert 380 in [v["value"] for v in store.read_json(pub3["key"])["fields"]["length"]["values"]]
+    assert published_now()["currency"]["state"] == "current"
+    assert not {"decisions_out_of_date", "published_out_of_date"} & {i["kind"] for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
 
     # every artefact valid, with research id and run
     counts = check_artefacts(rid)
@@ -668,6 +746,7 @@ def test_publish_questions_through_dispatch(offline, monkeypatch):
             d(name, AGENT, **c, **kw)
     placed = d("review.place_crag", HUMAN, **c, choice="picked", to_crag="Cima Piccola")
     c = dict(research_id=rid, crag=placed["crag"], route=placed["route"])
+
     assert c["crag"] == "cima-piccola"
     chk = d("publish.route", HUMAN, **c, check=True)
     assert "crag" not in {p["target"] for p in chk["problems"]} and "same_name" in {p["target"] for p in chk["problems"]}
@@ -680,3 +759,12 @@ def test_publish_questions_through_dispatch(offline, monkeypatch):
     # a new version of A is not asked again for that pair
     assert "same_name" not in {p["target"] for p in d("publish.route", HUMAN, **a, check=True)["problems"]}
     check_artefacts(rid)
+    # 10 left behind (Michel 2026-12-12): C's draft moves to another crag after publishing.
+    # The record under the old crag stays and is marked, nothing deleted, a person is asked.
+    kc2 = review.keys(rid, c["crag"], c["route"])["draft"]
+    moved = normalise.move_draft(rid, kc2, "cima-ovest", HUMAN, "move-test")
+    row_c = next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"] if r["published"] and r["published"]["key"] == rec_c2["key"])
+    assert row_c["currency"]["state"] == "left_behind" and row_c["currency"]["now"] == moved["to"]
+    assert row_c["climb"]["currency"]["banner"].startswith("Left behind.") and store.exists(rec_c2["key"])
+    box = {i["kind"]: i for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
+    assert box["published_left_behind"]["items"] == [rec_c2["key"]] and box["published_left_behind"]["who"] == "human"

@@ -121,8 +121,66 @@ WARNINGS: dict[str, tuple[str, ...]] = {
 # elsewhere (an abseil or a traverse from the record's own sections, a boat from access)
 NOT_FROM_WORDS = ("abseil", "altitude", "boat", "stormExposed", "traverse")
 
+# Yes or no flags the page states in words (Michel, 2026-12-12: "Everything, you fill the
+# rest"). A reading agent returns the flag, whether the page says yes or no, its words and
+# the quote. Code keeps a flag only when the quote holds a word this catalogue gives for it:
+# the accepted words of HAZARDS, or a word still waiting for a person (PROPOSED_FLAG_WORDS,
+# on the words queue). "No" stands only when the quote holds a word of negation. Silence is
+# never "no": a flag no page states is simply absent.
+FLAGS = ("tidal", "seepage", "polished", "loose", "grassLedges", "traverse", "boat")
+# which reading agent states which flag
+FLAG_AGENT = {"tidal": "conditions", "seepage": "conditions", "polished": "conditions", "loose": "conditions",
+              "grassLedges": "conditions", "traverse": "conditions", "boat": "approach"}
+# words for the dictionary's `traverse` and `boat` codes, waiting for a person on the words
+# queue (research/vocabulary.py). Until one is accepted, a flag read through it shows only
+# as the page's words.
+PROPOSED_FLAG_WORDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "traverse": ("a traverse the page names on the route or to reach it",
+                 ("traverse", "traverses", "traversing", "tyrolean traverse", "tyrolean", "traversee", "traversata",
+                  "traverso", "quergang", "querung", "travesia", "flanqueo")),
+    "boat": ("the route or its start is reached by boat or by swimming",
+             ("boat", "by boat", "swim", "swimming", "bateau", "a la nage", "barca", "in barca", "a nuoto", "boot",
+              "schwimmen", "barco", "en barco", "a nado", "nadando")),
+}
+# words that say "not" (folded). A stated "no" needs one of them in its quote.
+NEGATIONS = ("no", "not", "non", "never", "without", "nicht", "kein", "keine", "ohne", "pas", "sans", "jamais",
+             "senza", "mai", "sin", "nunca", "ningun", "ninguna", "nor", "free of")
+_NEG_BEFORE = re.compile(r"(?:^| )(?:" + "|".join(re.escape(n) for n in NEGATIONS) + r") (?:\w+ ){0,2}$")
+
+
+def flag_words(flag: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(accepted words, words waiting for a person) of one flag."""
+    accepted = HAZARDS.get(flag, ())
+    waiting = PROPOSED_FLAG_WORDS.get(flag, ("", ()))[1]
+    return accepted, waiting
+
+
+def flag_tag(flag: str, quote) -> dict | None:
+    """The catalogue word for `flag` in the quote: {"value", "by": "keyword", "keyword",
+    "proposed"?}. None when the quote holds no word the catalogue gives for this flag."""
+    accepted, waiting = flag_words(flag)
+    text = f" {fold(quote)} "
+    for names, proposed in ((accepted, False), (waiting, True)):
+        hit = next((n for n in sorted(names, key=len, reverse=True) if f" {fold(n)} " in text), None)
+        if hit:
+            return {"value": flag, "by": "keyword", "keyword": hit, **({"proposed": True} if proposed else {})}
+    return None
+
+
+def says_not(quote) -> bool:
+    """The quote holds a word of negation ("not tidal", "sin roca suelta", "non-tidal")."""
+    return any(f" {n} " in f" {fold(quote)} " for n in NEGATIONS)
+
+
+def negated_word(keyword: str, quote) -> bool:
+    """The flag's word stands right after a negation ("non tidal", "not polished")."""
+    text = f" {fold(quote)} "
+    i = text.find(f" {fold(keyword)} ")
+    return i >= 0 and bool(_NEG_BEFORE.search(text[:i] + " "))
+
+
 # which tag family each question takes; a question not listed gets no tag
-TAG_FAMILY = {"aspect": "aspect", "sun": "sun", "hazards": "hazard", "seepage": "hazard", "tide": "hazard",
+TAG_FAMILY ={"aspect": "aspect", "sun": "sun", "hazards": "hazard", "seepage": "hazard", "tide": "hazard",
               "warnings": "warning"}
 
 

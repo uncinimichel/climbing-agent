@@ -572,6 +572,7 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `gear` | see `text_field` |
 | `protection` | How the route is protected, only as the source states it (a safety section, like the descent): `style` the route as a whole, `fixed_gear` gear in place on the pitches, `belays` the belays and anchors on the way up, `own_gear` what the source says about placing your own protection on a pitch (since 2026-12-09; absent on older records). An empty list means the source does not say, never 'trad'. Absent on records written before 2026-12-04. |
 | `conditions` | When the route is good to climb and what threatens it, only as the source states it, under seven questions. An empty list means the source does not say; nothing is worked out from the area, the season or another route. Absent on records written before 2026-12-05. |
+| `flags` | Yes or no flags the source states in words (tidal, seepage, polished, loose, grass ledges, a traverse, reached by boat), each with its words and quote. An empty list or no list means no flag is stated. Absent on records written before 2026-12-12. |
 | `ropes` | How many ropes the source asks for and of what kind, set by code (research/ropes.py), never by an agent: each entry is a sentence of the source, word for word, that names a number of ropes or a kind (single, half, twin), with what code read in it. Nothing is worked out from an abseil length. Absent on records written before 2026-12-08. |
 | `approach` | Approach or parking: full text, steps, pictures, map features. Null when not stated. |
 | `parking` | Approach or parking: full text, steps, pictures, map features. Null when not stated. |
@@ -611,3 +612,6 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `source_check.state` | `measured`, `kind measured`, `source not measured`, `by scraper` |
 | `source_check.kind_from` | `lead`, `table` |
 | `condition_fact.tags.family` | `aspect`, `sun`, `hazard`, `warning` |
+| `flag_fact.flag` | `tidal`, `seepage`, `polished`, `loose`, `grassLedges`, `traverse`, `boat` |
+| `flag_fact.stated` | `yes`, `no` |
+| `flag_fact.tag.value` | `tidal`, `seepage`, `polished`, `loose`, `grassLedges`, `traverse`, `boat` |

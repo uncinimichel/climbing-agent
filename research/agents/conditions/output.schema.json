@@ -104,12 +104,56 @@
                 }
               }
             ]
+          },
+          "flags": {
+            "type": "array",
+            "description": "only when the page says in words that the route is, or is not, tidal, seeping, polished, loose, on grass ledges or has a traverse: each such statement",
+            "items": {
+              "$ref": "#/$defs/flag"
+            }
           }
         }
       }
     }
   },
   "$defs": {
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flag",
+        "stated",
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "flag": {
+          "enum": [
+            "tidal",
+            "seepage",
+            "polished",
+            "loose",
+            "grassLedges",
+            "traverse"
+          ]
+        },
+        "stated": {
+          "enum": [
+            "yes",
+            "no"
+          ],
+          "description": "yes: the page says so. no: the page says in words that it is not so"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "named": {
       "type": "object",
       "additionalProperties": false,

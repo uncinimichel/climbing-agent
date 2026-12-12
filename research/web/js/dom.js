@@ -110,6 +110,9 @@ export function humanField(f) {
   if ((m = f.match(/^(approach|parking)\.ways\.(\d+)$/))) return `${m[1] === 'approach' ? 'Approach' : 'Parking'}, way ${m[2]} (one of several the sources give; none is chosen)`;
   if ((m = f.match(/^retreat\.(\d+)$/))) return `Retreat ${m[1]} (where the route can be abandoned; not the way down)`;
   if ((m = f.match(/^abseils_on_route\.(\d+)$/))) return `Abseil on the route ${m[1]} (part of the climb; not the way down)`;
+  if ((m = f.match(/^flags\.(\d+)$/))) return `Stated yes or no ${m[1]} (a flag the page states in words)`;
+  if ((m = f.match(/^(approach|parking)\.difficulty\.(\d+)$/))) return `${m[1] === 'approach' ? 'Approach' : 'Parking'} difficulty ${m[2]} (the page's words)`;
+  if ((m = f.match(/^site\.(\w+)$/))) return `Website field: ${m[1]} (your own entry)`;
   const s = f.replace(/\.map_features$/, ' map').replace(/[._]/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

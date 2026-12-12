@@ -123,6 +123,8 @@ def _fields(rec: dict) -> dict:
             out[f"{sec}.map_features"] = ("features", {"map_features": s["map_features"]})
         for i, w in enumerate(s.get("ways") or [], 1):   # every approach the source gives: stated per source, none chosen
             out[f"{sec}.ways.{i}"] = ("stated", w)
+        if s.get("difficulty"):   # how hard the source says it is, in its words: stated per source, never merged
+            out[f"{sec}.difficulty.1"] = ("stated", s["difficulty"])
     d = rec.get("descent") or {}
     # stated ways down and station facts: one field each, per source, never merged (see build)
     for i, m in enumerate(d.get("methods") or [], 1):
@@ -144,6 +146,8 @@ def _fields(rec: dict) -> dict:
     for part, facts in (rec.get("conditions") or {}).items():   # stated per source, never merged
         for i, f in enumerate(facts or [], 1):
             out[f"conditions.{part}.{i}"] = ("stated", f)
+    for i, f in enumerate(rec.get("flags") or [], 1):   # a yes or no stated in words: per source, never merged
+        out[f"flags.{i}"] = ("stated", f)
     for st in d.get("steps", []):
         out[f"descent.step.{st['number']}"] = ("prose", st.get("text"))
     if d.get("map_features"):
@@ -268,6 +272,14 @@ def tag_view(tag: dict | None) -> dict | None:
                     "not a category the source states"}
 
 
+def flag_view(native: dict) -> dict:
+    """The flag of one stated flag fact: its code, yes or no, and the catalogue word found
+    in the quote (`proposed` when that word still waits for a person)."""
+    t = native.get("tag") or {}
+    return {"code": native["flag"], "stated": native["stated"], "keyword": t.get("keyword"),
+            "proposed": bool(t.get("proposed"))}
+
+
 def is_features(field_id: str) -> bool:
     """<section>.map_features: the section's stated map features, reviewed feature by feature
     (keep, move, delete), never as one value."""
@@ -287,6 +299,8 @@ def _candidate(key, fid, kind, native, lang, english_of) -> dict:
         numbers = way_numbers(native)
         if numbers:   # this way's own numbers travel with it, never merged with another way's
             c["numbers"] = numbers
+        if native.get("flag"):   # the yes or no the source states travels with its words
+            c["flag"] = flag_view(native)
         kind = "prose"
     v = native["value"]
     if kind == "grade":

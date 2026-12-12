@@ -231,6 +231,8 @@ def _curated_field(dec_entry, target, pictures):
             out["approximate"] = True
         if v.get("numbers"):              # a way down's own numbers are published with that way, never apart from it
             out["numbers"] = v["numbers"]
+        if v.get("flag"):                 # a stated yes or no is published with its words
+            out["flag"] = v["flag"]
         vals.append(out)
     return {"values": vals, "decision": CHOICE_TO_DECISION[dec_entry["choice"]],
             "decided_by": dec_entry["actor"], "decided_at": dec_entry["at"]}
@@ -293,6 +295,9 @@ def build(actor, research_id, crag, route, ctx=None):
             if f == "pictures":
                 continue  # route pictures go through the rights filter only
             fields[f] = cf
+    for t, d in dec["fields"].items():   # website fields a person typed where no source gave one
+        if review.is_site_field(t) and t not in draft["fields"]:
+            fields[t] = _curated_field(d, t, pictures)
     pitches = []
     for p in sorted(draft["pitches"], key=lambda p: p["number"]):
         pf = {f: cf for f, df in p["fields"].items() if (cf := field_for(f, p["number"], df)) is not None}
@@ -348,7 +353,8 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
         return {"research_id": research_id, "ready": not problems, "problems": problems, "ungated": ungated,
                 "source_checks": source_checks(rec), "this_route": placing.summary(rec),
                 "same_name": [p for p in problems if p["target"] == "same_name"],
-                "same_name_answered": rec.get("same_name_answers", [])}
+                "same_name_answered": rec.get("same_name_answers", []),
+                "out_of_date": _out_of_date(research_id, crag, route, dec)}   # marks only, never a blocker
     if problems:
         raise NotReady("cannot publish: " + "; ".join(f"{p['target']}: {p['problem']}" for p in problems))
 
@@ -364,6 +370,8 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
     rec["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="publish", actor=actor,
                                       derived_from=[k["draft"], snap] + natives,
                                       gate="ungated" if ungated else None)
+    from research.stages import outofdate   # what it is built from, by content: compared on read
+    rec["built_from"] = outofdate.built_from(research_id, crag, route, store.read_json(k["draft"]), dec)
     validate("curated-record", rec)
     crag_dir = posixpath.dirname(key)
     vkey = store.write_json(f"{crag_dir}/versions/{route}-{version}.json", rec, overwrite=False)
@@ -371,6 +379,20 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
     return {"research_id": research_id, "run": run, "key": key, "version_key": vkey, "version": version,
             "ungated_accepted": len(ungated),
             "pictures_attached": len(rec["pictures"]), "pictures_private": len(rec["private_evidence"])}
+
+
+def _out_of_date(research_id: str, crag: str, route: str, dec: dict) -> dict:
+    """For the publish screen: the review decisions whose basis changed, and whether the record
+    published now is still current (outofdate.py). Marks only: nothing here blocks publishing."""
+    from research.stages import outofdate
+    ctx = outofdate.Context(research_id)
+    k = review.keys(research_id, crag, route)
+    marks = outofdate.review_marks(research_id, k["draft"], dec, ctx)
+    key = record_key(research_id, crag, route)
+    state = outofdate.record_state(key, ctx) if store.exists(key) else None
+    return {"decisions": {t: m for t, m in marks["targets"].items() if m["state"] != "current"},
+            "counts": marks["counts"], "upstream": marks["upstream"], "needs_a_look": marks["needs_a_look"],
+            "record": state}
 
 
 def source_checks(rec: dict) -> list[dict]:

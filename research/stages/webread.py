@@ -67,6 +67,8 @@ def drafts(actor, research_id):
         raise LookupError(f"no research {research_id!r}")
     rows = []
     seen_lineage: dict = {}   # drafts share their records' and pages' lineage: read each once
+    from research.stages import outofdate
+    ood = outofdate.Context(research_id)   # marks only (Michel 2026-12-12, "Mark both")
     for k in normalise.draft_keys(research_id):
         d = store.read_json(k)
         crag, route = _draft_parts(k)
@@ -92,7 +94,19 @@ def drafts(actor, research_id):
                      "decisions_version": dec.get("version", 0), "run": (d.get("lineage") or {}).get("run"),
                      "labels": _label_view(d.get("labels")),
                      "published": {"key": rk, "version": pub.get("version")} if pub else None})
+        rows[-1].update(_marks_row(research_id, k, dec, rk if pub else None, ood))
     return {"research_id": research_id, "drafts": rows}
+
+
+def _marks_row(research_id: str, draft_key: str, dec: dict, record_key: str | None, ctx) -> dict:
+    """A draft's out-of-date marks for the list: its decisions, and its published record."""
+    from research.stages import outofdate
+    m = ctx.marks(draft_key, dec)
+    rec = outofdate.record_state(record_key, ctx) if record_key else None
+    return {"out_of_date": {"state": m["state"], "needs_a_look": m["needs_a_look"],
+                            "counts": {s: n for s, n in m["counts"].items() if s != "current"},
+                            "upstream": [n["text"] for n in m["upstream"]]},
+            "published_state": rec["state"] if rec else None}
 
 
 # -- web.records -------------------------------------------------------------------
@@ -217,7 +231,13 @@ def published(actor, research_id, crag, route):
                    for f, cf in p.get("fields", {}).items()]
     return {"research_id": research_id, "key": key, "published": True, "version": rec.get("version"),
             "published_by": rec.get("published_by"), "published_at": rec.get("published_at"),
-            "fields": fields, "map_features": len(rec.get("map_features", [])), "versions": versions}
+            "fields": fields, "map_features": len(rec.get("map_features", [])), "versions": versions,
+            "currency": _currency(research_id, key)}
+
+
+def _currency(research_id: str, key: str) -> dict:
+    from research.stages import outofdate
+    return outofdate.record_state(key, outofdate.Context(research_id))
 
 
 # == second pass: pictures, gates, stage plans, geocode preview, overview ==========
@@ -679,6 +699,9 @@ def published_map(actor, research_id):
         rows.setdefault((crag, route), {"crag": crag, "route": route, "name": None, "crag_name": None,
                                         "has_draft": False, "draft_key": None})["record"] = (k, rec)
     out, kept, credit_checks = [], kept_labels(research_id), []
+    from research.stages import outofdate
+    ood = outofdate.Context(research_id)   # is each published route still current? (marks only)
+    books, page_cache = multipitch.research_books(research_id), {}   # the research's own guidebook list
     for (crag, route), r in sorted(rows.items()):
         pos = points.get(crag)
         k, rec = r.pop("record", (publish.record_key(research_id, crag, route), None))
@@ -687,7 +710,12 @@ def published_map(actor, research_id):
         if rec is not None:
             info = {p["picture"]: p for p in linked_pictures(
                 research_id, [*(rec.get("pictures") or []), *(rec.get("private_evidence") or [])], kept)}
-            climb = multipitch.convert(rec, crag_position=pos, picture_info=info)
+            state = outofdate.record_state(k, ood)
+            row["currency"] = {"state": state["state"], "label": outofdate.STATE_TEXT[state["state"]],
+                               "changes": [c["text"] for c in state.get("changes") or []], "now": state.get("now")}
+            climb = multipitch.convert(rec, crag_position=pos, picture_info=info,
+                                       pages=multipitch.source_pages(rec, page_cache), guide_books=books,
+                                       currency=outofdate.for_export(state))
             card = climb["card"]
             g = (card["grade"] or {}).get("values") or [{}]
             ln = (card["length"] or {}).get("values") or [{}]
@@ -727,4 +755,6 @@ def published_map(actor, research_id):
                if _one_letter_apart(a, b) or a.startswith(b + "-") or b.startswith(a + "-")]
     return {"research_id": research_id, "routes": out, "similar_crags": similar, "credit_checks": credit_checks,
             "counts": {"routes": len(out), "published": sum(1 for r in out if r["published"]),
-                       "with_position": sum(1 for r in out if r["position"])}}
+                       "with_position": sum(1 for r in out if r["position"]),
+                       **{f"published_{s}": sum(1 for r in out if (r.get("currency") or {}).get("state") == s)
+                          for s in ("current", "out_of_date", "left_behind", "not_known")}}}

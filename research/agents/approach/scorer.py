@@ -16,6 +16,11 @@ coordinates_backed every coordinate returned for the approach or the parking is 
 coordinates_found  gold knows the point the page states (the site's own data, or a
                    person's): the record holds it, and the right way round when code set its
                    order (longitude first; a swapped point is another place)
+difficulty         gold has the approach difficulty words the page prints (added 2026-12-12):
+                   the record's approach difficulty holds them. Not scored when gold has none
+boat_flag          gold has the page's boat statement {"stated": "yes"|"no"}: the record has a
+                   boat flag saying the same. A boat flag gold says the page does not state is
+                   a hard fail. Not scored when gold has no "boat" key
 """
 from __future__ import annotations
 
@@ -143,7 +148,7 @@ def score(expected: dict, output) -> dict:
         # the time often stands in a fact box and a point in a map link, both outside the
         # prose section by nature: only the described approach is held to the section
         prose = [x for part in ("approach", "parking")
-                 for x in quotes({k: v for k, v in (rec.get(part) or {}).items() if k not in ("time", "map_features")})]
+                 for x in quotes({k: v for k, v in (rec.get(part) or {}).items() if k not in ("time", "map_features", "difficulty")})]
         if prose and expected.get("section"):
             sec = ws(expected["section"])
             m["in_section"] = sum(1 for x in prose if inside(x, sec)) / len(prose)
@@ -158,5 +163,15 @@ def score(expected: dict, output) -> dict:
     cm, hard = coordinate_marks(expected, coordinates(rec.get("approach")) + coordinates(rec.get("parking")),
                                 points(rec.get("approach")) + points(rec.get("parking")))
     m.update(cm)
+    if expected.get("difficulty"):     # scored only when gold has it (added 2026-12-12)
+        got = ws(_base._val((rec.get("approach") or {}).get("difficulty"))).lower()
+        m["difficulty"] = 1.0 if got and ws(expected["difficulty"]).lower() in got else 0.0
+    if "boat" in expected:
+        said = {f.get("stated") for f in rec.get("flags") or [] if f.get("flag") == "boat"}
+        if expected["boat"] is None:
+            hard = hard or bool(said)  # a boat flag the page does not state is invented
+            m["boat_flag"] = 0.0 if said else 1.0
+        else:
+            m["boat_flag"] = 1.0 if said == {expected["boat"]["stated"]} else 0.0
     m["hard_fail"] = hard
     return m

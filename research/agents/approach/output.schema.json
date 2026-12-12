@@ -33,6 +33,13 @@
           },
           "parking": {
             "$ref": "#/$defs/section"
+          },
+          "flags": {
+            "type": "array",
+            "description": "only when the page says in words that the route or its start is reached by boat or by swimming, or says it is not: each such statement",
+            "items": {
+              "$ref": "#/$defs/flag"
+            }
           }
         }
       }
@@ -83,6 +90,10 @@
                 "$ref": "#/$defs/way_in"
               },
               "description": "only when the page gives two or more approaches, each from its own starting point: every one of them, none chosen"
+            },
+            "difficulty": {
+              "$ref": "#/$defs/named_or_null",
+              "description": "how hard the page says the approach is, in its own words (\"easy walk\", \"aproximación fácil\", \"involved scramble\"), or null"
             }
           }
         }
@@ -213,6 +224,38 @@
         },
         "time": {
           "$ref": "#/$defs/named_or_null"
+        }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flag",
+        "stated",
+        "value",
+        "quote"
+      ],
+      "properties": {
+        "flag": {
+          "enum": [
+            "boat"
+          ]
+        },
+        "stated": {
+          "enum": [
+            "yes",
+            "no"
+          ],
+          "description": "yes: the page says so. no: the page says in words that it is not so"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }

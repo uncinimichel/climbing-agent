@@ -61,6 +61,7 @@ export async function render({ rid, main, rest }) {
               hits.length ? h('ul', {}, hits.slice(0, 12).map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))) : null,
               hits.length > 12 ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `and ${hits.length - 12} more`) : null));
         }),
+        oodBox(chk.out_of_date, pub),
         (chk.same_name || []).map(p => sameQuestion(p, chk.this_route)),
         probs.some(p => p.target === 'crag') ? h('p', {}, h('a', { class: 'btn small', href: href(rid, 'crags') }, 'Answer the crag questions')) : null,
         other.length ? h('div', { class: 'check fail' }, h('span', { class: 'ic' }, '×'), h('div', {}, h('b', {}, 'Other'), h('ul', {}, other.map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))))) : null,
@@ -81,6 +82,23 @@ export async function render({ rid, main, rest }) {
           h('span', { class: 'muted', style: { fontSize: '12.5px' } }, canPublish ? 'Writes a new numbered version of the curated record; earlier versions are kept.' : 'Fix what is listed above in review, then come back.'))));
     drawSide(pub);
     return canPublish;
+  }
+
+  // is the published record still current, and do the decisions still rest on what they were made on?
+  // (research/stages/outofdate.py) Marks only: nothing here blocks publishing.
+  function oodBox(o, pub) {
+    const rec = pub.published ? pub.currency : null;
+    const dec = Object.entries(o?.decisions || {});
+    const up = o?.upstream || [];
+    if (!dec.length && !up.length && (!rec || rec.state === 'current')) return null;
+    const RS = { out_of_date: 'The published version is out of date.', left_behind: 'The published version is left behind.', not_known: 'Not known whether the published version is current: it was published before this check existed.' };
+    return h('div', { class: 'warnbox oodbar', style: { marginTop: '14px' } },
+      rec && rec.state !== 'current' ? [h('b', {}, RS[rec.state] + ' '), rec.state !== 'not_known' ? 'What it was built on changed after publishing. Look again and publish a new version.' : 'Look again and publish a new version.',
+        rec.changes?.length ? h('ul', {}, rec.changes.map(c => h('li', {}, c.text))) : null] : null,
+      dec.length ? [h('div', { style: { marginTop: rec && rec.state !== 'current' ? '8px' : 0 } }, h('b', {}, `${dec.length} review decision${dec.length === 1 ? '' : 's'} out of date. `),
+        'Publishing now would carry the values as they were decided. ', h('a', { href: href(rid, `review/${crag}/${route}`) }, 'Look again in review')),
+        h('ul', {}, dec.slice(0, 12).map(([t, m]) => h('li', {}, h('span', { class: 'mono' }, t), ' ', m.changes.map(c => c.text).join(' '))))] : null,
+      up.length ? h('ul', {}, up.map(u => h('li', {}, u.text))) : null);
   }
 
   // the same-name question: the published route beside this one; a person answers

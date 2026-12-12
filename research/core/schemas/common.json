@@ -704,6 +704,10 @@
                 "$ref": "#/$defs/way_in"
               },
               "description": "Every approach the source gives when it gives two or more, each from its own starting point. Absent when the source gives one. Absent on records written before 2026-12-09."
+            },
+            "difficulty": {
+              "$ref": "#/$defs/text_field",
+              "description": "How hard the source says the approach is, in its own words with the quote (Michel 2026-12-12). Never worked out from a time or a distance. Absent on records written before 2026-12-12."
             }
           }
         }
@@ -1355,6 +1359,85 @@
         },
         "time": {
           "$ref": "#/$defs/field"
+        }
+      }
+    },
+    "flag_fact": {
+      "description": "A yes or no the source states in words about the route (Michel 2026-12-12): tidal, seepage, polished, loose, grass ledges, a traverse, reached by boat. value = the source's own words with the quote; `flag` and `stated` are what the reading agent read in them; `tag` is the catalogue word code found in the quote (research/conditions.py: an accepted word, or one marked proposed that waits for a person). A flag no source states is absent, never \"no\": \"no\" stands only when the quote holds a word of negation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "as_written",
+        "evidence",
+        "flag",
+        "stated",
+        "tag"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "as_written": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "flag": {
+          "enum": [
+            "tidal",
+            "seepage",
+            "polished",
+            "loose",
+            "grassLedges",
+            "traverse",
+            "boat"
+          ]
+        },
+        "stated": {
+          "enum": [
+            "yes",
+            "no"
+          ]
+        },
+        "tag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "by",
+            "keyword"
+          ],
+          "properties": {
+            "value": {
+              "enum": [
+                "tidal",
+                "seepage",
+                "polished",
+                "loose",
+                "grassLedges",
+                "traverse",
+                "boat"
+              ]
+            },
+            "by": {
+              "const": "keyword"
+            },
+            "keyword": {
+              "type": "string",
+              "minLength": 1
+            },
+            "proposed": {
+              "const": true,
+              "description": "the word waits for a person on the words queue: the flag is shown only as words"
+            }
+          }
         }
       }
     }

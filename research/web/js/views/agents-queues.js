@@ -347,7 +347,7 @@ function proposal(p, v, reload) {
     again.disabled = true; again.textContent = 'Looking it up…';
     try { await call('vocabulary.check', { ids: [p.id], ungated: !v.gate_open }); toast(`${p.code}: looked up`); reload(); } catch (e) { toast(e.message, true); again.disabled = false; again.textContent = 'Look it up again'; } } }, c ? 'Look it up again' : 'Look it up');
   return h('article', { class: 'box vocab ag-card', tabindex: '-1', 'aria-label': p.code },
-    h('div', { class: 'ag-card-top' }, chip(p.family === 'kind' ? 'kind of climbing' : p.family === 'terrain' ? 'shape or steepness of the rock' : 'rock', 'lang'), h('b', { class: 'mono vocab-code' }, p.code), state),
+    h('div', { class: 'ag-card-top' }, chip(p.family === 'kind' ? 'kind of climbing' : p.family === 'terrain' ? 'shape or steepness of the rock' : p.family === 'hazard' ? 'a yes or no flag the website shows' : 'rock', 'lang'), h('b', { class: 'mono vocab-code' }, p.code), state),
     p.meaning ? h('p', {}, h('b', {}, 'Proposed meaning: '), p.meaning) : null,
     h('p', {}, h('b', {}, 'Words that would name it: '), p.words.join(', ')),
     report,

@@ -264,6 +264,7 @@ def _inbox(actor, research_id, shared: dict | None = None):
         items.append(_item("publish", "routes_to_publish", "Routes ready to publish", [k for k, _ in ready],
                            "Publishing saves the route as a finished record that the trip planner reads.", "publish.route",
                            {"need_accept_ungated": [k for k, u in ready if u][:SHOW]}))
+    items += _out_of_date(rid)
 
     # running or paused
     jobs = {}
@@ -289,6 +290,30 @@ def _inbox(actor, research_id, shared: dict | None = None):
     return {"research_id": rid, "waiting_for_human": items,
             "total": sum(i["count"] for i in items),
             "waiting_here": sum(i["count"] for i in items if i["scope"] == HERE), "activity": activity}
+
+
+def _out_of_date(rid) -> list[dict]:
+    """Marks, never blockers (Michel 2026-12-12, "Mark both"): decisions whose basis changed,
+    published routes whose basis changed, and published routes whose draft moved or is gone."""
+    from research.stages import outofdate
+    w = outofdate.waiting(rid)
+    out = []
+    if w["drafts"]:
+        out.append(_item("review", "decisions_out_of_date", "Review decisions out of date", [x["draft"] for x in w["drafts"]],
+                         "What these decisions were made on changed: a source changed or left, a new source came, or the match "
+                         "behind the draft changed. Look again, then confirm each decision or change it. Nothing changes by itself.",
+                         "review.decide op=reconfirm (or decide again)", {"blocks": False, "details": w["drafts"][:SHOW]}))
+    if w["out_of_date"]:
+        out.append(_item("publish", "published_out_of_date", "Published routes out of date", [x["key"] for x in w["out_of_date"]],
+                         "What these published routes were built on changed after publishing. Look again and publish a new "
+                         "version. Until then they stay as published, marked out of date.",
+                         "publish.route", {"blocks": False, "details": w["out_of_date"][:SHOW]}))
+    if w["left_behind"]:
+        out.append(_item("publish", "published_left_behind", "Published routes left behind", [x["key"] for x in w["left_behind"]],
+                         "The draft of each of these published routes moved to another crag or key, or is gone. Look again and "
+                         "publish the route where it lives now. Nothing is deleted.",
+                         "publish.route", {"blocks": False, "details": w["left_behind"][:SHOW]}))
+    return out
 
 
 @action("inbox.counts", stage="inbox",

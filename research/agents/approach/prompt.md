@@ -56,6 +56,13 @@ Return one entry for every route the page describes (rules below), named exactly
   heading's time then belongs to a way only if the page ties it to that way ("1hr from the
   parking" at the end of the first one); otherwise it is left out of every way.
 - The way DOWN from a route is not the approach: leave it out.
+- `difficulty` of the approach: only when the page says in words how hard the approach is
+  ("easy walk", "aproximación fácil", "an involved scramble"). The page's own words as
+  `value` with the `quote`. Never work it out from a time or a distance. Else null.
+- `flags` (route level): only when the page says in words that the route or its start is
+  reached by boat or by swimming (`flag` "boat", `stated` "yes"), or says in words that it
+  is not ("no boat needed": `stated` "no"), with the page's words (`value`) and the `quote`.
+  Silence is never "no": omit `flags` or leave it empty when the page says nothing of it.
 
 - Text fields (`gear`, `access_text`, `restriction_text`, `first_ascent`, `description`,
   pitch `description`, section `text`, `steps`, abseil `anchor`) are **copied verbatim**:

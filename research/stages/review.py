@@ -179,6 +179,7 @@ def candidate_view(i: int, c: dict) -> dict:
     return {"index": i, "record": c["record"], "value": c["value"], "english": c.get("english"), "english_note": c.get("english_note"),
             "original_wording": wording_of(c["original"]), "evidence": ev,
             **({"numbers": c["numbers"]} if c.get("numbers") else {}),   # a way down's own numbers travel with it
+            **({"flag": c["flag"]} if c.get("flag") else {}),   # a stated yes or no travels with its words
             "captures": sorted({e["capture"] for e in ev}),
             "ladder": c.get("ladder"), "approx_uk_tech": c.get("approx_uk_tech"),
             "tag": c.get("tag"), "legacy": bool(c.get("legacy")), "legacy_note": c.get("legacy_note"),
@@ -292,11 +293,64 @@ def get(actor, research_id, crag, route):
     return {"research_id": research_id, "crag": crag, "route": route, "pictures": pics,
             "draft_key": k["draft"], "decisions_key": k["decisions"], "version": dec["version"],
             "ungated": ungated,
+            "out_of_date": _marks(research_id, k["draft"], dec),   # what changed under the decisions (outofdate.py)
             "gate_warning": (f"{len(ungated)} artefact(s) behind this draft were made by an agent that has not "
                              "passed its eval (gate=ungated); publishing needs accept_ungated=true") if ungated else None,
             **_split(route_views), "pitches": pitches, "sections": sections,
             "other_map_features": [f for f in feats if f["section"] not in SECTIONS],
-            "decisions": dec, "suggestions": sugg, "open_disputes": open_disputes}
+            "decisions": dec, "suggestions": sugg, "open_disputes": open_disputes,
+            # website fields a person may fill by hand, each with the value they entered
+            "site_fields": [{"field": f, "what": what, "decision": dec["fields"].get(f)} for f, what in SITE_FIELDS.items()]}
+
+
+# -- website fields a person fills by hand (Michel 2026-12-12) ----------------------------
+# A person may fill or correct any of these in review as their own value, marked as entered
+# by them. No source is needed: the draft holds no field for them until a person types one.
+SITE_FLAGS = ("tidal", "seepage", "polished", "loose", "grassLegdes", "traverse", "boat", "abseil")
+FACES = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+APPROACH_LEVELS = ("easy", "moderate", "involved")
+SITE_FIELDS = {"site.face": "the compass face, one of " + ", ".join(FACES),
+               "site.approachDifficulty": "the approach difficulty: " + ", ".join(APPROACH_LEVELS),
+               "site.tradGrade": "the British adjectival grade, as you write it",
+               "site.techGrade": "the British technical grade, as you write it",
+               "site.guideBooks": "a guidebook: {title, author, publisher, year, page}, as you know it",
+               "site.references": "a reference: {site, url} of a page about the route",
+               **{f"site.{k}": f"{k}: yes or no" for k in SITE_FLAGS}}
+
+
+def is_site_field(field: str | None) -> bool:
+    return field in SITE_FIELDS
+
+
+def site_field(draft: dict, field: str, pitch, choice) -> dict:
+    """The draft's field when a source gave one, else an empty field a person types into."""
+    if pitch is not None:
+        raise ActionError(f"{field} belongs to the route, not to a pitch")
+    if field in draft["fields"]:
+        return draft["fields"][field]
+    if choice not in (None, "type", "several"):
+        raise ActionError(f"{field}: no source states it here, so only your own value (choice=type) can be saved")
+    return {"candidates": [], "best": None, "agree": 0, "disputed": False}
+
+
+def check_site_value(field: str, choice, value, values) -> None:
+    """A person's value for a website field must be one the website can show."""
+    got = [value] if choice == "type" else [v.get("value") for v in values or [] if "value" in v]
+    for v in got:
+        if v is _UNSET or v is None:
+            continue
+        if field == "site.face" and v not in FACES:
+            raise ActionError(f"{field}: pick one of {', '.join(FACES)}")
+        if field == "site.approachDifficulty" and v not in APPROACH_LEVELS:
+            raise ActionError(f"{field}: pick one of {', '.join(APPROACH_LEVELS)}")
+        if field.removeprefix("site.") in SITE_FLAGS and v not in ("yes", "no"):
+            raise ActionError(f"{field}: say yes or no")
+        if field in ("site.tradGrade", "site.techGrade") and not (isinstance(v, str) and v.strip()):
+            raise ActionError(f"{field}: type the grade as words")
+        if field == "site.guideBooks" and not (isinstance(v, dict) and str(v.get("title") or "").strip()):
+            raise ActionError(f"{field}: a guidebook needs at least its title")
+        if field == "site.references" and not (isinstance(v, dict) and str(v.get("site") or v.get("url") or "").strip()):
+            raise ActionError(f"{field}: a reference needs its site or its address")
 
 
 # -- building a decision -------------------------------------------------------------
@@ -313,7 +367,8 @@ def _from_candidate(df, i, field):
         raise ActionError(f"{field}: candidate {i} has no source evidence; descent values must cite a source")
     out = {"value": c["value"], "candidate": i, "record": c["record"],
            "original": wording_of(c["original"]), "evidence": ev, "entered_by_curator": False,
-           **({"numbers": c["numbers"]} if c.get("numbers") else {})}
+           **({"numbers": c["numbers"]} if c.get("numbers") else {}),
+           **({"flag": c["flag"]} if c.get("flag") else {})}
     if c.get("source_check"):   # what was known about the source when the value was decided
         out["source_check"] = c["source_check"]
     if isinstance(c.get("original"), dict) and c["original"].get("approximate"):
@@ -383,7 +438,7 @@ def _save(actor, research_id, crag, route, dec, op, target, seen_version):
         params={"type": "object", "additionalProperties": False, "required": ["research_id", "crag", "route", "op"],
                 "properties": {**_ROUTE,
                                "op": {"enum": ["field", "clear", "add_feature", "move_feature", "keep_feature",
-                                               "delete_feature", "descent_not_stated"]},
+                                               "delete_feature", "descent_not_stated", "reconfirm"]},
                                "field": {"type": "string", "minLength": 1},
                                "pitch": {"type": "integer", "minimum": 1},
                                "choice": {"enum": list(CHOICES)},
@@ -404,12 +459,16 @@ def decide(actor, research_id, crag, route, op, field=None, pitch=None, choice=N
     draft = load_draft(research_id, crag, route)
     dec = load_decisions(research_id, crag, route)
     at = lineage.now()
+    if op == "reconfirm" or (op == "clear" and (field in MARK_ONLY or (field is None and feature_id))):
+        return _look_again(actor, research_id, crag, route, op, draft, dec, field, pitch, feature_id, at, seen_version)
 
     if op in ("field", "clear"):
         if not field:
             raise ActionError(f"{op} needs field")
-        df = draft_field(draft, field, pitch)
+        df = site_field(draft, field, pitch, choice) if is_site_field(field) else draft_field(draft, field, pitch)
         t = target_key(field, pitch)
+        if is_site_field(field) and op == "field":
+            check_site_value(field, choice, value, values)
         if is_descent(field):
             require_human(actor, "deciding anything in the descent section")
         if op == "clear":
@@ -420,6 +479,7 @@ def decide(actor, research_id, crag, route, op, field=None, pitch=None, choice=N
             vals = build_values(field, df, choice, candidate, value, values, cite)
             dec["fields"][t] = {"field": field, "pitch": pitch, "choice": choice, "values": vals,
                                 "note": note, "actor": actor, "at": at}
+            dec["fields"][t]["basis"] = _basis(df)   # the candidates it was decided on (outofdate.py)
             if is_descent(field):
                 dec["descent_not_stated"] = None
         return _save(actor, research_id, crag, route, dec, op, t, seen_version)
@@ -463,6 +523,8 @@ def decide(actor, research_id, crag, route, op, field=None, pitch=None, choice=N
         dec["features"][feature_id] = {"op": "keep", "actor": actor, "at": at, "note": note}
     elif op == "delete_feature":
         dec["features"][feature_id] = {**prev, "op": "delete", "actor": actor, "at": at, "note": note}
+    if feature_id.startswith("src:") and feature_id in dec["features"]:   # the source feature it was decided on
+        dec["features"][feature_id]["basis"] = _feature_basis(draft, feature_id)
     return _save(actor, research_id, crag, route, dec, op, feature_id, seen_version)
 
 
@@ -507,3 +569,97 @@ def suggest(actor, research_id, crag, route, field, reasons, pitch=None, choice=
     k = keys(research_id, crag, route)["suggestions"]
     store.append_jsonl(k, entry)
     return {"research_id": research_id, "key": k, "suggestion": entry}
+
+
+# -- looking again when what a decision rests on changed (outofdate.py, Michel 2026-12-12) ----
+MARK_ONLY = ("crag_placement", "descent_not_stated")   # besides fields, what op=clear may drop
+
+
+def _basis(df: dict) -> dict:
+    from research.stages import outofdate
+    return outofdate.basis_of(df)
+
+
+def _feature_basis(draft: dict, fid: str) -> str | None:
+    from research.stages import outofdate
+    return outofdate.index(draft)["features"].get(fid)
+
+
+def _marks(research_id: str, draft_key: str, dec: dict) -> dict:
+    from research.stages import outofdate
+    return outofdate.review_marks(research_id, draft_key, dec)
+
+
+def _same_source(df: dict, record: str | None) -> int | None:
+    """The candidate of the same source (by identity: record keys change with each extraction)."""
+    from research.stages import outofdate
+    want = outofdate.ident(record)
+    return next((i for i, c in enumerate(df["candidates"]) if want and outofdate.ident(c["record"]) == want), None)
+
+
+def _look_again(actor, research_id, crag, route, op, draft, dec, field, pitch, feature_id, at, seen_version):
+    """op=reconfirm: a person looked at what changed and keeps the decision. It is taken again
+    from the draft as it is now (the same sources' values today) and gets a new basis. Nothing
+    is chosen for them: a source that no longer states the value must be replaced by hand.
+    op=clear also drops a map feature decision, a crag placement or a descent "not stated"."""
+    if feature_id and not field:
+        if feature_id not in dec["features"]:
+            raise ActionError(f"no decision on map feature {feature_id!r}")
+        if op == "clear":
+            dec["features"].pop(feature_id)
+        else:
+            if not feature_id.startswith("src:"):
+                raise ActionError("a feature a person placed has no source behind it: nothing to confirm again")
+            b = _feature_basis(draft, feature_id)
+            if b is None:
+                raise ActionError("the source no longer states this map feature: clear the decision instead")
+            dec["features"][feature_id] = {**dec["features"][feature_id], "basis": b, "actor": actor, "at": at}
+        return _save(actor, research_id, crag, route, dec, op, feature_id, seen_version)
+    if not field:
+        raise ActionError(f"{op} needs field or feature_id")
+    if field in MARK_ONLY:
+        if op == "reconfirm":
+            raise ActionError(f"{field}: clear it or decide it again")
+        if field == "crag_placement":
+            dec.pop("crag_placement", None)
+        else:
+            dec["descent_not_stated"] = None
+        return _save(actor, research_id, crag, route, dec, op, field, seen_version)
+    if field.startswith("same_name:"):
+        k = field.split(":", 1)[1]
+        a = (dec.get("same_name") or {}).get(k)
+        if not a:
+            raise ActionError(f"no same-name answer for {k}")
+        if not store.exists(k):
+            raise ActionError("the published route it was compared with is gone: nothing to confirm")
+        dec["same_name"][k] = {**a, "basis": {"version": store.read_json(k).get("version")}, "actor": actor, "at": at}
+        return _save(actor, research_id, crag, route, dec, op, field, seen_version)
+    t = target_key(field, pitch)
+    d = dec["fields"].get(t)
+    if d is None:
+        raise ActionError(f"nothing is decided on {t}")
+    try:
+        df = draft_field(draft, field, pitch)
+    except LookupError:
+        if all(v.get("entered_by_curator") and v.get("cited_record") is None for v in d["values"]):
+            df = {"candidates": []}      # a value a person typed where no source states the field
+        else:
+            raise ActionError(f"{t} is no longer in the draft: clear the decision") from None
+    vals = []
+    for v in d["values"]:
+        if v.get("entered_by_curator"):
+            if v.get("cited_record"):
+                i = _same_source(df, v["cited_record"])
+                if i is None:
+                    raise ActionError(f"{t}: the source you rewrote from no longer states it: enter your value again")
+                vals.append(_typed(v["value"], df, i, field))
+            else:
+                vals.append(v)
+            continue
+        i = _same_source(df, v.get("record"))
+        if i is None:
+            src = (re.search(r"/extract/([^/]+)/", v.get("record") or "") or [None, "the source"])[1]
+            raise ActionError(f"{t}: {src} no longer states it: pick another value or clear the decision")
+        vals.append(_from_candidate(df, i, field))
+    dec["fields"][t] = {**d, "values": vals, "basis": _basis(df), "actor": actor, "at": at}
+    return _save(actor, research_id, crag, route, dec, op, t, seen_version)

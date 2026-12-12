@@ -40,10 +40,12 @@ def reply(monkeypatch):
 
 def test_the_proposals_are_the_catalogues_proposed_values_and_none_is_in_the_dictionary():
     ids = [p["id"] for p in vocabulary.proposals()]
-    from research import terrain
+    from research import conditions, terrain
     assert ids == ([f"kind:{c}" for c in climbtypes.PROPOSED] + [f"rock:{c}" for c in climbtypes.PROPOSED_ROCKS]
-                   + [f"terrain:{c}" for c in terrain.PROPOSED])
+                   + [f"terrain:{c}" for c in terrain.PROPOSED]
+                   + [f"hazard:{c}" for c in conditions.PROPOSED_FLAG_WORDS])
     assert not set(terrain.PROPOSED) & set(terrain.TERRAIN)
+    assert not set(conditions.PROPOSED_FLAG_WORDS) & set(conditions.HAZARDS)   # words for codes with no accepted words yet
     assert not set(climbtypes.PROPOSED) & (set(climbtypes.KINDS) | set(climbtypes.FORMS))
     assert not set(climbtypes.PROPOSED_ROCKS) & set(climbtypes.ROCKS)
     assert vocabulary.waiting() == ids          # nothing decided: every one waits

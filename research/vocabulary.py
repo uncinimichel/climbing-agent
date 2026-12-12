@@ -26,7 +26,7 @@ from __future__ import annotations
 import time
 from urllib.parse import urlsplit
 
-from research import climbtypes, terrain
+from research import climbtypes, conditions, terrain
 from research.core import agents, gate, store
 
 FILE = "_vocabulary/proposals.json"
@@ -49,6 +49,9 @@ def proposals() -> list[dict]:
             for c, w in climbtypes.PROPOSED_ROCKS.items()]
     out += [{"id": f"terrain:{c}", "family": "terrain", "code": c, "meaning": m, "words": list(w)}
             for c, (m, w) in terrain.PROPOSED.items()]
+    # words for a yes or no flag the website shows (research/conditions.py, 2026-12-12)
+    out += [{"id": f"hazard:{c}", "family": "hazard", "code": c, "meaning": m, "words": list(w)}
+            for c, (m, w) in conditions.PROPOSED_FLAG_WORDS.items()]
     return out
 
 
@@ -61,6 +64,8 @@ def existing(family: str) -> list[str]:
     """The dictionary codes of a family, so the agent can say when a proposal repeats one."""
     if family == "terrain":
         return sorted(terrain.TERRAIN)
+    if family == "hazard":
+        return sorted(conditions.HAZARDS)
     return sorted([*climbtypes.KINDS, *climbtypes.FORMS] if family == "kind" else climbtypes.ROCKS)
 
 

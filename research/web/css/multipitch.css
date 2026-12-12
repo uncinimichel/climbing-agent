@@ -145,3 +145,23 @@
 .mp.mp-lightbox .mp-lb-cap .src { color: #ccc; border-color: #777; }
 .mp.mp-lightbox .ns { color: #aaa; }
 .mp .card .pic:has(.mp-picbox) { padding: 0; }
+
+/* the website's own fields: the compass face (drawn here, no picture), flag rings, flag chips */
+.mp .compass { position: relative; font-weight: 800; }
+.mp .compass::before { content: ""; position: absolute; left: 50%; top: 3px; margin-left: -6px; border: 6px solid transparent; border-bottom: 12px solid #1B59A8; border-top: 0; }
+.mp .compass.NE { transform: rotate(45deg); } .mp .compass.NE .single-attribute { transform: rotate(-45deg); }
+.mp .compass.E { transform: rotate(90deg); } .mp .compass.E .single-attribute { transform: rotate(-90deg); }
+.mp .compass.SE { transform: rotate(135deg); } .mp .compass.SE .single-attribute { transform: rotate(-135deg); }
+.mp .compass.S { transform: rotate(180deg); } .mp .compass.S .single-attribute { transform: rotate(-180deg); }
+.mp .compass.SW { transform: rotate(225deg); } .mp .compass.SW .single-attribute { transform: rotate(-225deg); }
+.mp .compass.W { transform: rotate(270deg); } .mp .compass.W .single-attribute { transform: rotate(-270deg); }
+.mp .compass.NW { transform: rotate(315deg); } .mp .compass.NW .single-attribute { transform: rotate(-315deg); }
+.mp .compass .single-attribute { font-size: .9rem; cursor: help; }
+.mp .flag-ring { border-color: #8a5a00; cursor: help; }
+.mp .mp-flag { display: inline-block; font-size: .7rem; border: 1px solid #c9a24a; background: #fff8e6; color: #6b4a00; border-radius: 3px; padding: 0 4px; margin-right: 4px; cursor: help; }
+
+/* a published route whose basis changed, or not known to be current (outofdate.py) */
+.mp .mp-stale { margin: 0 0 8px; padding: 6px 10px; border: 1px solid #c98a1a; border-left-width: 5px; background: #fff3dc; color: #5a3b00; font-size: .8rem; line-height: 1.35; border-radius: 3px; }
+.mp .mp-stale.not_known { border-color: #8a95a3; background: #eef1f4; color: #2f3a45; }
+.mp .mp-stale ul { margin: 4px 0 0; padding-left: 18px; }
+.mp .card .mp-stale { margin: 0; border-radius: 0; border-width: 0 0 1px 5px; padding: 8px 40px 8px 44px; }

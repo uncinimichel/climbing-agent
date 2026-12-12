@@ -59,6 +59,43 @@ function length(f, pitches) {
   return [f ? vals(f) : ns('length not stated'), ' · ', pitches ? [vals(pitches), ' pitches'] : ns('pitches not stated')];
 }
 
+// -- the website's own fields: flags, compass face, approach difficulty, British grade parts --
+// A flag ring shows only for a stated yes. Each value keeps its source mark; empty reads "not stated".
+const FLAG_RINGS = { tidal: ['Tidal', 'Access'], abseil: ['Abseil', 'stated'], traverse: ['Traverse', ''], boat: ['Boat', 'or swim'],
+  polished: ['Polished', 'rock'], loose: ['Loose', 'rock'], seepage: ['Seepage', ''], grassLegdes: ['Grass', 'ledges'] };
+const FACE_NAMES = { N: 'North', NE: 'North East', E: 'East', SE: 'South East', S: 'South', SW: 'South West', W: 'West', NW: 'North West' };
+const SITE_LABELS = { face: 'Compass face', approachDifficulty: 'Approach difficulty', tradGrade: 'British trad grade', techGrade: 'British tech grade',
+  tidal: 'Tidal', seepage: 'Seepage', polished: 'Polished', loose: 'Loose rock', grassLegdes: 'Grass ledges', traverse: 'Traverse', boat: 'Boat or swim', abseil: 'Abseil' };
+
+const siteLines = (label, x) => x.values.map(v => `${label}: ${v.text ?? ''}${v.table ? ` (table ${v.table})` : ''} (${v.source?.kind === 'curator' ? v.source.label : `from ${v.source?.label || 'a source'}`})`).join('\n') + (x.note ? `\n${x.note}` : '');
+
+// one website field as a line: its value, each value's words with the source mark, any note
+function siteLine(k, x) {
+  if (!x) return [h('span', { class: 'lbl' }, SITE_LABELS[k] || k, ': '), ns()];
+  const v = x.values.map((y, i) => [i ? ' · ' : null, y.text != null ? `“${y.text}”` : null, y.stated ? ` (${y.stated})` : null, srcMark(y)]);
+  const shown = x.value === true ? 'yes' : x.value === false ? 'no' : k === 'approachDifficulty' && x.value ? `${x.value} (${x.values.find(y => y.level)?.level || ''})` : x.value;
+  return [h('span', { class: 'lbl' }, SITE_LABELS[k] || k, ': '), shown != null ? h('strong', {}, String(shown)) : ns(), ' ', h('small', {}, v),
+    x.note ? h('span', { class: 'ns' }, ` ${x.note}`) : null];
+}
+
+function approachLevel(x) {
+  if (!x) return ns('difficulty not stated');
+  const level = x.values.find(y => y.level)?.level || (typeof x.value === 'number' ? ['', 'easy', 'moderate', 'involved'][x.value] : null);
+  return x.value ? [level, srcMark(x.values[0])] : [ns('difficulty in words only'), srcMark(x.values[0])];
+}
+
+const yesFlags = climb => Object.keys(FLAG_RINGS).filter(k => climb.climbData?.[k]?.value === true || climb.card?.[k]?.value === true);
+
+function flagRing(k, x) {
+  const [a, b] = FLAG_RINGS[k];
+  return h('div', { class: 'info-ring flag-ring', title: siteLines(SITE_LABELS[k], x) }, h('span', { class: 'single-attribute' }, a, h('br'), b));
+}
+
+function compassRing(x) {
+  return h('div', { class: `info-ring compass ${x.value}`, title: `${FACE_NAMES[x.value]} facing\n${siteLines('Facing', x)}` },
+    h('span', { class: 'single-attribute', id: 'face' }, x.value));
+}
+
 export function projectMark(climb) {
   return climb.card.project ? h('span', { class: 'proj', title: 'The source calls this route a project: prepared, not climbed yet' }, 'Project: not climbed yet') : null;
 }
@@ -135,6 +172,7 @@ export function mpCard(climb, { onMore, picture } = {}) {
   const pic = h('div', { class: 'pic' }, tile ? lazyPic(tile, picture, { cls: 'mp-tile' }) : 'No picture in this record');
   return h('div', { class: 'mp' }, h('div', { class: 'card', dataset: { climb: `${climb.crag_slug}/${climb.route_slug}` } },
     h('span', { class: 'climb-status', title: 'Saving is off in the app', 'aria-hidden': 'true' }, h('i', { class: 'icon-heart-empty' })),
+    currencyBanner(climb),
     pic,
     h('div', { class: 'card-body' },
       h('h4', {}, h('span', { class: `flag ${flagClass(climb)}`, 'aria-hidden': 'true' }), c.cliff ? vals(c.cliff) : [ns('crag not stated'), h('small', {}, ` (${climb.crag_slug})`)]),
@@ -143,7 +181,8 @@ export function mpCard(climb, { onMore, picture } = {}) {
         h('span', { class: 'what' }, 'Grade:'), h('span', { class: 'val' }, c.grade ? [h('span', { class: 'gradeTxt' }, vals(c.grade)), ' ', h('small', {}, '(', gradeSys(c.grade), ')')] : ns()), h('br'),
         h('span', { class: 'what' }, 'Location:'), h('span', { class: 'val' }, place(climb)), h('br'),
         h('span', { class: 'what' }, 'Length:'), h('span', { class: 'val' }, length(c.length, c.pitches)), h('br'),
-        h('span', { class: 'what' }, 'Approach:'), h('span', { class: 'val' }, vals(c.approachTime)), h('br'),
+        h('span', { class: 'what' }, 'Approach:'), h('span', { class: 'val' }, vals(c.approachTime), ' · ', approachLevel(c.approachDifficulty)), h('br'),
+        yesFlags(climb).length ? [h('span', { class: 'what' }, 'Stated:'), h('span', { class: 'val' }, yesFlags(climb).map(k => h('span', { class: 'mp-flag', title: siteLines(SITE_LABELS[k], climb.climbData[k]) }, SITE_LABELS[k]))), h('br')] : null,
         c.project ? [h('span', { class: 'what' }, 'Status:'), h('span', { class: 'val' }, projectMark(climb), ' ', srcMark(first(c.project)))] : null)),
     h('button', { class: 'open-tile', type: 'button', onclick: () => onMore && onMore(climb) }, 'SHOW MORE INFO')));
 }
@@ -199,6 +238,7 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
   return h('div', { class: 'mp mp-page' }, h('article', { class: 'main' },
     h('div', { style: { width: '100%', maxHeight: '300px' } }, mapBox),
     h('div', { class: 'container' }, h('div', { class: 'map-card-body' }, h('div', { class: 'big-card-body pull-onto-map' },
+      currencyBanner(climb, { full: true }),
       h('div', { class: 'row' }, h('div', { class: 'col-sm' }, h('h1', { tabindex: '-1' },
         h('span', { class: `flag big-flag ${flagClass(climb)}` }),
         text(c.cliff) || h('span', { class: 'ns' }, 'Crag not stated'), ' · ', text(c.routeName) || h('span', { class: 'ns' }, 'name not stated'),
@@ -207,8 +247,9 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
       h('div', { class: 'row' },
         h('div', { class: 'col-md-12 col-lg-9 info-ring-holder' },
           ring('Grade', c.grade), ring('Length', c.length), ring('Pitches', c.pitches), ring('Approach', c.approachTime),
-          single(aspect, 'Facing'), single(d.rock, 'Rock'),
+          d.face?.value ? compassRing(d.face) : single(aspect, 'Facing'), single(d.rock, 'Rock'),
           abseils ? ring('Abseils', abseils) : null,
+          yesFlags(climb).map(k => flagRing(k, d[k])),
           c.project ? h('div', { class: 'info-ring', title: 'The source calls this route a project' }, h('span', { class: 'single-attribute' }, 'Project', h('br'), 'not climbed yet')) : null),
         h('div', { class: 'col-lg-3 col-md-12 social-share' },
           h('p', { class: 'share-tip' }, 'Sharing is off in the app'),
@@ -245,6 +286,27 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
         h('ul', { class: 'fact-list' }, more.map(f => factItem(f)))))] : null,
       h('hr'),
       h('section', { class: 'row' }, h('div', { class: 'col' },
+        h('h3', {}, 'Website fields'),
+        h('p', {}, 'Filled only from a page’s own words or a person’s entry. A flag no page states reads "not stated", never "no".'),
+        h('ul', { class: 'fact-list' }, Object.keys(SITE_LABELS).map(k => h('li', {}, siteLine(k, d[k])))))),
+      h('hr'),
+      h('section', { class: 'row', id: 'guidebooks' }, h('div', { class: 'col' },
+        h('h3', {}, 'Guidebooks'),
+        d.guideBooks?.length ? d.guideBooks.map(b => h('p', {}, h('strong', { class: 'guide-name' }, b.title),
+          [b.author, b.publisher, b.year].some(Boolean) ? ` · ${[b.author, b.publisher, b.year].filter(Boolean).join(', ')}` : null,
+          b.page ? ` · page ${b.page}` : null, b.isbn ? h('small', {}, ` · ISBN as recorded: ${b.isbn}`) : null,
+          h('br'), h('small', { class: 'ns' }, b.from)))
+          : h('p', {}, ns('No guidebook in the research’s list.')))),
+      h('hr'),
+      h('section', { class: 'row', id: 'references' }, h('div', { class: 'col' },
+        h('h3', {}, 'References'),
+        h('p', {}, 'The pages the values came from. Addresses are shown as text: links to outside sites are hidden in the app.'),
+        d.references?.length ? d.references.map(r => h('p', { class: 'reference' }, h('strong', {}, r.site || 'a page'),
+          r.url ? h('small', {}, ` · ${r.url}`) : h('small', { class: 'ns' }, ' · address not recorded'),
+          r.values ? h('small', {}, ` · ${r.values} value${r.values === 1 ? '' : 's'}`) : h('small', { class: 'ns' }, ` · ${r.from}`)))
+          : h('p', {}, ns('No value came from a page.')))),
+      h('hr'),
+      h('section', { class: 'row' }, h('div', { class: 'col' },
         h('h3', {}, 'Sources'),
         h('p', {}, 'Where the values on this page came from. Links to outside sites are hidden in the app.'),
         climb.sources.map(s => h('p', {}, h('i', { class: 'icon-tag', 'aria-hidden': 'true' }), s.label, h('small', {}, ` · ${s.values} value${s.values === 1 ? '' : 's'}`))))),
@@ -252,7 +314,18 @@ export function mpPage(climb, { onClose, picture, miniMap } = {}) {
       h('aside', { class: 'empty-note' },
         h('p', {}, h('strong', {}, 'Not in this record. '), 'multi-pitch.com shows these, but this record does not state them, so they are left empty.'),
         h('dl', {}, climb.empty.not_stated.map(k => [h('dt', {}, PLAIN[k] || k), h('dd', {}, 'not stated')]),
+          Object.entries(climb.empty.website || {}).map(([k, why]) => [h('dt', {}, SITE_LABELS[k] || k), h('dd', {}, why)]),
           Object.entries(climb.empty.no_place).map(([k, why]) => [h('dt', {}, k), h('dd', {}, why)]))),
       h('p', { class: 'credit' }, `Published version ${climb.version} by ${climb.published_by || 'a person'} on ${(climb.published_at || '').slice(0, 10)}. Export view of ${climb.key}.`),
       onClose ? h('p', { style: { textAlign: 'center', marginTop: '2rem' } }, h('button', { class: 'primary-link', type: 'button', onclick: onClose }, 'Back to the map')) : null)))));
+}
+
+// -- is it still current? (research/stages/outofdate.py) ----------------------------------------
+// A route whose basis changed after publishing, or whose draft moved, or published before the
+// check existed, carries a banner. Nothing on the route changes by itself.
+export function currencyBanner(climb, { full = false } = {}) {
+  const c = climb.currency;
+  if (!c || c.state === 'current') return null;
+  return h('div', { class: `mp-stale ${c.state}`, role: 'status' }, h('b', {}, c.banner),
+    full && c.changes?.length ? h('ul', {}, c.changes.slice(0, 8).map(t => h('li', {}, t))) : null);
 }
