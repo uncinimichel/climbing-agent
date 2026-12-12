@@ -145,7 +145,7 @@ export async function render(ctx) {
     drawPicked(reveal);
   }
   const foot = () => h('div', { class: 'fr-list-foot' },
-    about('leads', 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'));
+    about('leads', 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission. Keys: a approves, s parks (it was p), x rejects.'));
 
   function leadRow(l) {
     return h('div', { class: `lead s-${l.state}${l.id === selId ? ' on' : ''}`, dataset: { id: l.id }, onclick: () => select(l.id) },
@@ -327,13 +327,13 @@ export async function render(ctx) {
   async function approveWithRights(l) {
     if (l.permission.status === 'ask_first' && !(permEl && permEl.value.trim())) { toast('This site asks first: write the permission you received, then approve.', true); permEl?.focus(); return; }
     const sel = h('select', { class: 'inp', 'aria-label': 'Rights label' }, h('option', { value: '' }, 'Pick a rights label…'), RIGHTS.map(([v, t]) => h('option', { value: v }, t)));
-    const ok = await confirmDlg('Approve with another rights label', h('div', { class: 'form' },
+    const ok = await confirmDlg(`Approve “${short(l.title, 60)}” with another rights label`, h('div', { class: 'form' },
       h('p', {}, h('b', {}, l.title)), h('p', { class: 'muted' }, `Now: ${(l.rights || 'not labelled').replace(/_/g, ' ')}.`), h('label', { class: 'field' }, 'Rights label', sel)), 'Approve', { ready: () => !!sel.value });
     if (ok) approve(l, sel.value);
   }
   async function setKind(l) {
     const sel = h('select', { class: 'inp', 'aria-label': 'Kind of source' }, h('option', { value: '' }, 'unknown'), ['database', 'blog', 'guidebook', 'forum', 'scan'].map(k => h('option', { value: k, selected: l.source_kind === k }, k)));
-    const ok = await confirmDlg('Kind of source', h('div', { class: 'form' }, h('p', {}, h('b', {}, l.title)),
+    const ok = await confirmDlg(`Kind of source of “${short(l.title, 60)}”`, h('div', { class: 'form' }, h('p', {}, h('b', {}, l.title)),
       h('p', { class: 'muted' }, 'Used to say whether the reading agents have been scored on this kind of source. Set by a person; never guessed.'),
       h('label', { class: 'field' }, 'Kind of source', sel)), 'Save');
     if (ok && (sel.value || null) !== (l.source_kind || null)) act('leads.set_kind', { kind: sel.value || null });

@@ -278,6 +278,9 @@ export function rail(activeKind) {
     h('a', { class: 'btn-s rail-act', href: state.rid ? href(state.rid) : '#/', style: { textDecoration: 'none' } }, 'Inbox'),
     disclosure('rail-inbox', h('span', { class: 'eyebrow' }, `${stages ? 'Needs a human here' : 'Needs a human'} · ${shown.filter(here).length}`),
       [h('ul', { class: 'q' }, shown.map(line)),
+        // the steps of this stage no inbox item stands for: listed with no number, one click away
+        stages ? h('ul', { class: 'q q-steps' }, STEPS.filter(s => !s.kind && s.id && stages.includes(s.stage)).map(s => h('li', {}, h('a', {
+          class: 'qi one' + (s.id === activeKind ? ' on' : ''), href: href(state.rid, s.link), title: `${s.stage}: ${s.label}` }, h('span', { class: 't' }, s.label))))) : null,
         stages && !shown.length ? h('p', { class: 'muted rail-none' }, 'Nothing waiting in this stage.') : null,
         more, rest],
       { open: true, cls: 'rail-d' }),
