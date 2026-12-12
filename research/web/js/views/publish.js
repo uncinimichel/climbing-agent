@@ -2,7 +2,8 @@
 // lineage trail of any published field back to the page, picture or person it came from.
 import { call } from '../api.js';
 import { h, clear, toast, confirmDlg, fmtVal, humanField, ago, short, srcTag, curTag, ext } from '../dom.js';
-import { rail, setKeys, refresh, href, go } from '../app.js';
+import { refresh, href, go } from '../app.js';
+import { frame } from '../shell.js';
 
 const CHECKS = [
   { id: 'fields', title: 'Every disagreement decided by a person', test: p => /needs a human decision|no decision|no suggestion|not decided|cannot build/.test(p.problem) && !/descent/.test(p.problem) },
@@ -28,10 +29,13 @@ export async function render({ rid, main, rest }) {
   if (!rest || rest.length < 2) { go(href(rid, 'review?show=ready')); return; }
   const [crag, route] = rest;
   const args = { research_id: rid, crag, route };
-  main.className = 'l-wide';
-  const center = h('section', { class: 'pane center' });
-  const side = h('aside', { class: 'pane side' });
-  main.append(rail('routes_to_publish'), center, side);
+  // In the shared frame (js/shell.js): the header and the way back and forward come from the
+  // frame. The checklist, the check (publish.route check=true), the acceptance of ungated
+  // output and the Publish button are drawn as before; no key in the action bar publishes.
+  const f = frame(main, { kind: 'routes_to_publish', eyebrow: 'Publish', title: route });
+  const center = f.work, side = f.side;
+  f.setNav({ unit: 'screen', prevStep: { name: 'Safety check of this route', go: () => go(href(rid, `verify/${crag}/${route}`)) },
+    nextStep: { name: 'All published routes', go: () => go(href(rid, 'published')) } });
   let acceptUngated = false;
 
   async function draw() {
@@ -42,12 +46,13 @@ export async function render({ rid, main, rest }) {
     ]);
     const d = drafts.drafts.find(x => x.crag === crag && x.route === route) || {};
     clear(center);
+    f.setTitle(d.name || route); f.setEyebrow(`Publish · ${d.crag_name || crag}`);
     const probs = chk.problems;
     const other = probs.filter(p => !CHECKS.some(c => c.test(p)));
     const gateOnly = probs.length > 0 && probs.every(p => p.target === 'gate');
     const canPublish = chk.ready || (gateOnly && acceptUngated);
     center.append(
-      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Publish · ${d.crag_name || crag}`), h('h1', {}, d.name || route),
+      h('div', { class: 'pane-h' },
         h('div', { class: 'row', style: { fontSize: '13px' } },
           chk.ready ? h('span', { style: { color: 'var(--ok)', fontWeight: 600 } }, 'Ready to publish') : h('span', { style: { color: 'var(--conf)', fontWeight: 600 } }, `${probs.length} thing${probs.length === 1 ? ' blocks' : 's block'} publishing`),
           pub.published ? h('span', { class: 'muted' }, `· published v${pub.version} by ${pub.published_by?.name} ${ago(pub.published_at)}`) : h('span', { class: 'muted' }, '· never published'),
@@ -173,5 +178,5 @@ export async function render({ rid, main, rest }) {
   }
 
   await draw();
-  setKeys([['P', 'publish', () => center.querySelector('.btn.primary:not(:disabled)')?.click()]]);
+  f.setExtraKeys([['P', 'publish', () => center.querySelector('.btn.primary:not(:disabled)')?.click()]]);
 }

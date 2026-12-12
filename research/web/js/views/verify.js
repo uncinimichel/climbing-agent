@@ -4,6 +4,7 @@
 import { call } from '../api.js';
 import { h, clear, toast, short, chip, disclosure } from '../dom.js';
 import { rail, href, go, refresh } from '../app.js';
+import { frame } from '../shell.js';
 
 const TONE = { ready: 'ok', checked_on_rock: 'ok', cleared: 'ok', one_source: 'warn', compare_words: 'warn' };
 const VERDICT = { supported: 'page says this', wrong_route: 'about another route', wrong_field: 'about something else',
@@ -13,10 +14,12 @@ export async function render({ rid, main, rest }) {
   if (!rest || rest.length < 2) { go(href(rid, 'review?show=ready')); return; }
   const [crag, route] = rest;
   const args = { research_id: rid, crag, route };
-  main.className = 'l-wide';
-  const center = h('section', { class: 'pane center' });
-  const side = h('aside', { class: 'pane side' });
-  main.append(rail('routes_to_publish'), center, side);
+  // In the shared frame (js/shell.js): the header and the way back and forward come from the
+  // frame; the check, its rows and their clearing are drawn as before.
+  const f = frame(main, { kind: 'routes_to_publish', eyebrow: `Publish · safety check · ${crag}`, title: route });
+  const center = f.work, side = f.side;
+  f.setNav({ unit: 'screen', prevStep: { name: 'Review of this route', go: () => go(href(rid, `review/${crag}/${route}`)) },
+    nextStep: { name: 'Publish checklist', go: () => go(href(rid, `publish/${crag}/${route}`)) } });
   let open = null, busy = false;
 
   async function runCheck(ungated) {
@@ -52,10 +55,6 @@ export async function render({ rid, main, rest }) {
     clear(center);
     const need = v.need_a_person || 0;
     center.append(h('div', { class: 'pane-h' },
-      h('div', { class: 'row' }, h('span', { class: 'eyebrow' }, `Safety check · ${crag}`), h('span', { class: 'spacer' }),
-        h('a', { class: 'btn small', href: href(rid, `review/${crag}/${route}`) }, 'Back to Review'),
-        h('a', { class: 'btn small', href: href(rid, `publish/${crag}/${route}`) }, 'Publish checklist')),
-      h('h1', {}, route),
       h('div', { class: 'muted', style: { fontSize: '13px' } },
         !v.has_safety_facts ? 'No source states a descent or protection fact, a pitch length, a tide or a hazard for this route: there is nothing to check.'
           : !v.checked ? 'The safety check has not been run for this route.'
