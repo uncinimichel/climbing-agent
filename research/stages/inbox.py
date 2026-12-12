@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from research.core import actions, ids, lineage, store
 from research.core.actions import action
-from research.stages import capture, extract, match, names, normalise, publish, review, survey
+from research.stages import capture, extract, match, names, normalise, placing, publish, review, survey
 
 SHOW = 20  # ids listed per item
 HERE, EVERYWHERE = "this research", "all researches"
@@ -59,6 +59,7 @@ def _drafts(rid, actor):
     """(to review [(draft key, open problems)], ready to publish [draft key])."""
     to_review, ready = [], []
     seen_lineage: dict = {}   # drafts share their records' and pages' lineage: read each once
+    ctx = placing.context(rid)   # the published names and crag folders: read once for every draft
     for k in normalise.draft_keys(rid):
         crag, route = k.rsplit("/", 2)[1], k.rsplit("/", 1)[1][:-5]
         rk = publish.record_key(rid, crag, route)
@@ -68,16 +69,19 @@ def _drafts(rid, actor):
                 for x in store.read_json(rk).get("derived_from", [])):
             continue  # published with the decisions as they stand
         try:
-            _rec, problems, natives, _dec = publish.build(actor, rid, crag, route)
+            _rec, problems, natives, _dec = publish.build(actor, rid, crag, route, ctx=ctx)
         except Exception as e:  # a broken draft is itself something to look at
             to_review.append((k, [f"cannot build: {type(e).__name__}: {e}"]))
             continue
         ungated = any(lineage.ungated(x, seen_lineage) for x in [k] + natives)
         if problems:
             to_review.append((k, [p["problem"] for p in problems]))
+            same = [{"draft": k, "existing": p["records"][0], "name": p["existing"]["name"], "answer": (p.get("answer") or {}).get("answer")}
+                    for p in problems if p["target"] == "same_name"]
+            ctx.setdefault("same_name", []).extend(same)
         else:
             ready.append((k, ungated))
-    return to_review, ready
+    return to_review, ready, ctx.get("same_name", [])
 
 
 @action("inbox.list", stage="inbox",
@@ -235,7 +239,23 @@ def _inbox(actor, research_id, shared: dict | None = None):
                            "training.facts_save (and the other gold queues on the Agents screen)",
                            {"blocks": False, "scope": EVERYWHERE, "queues": {q: sum(1 for x in gold if x.startswith(q + ":")) for q in training.GOLD_QUEUES}}))
 
-    to_review, ready = _drafts(rid, actor)
+    to_review, ready, same = _drafts(rid, actor)
+    crag_q = placing.questions(rid)
+    if crag_q["unplaced"]:
+        items.append(_item("review", "crags_to_place", "Routes no source places at a crag: pick the crag",
+                           [x["key"] for x in crag_q["unplaced"]],
+                           "No source states the crag of these routes in a way the app could match. Pick the crag from the list, or mark it not known with a note. Until you do, the route is not published.",
+                           "review.place_crag", {"details": [{k: x[k] for k in ("key", "route", "name", "sites")} for x in crag_q["unplaced"][:SHOW]]}))
+    if crag_q["twins"]:
+        items.append(_item("review", "crag_twins", "Crag folders with nearly the same name: one crag or two?",
+                           [t["id"] for t in crag_q["twins"]],
+                           "Say whether each pair is one crag. If it is, pick the name to publish under and the routes of both go there. Until you answer, their routes are not published.",
+                           "review.same_crag", {"details": crag_q["twins"][:SHOW]}))
+    if same:
+        items.append(_item("publish", "same_names", "Routes with the same name as a published route",
+                           [f"{x['draft']}|{x['existing']}" for x in same],
+                           "A published route already has this name. Say whether it is the same route (then merge them in Match) or a different route with the same name, with a note. Until you answer, the route is not published.",
+                           "publish.same_name", {"details": same[:SHOW]}))
     if to_review:
         items.append(_item("review", "drafts_to_review", "Drafts with open decisions", [k for k, _ in to_review],
                            "Settle each open question on the draft. Then the route can be published.", "review.decide",

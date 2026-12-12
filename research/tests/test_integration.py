@@ -19,7 +19,7 @@ from research.core import actions, gate, ids, lineage, store
 from research.core.actions import PermissionDenied
 from research.core.schemas import validate
 from research.export import multipitch
-from research.stages import brief, capture, extract, match, normalise, roster, survey
+from research.stages import brief, capture, extract, match, normalise, publish, review, roster, survey
 from research.tests.conftest import AGENT, HUMAN, as_topics, clear_safety
 from research.tests.test_brief import fake_geocoder
 
@@ -53,6 +53,7 @@ PAGES = {
 <figure><img src="/img/path.jpg" width="400"><figcaption>The path from the hut</figcaption></figure>
 <p>Pitch 2 follows the yellow corner.</p>
 <figure><img src="/img/corner.jpg" width="400"><figcaption>The corner</figcaption></figure>
+<figure><img src="/img/crag.jpg" width="400"><figcaption>The crag from the road</figcaption></figure>
 </main></body></html>""",
     "https://alpi.example/img/topo.jpg": b"\xff\xd8topo-jpeg",
     "https://alpi.example/img/tiro1.jpg": b"\xff\xd8pitch-jpeg",
@@ -60,6 +61,7 @@ PAGES = {
     "https://climbs.example/img/edge.jpg": b"\xff\xd8edge-jpeg",
     "https://climbs.example/img/path.jpg": b"\xff\xd8path-jpeg",
     "https://climbs.example/img/corner.jpg": b"\xff\xd8corner-jpeg",
+    "https://climbs.example/img/crag.jpg": b"\xff\xd8crag-jpeg",     # on the page, linked by no reader
 }
 # picture file name -> (page, where the fake reader links it, caption on the page)
 LINKED = {"topo.jpg": (SITE_A, "pictures", "Topo: lo Spigolo Giallo sulla Cima Piccola"),
@@ -106,10 +108,18 @@ def _pic(inp, name):
 SEEN_URLS = {}
 
 
+# picture file name -> what the fake picture agent sees on it (made-up credits)
+PICTURE_LABELS = {"path.jpg": ("approach_photo", "© Made Up Guides 2020"), "crag.jpg": ("route_photo", "climbs.example")}
+
+
 def extraction(prompt, model, tools):
     inp = _input(prompt)
     if "records" in inp:                          # the leftovers check
         return json.dumps({"leftovers": []})
+    if "image_path" in inp:                       # the picture agent
+        name = next((u.rsplit("/", 1)[1] for k, u in SEEN_URLS.items() if inp["image_path"].endswith(k)), "")
+        kind, credit = PICTURE_LABELS.get(name, ("route_photo", None))
+        return json.dumps({"kind": kind, "legibility": 3, "text": None, "printed_credit": credit})
     SEEN[inp["url"]] = inp
     if inp["url"] == SITE_A:
         topo = [p["picture"] for p in inp["pictures"] if (p.get("caption") or "").startswith("Topo")]
@@ -298,6 +308,13 @@ def test_whole_chain_through_dispatch(offline):
     for n, refs in native_at.items():
         assert [(r["picture"], r["caption"]) for r in refs] == [(pic_key[n], LINKED[n][2])], n
 
+    # 5b every captured picture labelled, kept by picture; the gate applies as for any agent
+    with pytest.raises(gate.GateClosed):
+        d("extract.label_pictures", AGENT, research_id=rid)
+    lab = d("extract.label_pictures", AGENT, research_id=rid, ungated=True)
+    assert lab["labelled"] == lab["pictures"] == len(LINKED) + 1 and lab["remaining"] == 0 and lab["gate"] == "ungated"
+    assert lab["printed_credit"] == 2 and lab["kinds"] == {"approach_photo": 1, "route_photo": len(LINKED)}
+
     # 6 match: the agent proposes the pair; an agent cannot confirm it; a human does
     with pytest.raises(gate.GateClosed):
         d("match.run", AGENT, research_id=rid)
@@ -461,6 +478,44 @@ def test_whole_chain_through_dispatch(offline):
     anc = lineage.walk(pub["key"])
     assert any(k.endswith(".html") and "/capture/alpi-example/" in k for k in anc)
 
+    # the picture agent's label and the credit printed on the picture reach the Published page;
+    # a printed credit that does not name the page's site is said and listed, the rights unchanged
+    pm = d("web.published_map", AGENT, research_id=rid)
+    row = next(r for r in pm["routes"] if r["route"] == route and r["crag"] == crag)
+    path = next(p for p in row["climb"]["climbData"]["pictures"] if p["picture"] == pic_key["path.jpg"])
+    assert path["label"] == "approach_photo" and path["rights"] == "open_licence" and path["free"]
+    assert path["credit"]["printed"] == "© Made Up Guides 2020" and path["credit"]["printed_differs"]
+    assert "printed on the picture: © Made Up Guides 2020" in path["tag"] and "does not name the page's site" in path["tag"]
+    assert "picture credit to check" in row["flags"]
+    assert [(c["route"], c["picture"]) for c in pm["credit_checks"]] == [(route, pic_key["path.jpg"])]
+
+    # a picture on the route's own page that no reader linked: offered in review, never linked
+    off = d("web.route_pictures", AGENT, **args)
+    assert [p["picture"] for p in off["pictures"]] == [pic_key["crag.jpg"]]
+    crag_pic = off["pictures"][0]
+    assert crag_pic["label"]["kind"] == "route_photo" and crag_pic["caption"] == "The crag from the road"
+    assert crag_pic["site"] == "climbs.example" and crag_pic["attached"] == [] and not crag_pic["folded"]
+    with pytest.raises(PermissionDenied):     # a person's decision only
+        d("review.attach_picture", AGENT, **args, picture=pic_key["crag.jpg"], place="approach")
+    with pytest.raises(actions.ActionError):  # only a picture of the route's own pages
+        d("review.attach_picture", HUMAN, **args, picture=pic_key["edge.jpg"], place="approach")
+    d("review.attach_picture", HUMAN, **args, picture=pic_key["crag.jpg"], place="approach")
+    d("normalise.run", AGENT, research_id=rid, ungated=True)        # the attachment survives a re-run
+    att = d("web.route_pictures", AGENT, **args)["pictures"][0]["attached"]
+    assert [(a["target"], a["actor"]["name"]) for a in att] == [("approach.pictures", HUMAN["name"])]
+    clear_safety(**args)
+    pub2 = d("publish.route", HUMAN, **args, accept_ungated=True)
+    rec2 = store.read_json(pub2["key"])
+    got = [p for p in rec2["pictures"] if p["picture"] == pic_key["crag.jpg"]]
+    assert [(p["target"], p["rights"], p["attached_by"]) for p in got] == [("approach.pictures", "open_licence", HUMAN)]
+    assert not any(p.get("attached_by") for p in rec2["pictures"] + rec2["private_evidence"] if p["picture"] != pic_key["crag.jpg"])
+    row = next(r for r in d("web.published_map", AGENT, research_id=rid)["routes"] if r["route"] == route and r["crag"] == crag)
+    ap = {p["picture"]: p for p in row["climb"]["climbData"]["approachPictures"]}
+    assert set(ap) == {pic_key["path.jpg"], pic_key["crag.jpg"]}
+    assert ap[pic_key["crag.jpg"]]["attached_by"] == HUMAN["name"] and f"attached by {HUMAN['name']} · open licence" in ap[pic_key["crag.jpg"]]["tag"]
+    assert ap[pic_key["crag.jpg"]]["credit"]["printed"] == "climbs.example" and not ap[pic_key["crag.jpg"]]["credit"]["printed_differs"]
+    assert ap[pic_key["path.jpg"]]["attached_by"] is None and ap[pic_key["path.jpg"]]["credit"]["printed_differs"]
+
     # every artefact valid, with research id and run
     counts = check_artefacts(rid)
     assert {"brief", "leads", "roster", "capture", "native-record", "match-group", "draft", "curated-record"} <= set(counts)
@@ -478,3 +533,150 @@ def test_mcp_tools_are_exactly_the_agent_actions():
     assert {t["name"] for t in mcp_server.tools_list()} == {mcp_server.tool_name(n) for n in allowed}
     assert not {mcp_server.tool_name(n) for n in human_only()} & {t["name"] for t in mcp_server.tools_list()}
     assert "ungated" in mcp_server.agent_tools()["match_run"]["params"]["properties"]
+
+
+# -- the questions before publishing (Michel, 2026-12-12) ---------------------------------
+# A copyrighted page states a long route name, a description and the descent; a second
+# copyrighted page states a route of the same name with no crag. Made-up pages only.
+
+LONG = "Spigolo Giallo della Cima Piccola per la via dei Comici"     # ten words
+DESC_A = "Una via classica che sale lo spigolo giallo per fessure e diedri fino alla cima."
+SITE_C = "https://alpi.example/vie/spigolo-giallo-bis"                 # same site as A: never matched with it
+PAGES_Q = {
+    SITE_A: f"""<html><head><title>{LONG}</title></head><body><main>
+<h1>{LONG}</h1>
+<p>Cima Piccola. Difficoltà VI-, sviluppo 330 m, 12 tiri.</p>
+<p>{DESC_A}</p>
+<p>Discesa: in doppia lungo la via normale, 8 doppie.</p>
+<p>Soste di calata attrezzate con anelli.</p>
+</main></body></html>""".encode(),
+    SITE_C: f"""<html><head><title>{LONG}</title></head><body><main>
+<h1>{LONG}</h1><p>Difficoltà VI, sviluppo 300 m, 12 tiri.</p>
+</main></body></html>""".encode(),
+}
+
+
+def extraction_q(prompt, model, tools):
+    inp = _input(prompt)
+    if "records" in inp or inp.get("url") not in (SITE_A, SITE_C):
+        return extraction(prompt, model, tools)
+    if inp["url"] == SITE_C:   # no crag stated
+        r = _route(LONG, "VI", "Difficoltà VI", 300, "sviluppo 300 m", "12 tiri")
+        r["crag"] = None
+        return json.dumps({"language": "it", "routes": [r], "names_only": []})
+    descent = {"methods": [{"value": "in doppia lungo la via normale", "quote": "Discesa: in doppia lungo la via normale, 8 doppie."}],
+               "stations": [{"value": "Soste di calata attrezzate con anelli", "quote": "Soste di calata attrezzate con anelli."}],
+               "text": "Discesa: in doppia lungo la via normale, 8 doppie.", "steps": [],
+               "abseil_count": {"value": 8, "quote": "8 doppie"}, "abseils": [], "rope_length": None,
+               "pictures": [], "map_features": []}
+    r = _route(LONG, "VI-", "Difficoltà VI-", 330, "sviluppo 330 m", "12 tiri", descent)
+    r["description"] = DESC_A
+    return json.dumps({"language": "it", "routes": [r], "names_only": []})
+
+
+def _decide_from(d, args, prefer):
+    """Decide every open field the way a person would in this test: the descent and each
+    disagreement from the preferred source's own words."""
+    view = d("review.get", HUMAN, **args)
+    for v in view["disputed"] + view["agreed"] + [f for p in view["pitches"] for f in p["disputed"] + p["agreed"]]:
+        cands = [c for c in v["candidates"] if not c["legacy"]]
+        if not cands or v["decision"] or (not v["descent"] and not v["disputed"]) or v["field"].endswith("map_features"):
+            continue
+        pick = next((c for c in cands if c["record"] == prefer), cands[0])
+        d("review.decide", HUMAN, **args, op="field", field=v["field"], choice="pick", candidate=pick["index"],
+          **({"pitch": v["pitch"]} if v["pitch"] else {}))
+    return view
+
+
+def test_publish_questions_through_dispatch(offline, monkeypatch):
+    """Quote with credit, names left out of the copied text check, warn and ask on a same
+    name, and a route no source places at a crag: all through `dispatch`."""
+    d = actions.dispatch
+    monkeypatch.setitem(search.BACKENDS, "fake", lambda q, lang, num: (b"raw", "txt", [
+        {"title": LONG, "url": SITE_A, "snippet": "", "date": None},
+        {"title": "Yellow Edge", "url": SITE_B, "snippet": "", "date": None},
+        {"title": LONG, "url": SITE_C, "snippet": "", "date": None}]))
+
+    def handler(request: httpx.Request):
+        url = str(request.url)
+        page = PAGES_Q.get(url) or PAGES.get(url)
+        if url.endswith("/robots.txt") or page is None:
+            return httpx.Response(404)
+        return httpx.Response(200, headers={"content-type": TYPES.get(url.rsplit(".", 1)[-1], "text/html")}, content=page)
+    monkeypatch.setattr(capture, "CLIENT", httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(extract, "CALL", as_topics(extraction_q))
+
+    rid = d("brief.open", AGENT, place="Tre Cime di Lavaredo", radius_km=6)["research_id"]
+    d("survey.run", AGENT, research_id=rid, backend="fake", lenses=["crags"], ungated=True)
+    if SITE_C not in {x["url"] for x in d("leads.list", AGENT, research_id=rid)["leads"]}:   # one page per site from a search
+        d("leads.add", AGENT, research_id=rid, kind="website", title=LONG, url=SITE_C, language="it")
+    leads = {x["url"]: x for x in d("leads.list", AGENT, research_id=rid)["leads"]}
+    for url in (SITE_A, SITE_C):
+        d("leads.approve", AGENT, research_id=rid, lead_id=leads[url]["id"])          # copyrighted, the default
+    d("leads.approve", HUMAN, research_id=rid, lead_id=leads[SITE_B]["id"], permission="test: reuse allowed", rights="open_licence")
+    d("roster.build", AGENT, research_id=rid)
+    d("capture.run", AGENT, research_id=rid)
+    SEEN_URLS.update({m["raw_key"]: m["url"] for m in capture.manifests(rid)})
+    d("extract.run", AGENT, research_id=rid, ungated=True)
+    recs = extract.current_records(rid)
+    rec_a = next(k for k, v in recs.items() if v["source_url"] == SITE_A)
+    rec_c = next(k for k, v in recs.items() if v["source_url"] == SITE_C)
+    d("match.run", AGENT, research_id=rid, ungated=True)
+    for g in d("match.list", AGENT, research_id=rid, state="proposed")["groups"]:
+        d("match.confirm", HUMAN, research_id=rid, group_id=g["id"])
+    drafts = d("normalise.run", AGENT, research_id=rid, ungated=True)["drafts"]
+    route_of = lambda rec: next(k for k in drafts if any(c["record"] == rec for _f, _p, df in review.all_targets(store.read_json(k))  # noqa: E731
+                                                       for c in df["candidates"]))
+    ka, kc = route_of(rec_a), route_of(rec_c)
+    a = dict(research_id=rid, crag=ka.rsplit("/", 2)[1], route=ka.rsplit("/", 1)[1][:-5])
+    c = dict(research_id=rid, crag=kc.rsplit("/", 2)[1], route=kc.rsplit("/", 1)[1][:-5])
+    assert a["crag"] == "cima-piccola" and c["crag"] == "unknown-crag"
+
+    # A: the long name is never refused; the copied description is; the descent is quoted with credit
+    _decide_from(d, a, rec_a)
+    d("review.decide", HUMAN, **a, op="field", field="name", choice="pick",
+      candidate=next(x["index"] for x in d("review.get", HUMAN, **a)["disputed"] + d("review.get", HUMAN, **a)["agreed"]
+                     if x["field"] == "name" for x in x["candidates"] if x["record"] == rec_a))
+    clear_safety(**a)
+    probs = d("publish.route", HUMAN, **a, check=True)["problems"]
+    copied = [p["target"] for p in probs if "verbatim" in p["problem"]]
+    assert copied == ["description"], probs            # not the name, not the descent
+    d("review.decide", HUMAN, **a, op="field", field="description", choice="type", value="A classic line up the yellow edge.")
+    assert [p["target"] for p in d("publish.route", HUMAN, **a, check=True)["problems"]] == ["gate"]
+    rec = store.read_json(d("publish.route", HUMAN, **a, accept_ungated=True)["key"])
+    assert rec["fields"]["name"]["values"][0]["value"] == LONG
+    text = rec["fields"]["descent.text"]["values"][0]
+    assert text["quoted_from"] == {"site": "alpi.example", "url": SITE_A}
+    assert text["attribution"]["kind"] == "source" and text["attribution"]["record"] == rec_a and text["attribution"]["evidence"]
+    assert all("quoted_from" not in v for f, cf in rec["fields"].items() if not publish.may_quote(f) for v in cf["values"])
+    shown = next(x for x in multipitch.convert(rec)["climbData"]["descent"] if x["field"] == "descent.text")["values"][0]
+    assert shown["quote"] == {"site": "alpi.example"} and shown["text"] == text["value"]
+
+    # C: no crag and the same name as A: two questions, both block, both person only
+    d("review.decide", HUMAN, **c, op="descent_not_stated", note="the page says nothing about it")
+    chk = d("publish.route", HUMAN, **c, check=True)
+    assert {"crag", "same_name"} <= {p["target"] for p in chk["problems"]}
+    assert chk["same_name"][0]["records"] == [rec["key"]] and chk["same_name"][0]["existing"]["name"] == LONG
+    with pytest.raises(actions.ActionError, match="crag"):
+        d("publish.route", HUMAN, **c, accept_ungated=True)
+    box = {i["kind"]: i for i in d("inbox.list", AGENT, research_id=rid)["waiting_for_human"]}
+    assert box["crags_to_place"]["items"] == [kc] and box["crags_to_place"]["who"] == "human"
+    assert [x["draft"] for x in box["same_names"]["details"]] == [kc]
+    for name, kw in (("review.place_crag", dict(choice="picked", to_crag="Cima Piccola")),
+                     ("publish.same_name", dict(existing=rec["key"], answer="different_route", note="another line on the face"))):
+        with pytest.raises(PermissionDenied):
+            d(name, AGENT, **c, **kw)
+    placed = d("review.place_crag", HUMAN, **c, choice="picked", to_crag="Cima Piccola")
+    c = dict(research_id=rid, crag=placed["crag"], route=placed["route"])
+    assert c["crag"] == "cima-piccola"
+    chk = d("publish.route", HUMAN, **c, check=True)
+    assert "crag" not in {p["target"] for p in chk["problems"]} and "same_name" in {p["target"] for p in chk["problems"]}
+    d("publish.same_name", HUMAN, **c, existing=rec["key"], answer="different_route", note="another line on the same face")
+    clear_safety(**c)
+    rec_c2 = store.read_json(d("publish.route", HUMAN, **c, accept_ungated=True)["key"])
+    assert rec_c2["key"].startswith("record/italy/") and "/cima-piccola/" in rec_c2["key"]
+    assert rec_c2["crag_placement"]["choice"] == "picked" and rec_c2["crag_placement"]["actor"] == HUMAN
+    assert rec_c2["same_name_answers"][0]["existing"] == rec["key"]
+    # a new version of A is not asked again for that pair
+    assert "same_name" not in {p["target"] for p in d("publish.route", HUMAN, **a, check=True)["problems"]}
+    check_artefacts(rid)

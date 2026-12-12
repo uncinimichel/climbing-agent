@@ -11,6 +11,8 @@ export function decisionTitle(i) {
     records_to_map: `Map ${i.count} groups by hand`, matches_to_recheck: `Recheck ${i.count} confirmed match${i.count === 1 ? '' : 'es'} whose page changed`,
     audit_findings: `Look at ${i.count} audit finding${i.count === 1 ? '' : 's'}: ${Object.entries(i.verdicts || {}).map(([v, n]) => `${n} ${v.replace(/_/g, ' ')}`).join(', ')}`, drafts_to_review: `Review ${i.count} drafts`,
     routes_to_publish: `Publish ${i.count} routes`,
+    crags_to_place: `Place ${i.count} route${i.count === 1 ? '' : 's'} at a crag`, crag_twins: `Say whether ${i.count} pair${i.count === 1 ? ' is' : 's are'} one crag`,
+    same_names: `Answer ${i.count} same-name question${i.count === 1 ? '' : 's'}`,
     label_request: i.title,
     vocabulary_to_approve: `Decide on ${i.count} proposed climbing word${i.count === 1 ? '' : 's'}`,
     test_answers_to_judge: `Judge ${i.count} test answer${i.count === 1 ? '' : 's'} of the agents`,
@@ -27,13 +29,14 @@ export function shortTitle(i) {
     sites_by_hand: 'Sites to read yourself', names_to_decide: 'Other names to decide', search_budget: 'Search budget',
     matches_to_confirm: 'Matches to confirm', records_to_map: 'Groups to map by hand', matches_to_recheck: 'Matches to recheck',
     audit_findings: 'Audit findings', drafts_to_review: 'Drafts to review', routes_to_publish: 'Routes to publish',
+    crags_to_place: 'Routes to place at a crag', crag_twins: 'Crags with twin names', same_names: 'Same names to answer',
     needs_browser: 'Pages that need a browser', vocabulary_to_approve: 'Proposed climbing words',
     test_answers_to_judge: 'Test answers to judge', gold_to_label: 'Pages to label for tests',
   }[i.kind] || i.title;
 }
 
 export function unit(i) {
-  return { gold_to_label: 'cards', vocabulary_to_approve: 'words', test_answers_to_judge: 'answers', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
+  return { gold_to_label: 'cards', vocabulary_to_approve: 'words', test_answers_to_judge: 'answers', needs_browser: 'pages', label_request: 'site', audit_findings: 'findings', matches_to_recheck: 'groups', search_budget: 'searches', drafts_to_review: 'drafts', routes_to_publish: 'routes', crags_to_place: 'routes', crag_twins: 'pairs', same_names: 'routes', matches_to_confirm: 'groups', records_to_map: 'groups', books_to_buy: 'books' }[i.kind] || 'items';
 }
 
 // what deciding it unblocks, in a sentence or two

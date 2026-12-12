@@ -46,7 +46,7 @@ DOES = {
     "leftovers": "Reads a page beside the records made from it and lists every climbing fact no field holds, for a person to see.",
     "grades": "Reads a climbing page and copies out each route's grade and each pitch's grade, with the parts of the grade.",
     "matching": "Decides whether route records from different sites describe one and the same route.",
-    "picture": "Looks at a picture from a page and says what kind of climbing picture it is, for example a topo.",
+    "picture": "Looks at a picture from a page and says what kind of climbing picture it is, for example a topo, and copies any credit printed on it.",
     "prompt-improver": "Suggests a better prompt for another agent from that agent's mistakes on the tuning half. A person accepts or rejects it.",
     "protection": "Reads a climbing page and copies out how each route is protected: bolts, pegs, belays and the gear to carry.",
     "sizes": "Reads a climbing page and copies out each route's length, heights, pitch count and pitch lengths.",

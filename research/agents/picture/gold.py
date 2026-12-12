@@ -3,7 +3,7 @@
 Reads $PRIVATE_EVALS (default ~/dev/costa-blanca-climbing/evals)/images/{items,gold-dev,
 gold-test}.jsonl and split.json and writes, into the git-ignored store:
 
-    _gold/picture/items.jsonl   {"id", "source", "input": {"image_path"}, "expected": {"kind", "legibility"}}
+    _gold/picture/items.jsonl   {"id", "source", "input": {"image_path"}, "expected": {"kind", "legibility"[, "printed_credit"]}}
     _gold/picture/split.json    {"dev": [...], "test": [...]}
 
 Images stay where they are in the private repo; only their paths are written.
@@ -40,9 +40,12 @@ def convert(private: Path = PRIVATE) -> dict:
             it = items[g["key"]]
             ids[g["key"]] = it["id"]
             dom = evalkit.registrable_domain(it.get("page"))
+            expected = {"kind": KINDS.get(g["kind"], g["kind"]), "legibility": g["legible"]}
+            if "printed_credit" in g:   # only gold that states it is scored on it (null = none printed)
+                expected["printed_credit"] = g["printed_credit"]
             rows.append({"id": it["id"], "source": "costa-blanca", "kind": evalkit.domain_kind(dom), "domain": dom,
                          "input": {"image_path": str((private.parent / it["view"]).resolve())},
-                         "expected": {"kind": KINDS.get(g["kind"], g["kind"]), "legibility": g["legible"]}})
+                         "expected": expected})
     rows.sort(key=lambda r: r["id"])
     # the old split lists image keys or ids; map both to ids
     pick = lambda xs: [ids.get(x, x) for x in xs]  # noqa: E731

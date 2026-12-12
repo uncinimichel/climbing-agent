@@ -93,6 +93,7 @@ export function openPicture(rid, p) {
         h('dt', {}, 'Alt text'), h('dd', {}, p.alt || h('span', { class: 'muted' }, 'none')),
         h('dt', {}, 'Picture agent'), h('dd', {}, lt || h('span', { class: 'muted' }, 'not labelled yet')),
         p.label?.note ? [h('dt', {}, 'Agent note'), h('dd', {}, p.label.note)] : null,
+        p.label && !p.label.error ? [h('dt', {}, 'Printed on it'), h('dd', {}, p.label.printed_credit || h('span', { class: 'muted' }, 'printed_credit' in p.label ? 'no credit printed' : 'not read yet'))] : null,
         h('dt', {}, 'Address'), h('dd', {}, p.url ? ext(p.url, short(p.url, 80)) : '—'),
         h('dt', {}, 'Size'), h('dd', {}, p.bytes ? `${Math.round(p.bytes / 1024)} KB · ${p.content_type}` : (p.content_type || '—'))),
       p.nearby ? h('div', {}, h('div', { class: 'eyebrow', style: { margin: '10px 0 4px' } }, 'Text beside it on the page'), h('p', { class: 'nearby' }, short(p.nearby, 600))) : null));

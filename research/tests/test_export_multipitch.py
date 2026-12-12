@@ -139,7 +139,7 @@ def test_every_picture_appears_with_its_tag():
     assert [p["picture"] for p in got["climbData"]["pictures"]] == ["research/x/capture/s/p1.jpg", "research/x/capture/s/p2.jpg"]
     assert got["card"]["tileImage"]["picture"] == "research/x/capture/s/p1.jpg"   # list order, the free one first
     free, held = got["climbData"]["pictures"]
-    assert (free["rights"], free["free"], free["credit"]) == ("open_licence", True, {"site": "s", "stated": None})
+    assert (free["rights"], free["free"], free["credit"]) == ("open_licence", True, {"site": "s", "stated": None, "printed": None, "printed_differs": False})
     assert free["tag"] == "s · open licence"
     assert (held["rights"], held["free"], held["tag"]) == ("copyrighted", False, "© s · copyrighted")
     assert "private" not in got                                                    # no separate strip
@@ -164,7 +164,40 @@ def test_credit_is_the_site_and_only_what_the_caption_states():
     pic = {"picture": "research/x/capture/s/p4.jpg", "capture": "research/x/capture/s/a.json",
            "caption": "North face. Foto: A. Person", "rights": "copyrighted", "target": "pictures"}
     got = mp.convert(record(fields={"name": cf(val("X"))}, private=[pic]))["climbData"]["pictures"][0]
-    assert got["credit"] == {"site": "s", "stated": "Foto: A. Person"} and got["tag"] == "© s · Foto: A. Person · copyrighted"
+    assert got["credit"] == {"site": "s", "stated": "Foto: A. Person", "printed": None, "printed_differs": False}
+    assert got["tag"] == "© s · Foto: A. Person · copyrighted"
+
+
+def test_printed_credit_and_alt_credit_reach_the_tag():
+    """What the picture agent read printed on the picture goes next to the page's credit. When
+    it does not name the page's site the tag says so; the recorded rights never change."""
+    pic = {"picture": "research/x/capture/s/p5.jpg", "capture": "research/x/capture/s/a.json",
+           "caption": "The slab", "rights": "open_licence", "target": "pictures"}
+    info = {pic["picture"]: {"site": "topos.example.org", "alt": "Photo: B. Climber",
+                             "label": {"kind": "topo_line", "legibility": 3, "text": None, "printed_credit": "© Other Guides 2018"}}}
+    got = mp.convert(record(fields={"name": cf(val("X"))}, pictures=[pic]), picture_info=info)["climbData"]["pictures"][0]
+    assert got["credit"] == {"site": "topos.example.org", "stated": "Photo: B. Climber",
+                             "printed": "© Other Guides 2018", "printed_differs": True}
+    assert got["rights"] == "open_licence" and got["free"] is True
+    assert got["tag"] == ("topos.example.org · Photo: B. Climber · printed on the picture: © Other Guides 2018"
+                          " · printed credit does not name the page's site · open licence")
+    # the page's own site printed on the picture: no note
+    info[pic["picture"]]["label"]["printed_credit"] = "www.Topos.example.org"
+    got = mp.convert(record(fields={"name": cf(val("X"))}, pictures=[pic]), picture_info=info)["climbData"]["pictures"][0]
+    assert got["credit"]["printed_differs"] is False and "does not name" not in got["tag"]
+    assert mp.printed_names_site("Croquis: Enlavertical", "en.enlavertical.com")
+    assert mp.printed_names_site("Croquis: Enlavertical", "en-enlavertical-com")     # a source folder name
+    assert not mp.printed_names_site("A. Person", "someblog.blogspot.com")
+    assert not mp.printed_names_site("blogspot", "someblog.blogspot.com")          # hosting words never count
+    assert not mp.printed_names_site(None, "site.example")
+
+
+def test_a_picture_a_person_attached_says_so():
+    pic = {"picture": "research/x/capture/s/p6.jpg", "capture": "research/x/capture/s/a.json", "caption": None,
+           "rights": "copyrighted", "target": "approach.pictures", "attached_by": {"kind": "human", "name": "tester"}}
+    got = mp.convert(record(fields={"name": cf(val("X"))}, private=[pic]))["climbData"]
+    p = got["approachPictures"][0]
+    assert p["attached_by"] == "tester" and p["tag"] == "© s · attached by tester · copyrighted"
 
 
 def test_no_grade_conversion():

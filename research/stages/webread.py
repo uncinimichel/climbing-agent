@@ -295,11 +295,22 @@ def _site(url: str | None, slug: str | None) -> str | None:
     return m.group(1).removeprefix("www.") if m else slug
 
 
-def linked_pictures(research_id: str, refs: list) -> list[dict]:
+def kept_labels(research_id: str) -> dict:
+    """{picture raw key: label} from the picture labels file (extract.label_pictures)."""
+    from research.stages import extract
+    return {k: v["label"] for k, v in extract.picture_labels(research_id).items()
+            if isinstance(v, dict) and isinstance(v.get("label"), dict)}
+
+
+def linked_pictures(research_id: str, refs: list, kept: dict | None = None) -> list[dict]:
     """Rows like web.pictures for pictures a draft or record links (refs carry picture,
     capture, caption and place). Adds the site name of the page and the picture agent's
-    label when one exists. A missing manifest gives a row that is not servable."""
+    label when one exists (the labels file first, then the page's extraction summary).
+    A missing manifest gives a row that is not servable. kept: kept_labels, when the
+    caller has read it already."""
     out, labels, pages = [], {}, {}
+    if kept is None:
+        kept = kept_labels(research_id) if refs else {}
     for r in refs or []:
         mk, m = _manifest_for(r["picture"])
         page = r.get("capture") or ""
@@ -308,7 +319,7 @@ def linked_pictures(research_id: str, refs: list) -> list[dict]:
         pm = pages[page]
         src, cid = m.get("source") or pm.get("source") or "", m.get("parent") or pm.get("capture_id")
         if (src, cid) not in labels:
-            labels[(src, cid)] = _labels_for(research_id, src, cid) if cid else {}
+            labels[(src, cid)] = {**(_labels_for(research_id, src, cid) if cid else {}), **kept}
         row = picture_row(m, mk, labels[(src, cid)]) if mk else {
             "key": None, "raw_key": r["picture"], "servable": False, "status": "missing",
             "reason": "no capture manifest", "rights": None, "private": True, "label": None}
@@ -330,7 +341,7 @@ def pictures(actor, research_id, key):
         raise LookupError(f"no capture manifest beside {key!r}")
     folder = posixpath.dirname(mk)
     cid = m.get("capture_id")
-    labels = _labels_for(research_id, m.get("source") or "", cid) if cid else {}
+    labels = {**(_labels_for(research_id, m.get("source") or "", cid) if cid else {}), **kept_labels(research_id)}
     out = []
     if (m.get("content_type") or "").startswith("image/"):
         out.append(picture_row(m, mk, labels))
@@ -667,7 +678,7 @@ def published_map(actor, research_id):
         crag, route = parts[0], parts[1][:-5]
         rows.setdefault((crag, route), {"crag": crag, "route": route, "name": None, "crag_name": None,
                                         "has_draft": False, "draft_key": None})["record"] = (k, rec)
-    out = []
+    out, kept, credit_checks = [], kept_labels(research_id), []
     for (crag, route), r in sorted(rows.items()):
         pos = points.get(crag)
         k, rec = r.pop("record", (publish.record_key(research_id, crag, route), None))
@@ -675,7 +686,7 @@ def published_map(actor, research_id):
                "grade": None, "grade_system": None, "length_m": None, "length_approximate": False, "project": False}
         if rec is not None:
             info = {p["picture"]: p for p in linked_pictures(
-                research_id, [*(rec.get("pictures") or []), *(rec.get("private_evidence") or [])])}
+                research_id, [*(rec.get("pictures") or []), *(rec.get("private_evidence") or [])], kept)}
             climb = multipitch.convert(rec, crag_position=pos, picture_info=info)
             card = climb["card"]
             g = (card["grade"] or {}).get("values") or [{}]
@@ -688,6 +699,11 @@ def published_map(actor, research_id):
                        length_m=ln[0].get("value"), length_approximate=bool(ln[0].get("approximate")),
                        project=card["project"] is not None)
         flags = []
+        checks = [p for p in (row["climb"] or {}).get("climbData", {}).get("pictures", []) if p["credit"].get("printed_differs")]
+        if checks:   # listed for a person to look at; the recorded rights stay as they are
+            flags.append("picture credit to check")
+            credit_checks += [{"crag": crag, "route": route, "picture": p["picture"], "site": p["site"],
+                               "printed": p["credit"]["printed"], "rights": p["rights"]} for p in checks]
         if crag == "unknown-crag":
             flags.append("crag not known")
         if HASH_SUFFIX.search(route):
@@ -709,6 +725,6 @@ def published_map(actor, research_id):
     crags = sorted({r["crag"] for r in out})
     similar = [[a, b] for i, a in enumerate(crags) for b in crags[i + 1:]
                if _one_letter_apart(a, b) or a.startswith(b + "-") or b.startswith(a + "-")]
-    return {"research_id": research_id, "routes": out, "similar_crags": similar,
+    return {"research_id": research_id, "routes": out, "similar_crags": similar, "credit_checks": credit_checks,
             "counts": {"routes": len(out), "published": sum(1 for r in out if r["published"]),
                        "with_position": sum(1 for r in out if r["position"])}}

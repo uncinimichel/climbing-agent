@@ -102,6 +102,8 @@
 /* app additions, kept in the same look: source marks, the not stated text, the project mark */
 .mp .src { font-size: .62rem; font-weight: 400; color: #6b6b6b; border: 1px solid #d6d6d6; border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: super; line-height: 1; white-space: nowrap; cursor: help; }
 .mp .src.cur { color: #1B59A8; border-color: #b9cdea; }
+.mp q.mp-quote { font-style: italic; }
+.mp .src.quoted { vertical-align: baseline; color: #444; }
 .mp .ns { color: #8a8a8a; font-style: italic; font-weight: 300; }
 .mp .about { font-style: italic; }
 .mp .orig { display: block; color: #6b6b6b; font-size: .8rem; margin-top: 2px; }

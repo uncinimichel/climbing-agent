@@ -53,9 +53,14 @@ export function renderPublished(root, data, opt = {}) {
     'Crag folders with near identical names, shown as they are: ',
     data.similar_crags.map((p, i) => [i ? ', ' : '', h('span', { class: 'mono' }, p[0]), ' and ', h('span', { class: 'mono' }, p[1])])) : null;
 
+  // pictures whose printed credit does not name the page's site: listed for a person to look at
+  const credits = (data.credit_checks || []).length ? h('details', { class: 'pub-note' },
+    h('summary', {}, `${data.credit_checks.length} picture${data.credit_checks.length === 1 ? '' : 's'} to look at: the credit printed on it does not name the page’s site. The recorded rights are unchanged.`),
+    h('ul', {}, data.credit_checks.map(c => h('li', {}, h('span', { class: 'mono' }, `${c.crag}/${c.route}`), ` · from ${c.site || 'a site not recorded'} · printed: “${c.printed}”`)))) : null;
+
   const list = h('aside', { class: 'pub-list' },
     h('div', { class: 'pub-tools' }, filter, h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Sort'), sortSel, revBtn, h('span', { class: 'spacer' }), countLine)),
-    similar, listBody);
+    similar, credits, listBody);
   const mapPane = h('section', { class: 'pub-mappane' }, mapEl, cardBox);
   wrap.append(head, mapPane, list, fullBox);
   clear(root).append(wrap);

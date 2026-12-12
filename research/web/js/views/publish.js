@@ -11,7 +11,18 @@ const CHECKS = [
   { id: 'copy', title: 'No copyrighted prose copied word for word', test: p => /verbatim/.test(p.problem) },
   { id: 'safety', title: 'Safety check run, and every red row cleared by a person', test: p => String(p.target).startsWith('safety') },
   { id: 'gate', title: 'Built only on agents that passed their eval, or accepted by you', test: p => p.target === 'gate' },
+  { id: 'crag', title: 'Crag placed by a person, or marked not known', test: p => p.target === 'crag' },
+  { id: 'same', title: 'No other published route with this name, or you said it is a different route', test: p => p.target === 'same_name' },
 ];
+
+// a route in a few words, to set it beside another with the same name
+function routeBox(title, r) {
+  const row = (k, v) => h('div', {}, h('span', { class: 'muted' }, `${k}: `), v ?? h('span', { class: 'muted' }, 'not stated'));
+  return h('div', { class: 'same-box' }, h('b', {}, title),
+    row('Name', r.name), row('Crag', r.crag), row('Grade', r.grade), row('Length', r.length), row('Pitches', r.pitches),
+    row('From', r.sites?.length ? r.sites.join(', ') : null),
+    r.key ? h('div', { class: 'mono muted', style: { fontSize: '11.5px' } }, `${r.key} · v${r.version} · ${r.published_by || ''} ${r.published_at ? ago(r.published_at) : ''}`) : null);
+}
 
 export async function render({ rid, main, rest }) {
   if (!rest || rest.length < 2) { go(href(rid, 'review?show=ready')); return; }
@@ -50,6 +61,8 @@ export async function render({ rid, main, rest }) {
               hits.length ? h('ul', {}, hits.slice(0, 12).map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))) : null,
               hits.length > 12 ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `and ${hits.length - 12} more`) : null));
         }),
+        (chk.same_name || []).map(p => sameQuestion(p, chk.this_route)),
+        probs.some(p => p.target === 'crag') ? h('p', {}, h('a', { class: 'btn small', href: href(rid, 'crags') }, 'Answer the crag questions')) : null,
         other.length ? h('div', { class: 'check fail' }, h('span', { class: 'ic' }, '×'), h('div', {}, h('b', {}, 'Other'), h('ul', {}, other.map(p => h('li', {}, h('span', { class: 'mono' }, p.target), ' ', p.problem))))) : null,
         chk.source_checks?.length ? h('div', { class: 'signoff-note' },
           h('b', {}, `${chk.source_checks.length} value${chk.source_checks.length === 1 ? '' : 's'} from sites the reading agents were never scored on. `),
@@ -68,6 +81,27 @@ export async function render({ rid, main, rest }) {
           h('span', { class: 'muted', style: { fontSize: '12.5px' } }, canPublish ? 'Writes a new numbered version of the curated record; earlier versions are kept.' : 'Fix what is listed above in review, then come back.'))));
     drawSide(pub);
     return canPublish;
+  }
+
+  // the same-name question: the published route beside this one; a person answers
+  function sameQuestion(p, mine) {
+    const ex = p.existing || {};
+    const note = h('input', { class: 'inp', style: { width: '100%' }, placeholder: 'Why they differ, in a few words (needed for a different route)' });
+    const answer = async a => {
+      try {
+        await call('publish.same_name', { ...args, existing: p.records[0], answer: a, ...(note.value.trim() ? { note: note.value.trim() } : {}) });
+        toast(a === 'same_route' ? 'Recorded: the same route. Merge them in Match.' : 'Recorded: a different route with the same name');
+        await refresh(); await draw();
+      } catch (e) { toast(e.message, true); }
+    };
+    const said = p.answer?.answer === 'same_route';
+    return h('div', { class: 'warnbox same-q', style: { marginTop: '14px' } },
+      h('b', {}, said ? 'You said this is the same route as a published one. It is not published.' : 'A published route has the same name. Is it the same route?'),
+      h('div', { class: 'same-pair' }, routeBox('This route', mine || {}), routeBox('Already published', ex)),
+      said ? h('p', {}, 'Merge the two in Match, then write the drafts again. ', h('a', { class: 'btn small', href: href(rid, 'match') }, 'Go to Match')) : null,
+      note, h('div', { class: 'row', style: { marginTop: '8px' } },
+        said ? null : h('button', { class: 'btn small', onclick: () => answer('same_route') }, 'Same route: do not publish'),
+        h('button', { class: 'btn small', onclick: () => answer('different_route') }, 'A different route with the same name')));
   }
 
   async function publish() {

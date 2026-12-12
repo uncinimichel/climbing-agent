@@ -1,6 +1,6 @@
 """Stage 5, Extract: one captured page -> native records, one per route, as written.
 
-Actions: extract.run, extract.get.
+Actions: extract.run, extract.get, extract.label_pictures.
 
 The seven topic agents (research/stages/topics.py) each read the page for one kind of
 fact and code joins their answers by route name into one draft per route; this module
@@ -14,6 +14,7 @@ Keys (under research/<id>/):
     extract/<source>/<capture_id>/<run>/_summary.json       what happened (marks the capture done)
     extract/_names_only.jsonl                                names only listed on a page (for the roster)
     extract/_leftovers.jsonl                                 facts no field holds (leftovers check)
+    extract/_picture_labels.json                             the picture agent's newest label of each picture
 
 The model call is the module attribute CALL (None = the `claude` command); tests replace it.
 """
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import unicodedata
 
 from research import conditions as cond
@@ -947,6 +949,107 @@ def label_picture(path: str, *, alt=None, caption=None, call=None) -> dict:
     return agents.run_agent("picture", {"image_path": str(path), "alt": alt, "caption": caption}, call=call or CALL)
 
 
+# --- picture labels: one per captured picture, kept apart from any page's extraction -----
+# A page's extraction summary also lists the labels made with it, but a re-extraction
+# without label_pictures writes a summary with none: the latest run is current, so those
+# labels were lost from view (found 2026-12-12). This file keeps every label by picture.
+
+LABELS_FILE = "extract/_picture_labels.json"
+READABLE = {"image/jpeg", "image/png", "image/gif", "image/webp"}   # what the agent's Read tool opens
+READABLE_EXT = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
+_LABELS_LOCK = threading.Lock()
+
+
+def labels_key(research_id: str) -> str:
+    return f"{ids.research_prefix(research_id)}/{LABELS_FILE}"
+
+
+def picture_labels(research_id: str) -> dict:
+    """{picture raw key: {"label", "page", "agent_version", "model", "gate", "run", "at"}}:
+    the newest label of every picture, whichever run made it."""
+    k = labels_key(research_id)
+    if not store.exists(k):
+        return {}
+    doc = store.read_json(k)
+    labels = doc.get("labels") if isinstance(doc, dict) else None
+    return labels if isinstance(labels, dict) else {}
+
+
+def save_label(research_id: str, picture: str, label: dict, *, page, version, model, g, run, actor) -> None:
+    """Store one picture's label at once (read, change, write under a lock): a run that
+    stops halfway keeps every label it made."""
+    with _LABELS_LOCK:
+        labels = picture_labels(research_id)
+        labels[picture] = {"label": label, "page": page, "agent_version": version, "model": model,
+                           "gate": g, "run": run, "at": lineage.now()}
+        ungated_any = any(v.get("gate") == gate.UNGATED for v in labels.values())
+        lineage.write_json(labels_key(research_id), {"research_id": research_id, "labels": labels},
+                           research_id=research_id, run=run, stage=STAGE, actor=actor,
+                           gate=gate.UNGATED if ungated_any else None)
+
+
+def _readable(e: dict) -> bool:
+    ct = (e.get("content_type") or "").split(";")[0].strip().lower()
+    return ct in READABLE or (not ct and READABLE_EXT.get(e["raw_key"].rsplit(".", 1)[-1].lower()) is not None)
+
+
+def captured_pictures(entries: dict) -> list[dict]:
+    """Every picture capture of a research that has its file: those found on a page and
+    pictures captured on their own."""
+    return sorted((e for e in entries.values() if _is_image(e) and e.get("status") == "ok" and e.get("raw_key")),
+                  key=lambda e: e["raw_key"])
+
+
+@action("extract.label_pictures", stage=STAGE,
+        summary="Run the picture agent on every captured picture of a research with no label from the agent as it is now "
+                "(kind, legibility, visible text, credit printed on it). Each label is saved as it is made, so a run "
+                "stopped by the usage limit is resumed by calling again",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"},
+                               "limit": {"type": "integer", "minimum": 1, "description": "label at most this many pictures now"},
+                               "ungated": {"type": "boolean", "description": "run although the picture agent has not passed its test-split eval; every label is stamped gate=ungated"}}})
+def label_pictures(actor, research_id, limit=None, ungated=False):
+    from research.core import evalkit
+    g = gate.check("picture", ungated)
+    version = evalkit.reader_version("picture")
+    model = agents.load("picture")["config"]["model"]
+    entries = manifest(research_id)
+    pics = captured_pictures(entries)
+    done = picture_labels(research_id)
+    current = {e["raw_key"] for e in pics if (done.get(e["raw_key"]) or {}).get("agent_version") == version}
+    unreadable = [e["raw_key"] for e in pics if not _readable(e)]
+    todo = [e for e in pics if _readable(e) and e["raw_key"] not in current]
+    batch = todo[:limit] if limit else todo
+    result = {"research_id": research_id, "run": None, "gate": g, "pictures": len(pics),
+              "already_labelled": len(current), "labelled": 0, "failed": [], "not_readable": unreadable,
+              "remaining": len(todo), "stopped": None}
+    if batch:
+        run_id = lineage.start_run(research_id, STAGE, actor, {"label_pictures": len(batch), "gate": g})
+        result["run"] = run_id
+        for e in batch:
+            parent = entries.get(e.get("parent")) or {}
+            try:
+                out = label_picture(store.root() / e["raw_key"], alt=e.get("alt"), caption=e.get("caption"))
+            except agents.UsageLimitError as err:   # not the picture's fault: stop, the rest stay to do
+                result["stopped"] = f"usage limit: {str(err)[:200]}"
+                break
+            except (agents.AgentError, SchemaError) as err:
+                result["failed"].append({"picture": e["raw_key"], "error": str(err)[:200]})
+                continue
+            save_label(research_id, e["raw_key"], out, page=parent.get("raw_key"), version=version, model=model,
+                       g=g, run=run_id, actor=actor)
+            result["labelled"] += 1
+            result["remaining"] -= 1
+    now = picture_labels(research_id)
+    kinds: dict = {}
+    for v in now.values():
+        k = (v.get("label") or {}).get("kind")
+        kinds[k] = kinds.get(k, 0) + 1
+    result["kinds"] = kinds
+    result["printed_credit"] = sum(1 for v in now.values() if (v.get("label") or {}).get("printed_credit"))
+    return result
+
+
 # --- evals -------------------------------------------------------------------------
 
 def evaluate(agent: str = "picture", split: str = "test", *, call=None, model=None) -> dict:
@@ -1097,12 +1200,17 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
             left_n = len(left)
         labels = {}
         if label_pictures:
+            from research.core import evalkit
+            version, model = evalkit.reader_version("picture"), agents.load("picture")["config"]["model"]
             for pic in inp["pictures"]:
                 try:
                     labels[pic["picture"]] = label_picture(store.root() / pic["picture"], alt=pic.get("alt"),
                                                            caption=pic.get("caption"))
                 except (agents.AgentError, SchemaError) as err:
                     labels[pic["picture"]] = {"error": str(err)[:200]}
+                    continue
+                save_label(research_id, pic["picture"], labels[pic["picture"]], page=e["raw_key"],
+                           version=version, model=model, g=g, run=run_id, actor=actor)
         lineage.write_json(f"{folder}/_summary.json",
                            {"capture_id": e["capture_id"], "capture": e["raw_key"], "source": e["source"],
                             "url": e["url"], "language": got["language"], "records": keys,

@@ -13,6 +13,11 @@ Preconditions (otherwise nothing is written and the problems are listed):
   by a human; every source descent map feature is kept, moved or deleted by a human;
 - no curated text repeats a run of VERBATIM_WORDS words from a copyrighted (or unknown
   rights) source: those fields are flagged for the human to rewrite (decide choice=type).
+  Names, grades and first ascents are facts, never checked (Michel 2026-12-12). Descent,
+  abseil, rope and retreat facts may keep the page's exact words: such a value is
+  published as a quotation with its source named (`quoted_from`, Michel 2026-12-12);
+- a published route with the same name in the research (or the crag) has an answer from a
+  person, and a draft with no known crag has been placed (research/stages/placing.py).
 - the safety check (stage Verify) has been run on the draft as it is now, and every red
   row of it has been cleared by a human with a reason. How each safety fact was checked
   is written into the record (`safety_check`).
@@ -106,10 +111,44 @@ def _grams(text: str, n: int) -> set:
     return {tuple(w[i:i + n]) for i in range(len(w) - n + 1)}
 
 
+# facts, never prose: not checked for copied text and not part of the prose a value is compared with
+NOT_PROSE = ("name", "crag", "sector", "alternate_names", "grade", "proposed_grade", "first_ascent")
+NOT_PROSE_PITCH = ("grade",)
+# descent, abseil, rope and retreat facts: may be published in the page's words, as a credited quote
+QUOTE_HEADS = ("descent", "abseil", "rope", "retreat")
+
+
+def is_fact_not_prose(field: str, pitch: int | None = None) -> bool:
+    return field in (NOT_PROSE if pitch is None else NOT_PROSE_PITCH)
+
+
+def may_quote(field: str, pitch: int | None = None) -> bool:
+    """Descent fields, descent methods and stations, abseils, abseil count, rope length,
+    ropes, retreat and abseils on the route."""
+    return pitch is None and re.split(r"[.\[]", field, maxsplit=1)[0].startswith(QUOTE_HEADS)
+
+
+def quoted_from(record_key: str) -> dict:
+    """The source a quoted value is credited to: its site and page address."""
+    try:
+        native = store.read_json(record_key)
+    except KeyError:
+        native = {}
+    url = native.get("source_url")
+    host = (re.match(r"^[a-z]+://([^/:?#]+)", url or "") or [None, None])[1]
+    site = (host or "").removeprefix("www.") or native.get("source")
+    if not site:
+        m = re.search(r"/extract/([^/]+)/", record_key or "")
+        site = m.group(1) if m else "a source"
+    return {"site": site, "url": url}
+
+
 def protected_prose(draft: dict) -> list[tuple[str, set]]:
     """(native record key, word n-grams) for each copyrighted or unknown-rights source."""
     out, seen = [], {}
     for _f, _p, df in review.all_targets(draft):
+        if is_fact_not_prose(_f, _p):
+            continue
         for c in df["candidates"]:
             rec = c["record"]
             if rec not in seen:
@@ -165,7 +204,8 @@ def sort_pictures(refs: list) -> tuple[list, list]:
         seen.add((r["picture"], r.get("target")))
         m = capture_manifest(r["picture"]) or capture_manifest(r["capture"]) or {}
         pic = {"picture": r["picture"], "capture": r["capture"], "caption": r.get("caption"),
-               "rights": m.get("rights"), "url": m.get("url"), "target": r.get("target")}
+               "rights": m.get("rights"), "url": m.get("url"), "target": r.get("target"),
+               **({"attached_by": r["attached_by"]} if r.get("attached_by") else {})}   # a person's attachment in review
         (attached if pic["rights"] in FREE_RIGHTS else private).append(pic)
     return attached, private
 
@@ -196,8 +236,9 @@ def _curated_field(dec_entry, target, pictures):
             "decided_by": dec_entry["actor"], "decided_at": dec_entry["at"]}
 
 
-def build(actor, research_id, crag, route):
-    """(record without key/version/lineage, problems, native keys, decisions)."""
+def build(actor, research_id, crag, route, ctx=None):
+    """(record without key/version/lineage, problems, native keys, decisions). `ctx`: what
+    the publish questions read once for a whole research (placing.context)."""
     draft = review.load_draft(research_id, crag, route)
     dec = review.load_decisions(research_id, crag, route)
     problems, natives, pictures = [], set(), []
@@ -231,7 +272,16 @@ def build(actor, research_id, crag, route):
                 if not (v["entered_by_curator"] or v["evidence"]) or d["actor"]["kind"] != "human":
                     problems.append({"target": t, "problem": "descent value without source evidence or curator entry"})
         cf = _curated_field(d, t, pictures)
-        hits = copied_from([v["value"] for v in cf["values"]], prose)
+        if is_fact_not_prose(field, pitch):
+            return cf   # a name, grade or first ascent is a fact, never copied prose
+        hits = []
+        for v in cf["values"]:
+            got = copied_from([v["value"]], prose)
+            own = v["attribution"].get("record")
+            if got and may_quote(field, pitch) and v["attribution"]["kind"] == "source" and own in got:
+                v["quoted_from"] = quoted_from(own)   # the page's own words: published as its quote, credited
+                continue
+            hits += [r for r in got if r not in hits]
         if hits:
             problems.append({"target": t, "problem": "verbatim copy of copyrighted prose: rewrite it (choice=type)",
                              "records": hits})
@@ -267,9 +317,14 @@ def build(actor, research_id, crag, route):
         if feat["record"]:
             natives.add(feat["record"])
 
-    attached, private = sort_pictures(pictures + draft_pictures(draft))
+    from research.stages import picturereview   # pictures a person attached in review come after the sources' links
+    attached, private = sort_pictures(pictures + draft_pictures(draft) + picturereview.attached_refs(dec))
     rec = {"research_id": research_id, "legacy": False, "fields": fields, "pitches": pitches,
            "map_features": map_features, "pictures": attached, "private_evidence": private}
+    from research.stages import placing   # the same-name and crag questions (2026-12-12)
+    more, answers = placing.checks(research_id, crag, route, draft, rec, sorted(natives), dec, ctx)
+    problems += more
+    rec.update(answers)
     return rec, problems, sorted(natives), dec
 
 
@@ -289,8 +344,11 @@ def publish_route(actor, research_id, crag, route, check=False, accept_ungated=F
         problems.append({"target": "gate", "problem": f"depends on {len(ungated)} ungated artefact(s) (agent not past its eval); "
                                                       "a human must pass accept_ungated=true", "records": ungated[:20]})
     if check:
+        from research.stages import placing
         return {"research_id": research_id, "ready": not problems, "problems": problems, "ungated": ungated,
-                "source_checks": source_checks(rec)}
+                "source_checks": source_checks(rec), "this_route": placing.summary(rec),
+                "same_name": [p for p in problems if p["target"] == "same_name"],
+                "same_name_answered": rec.get("same_name_answers", [])}
     if problems:
         raise NotReady("cannot publish: " + "; ".join(f"{p['target']}: {p['problem']}" for p in problems))
 

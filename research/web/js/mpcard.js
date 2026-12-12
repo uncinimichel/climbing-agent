@@ -17,6 +17,9 @@ function srcMark(v) {
 
 function one(v, { unit = true, marks = true } = {}) {
   const txt = v.text == null || v.text === '' ? null : v.text;
+  // the page's own words, published as a quotation with the site named
+  if (v.quote && txt != null) return [h('q', { class: 'mp-quote' }, txt), ' ',
+    h('span', { class: 'src quoted', title: `Quoted word for word from ${v.quote.site}. The words are theirs.` }, `quoted from ${v.quote.site}`)];
   return [v.approximate ? h('span', { class: 'about' }, 'about ') : null,
     txt == null ? ns() : txt + (unit && v.unit && txt != null ? v.unit : ''),
     marks ? srcMark(v) : null];
@@ -69,9 +72,12 @@ const rightsText = r => RIGHTS[r] || (r ? String(r).replace(/_/g, ' ') : 'rights
 
 // the one tag, the same on the tile, the topo, the gallery and the larger view
 export function picTag(p) {
-  const site = p.credit?.site ?? p.site, stated = p.credit?.stated;
-  const txt = p.tag || `${p.rights === 'copyrighted' ? '© ' : ''}${[site || 'site not recorded', stated].filter(Boolean).join(' · ')} · ${rightsText(p.rights)}`;
-  return h('span', { class: 'mp-tag ' + (p.free ? 'free' : 'held'), title: `Rights as recorded: ${rightsText(p.rights)}. From ${site || 'a site not recorded'}${stated ? `. The caption says: ${stated}` : ''}` }, txt);
+  const site = p.credit?.site ?? p.site, stated = p.credit?.stated, printed = p.credit?.printed;
+  const txt = p.tag || `${p.rights === 'copyrighted' ? '© ' : ''}${[site || 'site not recorded', stated, printed ? `printed on the picture: ${printed}` : null].filter(Boolean).join(' · ')} · ${rightsText(p.rights)}`;
+  const title = `Rights as recorded: ${rightsText(p.rights)}. From ${site || 'a site not recorded'}${stated ? `. The caption or alt text says: ${stated}` : ''}`
+    + (printed ? `. Printed on the picture: ${printed}` : '') + (p.credit?.printed_differs ? '. The printed credit does not name the page’s site: check who owns it.' : '')
+    + (p.attached_by ? `. Attached to this route by ${p.attached_by} in review.` : '');
+  return h('span', { class: 'mp-tag ' + (p.free ? 'free' : 'held') + (p.credit?.printed_differs ? ' differs' : ''), title }, txt);
 }
 
 let io = null;

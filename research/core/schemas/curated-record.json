@@ -204,6 +204,75 @@
         "integer",
         "null"
       ]
+    },
+    "same_name_answers": {
+      "description": "A person's answer for each published route with the same name: a different route with the same name, with a note (Michel 2026-12-12). Absent when no other route has its name",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "existing",
+          "answer",
+          "note",
+          "actor",
+          "at"
+        ],
+        "properties": {
+          "existing": {
+            "type": "string",
+            "description": "key of the published record with the same name"
+          },
+          "answer": {
+            "const": "different_route"
+          },
+          "note": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "common.json#/$defs/actor"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "crag_placement": {
+      "description": "No source states the crag: a person picked it (choice picked, the record sits under that crag) or marked it not known with a note (Michel 2026-12-12). Absent when a source states the crag",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "choice",
+        "actor",
+        "at"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "picked",
+            "not_known"
+          ]
+        },
+        "crag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actor": {
+          "$ref": "common.json#/$defs/actor"
+        },
+        "at": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {
@@ -251,6 +320,10 @@
             "null"
           ],
           "description": "field or p<n>:<field> it belongs to"
+        },
+        "attached_by": {
+          "$ref": "common.json#/$defs/actor",
+          "description": "present only when a person attached it in review (no reading agent linked it); absent on links a source's record made"
         }
       }
     },
@@ -269,6 +342,25 @@
         "approximate": {
           "const": true,
           "description": "the source says the number is approximate (circa, about, env., etwa, ~ beside it)"
+        },
+        "quoted_from": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "site"
+          ],
+          "properties": {
+            "site": {
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "description": "the value is the named source's exact words, published as a quotation with credit: a descent, abseil, rope or retreat fact from a copyrighted page (Michel 2026-12-12). Absent on every other value"
         },
         "attribution": {
           "type": "object",

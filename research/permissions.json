@@ -148,6 +148,10 @@
     "human",
     "agent"
   ],
+  "extract.label_pictures": [
+    "human",
+    "agent"
+  ],
   "labels.request": [
     "human",
     "agent"
@@ -192,7 +196,27 @@
   "review.decide": [
     "human"
   ],
+  "review.attach_picture": [
+    "human"
+  ],
+  "web.route_pictures": [
+    "human",
+    "agent"
+  ],
   "publish.route": [
+    "human"
+  ],
+  "publish.same_name": [
+    "human"
+  ],
+  "review.crag_questions": [
+    "human",
+    "agent"
+  ],
+  "review.place_crag": [
+    "human"
+  ],
+  "review.same_crag": [
     "human"
   ],
   "lineage.trace": [

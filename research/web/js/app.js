@@ -17,6 +17,7 @@ const VIEWS = {
   match: () => import('./views/match.js'),
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
+  crags: () => import('./views/crags.js'),
   published: () => import('./views/published.js'),
   audit: () => import('./views/audit.js'),
   verify: () => import('./views/verify.js'),
@@ -43,6 +44,7 @@ export const INBOX_LINK = {
   matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
   matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
   drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
+  crags_to_place: 'crags', crag_twins: 'crags', same_names: 'crags',
   // shared by every research: the Agents screen
   vocabulary_to_approve: '#/agents/words', test_answers_to_judge: '#/agents/answers', gold_to_label: '#/agents',
 };
@@ -250,7 +252,7 @@ export const stageRank = s => { const n = STAGE_ORDER.indexOf(s); return n < 0 ?
 const RAIL_STAGES = {
   leads: ['survey'], sitelabels: ['survey'], names: ['roster'], roster: ['roster', 'capture', 'extract'], sources: ['capture'],
   match: ['match'], review: ['normalise', 'review', 'audit'], audit: ['audit', 'review'], verify: ['publish'], publish: ['publish'],
-  published: ['publish'],
+  published: ['publish'], crags: ['review', 'publish'],
 };
 let railAll = false;   // the other stages' decisions opened under this screen's own
 

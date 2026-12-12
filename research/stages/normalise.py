@@ -46,6 +46,7 @@ from research.core.schemas import validate
 from research.stages import extract, match
 
 READING_AID = "reading aid only: the original (shown first) is the source; check it"
+UNKNOWN_CRAG = "unknown-crag"   # no source states the crag: a person places the route (placing.py)
 # Grade tokens must survive as written. Each is bounded: not inside a word or a number
 # ("1baumschlinge" holds no 1b, "4cm" no 4c); a French grade may run into an aid grade
 # ("5cA0"). Numbers are compared by value, digits or words (research/numwords.py).
@@ -478,7 +479,9 @@ def extract_derived_count(rec: dict):
 
 
 def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None = None,
-          budget: dict | None = None, marker=None) -> dict:
+          budget: dict | None = None, marker=None, placed: str | None = None) -> dict:
+    """`placed`: the crag a person picked for this route when no source states one
+    (review.place_crag). A crag a source states always comes first."""
     members = {k: recs[k] for k in group["records"] if k in recs}
     tr = _translations(members, model, budget)
     by_field: dict[str, tuple[str, list]] = {}
@@ -511,7 +514,7 @@ def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None =
                for n, pf in sorted(by_pitch.items())]
     names = crag_names(rid) if crag_map is None else crag_map
     crag = _pick(names.get(c, (c,))[0] for c in (match._v(r.get("crag")) for r in members.values()) if c) \
-        or "unknown-crag"
+        or (names.get(placed, (placed,))[0] if placed else None) or UNKNOWN_CRAG
     route = _pick(match._v(r.get("name")) for r in members.values()) or "unknown-route"
     doc = {"research_id": rid, "crag": crag, "route": route,
            "match_group": match._gkey(rid, group["id"]), "fields": fields, "pitches": pitches,
@@ -530,15 +533,20 @@ def _main_name(names: list[str], counts: Counter) -> str:
 
 def crag_names(rid: str, recs: dict | None = None) -> dict:
     """{crag name: (main name, (other names...), crag group key)} for every name in a
-    crag group a human CONFIRMED. Proposed and rejected crag groups are ignored."""
+    crag group a human CONFIRMED. Proposed and rejected crag groups are ignored. A group
+    whose main name a person picked (`main`, review.same_crag) comes last, so it wins."""
     out = {}
-    for k in match._crag_current(rid):
-        g = store.read_json(k)
+    groups = [(k, store.read_json(k)) for k in match._crag_current(rid)]
+    groups.sort(key=lambda kg: (bool(kg[1].get("main")), kg[1].get("decided_at") or ""))
+    for k, g in groups:
         if g.get("kind") != "crag" or g.get("state") != "confirmed":
             continue
-        recs = extract.current_records(rid) if recs is None else recs
-        counts = Counter(match._v(recs[r].get("crag")) for r in g["records"] if r in recs)
-        main = _main_name(list(g["crags"]), counts)
+        if g.get("main") in g["crags"]:
+            main = g["main"]
+        else:
+            recs = extract.current_records(rid) if recs is None else recs
+            counts = Counter(match._v(recs[r].get("crag")) for r in g["records"] if r in recs)
+            main = _main_name(list(g["crags"]), counts)
         alts = tuple(sorted(n for n in g["crags"] if n != main))
         for n in g["crags"]:
             out[n] = (main, alts, k)
@@ -594,7 +602,8 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
         before.setdefault(store.read_json(k).get("match_group"), []).append(k)
     written, taken, moved, conflicts = [], {}, [], []
     for g in groups:
-        doc = build(rid, g, recs, model, crag_map=names, budget=budget, marker=marker)
+        doc = build(rid, g, recs, model, crag_map=names, budget=budget, marker=marker,
+                    placed=placed_crag(before.get(match._gkey(rid, g["id"]), [])))
         key = _draft_key(rid, doc["crag"], doc["route"])
         if key in taken and taken[key] != g["id"]:  # same name, other route: keep both
             key = key[:-5] + f"-{g['id'][2:8]}.json"
@@ -622,6 +631,52 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
     return {"research_id": rid, "run": run_id, "gate": g_, "drafts": written, "translations_discarded": flagged,
             "remap": remapped, "translation_calls": budget["used"] if budget else None,
             "moved": moved, "move_conflicts": conflicts, "label_requests": asked["created"]}
+
+
+def placed_crag(draft_keys_: list[str]) -> str | None:
+    """The crag a person picked for a route no source places (decisions `crag_placement`)."""
+    for k in draft_keys_:
+        dk = k[:-5] + ".decisions.json"
+        p = store.read_json(dk).get("crag_placement") if store.exists(dk) else None
+        if p and p.get("choice") == "picked" and p.get("crag"):
+            return p["crag"]
+    return None
+
+
+def move_draft(rid: str, old_key: str, crag: str, actor: dict, run_id: str, *, crag_group: str | None = None,
+               alternates: list[str] | None = None) -> dict:
+    """Move one draft to the folder of `crag` (a person's answer: placing.py), the way a
+    confirmed crag group moves it: the draft is written there with its own lineage, its
+    review files go with it (_move_review), and so does its safety check (it is checked by
+    content). A name already taken in that folder gets the match group's id on the end."""
+    doc = store.read_json(old_key)
+    doc["crag"] = crag
+    if crag_group:
+        doc["crag_group"] = crag_group
+        doc["crag_alternates"] = sorted(alternates or [])
+        env = doc.get("lineage") or {}
+        if crag_group not in env.get("derived_from", []):
+            env["derived_from"] = [*env.get("derived_from", []), crag_group]
+    route = old_key.rsplit("/", 1)[1][:-5]
+    key = _draft_key(rid, crag, route)
+    if key == old_key:
+        store.write_json(key, doc)
+        return {"from": old_key, "to": key, "files": []}
+    if store.exists(key) or _review_files(key):
+        gid = (doc.get("match_group") or "").rsplit("/", 1)[-1].removesuffix(".json")
+        key = key[:-5] + f"-{gid[2:8] or 'moved'}.json"
+        if store.exists(key) or _review_files(key):
+            raise FileExistsError(f"a draft already sits at {key}: nothing moved")
+    validate("draft", doc)
+    store.write_json(key, doc, overwrite=False)
+    entry = _move_review(rid, old_key, key, run_id, actor, crag_group)
+    vbase = f"{ids.research_prefix(rid)}/verify/"
+    for suffix in (".json", ".decisions.json"):   # the safety check goes with the draft
+        a, b = old_key.replace("/draft/", "/verify/", 1)[:-5] + suffix, key.replace("/draft/", "/verify/", 1)[:-5] + suffix
+        if a.startswith(vbase) and store.exists(a) and not store.exists(b):
+            store.write_bytes(b, store.read_bytes(a), overwrite=False)
+            store.delete(a)
+    return entry
 
 
 def _review_files(draft_key: str) -> list[str]:

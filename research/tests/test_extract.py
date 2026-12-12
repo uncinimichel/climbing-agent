@@ -10,7 +10,7 @@ import pytest
 from research.core import actions, evalkit, ids, store
 from research.core.schemas import validate
 from research.stages import extract, topics
-from research.tests.conftest import HUMAN, as_topics
+from research.tests.conftest import AGENT, HUMAN, as_topics
 
 RID = "italy/veneto/test-crag-ab12"
 AGENTS = Path(__file__).resolve().parents[1] / "agents"
@@ -90,7 +90,7 @@ def fake(extraction_reply):
         if prompt.startswith("# Leftovers check"):
             return LEFT
         if prompt.startswith("# Picture"):
-            return '{"kind": "topo_line", "legibility": 3, "text": null}'
+            return '{"kind": "topo_line", "legibility": 3, "text": null, "printed_credit": null}'
         return extraction_reply
     call.calls = calls
     return call
@@ -315,6 +315,13 @@ def test_picture_scorer_and_eval_averaging(tmp_path):
     sc = _module(AGENTS / "picture" / "scorer.py")
     assert sc.score({"kind": "topo_line", "legibility": 2}, {"kind": "guide_page", "legibility": 2}) == \
         {"accuracy": 0.0, "legible_exact": 1.0, "topo_recall": 1.0}
+    # the printed credit is scored only where the gold states it (null: none printed)
+    assert sc.score({"kind": "people", "legibility": 3, "printed_credit": "© A  Name"},
+                    {"kind": "people", "legibility": 3, "printed_credit": " © A Name"})["credit_exact"] == 1.0
+    assert sc.score({"kind": "people", "legibility": 3, "printed_credit": None},
+                    {"kind": "people", "legibility": 3, "printed_credit": "www.example.com"})["credit_exact"] == 0.0
+    assert sc.score({"kind": "people", "legibility": 3, "printed_credit": None},
+                    {"kind": "people", "legibility": 3, "printed_credit": None})["credit_exact"] == 1.0
     assert "topo_recall" not in sc.score({"kind": "people", "legibility": 3}, {"kind": "people", "legibility": 3})
     # evalkit averages topo_recall over topo items only
     root = tmp_path / "agents"
@@ -330,7 +337,7 @@ def test_picture_scorer_and_eval_averaging(tmp_path):
                                               "pass_marks": {"accuracy": 0.9, "topo_recall": 0.97},
                                               "gold": {"items": str(tmp_path / "g.jsonl"), "split": str(tmp_path / "s.json")}}))
     r = evalkit.run_eval("picture", sc.score, split="dev", agents_dir=root,
-                         call=lambda p, m, t: '{"kind": "topo_line", "legibility": 3, "text": null}')
+                         call=lambda p, m, t: '{"kind": "topo_line", "legibility": 3, "text": null, "printed_credit": null}')
     assert r["metrics"]["topo_recall"] == 1.0 and r["metrics"]["accuracy"] == 0.5 and r["status"] == "fail"
 
 
@@ -345,7 +352,11 @@ def test_gold_converters_on_a_fake_private_repo(tmp_path):
     (ev / "extract" / "split.json").write_text(json.dumps({"dev": ["e1"], "test": []}))
     (ev / "images").mkdir()
     (ev / "images" / "items.jsonl").write_text(json.dumps({"id": "img-1", "key": "http://k", "view": "img/1.jpg"}) + "\n")
-    (ev / "images" / "gold-dev.jsonl").write_text(json.dumps({"key": "http://k", "kind": "approach", "legible": 3}) + "\n")
+    (ev / "images" / "items.jsonl").write_text("\n".join(json.dumps(x) for x in (
+        {"id": "img-1", "key": "http://k", "view": "img/1.jpg"}, {"id": "img-2", "key": "http://k2", "view": "img/2.jpg"})) + "\n")
+    (ev / "images" / "gold-dev.jsonl").write_text(json.dumps({"key": "http://k", "kind": "approach", "legible": 3}) + "\n"
+                                                  + json.dumps({"key": "http://k2", "kind": "people", "legible": 3,
+                                                                "printed_credit": "© Made Up"}) + "\n")
     (ev / "images" / "gold-test.jsonl").write_text("")
     (ev / "images" / "split.json").write_text(json.dumps({"dev": ["http://k"], "test": []}))
     _module(AGENTS / "routes_gold" / "gold.py").convert(ev)
@@ -356,14 +367,94 @@ def test_gold_converters_on_a_fake_private_repo(tmp_path):
     jsonschema.validate(e["input"], json.loads((AGENTS / "description" / "input.schema.json").read_text()))
     p = json.loads(store.read_bytes("_gold/picture/items.jsonl").decode().splitlines()[0])
     assert p["expected"] == {"kind": "approach_photo", "legibility": 3} and p["input"]["image_path"].endswith("img/1.jpg")
+    p2 = json.loads(store.read_bytes("_gold/picture/items.jsonl").decode().splitlines()[1])
+    assert p2["expected"] == {"kind": "people", "legibility": 3, "printed_credit": "© Made Up"}
     assert store.read_json("_gold/picture/split.json")["dev"] == ["img-1"]
 
 
 def test_run_can_label_the_page_pictures(research):
-    (ca, _), _ = research
+    (ca, raw), _ = research
     out = actions.dispatch("extract.run", HUMAN, research_id=RID, captures=[ca], leftovers=False, label_pictures=True)
     s = actions.dispatch("extract.get", HUMAN, research_id=RID, capture_id=ca)["pages"][0]
-    assert out["pages"] == 1 and list(s["picture_labels"].values()) == [{"kind": "topo_line", "legibility": 3, "text": None}]
+    label = {"kind": "topo_line", "legibility": 3, "text": None, "printed_credit": None}
+    assert out["pages"] == 1 and list(s["picture_labels"].values()) == [label]
+    # kept by picture too: a re-extraction without labelling no longer hides it
+    actions.dispatch("extract.run", HUMAN, research_id=RID, captures=[ca], leftovers=False)
+    assert actions.dispatch("extract.get", HUMAN, research_id=RID, capture_id=ca)["pages"][0]["picture_labels"] == {}
+    kept = extract.picture_labels(RID)
+    assert [v["label"] for v in kept.values()] == [label]
+    from research.stages import webread
+    assert [p["label"] for p in webread.pictures(HUMAN, RID, raw)["pictures"]] == [label]
+
+
+def _labelling(monkeypatch, replies):
+    """A research with one page and three pictures (one an SVG the agent cannot open);
+    the picture agent answers from `replies` in turn."""
+    store.write_json(f"{ids.research_prefix(RID)}/brief.json", {"research_id": RID, "languages": ["en"]})
+    cid, raw = add_capture("example", "https://example.invalid/page", PAGE, pictures=["a.jpg", "b.jpg"])
+    base = f"{ids.research_prefix(RID)}/capture/example"
+    store.write_bytes(f"{base}/svg1.svg", b"<svg/>")
+    store.write_json(f"{base}/svg1" + extract.MANIFEST_SUFFIX, {"capture_id": "svg1", "source": "example", "url": "u/s.svg",
+                                                                "status": "ok", "content_type": "image/svg+xml",
+                                                                "raw_key": f"{base}/svg1.svg", "parent": cid})
+    calls = []
+
+    def call(prompt, model, tools):
+        calls.append(model)
+        r = replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(extract, "CALL", call)
+    return raw, calls
+
+
+def test_label_pictures_labels_every_picture_once_and_resumes(monkeypatch):
+    from research.core import agents
+    ok = '{"kind": "topo_diagram", "legibility": 2, "text": "V+", "printed_credit": "© Made Up Guides"}'
+    raw, calls = _labelling(monkeypatch, [ok, agents.UsageLimitError("usage limit: resets 5pm")])
+    first = actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    assert first["labelled"] == 1 and first["remaining"] == 1 and first["stopped"].startswith("usage limit")
+    assert len(first["not_readable"]) == 1 and first["not_readable"][0].endswith(".svg")
+    assert calls == ["haiku", "haiku"] and first["kinds"] == {"topo_diagram": 1} and first["printed_credit"] == 1
+    kept = extract.picture_labels(RID)
+    (pic, entry), = kept.items()
+    assert entry["label"]["printed_credit"] == "© Made Up Guides" and entry["page"] == raw
+    assert entry["agent_version"] and entry["model"] == "haiku" and entry["gate"] is None
+    # resumed: only the picture left is asked about
+    calls.clear()
+    monkeypatch.setattr(extract, "CALL", lambda p, m, t: '{"kind": "junk", "legibility": 1, "text": null, "printed_credit": null}')
+    again = actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    assert again["labelled"] == 1 and again["already_labelled"] == 1 and again["remaining"] == 0 and not again["stopped"]
+    assert extract.picture_labels(RID)[pic] == entry                      # the first label is untouched
+    done = actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    assert done["run"] is None and done["labelled"] == 0 and done["already_labelled"] == 2
+
+
+def test_label_pictures_redoes_labels_of_an_older_agent_and_follows_the_gate(monkeypatch):
+    from research.core import gate
+    ok = '{"kind": "route_photo", "legibility": 3, "text": null, "printed_credit": null}'
+    _labelling(monkeypatch, [ok] * 4)
+    actions.dispatch("extract.label_pictures", HUMAN, research_id=RID, limit=1)
+    doc = store.read_json(extract.labels_key(RID))
+    for v in doc["labels"].values():
+        v["agent_version"] = "older"
+    store.write_json(extract.labels_key(RID), doc)
+    out = actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    assert out["already_labelled"] == 0 and out["labelled"] == 2
+    # gate closed: refused unless ungated, and then every label says so
+    store.delete("_evals/picture/2026-01-01-haiku-test.md")
+    with pytest.raises(gate.GateClosed):
+        actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    doc = store.read_json(extract.labels_key(RID))
+    for v in doc["labels"].values():
+        v["agent_version"] = "older"
+    store.write_json(extract.labels_key(RID), doc)
+    _labelling(monkeypatch, [ok] * 2)
+    out = actions.dispatch("extract.label_pictures", AGENT, research_id=RID, ungated=True)
+    assert out["gate"] == "ungated" and out["labelled"] == 2
+    assert {v["gate"] for v in extract.picture_labels(RID).values()} == {"ungated"}
+    assert store.read_json(extract.labels_key(RID))["lineage"]["gate"] == "ungated"
 
 
 # --- descent methods: the source's words, keyword tags only ------------------------

@@ -12,6 +12,7 @@
     "kind": {"enum": ["route", "crag"], "description": "absent = route. A crag group says several crag names are one crag; its records are the native records naming them"},
     "crags": {"type": "array", "items": {"type": "string"}, "description": "crag group only: the crag names as written"},
     "relation": {"enum": ["same", "part_of"], "description": "crag group only: same = one crag under several names; part_of = crags[0] is part of crags[1] (a tower of a group). Absent = same"},
+    "main": {"type": "string", "description": "crag group only: the name a person picked to publish the crag under, when they answered that two crag folders are one crag (review.same_crag, 2026-12-12). Absent = the name most records use"},
     "records": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.json#/$defs/key"}},
     "identities": {"type": "array", "items": {"type": "string"}, "description": "stable member identities, aligned with records: <source>/<capture id>/<route slug> for page records, <source>/<id> for database records; they survive a re-extraction"},
     "remaps": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["at", "old", "new"],

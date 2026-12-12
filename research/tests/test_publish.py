@@ -5,7 +5,7 @@ from research.core.actions import PermissionDenied
 from research.core.schemas import validate
 from research.stages import publish
 from research.tests.conftest import AGENT, HUMAN, clear_safety
-from research.tests.test_review import (CAP_A, CAP_B, CRAG, NAT_A, NAT_B, P, PIC_CLOSED, PIC_OPEN, PROSE, RID,
+from research.tests.test_review import (CAP_A, CAP_B, CRAG, DESCENT_QUOTE, NAT_A, NAT_B, P, PIC_CLOSED, PIC_OPEN, PROSE, RID,
                                         ROUTE, ROUTE_ARGS, decide, make_fixture)
 
 KEY = f"record/italy/veneto/{CRAG}/{ROUTE}.json"
@@ -102,10 +102,27 @@ def test_descent_not_stated_needs_human_mark():
     assert "descent" not in store.read_json(KEY)["fields"]
 
 
+def test_descent_in_the_pages_words_is_published_as_a_credited_quote():
+    # Michel 2026-12-12, "Quote with credit": the descent may keep a copyrighted page's words
+    decide_everything()
+    decide(op="field", field="descent", choice="pick", candidate=0)  # the source's descent prose, word for word
+    assert pub(check=True)["ready"]
+    pub()
+    v = store.read_json(KEY)["fields"]["descent"]["values"][0]
+    assert v["quoted_from"] == {"site": "ukc.example", "url": "https://ukc.example/comici"}
+    assert v["attribution"]["kind"] == "source" and v["attribution"]["record"] == NAT_A
+    assert v["attribution"]["evidence"] and "quoted_from" not in store.read_json(KEY)["fields"]["length"]["values"][0]
+    validate("curated-record", store.read_json(KEY))
+
+
+def test_a_typed_descent_that_copies_the_page_is_still_refused():
+    decide_everything()
+    decide(op="field", field="descent", choice="type", cite=0, value={"text": DESCENT_QUOTE})
+    assert [p["target"] for p in pub(check=True)["problems"]] == ["descent"]
+
+
 def test_descent_rewrite_keeps_source_evidence():
     decide_everything()
-    decide(op="field", field="descent", choice="pick", candidate=0)  # copies the source's descent prose
-    assert [p["target"] for p in pub(check=True)["problems"]] == ["descent"]
     decide(op="field", field="descent", choice="type", cite=0, value={"text": "Four 25 m abseils from bolts."})
     pub()
     v = store.read_json(KEY)["fields"]["descent"]["values"][0]

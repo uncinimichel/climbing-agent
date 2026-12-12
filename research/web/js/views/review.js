@@ -693,7 +693,10 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       h('div', { class: 'lineage mono' }, h('span', {}, v.draft_key.split('/draft/')[1]), h('span', {}, d0.run || ''), h('span', {}, `${d0.sources ?? '?'} source${d0.sources === 1 ? '' : 's'}`), h('span', {}, `decisions v${v.version}`),
         h('a', { href: '#descent', class: 'jump' + (dOpen ? ' open' : ''), onclick: e => { e.preventDefault(); toDescent(); } }, dOpen ? `descent: ${dOpen} open` : 'descent: decided')),
       v.ungated?.length ? h('details', { class: 'warnbox gatebar' }, h('summary', {}, h('b', {}, `Built on ungated agent output (${v.ungated.length}). `), 'Check each value against the page; publishing asks you to accept it.'),
-        h('ul', { class: 'mono', style: { margin: '6px 0 0', paddingLeft: '16px' } }, v.ungated.map(k => h('li', {}, k.replace(`research/${rid}/`, ''))))) : null));
+        h('ul', { class: 'mono', style: { margin: '6px 0 0', paddingLeft: '16px' } }, v.ungated.map(k => h('li', {}, k.replace(`research/${rid}/`, ''))))) : null,
+      // no source places this route at a crag: a person places it first (2026-12-12)
+      crag === 'unknown-crag' ? h('div', { class: 'warnbox' }, v.decisions.crag_placement ? `Crag marked not known by ${v.decisions.crag_placement.actor?.name}. ` : h('b', {}, 'No source places this route at a crag. '),
+        h('a', { href: href(rid, 'crags') }, v.decisions.crag_placement ? 'Change it' : 'Pick the crag, or mark it not known')) : null));
 
     dec.append(h('div', { class: 'sec' },
       h('div', { class: 'sec-h' }, h('h2', {}, 'Disagreements'), h('span', { class: 'n' }, `${openN} open of ${disputed.length + v.pitches.reduce((a, p) => a + p.disputed.length, 0)}`)),
@@ -728,6 +731,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     }
 
     if (v.pictures?.length) dec.append(picturesSec(v.pictures));
+    dec.append(offeredSec());
 
     for (const s of ['approach', 'parking']) {
       const sec = v.sections[s];
@@ -756,6 +760,67 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
       h('p', { class: 'muted', style: { padding: '0 22px', margin: '0 0 6px', fontSize: '12.5px' } }, 'Pictures the sources link to this route. Nothing to decide here. Publishing attaches the ones whose rights allow it and keeps the others as private evidence.'),
       h('div', { style: { padding: '0 22px 8px' } }, [...groups].map(([k, list]) =>
         pictureStrip(rid, list.map(p => ({ ...p, caption: [p.caption, p.site ? `from ${p.site}` : null].filter(Boolean).join(' · ') || null })), { title: k }))));
+  }
+  // pictures on this route's own pages that no reader linked: offered, never attached by the app.
+  // Only the list is read now; a picture loads when its group is opened.
+  let offeredP = null, offeredOpen = false, foldedOpen = false;
+  const PLACE_WORDS = { route: 'the route', pitch: 'pitch', approach: 'the approach', parking: 'the parking', descent: 'the descent' };
+  const placeText = a => a.place === 'pitch' ? `pitch ${a.pitch}` : PLACE_WORDS[a.place] || a.place;
+  function offeredSec() {
+    offeredP = offeredP || call('web.route_pictures', args);
+    const n = h('span', { class: 'n' }, 'reading…');
+    const body = h('div', { style: { padding: '0 22px 8px' } });
+    const box = h('details', { class: 'sec offered', open: offeredOpen, ontoggle: () => { offeredOpen = box.open; if (box.open) offeredP.then(fill).catch(() => {}); } },
+      h('summary', { class: 'sec-h' }, h('h2', {}, 'From this route’s pages'), n),
+      h('p', { class: 'muted', style: { padding: '0 22px', margin: '0 0 6px', fontSize: '12.5px' } },
+        'From this route’s pages. Not linked to a route by the reader. A page with several routes offers its pictures to each of them. Attach one to a place, or leave it. Nothing is attached for you.'),
+      body);
+    offeredP.then(r => {
+      n.textContent = `${r.counts.offered} not linked · ${r.counts.attached} attached by a person · ${r.counts.folded} junk or people`;
+      if (box.open) fill(r);
+    }).catch(e => { n.textContent = short(e.message, 80); });
+    function fill(r) {
+      if (body.dataset.filled) return;
+      body.dataset.filled = '1';
+      const main = r.pictures.filter(p => !p.folded), folded = r.pictures.filter(p => p.folded);
+      if (!r.pictures.length) body.append(h('p', { class: 'muted' }, 'Every picture on these pages is linked to this route, or the pages have none.'));
+      body.append(h('div', { class: 'pics-row' }, main.map(card)));
+      if (folded.length) {
+        const fb = h('div', { class: 'pics-row' });
+        const fd = h('details', { open: foldedOpen, ontoggle: () => { foldedOpen = fd.open; if (fd.open && !fb.childElementCount) fb.append(...folded.map(card)); } },
+          h('summary', {}, `${folded.length} labelled junk or people`), fb);
+        if (foldedOpen) fb.append(...folded.map(card));
+        body.append(fd);
+      }
+    }
+    function card(p) {
+      const lab = p.label?.kind ? p.label.kind.replace(/_/g, ' ') : 'not labelled yet';
+      const place = h('select', {}, Object.keys(PLACE_WORDS).map(k => h('option', { value: k }, k === 'pitch' ? 'a pitch' : PLACE_WORDS[k])));
+      const pitch = h('input', { type: 'number', min: '1', placeholder: 'pitch', style: { width: '64px' }, hidden: true });
+      place.addEventListener('change', () => { pitch.hidden = place.value !== 'pitch'; });
+      const attach = async () => {
+        const params = { ...args, picture: p.picture, place: place.value };
+        if (place.value === 'pitch') { if (!(+pitch.value >= 1)) return toast('Give the pitch number', true); params.pitch = +pitch.value; }
+        try { await call('review.attach_picture', params); toast(`Attached to ${placeText(params)}`); }
+        catch (e) { return toast(e.message, true); }
+        offeredP = null; drawDec(); refresh();
+      };
+      const detach = async a => {
+        try { await call('review.attach_picture', { ...args, op: 'detach', picture: p.picture, place: a.place, ...(a.pitch ? { pitch: a.pitch } : {}) }); toast('Taken off'); }
+        catch (e) { return toast(e.message, true); }
+        offeredP = null; drawDec(); refresh();
+      };
+      return h('div', { class: 'offer' },
+        thumb(rid, { ...p, caption: [p.caption, p.site ? `from ${p.site}` : null].filter(Boolean).join(' · ') || null }),
+        h('div', { class: 'muted', style: { fontSize: '12px' } }, `Picture agent: ${lab}`,
+          p.label?.printed_credit ? ` · printed on it: ${p.label.printed_credit}` : null),
+        p.page_routes > 1 ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `Its page holds ${p.page_routes} routes.`) : null,
+        p.linked_elsewhere?.length ? h('div', { class: 'muted', style: { fontSize: '12px' } }, `A reader linked it to ${p.linked_elsewhere.join(', ')}.`) : null,
+        p.attached.map(a => h('div', { class: 'okbox', style: { fontSize: '12px' } }, `Attached to ${placeText(a)} by ${a.actor?.name || 'a person'} on ${(a.at || '').slice(0, 10)}. `,
+          h('button', { class: 'btn small', onclick: () => detach(a) }, 'Take off'))),
+        h('div', { class: 'row' }, place, pitch, h('button', { class: 'btn small', onclick: attach }, 'Attach')));
+    }
+    return box;
   }
   function toDescent() {
     const el = dec.querySelector('#descent'), head = dec.querySelector('.dec-h');

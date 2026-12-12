@@ -7,10 +7,14 @@ An export view only: the stored record is never changed. Safety rules, not style
 - descent, abseils, ropes, approach time and protection are the record's own words;
 - a value marked approximate keeps the mark; a project keeps its mark;
 - every picture of the record (both its lists) fills its multi-pitch.com place, each with
-  its rights, its credit (source site and any credit its caption states) and a `free` flag,
-  so the website can later choose what to show;
+  its rights, its credit (source site, any credit its caption or alt text states, and any
+  credit the picture agent read printed on the picture) and a `free` flag, so the website
+  can later choose what to show. A printed credit that does not name the page's site is
+  said in plain words; the recorded rights are never changed here;
 - a picture is a topo only when its picture agent label, caption or alt text says so;
-- every value carries where it came from (site name and quote), never a link.
+- every value carries where it came from (site name and quote), never a link;
+- a descent value in a copyrighted page's own words is a quotation: it carries `quote`
+  with the site it is quoted from, and the page shows it as a quote.
 """
 from __future__ import annotations
 
@@ -152,7 +156,9 @@ def fact(field: str, cf: dict | None) -> dict | None:
         raw = v.get("value")
         item = {"value": raw, "text": _text(field, raw), "as_written": v.get("original"),
                 "approximate": bool(v.get("approximate")), "source": _source(v.get("attribution")),
-                "numbers": [{**n, "approximate": bool(n.get("approximate"))} for n in v.get("numbers") or []]}
+                "numbers": [{**n, "approximate": bool(n.get("approximate"))} for n in v.get("numbers") or []],
+                # the page's own words, published as a quotation with its source named (never a link)
+                "quote": {"site": v["quoted_from"].get("site")} if v.get("quoted_from") else None}
         if field.endswith("grade") and isinstance(raw, dict):
             item["grade"] = _grade(raw)
             item["text"] = item["grade"]["as_written"]
@@ -212,10 +218,41 @@ def stated_credit(caption: str | None) -> str | None:
     return m.group(0).strip(" ,:-") if m else None
 
 
-def picture_tag(rights: str | None, site: str | None, stated: str | None) -> str:
-    """The short tag every picture carries on screen: credit, then rights as recorded."""
+def _stated(caption: str | None, alt: str | None) -> str | None:
+    """The credit words of the caption and of the alt text, each once."""
+    got = [c for c in (stated_credit(caption), stated_credit(alt)) if c]
+    return " · ".join(dict.fromkeys(got)) or None
+
+
+# hosting and address words that never name a site's owner
+_HOST_WORDS = {"www", "com", "net", "org", "es", "it", "fr", "de", "uk", "co", "eu", "info", "cat",
+               "blogspot", "wordpress", "blogger", "wixsite", "github", "io"}
+
+
+def _fold(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+
+def printed_names_site(printed: str | None, site: str | None) -> bool:
+    """True when the printed credit contains a name word of the page's site address (for
+    example "enlavertical" in "Croquis: Enlavertical" for en.enlavertical.com). A plain text
+    test: anything else, a person's name included, counts as not naming the site."""
+    words = [w for w in re.split(r"[.\-]", (site or "").lower()) if len(w) >= 4 and w not in _HOST_WORDS]
+    folded = _fold(printed or "")
+    return bool(folded) and any(_fold(w) in folded for w in words)
+
+
+PRINTED_DIFFERS = "printed credit does not name the page's site"
+
+
+def picture_tag(rights: str | None, site: str | None, stated: str | None,
+                printed: str | None = None, attached_by: str | None = None) -> str:
+    """The short tag every picture carries on screen: credit, then rights as recorded (always last)."""
     words = RIGHTS_WORDS.get(rights) or (str(rights).replace("_", " ") if rights else "rights not recorded")
-    who = " · ".join(x for x in (site or "site not recorded", stated) if x)
+    who = " · ".join(x for x in (site or "site not recorded", stated,
+                                 f"printed on the picture: {printed}" if printed else None,
+                                 PRINTED_DIFFERS if printed and not printed_names_site(printed, site) else None,
+                                 f"attached by {attached_by}" if attached_by else None) if x)
     return f"{'© ' if rights == 'copyrighted' else ''}{who} · {words}"
 
 
@@ -225,12 +262,17 @@ def _picture(p: dict, info: dict) -> dict:
     place, pitch = picture_place(p.get("target"))
     why = topo_statement(p.get("caption"), i.get("alt"), label)
     site = i.get("site") or _site_of(p.get("capture"))
-    stated = stated_credit(p.get("caption"))
+    stated = _stated(p.get("caption"), i.get("alt"))
+    printed = (label or {}).get("printed_credit") or None
+    by = (p.get("attached_by") or {}).get("name") if isinstance(p.get("attached_by"), dict) else None
     return {"picture": p.get("picture"), "capture": p.get("capture"), "caption": p.get("caption"),
             "rights": p.get("rights"), "free": p.get("rights") in FREE_RIGHTS,
-            "credit": {"site": site, "stated": stated}, "tag": picture_tag(p.get("rights"), site, stated),
+            "credit": {"site": site, "stated": stated, "printed": printed,
+                       "printed_differs": bool(printed) and not printed_names_site(printed, site)},
+            "tag": picture_tag(p.get("rights"), site, stated, printed, by),
             "target": p.get("target"), "place": place, "pitch": pitch, "site": site,
-            "label": (label or {}).get("kind"), "topo": why is not None, "topo_by": why}
+            "label": (label or {}).get("kind"), "topo": why is not None, "topo_by": why,
+            "attached_by": by}
 
 
 def pictures(rec: dict, info: dict | None = None) -> list[dict]:

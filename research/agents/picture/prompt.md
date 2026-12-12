@@ -32,6 +32,15 @@ that are sharp.
 Copy any text visible in the picture as written (route names, grades, labels), pieces
 separated by "; ". null when there is none. Do not translate.
 
+## Printed credit
+
+`printed_credit`: copy exactly as printed any credit that is part of the picture itself: a
+copyright line, a watermark, a site name or address, a photographer's or author's name
+(for example "© A. Name 2019", "www.example.com", "Foto: A. Name"). Several pieces are
+separated by "; ". Copy only what you can read on the image. Do not use the caption, the
+alt text or the file path, and never work out who owns the picture. null when no credit
+is printed on it or you cannot read it.
+
 ## Input
 
 ```json

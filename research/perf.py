@@ -48,7 +48,7 @@ def read_actions(rid: str, crag: str | None, route: str | None) -> list[tuple[st
         out.append(("research.summary", r))
     if crag and route:
         cr = {**r, "crag": crag, "route": route}
-        out += [("review.get", cr), ("verify.get", cr)]
+        out += [("review.get", cr), ("verify.get", cr), ("web.route_pictures", cr)]
     return out
 
 
