@@ -222,3 +222,13 @@ Left out, on purpose:
 - No row of section links on the draft screen: on every other screen that row filters.
 - The agents overview and the single agent page are not in the frame.
 - The map's own tools (finish a line, save a moved line) stay on the map.
+- The front page (list of researches) and the brief (new research) screen are not in the frame.
+- No CSS was deleted: the older layout rules are still used by the front page, the published
+  map, Rules, the agents overview and the dialogs.
+
+Added after the section above was written: the agents overview opens with what the screen is
+for and one link to the first queue that waits; the agents queues keep their narrow-window
+layout (under 900 px the navigation is not drawn and a link leads back).
+
+Open for Michel: `research/web/experiments/workflow.html` (the mockup) is untracked; commit it
+or remove it.
