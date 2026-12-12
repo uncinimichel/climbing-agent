@@ -12,6 +12,10 @@ import { shortTitle } from './inbox.js';
 
 const set = (el, ...kids) => { clear(el); el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return el; };
 
+// the menu of other actions closes on a click anywhere else and on Escape
+document.addEventListener('click', e => { document.querySelectorAll('details.fr-menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.fr-menu[open]').forEach(d => { d.open = false; }); });
+
 // The tags of the items, drawn as the filter row. tags: [{ id, label, n }]; active: an id or null.
 export function tagRow(tags, active, onPick) {
   if (!tags || tags.length < 2) return null;
@@ -27,7 +31,7 @@ export function tagRow(tags, active, onPick) {
 export function stepLink(rid, kind, d) {
   const steps = STEPS.filter(x => x.stage !== 'agents');
   const screen = x => x.link.split('?')[0];
-  const i = steps.findIndex(x => x.kind === kind);
+  const i = steps.findIndex(x => x.kind === kind || x.id === kind);
   if (i < 0) return null;
   for (let n = i + d; n >= 0 && n < steps.length; n += d) {
     if (screen(steps[n]) !== screen(steps[i])) return { name: steps[n].label || shortTitle({ kind: steps[n].kind }) || steps[n].stage, hash: href(rid, steps[n].link) };

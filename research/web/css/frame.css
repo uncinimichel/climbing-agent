@@ -76,3 +76,7 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.25fr) minmax(380px,.75f
 .fr-b .fr-alert{margin:0 0 14px;padding:10px 12px;border:1px solid var(--conf);border-radius:4px;background:var(--conf-bg)}
 .fr-b .fr-alert.soft{border-color:var(--warn);background:var(--warn-bg)}
 .fr-b .inp{width:100%}
+.fr-find{padding:12px 30px 4px}
+.fr-find .inp{width:100%;max-width:360px}
+.fr-row[role=button]{cursor:pointer}
+.fr-row input[type=checkbox]{width:16px;height:16px;margin:0 4px 0 0;accent-color:var(--text)}
