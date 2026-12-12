@@ -908,3 +908,5 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .stale-vals s{color:var(--muted)}
 .decided .stale{flex-basis:100%}
 .oodbar ul{margin:4px 0 0;padding-left:18px}
+.ag-lede{margin:6px 0 0;font-size:13.5px;line-height:1.5;max-width:78ch;color:var(--text-2)}
+.ag-lede.ag-first{margin:6px 0 8px;color:var(--text)}

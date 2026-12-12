@@ -148,9 +148,15 @@ function stageBlock(s, o) {
 function overviewBody(o) {
   const center = h('section', { class: 'pane center' });
   const scrollTo = n => { const d = center.querySelector('.ag-primer'); d.open = true; const el = center.querySelector(`#ag-pp-${n}`); el.scrollIntoView({ block: 'start' }); el.classList.add('hot'); setTimeout(() => el.classList.remove('hot'), 1600); };
+  const first = o.queues.find(q => q.count);       // the queues come in the order that helps the most agents
   center.append(
     h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `${plural(o.waiting, 'card')} waiting for you · ${o.strip.the_gate.open} of ${o.strip.the_gate.agents} gates open`),
       h('h1', {}, 'Agents'),
+      // what the screen is for, then the one thing that needs the person first (a link: it decides nothing)
+      h('p', { class: 'ag-lede' }, 'Agents read the pages and pull out the facts. Each one must pass a test on known answers before it may work in a research. Your part is to label pages and judge answers, so they can be tested.'),
+      h('p', { class: 'ag-lede ag-first' }, first
+        ? [h('b', {}, 'Start here: '), h('a', { href: first.route }, QUEUE_NAMES[first.id]), h('span', { class: 'muted' }, ` · ${first.count} ${first.unit} waiting`)]
+        : h('span', { class: 'muted' }, 'Nothing is waiting for you here.')),
       about('agents', 'The readers that do the work, how they are tested, and what they need from you.')),
     h('div', { class: 'pane-b' },
       strip(o.strip, scrollTo), primer(o.strip),

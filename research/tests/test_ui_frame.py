@@ -252,3 +252,23 @@ def test_the_agents_queues_are_in_the_frame_and_no_key_answers_a_card(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_the_agents_overview_says_what_it_is_for_and_where_to_start(env):
+    """The overview opens with what the screen is for and one link to the first queue that waits.
+    The link only goes there: nothing is called by drawing it."""
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        b.open("#/agents")
+        assert "pass a test" in pg.locator(".ag-lede").first.inner_text()
+        first = pg.locator(".ag-first")
+        assert first.count() == 1
+        link = first.locator("a")
+        if link.count():                                                     # something waits: the link is a queue of this area
+            assert link.get_attribute("href").startswith("#/agents/")
+        else:
+            assert "Nothing is waiting" in first.inner_text()
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
