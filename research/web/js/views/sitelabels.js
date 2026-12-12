@@ -41,7 +41,9 @@ export async function render(ctx) {
   const findInput = h('input', { class: 'inp sl-find', type: 'search', placeholder: 'Filter by site name', 'aria-label': 'Filter by site name', value: find,
     oninput: e => { find = e.target.value; syncUrl(); draw(); } });
   const list = h('div', { class: 'fr-list' });
-  f.work.append(h('div', { class: 'fr-find' }, findInput), list);
+  // what the ticks are for, said where the ticks are
+  const tickLine = h('span', { class: 'muted fr-ticks', role: 'status' });
+  f.work.append(h('div', { class: 'fr-find' }, findInput, tickLine), list);
 
   // picking a site changes the mark, the panel beside and the action bar: the list stays as it is
   function select(site) {
@@ -104,6 +106,7 @@ export async function render(ctx) {
 
   function drawMenu() {
     const n = ticked.size, junk = doc.sites.filter(s => !val(s) && s.suggestion === 'junk').length;
+    tickLine.textContent = n ? `${n} ticked · mark them as junk or good from the ⋯ menu above` : '';
     f.setMenu([
       { label: `Mark the ${n} ticked as junk…`, disabled: !n || busy, fn: () => bulk('junk') },
       { label: `Mark the ${n} ticked as good…`, disabled: !n || busy, fn: () => bulk('good') },
@@ -134,7 +137,7 @@ export async function render(ctx) {
       h('p', { class: 'fr-what' }, h('b', {}, s.examples?.length ? ext(s.examples[0].url, s.site) : s.site)),
       v && s.label.by ? h('p', { class: 'muted' }, `Labelled ${v} by ${s.label.by} ${ago(s.label.at)}${s.label.note ? ': ' + s.label.note : ''}`) : null,
       h('p', {}, 'The app thinks: ', h('b', {}, s.suggestion), '. ', s.why, h('span', { class: 'muted' }, ' A suggestion only; nothing is saved from it.')),
-      h('h2', {}, plural(s.pages, 'page') + ' seen'),
+      h('h2', {}, (s.examples || []).length < s.pages ? `${(s.examples || []).length} of ${plural(s.pages, 'page')} seen` : plural(s.pages, 'page') + ' seen'),
       h('ul', { class: 'sl-ex' }, (s.examples || []).map(e => h('li', {}, ext(e.url, short(e.title || e.url, 90))))));
   }
 
@@ -155,7 +158,13 @@ export async function render(ctx) {
     // the note goes with the label, so it sits with the buttons
     noteInput = s ? h('input', { class: 'inp', type: 'text', placeholder: 'A note with the label (optional)', maxlength: 300, value: noteText, 'aria-label': 'Note with the label',
       oninput: e => { noteText = e.target.value; } }) : null;
-    const mark = value => () => { const x = cur(); if (x) label([x.site], value, noteInput ? noteInput.value : noteText, x.site); };
+    // the label a site already has is saved again only with a note: that is an edit of the note
+    const mark = value => () => {
+      const x = cur(); if (!x) return;
+      const note = noteInput ? noteInput.value : noteText;
+      if (val(x) === value && !note.trim()) { toast(`It is already labelled ${value}. Write a note to change its note.`); return; }
+      label([x.site], value, note, x.site);
+    };
     const v = s ? val(s) : null;
     f.setActions(s ? [
       { label: v === 'good' ? 'Good (its label now)' : 'Good', key: 'a', hint: 'good', tone: 'primary', fn: mark('good') },

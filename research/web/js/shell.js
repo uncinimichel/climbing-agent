@@ -8,7 +8,6 @@
 import { h, clear, kbd } from './dom.js';
 import { rail, setKeys, href } from './app.js';
 import { STEPS } from './steps.js';
-import { shortTitle } from './inbox.js';
 
 const set = (el, ...kids) => { clear(el); el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return el; };
 
@@ -34,7 +33,7 @@ export function stepLink(rid, kind, d) {
   const i = steps.findIndex(x => x.kind === kind || x.id === kind);
   if (i < 0) return null;
   for (let n = i + d; n >= 0 && n < steps.length; n += d) {
-    if (screen(steps[n]) !== screen(steps[i])) return { name: steps[n].label || shortTitle({ kind: steps[n].kind }) || steps[n].stage, hash: href(rid, steps[n].link) };
+    if (screen(steps[n]) !== screen(steps[i])) return { name: steps[n].label, hash: href(rid, steps[n].link) };
   }
   return null;
 }

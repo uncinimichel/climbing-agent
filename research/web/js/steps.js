@@ -17,35 +17,36 @@ export const STAGES = [
 // kind: the inbox item's kind (research/stages/inbox.py), or null for a step no item stands for
 // (such a step may carry an id of its own).
 // link: the screen of the research where it is done (starting with # : a screen of its own).
+// label: the step's name on screen (its own; the inbox words its items separately).
 // work: decide | fill | tick | run. A stage with no row that needs a person is automatic.
 // Audit findings are settled at Review; Verify is part of Publish; 'agents' is shared by every research.
 export const STEPS = [
   { stage: 'brief', kind: null, link: '', work: 'fill', label: 'The place and its inbox' },
-  { stage: 'survey', kind: 'leads_to_approve', link: 'leads?state=found', work: 'decide' },
-  { stage: 'survey', kind: 'books_to_buy', link: 'leads?kind=book_to_buy', work: 'decide' },
-  { stage: 'survey', kind: 'sites_by_hand', link: 'leads?perm=unread', work: 'decide' },
-  { stage: 'survey', kind: 'permission_to_record', link: 'leads?perm=ask_first', work: 'decide' },
+  { stage: 'survey', kind: 'leads_to_approve', link: 'leads?state=found', work: 'decide', label: 'Leads to approve' },
+  { stage: 'survey', kind: 'books_to_buy', link: 'leads?kind=book_to_buy', work: 'decide', label: 'Guidebooks to buy' },
+  { stage: 'survey', kind: 'sites_by_hand', link: 'leads?perm=unread', work: 'decide', label: 'Sites to read yourself' },
+  { stage: 'survey', kind: 'permission_to_record', link: 'leads?perm=ask_first', work: 'decide', label: 'Permissions to record' },
   { stage: 'survey', kind: null, id: 'site_labels', link: 'sitelabels', work: 'decide', label: 'Site labels' },
   { stage: 'roster', kind: null, link: 'roster', work: 'tick', label: 'Route list' },
-  { stage: 'roster', kind: 'names_to_decide', link: 'names', work: 'decide' },
-  { stage: 'capture', kind: 'search_budget', link: 'roster', work: 'run' },
-  { stage: 'extract', kind: 'needs_browser', link: 'roster', work: 'run' },
-  { stage: 'match', kind: 'matches_to_confirm', link: 'match?state=proposed', work: 'decide' },
-  { stage: 'match', kind: 'records_to_map', link: 'match?state=needs_mapping', work: 'decide' },
-  { stage: 'match', kind: 'matches_to_recheck', link: 'match?state=needs_recheck', work: 'decide' },
+  { stage: 'roster', kind: 'names_to_decide', link: 'names', work: 'decide', label: 'Other names to decide' },
+  { stage: 'capture', kind: 'search_budget', link: 'roster', work: 'run', label: 'Search budget' },
+  { stage: 'extract', kind: 'needs_browser', link: 'roster', work: 'run', label: 'Pages that need a browser' },
+  { stage: 'match', kind: 'matches_to_confirm', link: 'match?state=proposed', work: 'decide', label: 'Matches to confirm' },
+  { stage: 'match', kind: 'records_to_map', link: 'match?state=needs_mapping', work: 'decide', label: 'Groups to map by hand' },
+  { stage: 'match', kind: 'matches_to_recheck', link: 'match?state=needs_recheck', work: 'decide', label: 'Matches to recheck' },
   { stage: 'normalise', kind: null, link: 'review', work: 'run', label: 'Drafts' },
-  { stage: 'review', kind: 'drafts_to_review', link: 'review', work: 'decide' },
-  { stage: 'review', kind: 'decisions_out_of_date', link: 'review?show=outofdate', work: 'decide' },
-  { stage: 'review', kind: 'audit_findings', link: 'audit', work: 'decide' },
-  { stage: 'review', kind: 'crags_to_place', link: 'crags', work: 'decide' },
-  { stage: 'review', kind: 'crag_twins', link: 'crags', work: 'decide' },
-  { stage: 'review', kind: 'same_names', link: 'crags', work: 'decide' },
-  { stage: 'publish', kind: 'routes_to_publish', link: 'review?show=ready', work: 'run' },
-  { stage: 'publish', kind: 'published_out_of_date', link: 'published?sort=state', work: 'decide' },
-  { stage: 'publish', kind: 'published_left_behind', link: 'published?sort=state', work: 'decide' },
-  { stage: 'agents', kind: 'vocabulary_to_approve', link: '#/agents/words', work: 'decide' },
-  { stage: 'agents', kind: 'test_answers_to_judge', link: '#/agents/answers', work: 'decide' },
-  { stage: 'agents', kind: 'gold_to_label', link: '#/agents', work: 'fill' },
+  { stage: 'review', kind: 'drafts_to_review', link: 'review', work: 'decide', label: 'Drafts to review' },
+  { stage: 'review', kind: 'decisions_out_of_date', link: 'review?show=outofdate', work: 'decide', label: 'Review decisions out of date' },
+  { stage: 'review', kind: 'audit_findings', link: 'audit', work: 'decide', label: 'Audit findings' },
+  { stage: 'review', kind: 'crags_to_place', link: 'crags', work: 'decide', label: 'Routes to place at a crag' },
+  { stage: 'review', kind: 'crag_twins', link: 'crags', work: 'decide', label: 'Crags with twin names' },
+  { stage: 'review', kind: 'same_names', link: 'crags', work: 'decide', label: 'Same names to answer' },
+  { stage: 'publish', kind: 'routes_to_publish', link: 'review?show=ready', work: 'run', label: 'Routes to publish' },
+  { stage: 'publish', kind: 'published_out_of_date', link: 'published?sort=state', work: 'decide', label: 'Published routes out of date' },
+  { stage: 'publish', kind: 'published_left_behind', link: 'published?sort=state', work: 'decide', label: 'Published routes left behind' },
+  { stage: 'agents', kind: 'vocabulary_to_approve', link: '#/agents/words', work: 'decide', label: 'Proposed climbing words' },
+  { stage: 'agents', kind: 'test_answers_to_judge', link: '#/agents/answers', work: 'decide', label: 'Test answers to judge' },
+  { stage: 'agents', kind: 'gold_to_label', link: '#/agents', work: 'fill', label: 'Pages to label for tests' },
 ];
 
 // where an inbox item is decided
