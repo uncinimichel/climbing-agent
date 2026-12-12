@@ -440,7 +440,9 @@ async function load(queue, st, o) {
 // panel beside: the frame gives the title, the count, the Waiting / Done / All tags and the
 // previous / next card. Every card keeps its own buttons; nothing here is answered by a key.
 export async function renderQueue({ main, left, queue, overview, query, isCurrent }) {
-  const f = frame(main, { left, two: true, eyebrow: 'Agents', title: TITLE[queue], ask: ASK[queue] });
+  const f = frame(main, { left, two: true, eyebrow: 'Agents', title: TITLE[queue] });
+  // where an answer changes what every agent may write, or a score, that is said before the cards
+  f.setAsk(ASK[queue], ['words', 'answers'].includes(queue) ? h('span', { class: 'muted' }, ' ', DOES[queue]) : null);
   const center = f.work;
   const st = { state: STATESET.has(query.state) ? query.state : 'waiting', offset: 0, source: query.source || '', half: query.half || '', agent: query.agent || '' };
   const unit = UNIT[queue];
@@ -450,7 +452,8 @@ export async function renderQueue({ main, left, queue, overview, query, isCurren
   const more = h('div', {});
   const filters = h('div', { class: 'filters ag-filters', role: 'group', 'aria-label': 'Which cards to show' });
   const body = h('div', { class: 'pane-b' });
-  center.append(filters, body);
+  // on a narrow window the left navigation is not drawn: this link is the way back
+  center.append(h('a', { class: 'ag-back fr-back', href: '#/agents' }, '← Agents'), filters, body);
   let cards = [], sel = -1, meta = {};
   const ctx = { counts: setCounts };
   const reload = async (keepScroll = true) => {
@@ -498,7 +501,7 @@ export async function renderQueue({ main, left, queue, overview, query, isCurren
   // previous / next only move the focus to a card: they decide nothing
   const move = d => { if (!cards.length) return; sel = Math.max(0, Math.min(cards.length - 1, sel + d)); const n = list.querySelectorAll('article.ag-card')[sel]; if (n) { n.focus(); n.scrollIntoView({ block: 'start' }); } drawNav(); };
   function drawNav() {
-    f.setNav({ pos: cards.length ? `${sel >= 0 ? sel + 1 : '–'} / ${cards.length}` : '', prev: sel > 0 ? () => move(-1) : null, next: sel < cards.length - 1 ? () => move(1) : null });
+    f.setNav({ pos: cards.length && sel >= 0 ? `${sel + 1} / ${cards.length}` : '', prev: sel > 0 ? () => move(-1) : null, next: sel < cards.length - 1 ? () => move(1) : null });
   }
   await reload(false);
 }

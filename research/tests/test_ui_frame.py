@@ -239,6 +239,16 @@ def test_the_agents_queues_are_in_the_frame_and_no_key_answers_a_card(env):
                 pg.keyboard.press(k)
             pg.wait_for_timeout(300)
             assert not b.calls, (queue, b.calls)                              # moving and stray keys call nothing
+        # the Agents area also works on a phone: no sideways scroll, the cards keep their width
+        pg.set_viewport_size({"width": 390, "height": 800})
+        for queue in ("words", "facts"):
+            b.open(f"#/agents/{queue}")
+            assert pg.evaluate("() => { const m = document.querySelector('#main'); return m.scrollWidth <= m.clientWidth + 1; }"), queue
+            assert pg.locator("main.l-frame-two > .ag-nav").evaluate("e => getComputedStyle(e).display") == "none"
+            assert pg.locator(".fr-back").is_visible()                         # the way back when the navigation is not drawn
+            card = pg.locator("article.ag-card").first
+            if card.count():
+                assert card.bounding_box()["width"] >= 320, queue
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()

@@ -107,3 +107,17 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.7fr) minmax(320px,.6fr)
 .fr-work .dec-h{position:static;padding:8px 22px}
 main.l-frame-two{grid-template-columns:280px minmax(0,1fr)}
 main.l-frame-two .fr-body .ag-filters:empty{display:none}
+/* The Agents area also works on a narrow window (a phone): the navigation is not drawn, the
+   work takes the whole width, the header wraps and the buttons are large enough for a thumb. */
+.fr-back{display:none}
+@media (max-width:900px){
+  main.l-frame-two{grid-template-columns:minmax(0,1fr)}
+  main.l-frame-two>.ag-nav{display:none}
+  main.l-frame-two .fr-back{display:block;padding:10px 16px 0}
+  main.l-frame-two .fr-head{padding:14px 16px 12px}
+  main.l-frame-two .fr-title{font-size:22px}
+  main.l-frame-two .fr-right{justify-content:flex-start;white-space:normal}
+  main.l-frame-two .fr-mv{min-width:44px;min-height:40px}
+  main.l-frame-two .fr-tag{min-height:36px}
+  main.l-frame-two .fr-body .pane-b{padding-left:16px;padding-right:16px}
+}
