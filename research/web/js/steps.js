@@ -42,6 +42,7 @@ export const STEPS = [
   { stage: 'review', kind: 'crags_to_place', link: 'crags', work: 'decide', label: 'Routes to place at a crag' },
   { stage: 'review', kind: 'crag_twins', link: 'crags', work: 'decide', label: 'Crags with twin names' },
   { stage: 'review', kind: 'same_names', link: 'crags', work: 'decide', label: 'Same names to answer' },
+  { stage: 'review', kind: null, id: 'pictures', link: 'pictures', work: 'decide', label: 'Pictures to place' },
   { stage: 'publish', kind: 'routes_to_publish', link: 'review?show=ready', work: 'run', label: 'Routes to publish' },
   { stage: 'publish', kind: 'published_out_of_date', link: 'published?sort=state', work: 'decide', label: 'Published routes out of date' },
   { stage: 'publish', kind: 'published_left_behind', link: 'published?sort=state', work: 'decide', label: 'Published routes left behind' },

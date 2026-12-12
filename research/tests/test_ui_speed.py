@@ -245,20 +245,22 @@ def test_picking_a_lead_does_not_move_the_list_and_says_what_is_asked(env):
     try:
         b.open(perf._href(rid, "leads"))
         pg = b.page
-        assert pg.locator(".pane.side .ask h3").count() == 1          # the question comes first on the right
+        assert pg.locator(".fr-ask").inner_text().strip()             # the question sits above the list
         rows = pg.locator(".pane.center .lead")
         n = rows.count()
         assert n > 3
-        pg.evaluate("() => { const c = document.querySelector('.pane.center'); c.scrollTop = c.scrollHeight; "
+        pg.evaluate("() => { const c = document.querySelector('.pane.center .fr-body'); c.scrollTop = c.scrollHeight; "
                     "window.__row = [...c.querySelectorAll('.lead')].at(-1); }")
-        y = pg.evaluate("() => document.querySelector('.pane.center').scrollTop")
+        y = pg.evaluate("() => document.querySelector('.pane.center .fr-body').scrollTop")
+        assert y > 0
         rows.nth(n - 1).click()
         pg.wait_for_function("() => window.__row.classList.contains('on')")       # the same element: not rebuilt
         assert pg.evaluate("() => window.__row.isConnected")
-        assert pg.evaluate("() => document.querySelector('.pane.center').scrollTop") == y
+        assert pg.evaluate("() => document.querySelector('.pane.center .fr-body').scrollTop") == y
         assert pg.locator(".pane.center .lead.on").count() == 1
-        assert pg.locator(".pane.side .ask h3").count() == 1
-        assert pg.locator(".pane.side .ask button, .pane.side .ask a.btn-s, .pane.side .ask p").count() >= 1
+        assert pg.locator(".fr-ask").inner_text().strip()
+        assert pg.locator(".fr-act button, .fr-act .fr-act-note").count() >= 1   # the answers, or why there is none
+        assert pg.locator(".fr-beside button").count() == 0                       # beside is for looking
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
