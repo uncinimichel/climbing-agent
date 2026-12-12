@@ -6,7 +6,8 @@ import { call } from '../api.js';
 import { h, clear, chip, toast, confirmDlg, fmtVal, fmtField, humanField, short, srcTag, curTag, ago, kbd, fmtDate, highlight, about } from '../dom.js';
 import { state, rail, setKeys, refresh, href, go, setQuery } from '../app.js';
 import { evidencePane, pictureList, pictureStrip, thumb } from '../evidence.js';
-import { startButton } from '../runs.js';
+import { startStage } from '../runs.js';
+import { frame, stepLink } from '../shell.js';
 import { makeMap, featureLayer, setHot, lineStyle } from '../map.js';
 
 // The English reading aid: always in the page when one exists, closed until clicked,
@@ -45,17 +46,17 @@ export async function render(ctx) {
 }
 
 // -- list of drafts ----------------------------------------------------------------
+// Drawn in the shared frame (js/shell.js): the drafts in the middle, what the picked one
+// still needs beside it, "Open" in the action bar. Nothing is decided on this screen.
+const LIST_STEP = { ready: 'routes_to_publish', outofdate: 'decisions_out_of_date' };
 async function renderList({ rid, main, query, isCurrent }) {
+  let show = ['open', 'disputed', 'ready', 'published', 'outofdate'].includes(query.show) ? query.show : 'open';
+  const kind = LIST_STEP[show] || 'drafts_to_review';
+  const f = frame(main, { kind, eyebrow: show === 'ready' ? 'Publish' : 'Review', title: 'Drafts', wide: true });
   const rows = (await call('web.drafts', { research_id: rid })).drafts;
   if (!isCurrent()) return;
   const ready = new Set(state.inbox?.waiting_for_human.find(i => i.kind === 'routes_to_publish')?.items || []);
-  let show = query.show || 'open';
-  let sel = 0;
-  main.className = 'l-wide';
-  main.style.gridTemplateColumns = '248px minmax(0,1fr) 360px';
-  const center = h('section', { class: 'pane center' });
-  const side = h('aside', { class: 'pane side' });
-  main.append(rail(show === 'ready' ? 'routes_to_publish' : 'drafts_to_review'), center, side);
+  let selKey = null;
   // what you are interested in: only changes what is listed, never what is researched
   const want = { kind: '', aspect: '', terrain: '', minLen: '', minPitch: '' };
   const interest = r => { const L = r.labels || {};
@@ -66,61 +67,99 @@ async function renderList({ rid, main, query, isCurrent }) {
     if (want.minPitch && !((L.pitches ?? r.pitches) >= Number(want.minPitch))) return false;
     return true; };
   const look = r => (r.out_of_date?.needs_a_look || 0) > 0 || ['out_of_date', 'left_behind'].includes(r.published_state);
-  const filt = r => interest(r) && (show === 'ready' ? ready.has(r.key) : show === 'disputed' ? r.disputed > 0 : show === 'published' ? r.published : show === 'outofdate' ? look(r) : true);
-  const sorted = () => rows.filter(filt).sort((a, b) => b.open_disputes - a.open_disputes || b.sources - a.sources || a.key.localeCompare(b.key));
+  const is = { open: () => true, disputed: r => r.disputed > 0, ready: r => ready.has(r.key), published: r => !!r.published, outofdate: look };
+  const sorted = () => rows.filter(r => interest(r) && is[show](r)).sort((a, b) => b.open_disputes - a.open_disputes || b.sources - a.sources || a.key.localeCompare(b.key));
+  const linkOf = r => href(rid, `review/${r.crag}/${r.route}`);
+  const descentChip = r => chip(DESCENT_LABEL[r.descent], r.descent === 'not_decided' || r.descent === 'stated_open' ? 's-failed' : 's-captured');
+
   function draw() {
-    clear(center);
+    const y = f.work.scrollTop;
+    clear(f.work);
     const list = sorted();
-    const fb = (k, l) => h('button', { class: 'fbtn', 'aria-pressed': String(show === k), onclick: () => { show = k; sel = 0; setQuery({ show: k }); draw(); } }, l);
-    center.append(
-      h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `Review · ${rows[0]?.run || ''}`), h('h1', {}, `${rows.length} drafts`),
-        about('review', h('p', {}, 'Most disagreements first, then most sources. A draft is ready to publish once its disputes and its descent are decided.'),
-          h('p', {}, 'A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.')),
-        h('div', { class: 'hdr-actions' }, startButton(rid, 'normalise.run', 'Rewrite drafts (normalise)…', () => go(href(rid, 'review'))),
-          h('a', { class: 'btn-s', href: href(rid, 'pictures'), style: { textDecoration: 'none' } }, 'Pictures to place'))),
-      h('div', { class: 'filters' }, fb('open', `All ${rows.length}`), fb('disputed', `With disagreements ${rows.filter(r => r.disputed).length}`),
-        fb('ready', `Ready to publish ${ready.size}`), fb('published', `Published ${rows.filter(r => r.published).length}`),
-        fb('outofdate', `Out of date ${rows.filter(look).length}`)),
-      h('div', { class: 'filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
-        h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; sel = 0; draw(); } },
-          [['', 'any kind'], ...[...new Set(rows.flatMap(r => r.labels?.kinds || []))].sort().map(k => [k, k]), ['none', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
-        h('select', { class: 'inp', 'aria-label': 'aspect', onchange: e => { want.aspect = e.target.value; sel = 0; draw(); } },
-          [['', 'any aspect'], ...['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].filter(a => rows.some(r => (r.labels?.aspects || []).includes(a))).map(a => [a, `faces ${a}`])].map(([v, t]) => h('option', { value: v, selected: want.aspect === v }, t))),
-        h('select', { class: 'inp', 'aria-label': 'shape of the rock', title: 'Tagged by code from the words of the descriptions: a filter, never a statement of a source', onchange: e => { want.terrain = e.target.value; sel = 0; draw(); } },
-          [['', 'any rock shape'], ...[...new Set(rows.flatMap(r => r.labels?.terrain || []))].sort().map(k => [k, k])].map(([v, t]) => h('option', { value: v, selected: want.terrain === v }, t))),
-        h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '74px' }, value: want.minLen, placeholder: 'm', 'aria-label': 'minimum length in metres', onchange: e => { want.minLen = e.target.value; sel = 0; draw(); } }), ' m'),
-        h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '60px' }, value: want.minPitch, 'aria-label': 'minimum pitches', onchange: e => { want.minPitch = e.target.value; sel = 0; draw(); } }), ' pitches'),
-        h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown.`)),
-      list.length ? h('table', { class: 'tbl', style: { margin: '6px 0' } },
-        h('thead', {}, h('tr', {}, h('th', { style: { paddingLeft: '22px' } }, 'Route'), h('th', {}, 'Crag'), h('th', { class: 'num' }, 'Sources'),
-          h('th', { class: 'num' }, 'Open / disputed'), h('th', {}, 'Descent'), h('th', {}, 'Gate'), h('th', {}, 'Published'))),
-        h('tbody', {}, list.map((r, i) => h('tr', { class: 'click' + (i === sel ? ' on' : ''), onclick: () => go(href(rid, `review/${r.crag}/${r.route}`)) },
-          h('td', { style: { paddingLeft: '22px', fontWeight: 600 } }, r.name || r.route, r.labels?.warnings?.length ? [' ', h('span', { title: 'A source warns about this route: ' + r.labels.warnings.join(' · ') }, chip('warning', 's-failed'))] : null),
-          h('td', { class: 'muted' }, r.crag_name || r.crag), h('td', { class: 'num' }, String(r.sources)),
-          h('td', { class: 'num', style: r.open_disputes ? { color: 'var(--conf)' } : null }, `${r.open_disputes} / ${r.disputed}`),
-          h('td', {}, chip(DESCENT_LABEL[r.descent], r.descent === 'not_decided' || r.descent === 'stated_open' ? 's-failed' : 's-captured')),
-          h('td', {}, r.ungated ? chip('ungated', 'gate') : ''),
-          h('td', {}, r.out_of_date?.needs_a_look ? h('span', { title: [...Object.entries(r.out_of_date.counts || {}).map(([s, n]) => `${n} ${OOD_WORDS[s] || s}`), ...(r.out_of_date.upstream || [])].join('\n') }, chip('look again', 's-failed'), ' ') : null,
-            r.published ? `v${r.published.version}${r.published_state && r.published_state !== 'current' ? ` · ${OOD_WORDS[r.published_state]}` : ''}` : ready.has(r.key) ? h('a', { href: href(rid, `publish/${r.crag}/${r.route}`), onclick: e => e.stopPropagation() }, 'publish') : '')))))
-        : h('div', { class: 'empty' }, h('b', {}, 'No drafts here.'), show === 'ready' ? 'Nothing is ready to publish yet: decide the descent and every disagreement first.' : 'Pick another filter.'));
-    center.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' });
+    if (!list.some(r => r.key === selKey)) selKey = list[0]?.key || null;
+    f.setCount({ text: `${rows.length} drafts` });
+    f.setAsk(show === 'ready' ? 'These drafts have their descent and every disagreement decided. Open one to go through its publish checklist.'
+      : 'Open a draft to decide its fields. Every draft needs you on the descent; nothing about a descent is ever filled in for you.');
+    // the one banner for this list; every such draft keeps its own "ungated" mark in its row
+    const ung = rows.filter(r => r.ungated).length;
+    if (ung) f.setWarning(h('b', {}, `${ung} drafts depend on ungated agent output. `), 'They were built from extraction or matching by an agent that has not passed its eval. You can review them; publishing asks you to accept that explicitly.');
+    else f.setWarning();
+    f.setTags([{ id: 'open', label: 'All', n: rows.length }, { id: 'disputed', label: 'With disagreements', n: rows.filter(is.disputed).length },
+      { id: 'ready', label: 'Ready to publish', n: ready.size }, { id: 'published', label: 'Published', n: rows.filter(is.published).length },
+      { id: 'outofdate', label: 'Out of date', n: rows.filter(look).length }],
+    show, id => { if (!id || id === show) return; show = id; selKey = null; setQuery({ show: id }); f.work.scrollTop = 0; draw(); });
+    f.setMenu([
+      { label: 'Rewrite drafts (normalise)…', fn: () => startStage(rid, 'normalise.run', { onDone: () => go(href(rid, 'review')) }) },
+      { label: 'Pictures to place', fn: () => go(href(rid, 'pictures')) },
+    ]);
+    const again = () => { selKey = null; draw(); };
+    f.work.append(h('div', { class: 'fr-find filters interest' }, h('span', { class: 'eyebrow' }, 'Show only'),
+      h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { want.kind = e.target.value; again(); } },
+        [['', 'any kind'], ...[...new Set(rows.flatMap(r => r.labels?.kinds || []))].sort().map(k => [k, k]), ['none', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: want.kind === v }, t))),
+      h('select', { class: 'inp', 'aria-label': 'aspect', onchange: e => { want.aspect = e.target.value; again(); } },
+        [['', 'any aspect'], ...['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].filter(a => rows.some(r => (r.labels?.aspects || []).includes(a))).map(a => [a, `faces ${a}`])].map(([v, t]) => h('option', { value: v, selected: want.aspect === v }, t))),
+      h('select', { class: 'inp', 'aria-label': 'shape of the rock', title: 'Tagged by code from the words of the descriptions: a filter, never a statement of a source', onchange: e => { want.terrain = e.target.value; again(); } },
+        [['', 'any rock shape'], ...[...new Set(rows.flatMap(r => r.labels?.terrain || []))].sort().map(k => [k, k])].map(([v, t]) => h('option', { value: v, selected: want.terrain === v }, t))),
+      h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '74px' }, value: want.minLen, placeholder: 'm', 'aria-label': 'minimum length in metres', onchange: e => { want.minLen = e.target.value; again(); } }), ' m'),
+      h('label', {}, 'at least ', h('input', { class: 'inp', type: 'number', min: 0, style: { width: '60px' }, value: want.minPitch, 'aria-label': 'minimum pitches', onchange: e => { want.minPitch = e.target.value; again(); } }), ' pitches'),
+      h('span', { class: 'muted', style: { fontSize: '12px' } }, `${list.length} of ${rows.length} shown.`)));
+    f.work.append(list.length ? h('table', { class: 'tbl', style: { margin: '6px 0' } },
+      h('thead', {}, h('tr', {}, h('th', { style: { paddingLeft: '22px' } }, 'Route'), h('th', {}, 'Crag'), h('th', { class: 'num' }, 'Sources'),
+        h('th', { class: 'num' }, 'Open / disputed'), h('th', {}, 'Descent'), h('th', {}, 'Gate'), h('th', {}, 'Published'))),
+      h('tbody', {}, list.map(r => h('tr', { class: 'click' + (r.key === selKey ? ' on' : ''), dataset: { id: r.key }, onclick: e => { if (!e.target.closest('a')) select(r.key); } },
+        h('td', { style: { paddingLeft: '22px', fontWeight: 600 } }, h('a', { href: linkOf(r), title: 'Open this draft' }, r.name || r.route), r.labels?.warnings?.length ? [' ', chip('warning', 's-failed')] : null),
+        h('td', { class: 'muted' }, r.crag_name || r.crag), h('td', { class: 'num' }, String(r.sources)),
+        h('td', { class: 'num', style: r.open_disputes ? { color: 'var(--conf)' } : null }, `${r.open_disputes} / ${r.disputed}`),
+        h('td', {}, descentChip(r)),
+        h('td', {}, r.ungated ? chip('ungated', 'gate') : ''),
+        h('td', {}, r.out_of_date?.needs_a_look ? [chip('look again', 's-failed'), ' '] : null,
+          r.published ? `v${r.published.version}${r.published_state && r.published_state !== 'current' ? ` · ${OOD_WORDS[r.published_state]}` : ''}` : ready.has(r.key) ? h('a', { href: href(rid, `publish/${r.crag}/${r.route}`) }, 'publish') : '')))))
+      : h('div', { class: 'empty' }, h('b', {}, 'No drafts here.'), show === 'ready' ? 'Nothing is ready to publish yet: decide the descent and every disagreement first.' : 'Pick another filter.'));
+    f.work.append(h('div', { class: 'fr-list-foot' }, about('review', h('p', {}, 'Most disagreements first, then most sources. A draft is ready to publish once its disputes and its descent are decided.'),
+      h('p', {}, 'A route whose sources state no length is hidden by a length filter; "kind not stated" lists the routes no source names a kind for.'))));
+    f.work.scrollTop = y;
+    drawPicked(true);
   }
-  const counts = { single: rows.filter(r => r.sources === 1).length, multi: rows.filter(r => r.sources > 1).length };
-  side.append(h('div', { class: 'pane-h' }, h('span', { class: 'eyebrow' }, 'What review asks of you')),
-    h('div', { class: 'pane-b' },
-      h('div', { class: 'stats', style: { gridTemplateColumns: '1fr 1fr' } },
-        h('div', { class: 'stat' }, h('b', {}, String(counts.multi)), h('span', {}, 'drafts built from two or more sources')),
-        h('div', { class: 'stat' }, h('b', {}, String(counts.single)), h('span', {}, 'drafts from a single source'))),
-      h('p', { class: 'note' }, 'Every draft needs a human on the descent: pick a source’s quoted statement, enter it yourself, or mark that no source states it. Nothing about the descent is ever filled in for you.'),
-      rows.some(r => r.ungated) ? h('div', { class: 'warnbox' }, h('b', {}, `${rows.filter(r => r.ungated).length} drafts depend on ungated agent output. `), 'They were built from extraction or matching by an agent that has not passed its eval. You can review them; publishing asks you to accept that explicitly.') : null));
+
+  // picking a draft moves the mark and fills the panel beside; the list is not drawn again
+  function select(key, reveal = false) { if (key === selKey) return; selKey = key; drawPicked(reveal); }
+  function drawPicked(reveal = false) {
+    const list = sorted(), i = list.findIndex(r => r.key === selKey), r = list[i];
+    f.work.querySelectorAll('tr.on').forEach(e => e.classList.remove('on'));
+    const el = selKey ? f.work.querySelector(`tr[data-id="${CSS.escape(selKey)}"]`) : null;
+    if (el) { el.classList.add('on'); if (reveal) el.scrollIntoView({ block: 'nearest' }); }
+    const before = stepLink(rid, kind, -1), after = stepLink(rid, kind, 1);
+    f.setNav({
+      pos: list.length && i >= 0 ? `${i + 1} / ${list.length}` : '',
+      prev: i > 0 ? () => select(list[i - 1].key, true) : null,
+      next: i >= 0 && i < list.length - 1 ? () => select(list[i + 1].key, true) : null,
+      prevStep: before && { name: before.name, go: () => go(before.hash) },
+      nextStep: after && { name: after.name, go: () => go(after.hash) },
+    });
+    if (!r) { f.setBeside(h('div', { class: 'fr-b' }, h('p', { class: 'muted' }, 'No draft is picked.')), null); f.setActions([]); return; }
+    const ood = r.out_of_date?.needs_a_look ? [...Object.entries(r.out_of_date.counts || {}).map(([s, n]) => `${n} ${OOD_WORDS[s] || s}`), ...(r.out_of_date.upstream || [])] : [];
+    // beside: what this draft still needs. Nothing here is hidden behind a hover.
+    f.setBeside(h('div', { class: 'fr-b' }, h('div', { class: 'eyebrow' }, r.crag_name || r.crag), h('p', { class: 'fr-what' }, h('b', {}, r.name || r.route)),
+      r.labels?.warnings?.length ? h('div', { class: 'fr-alert' }, h('b', {}, 'A source warns about this route. '), r.labels.warnings.join(' · ')) : null,
+      ood.length ? h('div', { class: 'fr-alert soft' }, h('b', {}, 'Look again: '), 'something this draft rests on changed.', h('ul', {}, ood.map(t => h('li', {}, t)))) : null,
+      h('dl', { class: 'kv' },
+        h('dt', {}, 'Descent'), h('dd', {}, descentChip(r)),
+        h('dt', {}, 'Disagreements'), h('dd', {}, `${r.open_disputes} open of ${r.disputed}`),
+        h('dt', {}, 'Sources'), h('dd', {}, String(r.sources)),
+        h('dt', {}, 'Gate'), h('dd', {}, r.ungated ? [chip('ungated', 'gate'), ' built on output of an agent that has not passed its eval'] : 'gated'),
+        h('dt', {}, 'Published'), h('dd', {}, r.published ? `version ${r.published.version}${r.published_state && r.published_state !== 'current' ? ` · ${OOD_WORDS[r.published_state]}` : ''}` : ready.has(r.key) ? 'not yet; ready to publish' : 'not yet')),
+      h('p', { class: 'note' }, 'Every draft needs a human on the descent: pick a source’s quoted statement, enter it yourself, or mark that no source states it. Nothing about the descent is ever filled in for you.')), r.key);
+    const pub = ready.has(r.key) && !r.published;
+    f.setActions([
+      show === 'ready' && pub ? { label: 'Open its publish checklist', key: 'a', hint: 'open the checklist', tone: 'primary', fn: () => go(href(rid, `publish/${r.crag}/${r.route}`)) }
+        : { label: 'Open this draft', key: 'a', hint: 'open the draft', tone: 'primary', fn: () => go(linkOf(r)) },
+      show === 'ready' && pub ? { label: 'Open this draft', fn: () => go(linkOf(r)) } : pub ? { label: 'Open its publish checklist', fn: () => go(href(rid, `publish/${r.crag}/${r.route}`)) } : null,
+    ]);
+    f.setExtraKeys([['Enter', 'open', () => go(linkOf(r))]]);
+  }
   draw();
-  setKeys([
-    [['j', 'k'], 'move', e => { sel = Math.max(0, Math.min(sorted().length - 1, sel + (e.key === 'j' ? 1 : -1))); draw(); }],
-    ['Enter', 'open', () => { const r = sorted()[sel]; if (r) go(href(rid, `review/${r.crag}/${r.route}`)); }],
-  ]);
 }
 
-// -- one draft -----------------------------------------------------------------------
 const POINT_KINDS = [['route_start', 'approach', 'route start'], ['parking', 'parking', 'parking'], ['belay_anchor', 'other', 'belay anchor'],
   ['abseil_anchor', 'descent', 'abseil anchor'], ['top_out', 'descent', 'top-out'], ['other', 'other', 'other point']];
 const LINE_KINDS = [['approach_path', 'approach', 'approach path'], ['descent_path', 'descent', 'descent line'], ['other', 'other', 'other line']];
