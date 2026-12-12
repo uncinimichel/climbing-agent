@@ -6,7 +6,7 @@
 // functions the view gave.
 // (plan: knowledge/roadmap/research-app-ui-frame-plan.md)
 import { h, clear, kbd } from './dom.js';
-import { rail, setKeys, href } from './app.js';
+import { rail, setKeys, href, state } from './app.js';
 import { STEPS } from './steps.js';
 
 const set = (el, ...kids) => { clear(el); el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return el; };
@@ -26,16 +26,23 @@ export function tagRow(tags, active, onPick) {
 
 // The step before (d = -1) or after (d = 1) this one in the research: { name, hash }, or null at
 // either end. Steps that are done on this same screen are passed over (several still share a
-// screen). Going there only changes the address.
+// screen). Going forward it lands on the next step where something waits for him; when nothing
+// waits further on, on the plain next step, so the research can still be walked to its end.
+// Going there only changes the address.
 export function stepLink(rid, kind, d) {
   const steps = STEPS.filter(x => x.stage !== 'agents');
   const screen = x => x.link.split('?')[0];
   const i = steps.findIndex(x => x.kind === kind || x.id === kind);
   if (i < 0) return null;
+  const waiting = new Set((state.inbox?.waiting_for_human || []).filter(x => x.count > 0).map(x => x.kind));
+  const out = n => ({ name: steps[n].label, hash: href(rid, steps[n].link) });
+  let plain = null;
   for (let n = i + d; n >= 0 && n < steps.length; n += d) {
-    if (screen(steps[n]) !== screen(steps[i])) return { name: steps[n].label, hash: href(rid, steps[n].link) };
+    if (screen(steps[n]) === screen(steps[i])) continue;
+    if (d < 0 || waiting.has(steps[n].kind)) return out(n);
+    if (plain === null) plain = n;
   }
-  return null;
+  return plain === null ? null : out(plain);
 }
 
 export function frame(main, { kind = null, eyebrow = '', title = '', ask = null, wide = false } = {}) {

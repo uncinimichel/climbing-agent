@@ -178,8 +178,9 @@ done by separate agents once step 1 is in, provided none touches `app.js`, `shel
 
 - Until the other screens move into the frame, the strip shows state only and the count of each
   step is in the rail.
-- `stepLink()` passes over steps done on the same screen. When moving forward it should later
-  also pass over steps with nothing waiting, so Continue lands where he is needed.
+- `stepLink()` passes over steps done on the same screen. Going forward it lands on the next
+  step where something waits (Michel, 2026-12-12); when nothing waits further on, on the plain
+  next step.
 - In the strip: green is done, amber needs you, the ring marks the current stage.
 - `j` and `k` stay in the footer beside the arrows.
 - Rebase on main before each merge; the daily report job commits there.
