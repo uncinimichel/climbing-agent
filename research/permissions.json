@@ -203,6 +203,10 @@
     "human",
     "agent"
   ],
+  "web.pictures_to_place": [
+    "human",
+    "agent"
+  ],
   "publish.route": [
     "human"
   ],

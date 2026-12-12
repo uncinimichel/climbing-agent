@@ -18,6 +18,7 @@ const VIEWS = {
   review: () => import('./views/review.js'),
   publish: () => import('./views/publish.js'),
   crags: () => import('./views/crags.js'),
+  pictures: () => import('./views/pictures.js'),
   published: () => import('./views/published.js'),
   audit: () => import('./views/audit.js'),
   verify: () => import('./views/verify.js'),
@@ -227,7 +228,7 @@ export function stageOf(view, query) {
   const st = STAGES.find(x => x.id === query?.stage);
   return st && st.screen === view ? st.id : SCREEN_STAGE[view];
 }
-const SCREEN_STAGE = { home: 'brief', leads: 'survey', roster: 'roster', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', published: 'publish', new: 'brief' };
+const SCREEN_STAGE = { home: 'brief', leads: 'survey', roster: 'roster', names: 'roster', sources: 'capture', sitelabels: 'survey', audit: 'review', match: 'match', review: 'review', publish: 'publish', published: 'publish', pictures: 'review', crags: 'review', new: 'brief' };
 
 export function renderTop(view) {
   const box = $('#rid-box');
@@ -263,7 +264,7 @@ export const stageRank = s => { const n = STAGE_ORDER.indexOf(s); return n < 0 ?
 const RAIL_STAGES = {
   leads: ['survey'], sitelabels: ['survey'], names: ['roster'], roster: ['roster', 'capture', 'extract'], sources: ['capture'],
   match: ['match'], review: ['normalise', 'review', 'audit'], audit: ['audit', 'review'], verify: ['publish'], publish: ['publish'],
-  published: ['publish'], crags: ['review', 'publish'],
+  published: ['publish'], crags: ['review', 'publish'], pictures: ['review'],
 };
 let railAll = false;   // the other stages' decisions opened under this screen's own
 

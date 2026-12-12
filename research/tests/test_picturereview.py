@@ -95,3 +95,14 @@ def test_only_a_person_attaches_and_it_reaches_publish(page):
     # taken off again by a person
     actions.dispatch("review.attach_picture", HUMAN, **ARGS, op="detach", picture=page[2], place="descent")
     assert list(review.load_decisions(RID, "crag", "alpha")["pictures"]) == [f"{page[3]}|p2:pictures"]
+
+
+def test_one_list_of_every_route_with_pictures_to_place(page):
+    got = actions.dispatch("web.pictures_to_place", AGENT, research_id=RID)
+    row = next(r for r in got["routes"] if (r["crag"], r["route"]) == ("crag", "alpha"))
+    assert (row["waiting"], row["folded"], row["attached"]) == (3, 2, 0)      # junk and people do not wait
+    assert got["totals"]["waiting"] == sum(r["waiting"] for r in got["routes"])
+    actions.dispatch("review.attach_picture", HUMAN, **ARGS, picture=page[3], place="route")
+    again = actions.dispatch("web.pictures_to_place", AGENT, research_id=RID)
+    row = next(r for r in again["routes"] if (r["crag"], r["route"]) == ("crag", "alpha"))
+    assert (row["waiting"], row["attached"]) == (2, 1)                        # an attached picture no longer waits

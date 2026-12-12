@@ -140,6 +140,35 @@ def route_pictures(actor, research_id, crag, route):
     return offered(research_id, crag, route)
 
 
+@action("web.pictures_to_place", stage="web",
+        summary="Every draft of a research with pictures on its own pages that no reader linked to it: how many wait, "
+                "how many a person attached, how many are labelled junk or people (read only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": review._ROUTE["research_id"]}})
+def pictures_to_place(actor, research_id):
+    """One list for the Pictures screen, so a person need not open each route to find them."""
+    from research.stages import normalise
+    routes = []
+    for k in normalise.draft_keys(research_id):
+        crag, route = k.rsplit("/", 2)[1], k.rsplit("/", 1)[1][:-5]
+        try:
+            got = offered(research_id, crag, route)
+            draft = review.load_draft(research_id, crag, route)
+        except (LookupError, ValueError, ActionError):
+            continue
+        rows = got["pictures"]
+        waiting = sum(1 for r in rows if not r["folded"] and not r["attached"])
+        if not rows:
+            continue
+        routes.append({"crag": crag, "route": route, "name": draft.get("route"), "crag_name": draft.get("crag"),
+                       "waiting": waiting, "attached": got["counts"]["attached"], "folded": got["counts"]["folded"],
+                       "labelled": sum(1 for r in rows if r.get("label"))})
+    routes.sort(key=lambda r: (-r["waiting"], r["name"] or r["route"]))
+    return {"research_id": research_id, "routes": routes,
+            "totals": {"routes": sum(1 for r in routes if r["waiting"]), "waiting": sum(r["waiting"] for r in routes),
+                       "attached": sum(r["attached"] for r in routes), "labelled": sum(r["labelled"] for r in routes)}}
+
+
 @action("review.attach_picture", stage="review",
         summary="A person attaches a picture from the route's own pages to the route, a pitch, the approach, the parking "
                 "or the descent (op=detach takes it off again); stored beside the draft with their name and time",

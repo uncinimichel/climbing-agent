@@ -40,7 +40,7 @@ def read_actions(rid: str, crag: str | None, route: str | None) -> list[tuple[st
            ("web.overview", r), ("web.gates", {}), ("roster.get", r), ("leads.list", r),
            ("leads.unread", r), ("names.list", r), ("routesearch.list", r), ("sitelabels.list", r),
            ("capture.plan", r), ("capture.status", r), ("roster.outside", r), ("match.list", r),
-           ("web.drafts", r), ("web.audit", r), ("web.published_map", r), ("web.rules", {}),
+           ("web.drafts", r), ("web.pictures_to_place", r), ("web.audit", r), ("web.published_map", r), ("web.rules", {}),
            ("training.overview", {})]
     if "inbox.counts" in _registry():
         out.append(("inbox.counts", {}))
@@ -159,7 +159,8 @@ def screen_plan(rid: str, crag: str | None, route: str | None) -> list[dict]:
              {"name": "published (strip)", "strip": "Publish"}, {"name": "home (strip)", "strip": "Brief"},
              {"name": "names", "screen": "names"}, {"name": "sources", "screen": "sources"},
              {"name": "sitelabels", "screen": "sitelabels"}, {"name": "audit", "screen": "audit"},
-             {"name": "review ready", "screen": "review?show=ready"}]
+             {"name": "review ready", "screen": "review?show=ready"},
+             {"name": "pictures to place", "screen": "pictures"}]
     if crag and route:
         steps += [{"name": "review draft", "screen": f"review/{crag}/{route}"},
                   {"name": "verify route", "screen": f"verify/{crag}/{route}"},
