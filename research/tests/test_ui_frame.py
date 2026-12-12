@@ -177,3 +177,42 @@ def test_a_held_accept_key_on_a_draft_decides_once_at_most(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_no_key_answers_a_descent_field(env):
+    """The descent facts are not field cards: the mark that `a` (accept) and `b` (keep ticked)
+    act on moves through the field cards only and can never sit on a descent fact, also when the
+    screen is opened at a descent field. Only a person decides a descent, inside the descent block."""
+    rid = env["rid"]
+    rows = actions.dispatch("web.drafts", HUMAN, research_id=rid)["drafts"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        target = None
+        for r in rows[:12]:
+            b.open(perf._href(rid, f"review/{r['crag']}/{r['route']}"))
+            facts = pg.locator("#descent article.df[data-target]")
+            if facts.count():
+                target = facts.first.get_attribute("data-target")
+                break
+        assert target, "no draft of the test research has a descent fact: add one to the test data"
+        assert pg.locator("#descent .fld").count() == 0                    # no descent fact is a field card
+        # walk the mark through every field card and past the end: it never enters the descent block
+        for _ in range(pg.locator(".fld[data-target]").count() + 2):
+            assert pg.locator("#descent .on").count() == 0
+            pg.keyboard.press("j")
+        # opened at the descent fact itself: still no mark on it, and the keys decide nothing there
+        b.open(perf._href(rid, f"review/{r['crag']}/{r['route']}?field={target}"))
+        assert pg.locator("#descent .on").count() == 0
+        marked = pg.locator(".fld.on").count()
+        b.calls.clear()
+        pg.keyboard.press("b")
+        pg.wait_for_timeout(400)
+        assert "review.decide" not in b.calls, b.calls                     # keep-ticked made no decision
+        if not marked:                                                      # with no field card marked, accept has nothing to act on
+            pg.keyboard.press("a")
+            pg.wait_for_timeout(400)
+            assert "review.decide" not in b.calls, b.calls
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()

@@ -831,9 +831,10 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
     const dOpen = dFields.length ? dFields.filter(f => !f.decision).length : (v.sections.descent.not_stated ? 0 : 1);
     fr.setTitle(d0.name || route);
     fr.setEyebrow(`Review · ${d0.crag_name || crag}`);
-    // the count is of the ordinary fields; the descent is said beside it in words, never folded into the number
-    const plain = allViews(v).filter(x => !x.descent);
-    fr.setCount({ text: `${plain.filter(x => x.decision).length} of ${plain.length} fields decided · descent ${dOpen ? 'not decided' : 'decided'}` });
+    // the count is of what asks for a decision: the disagreements (the same numbers as the section
+    // below and the list of drafts). The descent is said beside it in words, never folded into the number.
+    const asked = disputed.length + v.pitches.reduce((n, p) => n + p.disputed.length, 0);
+    fr.setCount({ text: `${asked ? `${asked - openN} of ${asked} disagreements settled` : 'no disagreements'} · descent ${dOpen ? 'not decided' : 'decided'}` });
     // every warning of this draft is shown, none behind another: out of date first, then ungated, then the crag
     fr.setWarning(oodBanner(),
       v.ungated?.length ? h('details', { class: 'warnbox gatebar' }, h('summary', {}, h('b', {}, `Built on ungated agent output (${v.ungated.length}). `), 'Check each value against the page; publishing asks you to accept it.'),
