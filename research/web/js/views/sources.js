@@ -1,35 +1,41 @@
 // Route search: for each route, the pages found under all its names, each with the verdict
 // of the small model and what returned it. Read only: pages judged about the route are
 // already leads of the research; pages that only mention it are shown here and go no further.
+// Drawn in the shared frame (js/shell.js): the routes in the middle, the pages found for the
+// picked one beside it, the searches in the action bar (each opens its plan first).
 import { call } from '../api.js';
 import { h, clear, chip, ext, short, toast, confirmDlg, about } from '../dom.js';
-import { rail, setKeys, setQuery, href } from '../app.js';
+import { setQuery, href, go } from '../app.js';
+import { frame, stepLink } from '../shell.js';
 
 const LABEL = { route: 'about the route', mentions: 'only mentions it', unclear: 'unclear', other: 'not about it' };
+const ONLY = ['all', 'searched', 'todo', 'nopage', 'google'];
 const SORTS = [['crag', 'by crag'], ['fewest', 'fewest sites first'], ['most', 'most sites first']];
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const money = n => '$' + Number(n || 0).toFixed(2);
 
 export async function render(ctx) {
   const { rid, main, query } = ctx;
-  main.className = 'l-wide';
-  const center = h('section', { class: 'pane center' }), side = h('aside', { class: 'pane side' });
-  main.append(rail(null), center, side);
+  const f = frame(main, { kind: 'route_search', eyebrow: 'Capture', title: 'Route search',
+    ask: 'Each route is searched under every name it goes by. Pick a route to see the pages found for it.' });
+  const list = f.work;
   let doc = await call('routesearch.list', { research_id: rid });
   const first = doc.routes.find(r => r.searched);
   let sel = query.route || (first ? first.route : null), show = 'route';
   let sort = SORTS.some(([k]) => k === query.sort) ? query.sort : 'crag';
+  let only = ONLY.includes(query.only) ? query.only : 'all';
   let running = false, token = 0;
 
   // a search that stopped at the index (no credit, no key) is kept, but only Google ran
   const googleOnly = r => r.searched && (r.notes || []).some(n => /index queries not run/i.test(n));
   const sitesOf = r => (r.searched ? r.sites : -1);
 
-  // routes in the order they are shown
+  const is = { all: () => true, searched: r => r.searched, todo: r => !r.searched, nopage: r => r.searched && r.sites === 0, google: r => googleOnly(r) };
+  // routes in the order they are shown, after the tag that is picked
   function ordered() {
-    const rs = doc.routes.map((r, i) => ({ r, i }));
+    const rs = doc.routes.filter(is[only]).map((r, i) => ({ r, i }));
     if (sort === 'crag') {
-      const crags = [...new Set(doc.routes.map(r => r.crag))].sort((a, b) => a.localeCompare(b));
+      const crags = [...new Set(rs.map(x => x.r.crag))].sort((a, b) => a.localeCompare(b));
       return crags.flatMap(c => rs.filter(x => x.r.crag === c).map(x => x.r));
     }
     const dir = sort === 'fewest' ? 1 : -1;
@@ -39,7 +45,7 @@ export async function render(ctx) {
 
   async function reload() {
     doc = await call('routesearch.list', { research_id: rid });
-    drawCenter(); drawSide();
+    drawCenter();
   }
 
   // routesearch.plan, then the person sees the numbers and the limits before anything is spent
@@ -68,7 +74,7 @@ export async function render(ctx) {
         h('p', { class: 'muted' }, pl.note || '')),
       'Search', { ready: () => parseInt(maxRoutes.value, 10) >= 1 && parseFloat(maxCost.value) >= 0 });
     if (!ok) return;
-    running = true; drawCenter(); drawSide();
+    running = true; f.setWarning('Searching… This can take a few minutes.'); drawCenter();
     try {
       const r = await call('routesearch.run', { research_id: rid, ...(routeIds ? { route_ids: routeIds } : {}),
         max_routes: Math.max(1, parseInt(maxRoutes.value, 10) || 1), max_cost: Math.max(0, parseFloat(maxCost.value) || 0), more: 'auto' });
@@ -78,68 +84,88 @@ export async function render(ctx) {
       if (r.waiting_for_the_index) toast(`${plural(r.waiting_for_the_index, 'route')} left as they are: only the index is missing and it cannot run now.`);
       for (const s of r.searched) for (const n of s.notes || []) toast(n, true);
     } catch (e) { toast(e.message, true); }
-    running = false;
-    try { await reload(); } catch (e) { toast(e.message, true); drawCenter(); drawSide(); }
+    running = false; f.setWarning();
+    try { await reload(); } catch (e) { toast(e.message, true); drawCenter(); }
   }
 
-  const pick = (id, push = false) => { sel = id; setQuery({ route: sel }, { push }); drawCenter(); drawSide(); };
+  // picking a route changes the mark, the panel beside and the action bar: the list stays as it is
+  const pick = (id, push = false) => { if (id === sel) return; sel = id; setQuery({ route: sel }, { push }); drawPicked(); };
+
+  function drawPicked() {
+    const rs = ordered(), i = rs.findIndex(r => r.route === sel), r = doc.routes.find(x => x.route === sel);
+    list.querySelectorAll('.fr-row.sel').forEach(el => el.classList.remove('sel'));
+    const el = sel ? list.querySelector(`.fr-row[data-id="${CSS.escape(sel)}"]`) : null;
+    if (el) { el.classList.add('sel'); el.scrollIntoView({ block: 'nearest' }); }
+    const before = stepLink(rid, 'route_search', -1), after = stepLink(rid, 'route_search', 1);
+    f.setNav({
+      pos: rs.length && i >= 0 ? `${i + 1} / ${rs.length}` : '',
+      prev: i > 0 ? () => pick(rs[i - 1].route) : null,
+      next: i >= 0 && i < rs.length - 1 ? () => pick(rs[i + 1].route) : null,
+      prevStep: before && { name: before.name, go: () => go(before.hash) },
+      nextStep: after && { name: after.name, go: () => go(after.hash) },
+    });
+    // Starting a search opens the plan with its cost and limits; nothing runs until that is confirmed.
+    const left = doc.routes.length - doc.searched;
+    const full = r && r.searched && !googleOnly(r);
+    f.setActions([
+      r ? { label: running ? 'Searching…' : !r.searched ? 'Search this route…' : 'Search this route again…', key: 'a', hint: 'search this route', tone: 'primary',
+        disabled: running ? 'A search is running.' : full ? 'This route is searched in full.' : null,
+        fn: () => searchRoutes([r.route], r.searched ? 'Search again' : 'Search this route') } : null,
+      { label: `Search the ${left} not yet searched…`, disabled: running ? 'A search is running.' : !left ? 'Every route is searched.' : null,
+        fn: () => searchRoutes(null, 'Search the routes not yet searched') },
+    ], full ? 'This route is searched in full.' : null);
+    drawSide();
+  }
 
   function drawCenter() {
-    const top = center.scrollTop;
-    clear(center);
-    const searched = doc.routes.filter(r => r.searched);
-    const none = searched.filter(r => r.sites === 0);
-    const left = doc.routes.length - doc.searched;
-    const sortBtn = ([k, l]) => h('button', { class: 'fbtn', 'aria-pressed': String(sort === k), onclick: () => { sort = k; setQuery({ sort: k === 'crag' ? null : k }, { push: true }); drawCenter(); } }, l);
-    center.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Capture · route search'),
-      h('h1', {}, `${doc.searched} of ${doc.routes.length} routes searched`),
-      about('sources', `Each route is searched under every name it goes by. Spent on the index so far: ${money(doc.cost)}. Google service: ${doc.google_service || 'none has a key'}.`),
-      none.length ? h('div', { class: 'src-none' }, h('b', {}, `${plural(none.length, 'route')} with no page of their own`), `: ${none.filter(r => (r.listed_on || []).length).length} of them are listed on a page of the place (now a lead); the others may need another name. `,
-        none.map((r, i) => [i ? ' · ' : '', h('a', { href: '#', class: 'src-link', onclick: e => { e.preventDefault(); pick(r.route); } }, r.name)])) : null,
-      h('div', { class: 'hdr-actions' },
-        h('button', { class: 'btn small', disabled: running || !left || null, onclick: () => searchRoutes(null, 'Search the routes not yet searched') },
-          running ? 'Searching…' : 'Search the routes not yet searched' + (left ? ` (${left})` : '')),
-        running ? h('span', { class: 'muted' }, 'This can take a few minutes.') : null)),
-    h('div', { class: 'filters' }, h('span', { class: 'muted' }, 'Sort'), SORTS.map(sortBtn)));
+    const top = list.scrollTop;
+    clear(list);
+    const n = k => doc.routes.filter(is[k]).length;
+    f.setCount(doc.routes.length ? { done: doc.searched, total: doc.routes.length, unit: 'routes', word: 'searched' } : null);
+    f.setTags([{ id: 'all', label: 'All', n: n('all') }, { id: 'todo', label: 'Not searched', n: n('todo') }, { id: 'searched', label: 'Searched', n: n('searched') },
+      { id: 'nopage', label: 'No page of its own', n: n('nopage') }, { id: 'google', label: 'Google only', n: n('google') }],
+    only, id => { only = id || 'all'; setQuery({ only: only === 'all' ? null : only }, { push: true }); drawCenter(); });
+    f.setMenu(SORTS.map(([k, l]) => ({ label: (sort === k ? '✓ ' : '') + 'Sort ' + l, fn: () => { sort = k; setQuery({ sort: k === 'crag' ? null : k }, { push: true }); drawCenter(); } })));
 
-    const line = r => h('div', { class: 'lead' + (r.route === sel ? ' on' : ''), dataset: { route: r.route }, onclick: () => pick(r.route) },
-      h('span', { class: 'tick ' + (r.searched && !googleOnly(r) ? 'c' : r.searched ? 'p' : '') }),
-      h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, r.name),
-        h('div', { class: 'dm' }, (sort === 'crag' ? '' : r.crag + ' · ') + (r.other_names.length ? 'also: ' + r.other_names.join(', ') : 'no other names'))),
-      h('div', { class: 'chips' }, r.searched
-        ? [googleOnly(r) ? chip('searched on Google only', 'ask_first') : null,
-          r.sites === 0 && (r.listed_on || []).length ? chip(`listed on ${plural(r.listed_on.length, 'page')}`, 'allowed') : null,
-          chip(plural(r.sites, 'site'), r.sites === 0 ? 'blocked' : ''), chip(plural(r.counts.route, 'page')), chip(money(r.cost))]
-        : chip('not searched')));
+    const line = r => h('button', { type: 'button', class: 'fr-row', dataset: { id: r.route }, onclick: () => pick(r.route) },
+      h('div', { class: 't' }, h('b', {}, r.name),
+        r.searched
+          ? [googleOnly(r) ? chip('searched on Google only', 'ask_first') : null,
+            r.sites === 0 && (r.listed_on || []).length ? chip(`listed on ${plural(r.listed_on.length, 'page')}`, 'allowed') : null,
+            chip(plural(r.sites, 'site'), r.sites === 0 ? 'blocked' : ''), chip(plural(r.counts.route, 'page')), chip(money(r.cost))]
+          : chip('not searched')),
+      h('div', { class: 'sub' }, (sort === 'crag' ? '' : r.crag + ' · ') + (r.other_names.length ? 'also: ' + r.other_names.join(', ') : 'no other names')));
 
+    const rs = ordered();
+    if (!rs.some(r => r.route === sel)) sel = rs[0]?.route || null;
     if (sort === 'crag') {
-      const rs = ordered();
       for (const c of [...new Set(rs.map(r => r.crag))]) {
         const inC = rs.filter(r => r.crag === c);
-        center.append(h('div', { class: 'lead-group' },
-          h('div', { class: 'lg-h' }, h('h2', {}, c), h('span', { class: 'c' }, `${inC.filter(r => r.searched).length} of ${inC.length} searched`)), inC.map(line)));
+        list.append(h('div', { class: 'fr-group-h' }, c, h('span', { class: 'c' }, `${inC.filter(r => r.searched).length} of ${inC.length} searched`)), ...inC.map(line));
       }
-    } else center.append(h('div', { class: 'lead-group' }, ordered().map(line)));
-    if (!doc.routes.length) center.append(h('div', { class: 'empty' }, h('b', {}, 'No routes to search.'), 'The route list has no route marked for a search. Pick routes on the route list screen first.'));
-    center.scrollTop = top;
-    center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' });
+    } else list.append(...rs.map(line));
+    if (!doc.routes.length) list.append(h('div', { class: 'empty' }, h('b', {}, 'No routes to search.'), 'The route list has no route marked for a search. Pick routes on the route list screen first.'));
+    else if (!rs.length) list.append(h('div', { class: 'empty' }, h('b', {}, 'No route matches.'), 'Pick another filter above.'));
+    list.append(h('div', { class: 'fr-list-foot' },
+      about('sources', `Read only: pages judged about a route are already leads of the research; pages that only mention it are shown here and go no further. Spent on the index so far: ${money(doc.cost)}. Google service: ${doc.google_service || 'none has a key'}.`)));
+    list.scrollTop = top;
+    drawPicked();
   }
 
   async function drawSide() {
-    const my = ++token;
-    clear(side);
+    const my = ++token, side = h('div', {});
     const r = doc.routes.find(x => x.route === sel);
-    if (!r) { side.append(h('div', { class: 'empty' }, h('b', {}, 'No route selected.'), 'Pick a route on the left.')); return; }
+    if (!r) { side.append(h('div', { class: 'empty' }, h('b', {}, 'No route selected.'), 'Pick a route in the list.')); f.setBeside(side, sel); return; }
     const head = h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, r.crag),
       h('h2', { style: { textTransform: 'none', letterSpacing: 0, fontSize: '19px' } }, r.name),
       r.other_names.length ? h('div', { class: 'muted', style: { fontSize: '12.5px' } }, 'Other names: ' + r.other_names.join(' · ')) : null);
-    const act = (label, extra) => h('button', { class: 'btn small', disabled: running || null, onclick: () => searchRoutes([r.route], label) }, running ? 'Searching…' : label);
     if (!r.searched) {
-      side.append(head, h('div', { class: 'pane-b' }, h('p', { class: 'note' }, 'This route has not been searched yet.'), act('Search this route')));
+      side.append(head, h('div', { class: 'pane-b' }, h('p', { class: 'note' }, 'This route has not been searched yet.')));
+      f.setBeside(side, sel);
       return;
     }
     let d;
-    try { d = await call('routesearch.get', { research_id: rid, route_id: sel }); } catch (e) { if (my === token) side.append(head, h('div', { class: 'empty' }, h('b', {}, 'Could not load the pages.'), e.message)); return; }
+    try { d = await call('routesearch.get', { research_id: rid, route_id: sel }); } catch (e) { if (my === token) { side.append(head, h('div', { class: 'empty' }, h('b', {}, 'Could not load the pages.'), e.message)); f.setBeside(side, sel); } return; }
     if (my !== token) return;
     const partial = googleOnly(r) || d.complete === false;
     const fb = v => h('button', { class: 'fbtn', 'aria-pressed': String(show === v), onclick: () => { show = v; drawSide(); } }, `${LABEL[v]} ${d.counts[v] || 0}`);
@@ -153,7 +179,7 @@ export async function render(ctx) {
         (() => { const lo = (doc.routes.find(x => x.route === sel) || {}).listed_on || []; return lo.length ? h('div', { class: 'note' }, h('b', {}, 'No page of its own. '), 'It is listed on: ', lo.map((x, i) => [i ? ' · ' : '', ext(x.url, short(x.title || x.site, 60))]), '. These pages are leads of the place.') : null; })(),
         partial ? h('p', { class: 'note src-partial' }, h('b', {}, 'Searched on Google only. '), 'The index could not be queried, so this route is not searched in full. Searching again runs the index queries.') : null,
         (d.notes || []).map(n => h('p', { class: 'note' }, n)),
-        h('div', { class: 'hdr-actions' }, partial ? act('Search again') : h('span', { class: 'muted' }, 'Searched in full.'), h('a', { class: 'src-link', href: href(rid, 'leads') + '?route=' + encodeURIComponent(sel) }, 'See the leads of this route'))),
+        h('div', { class: 'hdr-actions' }, h('span', { class: 'muted' }, partial ? 'Not searched in full.' : 'Searched in full.'), h('a', { class: 'src-link', href: href(rid, 'leads') + '?route=' + encodeURIComponent(sel) }, 'See the leads of this route'))),
       h('div', { class: 'filters' }, ['route', 'mentions', 'unclear', 'other'].map(fb)),
       h('div', { class: 'pane-b' },
         show === 'mentions' ? h('p', { class: 'note' }, 'These pages are about the peak or other routes. They are kept here and are not leads: nothing is extracted from them for this route.') : null,
@@ -164,13 +190,8 @@ export async function render(ctx) {
             p.permission && p.permission !== 'allowed' ? chip(p.permission, p.permission) : null,
             [...new Map((p.found_by || []).map(v => [v.index, v])).values()].map(v => h('span', { class: 'chip src-by', title: (p.found_by || []).filter(x => x.index === v.index).map(x => x.query).join('\n') }, v.index)),
             p.snippet ? h('div', { class: 'muted' }, short(p.snippet, 170)) : null)))))));
+    f.setBeside(side, sel + '|' + show);
   }
 
-  drawCenter(); drawSide();
-  const move = d => {
-    const rs = ordered(); if (!rs.length) return;
-    const i = rs.findIndex(r => r.route === sel);
-    pick(rs[Math.max(0, Math.min(rs.length - 1, i + d))].route);
-  };
-  setKeys([[['j', 'k'], 'route', e => move(e.key === 'j' ? 1 : -1)]]);
+  drawCenter();
 }

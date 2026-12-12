@@ -72,9 +72,9 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
     setTitle(t) { ttl.textContent = t; },
     setEyebrow(t) { eb.textContent = t; },
     setAsk(...a) { set(askEl, a); askEl.hidden = !a.length; },
-    // count: null, or { done, total, unit }: "12 of 55 done"
+    // count: null, { done, total, unit, word }: "12 of 55 done", or { text }
     setCount(c) {
-      cnt.textContent = c && c.total ? `${c.done} of ${c.total}${c.unit ? ' ' + c.unit : ''} done` : (c && c.text) || '';
+      cnt.textContent = c && c.total ? `${c.done} of ${c.total}${c.unit ? ' ' + c.unit : ''} ${c.word || 'done'}` : (c && c.text) || '';
       prog.hidden = !(c && c.total);
       if (c && c.total) prog.firstChild.style.width = `${Math.round(100 * c.done / c.total)}%`;
     },

@@ -30,6 +30,7 @@ export const STEPS = [
   { stage: 'roster', kind: null, link: 'roster', work: 'tick', label: 'Route list' },
   { stage: 'roster', kind: 'names_to_decide', link: 'names', work: 'decide', label: 'Other names to decide' },
   { stage: 'capture', kind: 'search_budget', link: 'roster', work: 'run', label: 'Search budget' },
+  { stage: 'capture', kind: null, id: 'route_search', link: 'sources', work: 'run', label: 'Route search' },
   { stage: 'extract', kind: 'needs_browser', link: 'roster', work: 'run', label: 'Pages that need a browser' },
   { stage: 'match', kind: 'matches_to_confirm', link: 'match?state=proposed', work: 'decide', label: 'Matches to confirm' },
   { stage: 'match', kind: 'records_to_map', link: 'match?state=needs_mapping', work: 'decide', label: 'Groups to map by hand' },

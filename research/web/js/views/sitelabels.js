@@ -137,7 +137,7 @@ export async function render(ctx) {
       h('p', { class: 'fr-what' }, h('b', {}, s.examples?.length ? ext(s.examples[0].url, s.site) : s.site)),
       v && s.label.by ? h('p', { class: 'muted' }, `Labelled ${v} by ${s.label.by} ${ago(s.label.at)}${s.label.note ? ': ' + s.label.note : ''}`) : null,
       h('p', {}, 'The app thinks: ', h('b', {}, s.suggestion), '. ', s.why, h('span', { class: 'muted' }, ' A suggestion only; nothing is saved from it.')),
-      h('h2', {}, (s.examples || []).length < s.pages ? `${(s.examples || []).length} of ${plural(s.pages, 'page')} seen` : plural(s.pages, 'page') + ' seen'),
+      h('h2', {}, plural(s.pages, 'page') + ' seen' + ((s.examples || []).length < s.pages ? `, ${(s.examples || []).length} shown` : '')),
       h('ul', { class: 'sl-ex' }, (s.examples || []).map(e => h('li', {}, ext(e.url, short(e.title || e.url, 90))))));
   }
 
