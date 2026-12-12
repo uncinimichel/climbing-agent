@@ -311,6 +311,7 @@ export function setKeys(list) {
   for (const [k, l] of [['t', 'theme'], ['?', 'help']]) box.append(h('span', {}, kbd(k), l));
 }
 
+const MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'j', 'k']);
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
@@ -322,6 +323,9 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && t.closest && t.closest('a,button,summary')) return;
   // the arrows belong to a map that has the focus (it pans) and to an open or closed disclosure header
   if (e.key.startsWith('Arrow') && t.closest && t.closest('.leaflet-container,summary')) return;
+  // A key held down repeats. Only the keys that move (the arrows, j and k) may repeat: no held
+  // key acts twice on any screen, so only a person decides, one decision at a time.
+  if (e.repeat && !MOVE_KEYS.has(e.key)) { if (keymap[e.key]) e.preventDefault(); return; }
   if (keymap[e.key]) { e.preventDefault(); keymap[e.key](e); return; }
   if (e.key === 't') cycleTheme();
   else if (e.key === 'n') go('#/new');

@@ -108,6 +108,13 @@ def test_the_frame_moves_and_acts_once_per_press_and_never_while_typing(env):
         pg.keyboard.down("a")
         pg.keyboard.up("a")
         assert t()["yes"] == yes + 1
+        # the same holds for a key a screen registers by itself, outside the frame's actions
+        pg.evaluate("async () => { const m = await import('/js/app.js'); window.__t.own = 0; m.setKeys([['b', 'own', () => { window.__t.own++; }]]); }")
+        pg.keyboard.down("b")
+        pg.keyboard.down("b")
+        pg.keyboard.down("b")
+        pg.keyboard.up("b")
+        assert t()["own"] == 1
         # a tag is a filter: picking it tells the view, the frame changes nothing itself
         pg.locator(".fr-tag", has_text="Done").click()
         assert t()["tag"] == "done"
