@@ -22,6 +22,9 @@ export function helpBody() {
         h('p', {}, srcTag('from source'), ' came from a captured page or picture, with its quote. ', curTag('placed by curator'), ' was entered or drawn by a named person.')),
       h('div', {}, h('div', { class: 'eyebrow' }, 'Ungated'),
         h('p', {}, chip('ungated', 'gate'), ' Every agent must pass its own exam (an eval on held-back examples) before its output may feed a draft. Until it passes, you can still run it “ungated”: everything it writes is stamped, review warns you, and publishing asks you to accept it explicitly.')),
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Keys'),
+        h('p', {}, 'On every step: ', h('b', {}, 'a'), ' is the main answer, ', h('b', {}, 's'), ' is later or the second answer, ', h('b', {}, 'x'), ' is no, and the left and right arrows (or k and j) move to the previous and next item. A key held down acts once. ',
+          'These replace the older keys: on leads p (park) is now s; on match c, m and r (confirm, map by hand, reject) are now a, s and x; on pictures r (on the route) is now a; on site labels g and u are now a and s.')),
       h('div', {}, h('div', { class: 'eyebrow' }, 'Private evidence'),
         h('p', {}, 'Copyrighted pictures and pages, or ones whose rights are unknown, can support a fact but are never published.'))));
 }

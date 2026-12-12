@@ -49,6 +49,7 @@ export async function render({ rid, main, isCurrent }) {
   const here = i => i.scope !== 'all researches';   // the agents' test sets are every research's work: listed last
   // grouped by stage in pipeline order; in a stage, the one that unblocks most first
   const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);
+  const next = items.find(here) || null;
   const max = Math.max(1, ...items.map(i => i.count));
   let sel = 0;
   // one line per decision: stage, title, count. Opening it shows what it unblocks, who may do it and the action.
@@ -85,6 +86,9 @@ export async function render({ rid, main, isCurrent }) {
     h('div', { class: 'ib-h' }, h('div', {},
       h('div', { class: 'eyebrow' }, state.brief.place.name),
       h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
+      // one way forward: the first decision in pipeline order. It only opens that screen.
+      next ? h('div', { class: 'home-next' }, h('a', { class: 'btn primary', href: inboxHref(rid, next.kind), style: { textDecoration: 'none' } }, `Continue: ${decisionTitle(next)}`, h('span', { class: 'k' }, 'a')),
+        h('span', { class: 'muted' }, `${next.count} ${unit(next)} · ${next.stage}`)) : null,
       about('home', items.length ? `The agents have stopped where a person has to decide. The decisions are grouped by stage, in pipeline order. In each stage the one that unblocks the most work comes first (${ib.waiting_here ?? ib.total} items for this place). Open a row to see what it unblocks and who may do it.` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
       h('div', { class: 'ib-sort' }, 'Grouped by ', h('b', {}, 'stage'), ', in pipeline order · ',
         h('button', { class: 'btn link', title: 'Take this research out of the list. Nothing is deleted.', onclick: archiveThis }, 'Archive this research…'))),
@@ -137,6 +141,7 @@ export async function render({ rid, main, isCurrent }) {
   setKeys([
     [['j', 'k'], 'move', e => { sel = Math.max(0, Math.min(rows.length - 1, sel + (e.key === 'j' ? 1 : -1))); mark(); rows[sel]?.scrollIntoView({ block: 'nearest' }); }],
     ['Enter', 'open', () => rows[sel]?.querySelector('a.t')?.click()],
+    ...(next ? [['a', 'continue', () => go(inboxHref(rid, next.kind))]] : []),
     ['o', 'show more', () => { if (rows[sel]) rows[sel].open = !rows[sel].open; }],
   ]);
 }

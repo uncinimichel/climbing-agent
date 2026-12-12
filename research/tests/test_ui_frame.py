@@ -24,11 +24,12 @@ MOUNT = """async () => {
   window.__nav = end => f.setNav({ pos: '1 / 3', prev: () => { window.__t.moved--; }, next: end ? null : () => { window.__t.moved++; },
     nextStep: { name: 'The next step', go: () => { window.__t.crossed++; } } });
   window.__nav(false);
-  f.setActions([
+  window.__again = () => f.setActions([
     { label: 'Yes', key: 'a', tone: 'primary', fn: () => { window.__t.yes++; } },
     { label: 'No', key: 'x', tone: 'danger', fn: () => { window.__t.no++; } },
     { label: 'Not now', key: 's', disabled: 'nothing is asked of you', fn: () => { window.__t.no += 100; } },
   ]);
+  window.__again();
   f.setCount({ done: 1, total: 3 });
   f.setTags([{ id: 'todo', label: 'To do', n: 2 }, { id: 'done', label: 'Done', n: 1 }], 'todo', id => { window.__t.tag = id; });
   const inp = document.createElement('input'); inp.id = 'typing';
@@ -98,6 +99,15 @@ def test_the_frame_moves_and_acts_once_per_press_and_never_while_typing(env):
         pg.keyboard.down("ArrowRight")
         pg.keyboard.up("ArrowRight")
         assert t()["crossed"] == 1 and t()["moved"] == 2
+        # an action key held down acts once, also when the screen sets its actions again under it
+        # (as after a decision that picks the next item): only a person decides, one at a time
+        yes = t()["yes"]
+        pg.keyboard.down("a")
+        pg.evaluate("() => window.__again()")
+        pg.keyboard.down("a")
+        pg.keyboard.down("a")
+        pg.keyboard.up("a")
+        assert t()["yes"] == yes + 1
         # a tag is a filter: picking it tells the view, the frame changes nothing itself
         pg.locator(".fr-tag", has_text="Done").click()
         assert t()["tag"] == "done"

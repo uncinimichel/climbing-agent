@@ -97,3 +97,4 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.7fr) minmax(320px,.6fr)
 .fr-body .route-tbl td:nth-child(2){white-space:normal;min-width:180px}
 .rail .q-steps{list-style:none;margin:0;padding:0}
 .rail .q-steps:empty{display:none}
+.home-next{display:flex;align-items:center;gap:12px;margin:14px 0 4px}

@@ -137,7 +137,8 @@ export function fmtDate(ts) {
 }
 
 export function domain(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url || ''; } }
-export function actorName(a) { return a ? `${a.kind === 'agent' ? 'agent ' : ''}${a.name}` : ''; }
+// an actor recorded with no name (older runs) is shown by its kind, never as "undefined"
+export function actorName(a) { return !a ? '' : a.name ? `${a.kind === 'agent' ? 'agent ' : ''}${a.name}` : (a.kind || ''); }
 
 export function toast(msg, err = false) {
   const t = h('div', { class: 'toast' + (err ? ' err' : ''), role: err ? 'alert' : 'status' }, msg);

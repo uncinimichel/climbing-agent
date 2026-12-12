@@ -70,7 +70,9 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
   // a key held down stops there.
   const step = (item, to) => (item || to ? e => { if (item) item(); else if (!(e && e.repeat)) to.go(); } : null);
   const keys = () => setKeys([
-    ...actions.filter(a => a.key).map(a => [a.key, a.hint || a.label.toLowerCase(), a.disabled ? null : a.fn]),
+    // one press, one action: a key held down repeats, and a repeat never acts, however often the
+    // screen is drawn again under it. Only a person decides, one decision at a time.
+    ...actions.filter(a => a.key).map(a => [a.key, a.hint || a.label.toLowerCase(), a.disabled ? null : e => { if (!(e && e.repeat)) a.fn(); }]),
     ...(moves ? [[['ArrowLeft', 'k'], 'previous', step(moves.prev, moves.prevStep)], [['ArrowRight', 'j'], 'next', step(moves.next, moves.nextStep)]] : []),
     ...extra,
   ]);
