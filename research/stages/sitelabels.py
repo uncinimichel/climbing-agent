@@ -107,7 +107,7 @@ def _entry(site: str, d: dict) -> dict:
     status = None
     for u in examples:
         try:
-            status = search.site_permission(u["url"]).get("status")
+            status = search.site_permission(u["url"], fetch=False).get("status")   # a screen read: never the network
             break
         except Exception:
             continue

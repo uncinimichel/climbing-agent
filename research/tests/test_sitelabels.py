@@ -12,9 +12,12 @@ RID = "italy/veneto/tre-cime-di-lavaredo-2e80"
 PRE = f"research/{RID}"
 
 
+REAL_PERMISSION = sitelabels.search.site_permission
+
+
 @pytest.fixture(autouse=True)
 def seeded(monkeypatch):
-    monkeypatch.setattr(sitelabels.search, "site_permission", lambda url: {"status": "allowed"})
+    monkeypatch.setattr(sitelabels.search, "site_permission", lambda url, **k: {"status": "allowed"})
     store.write_json(f"{PRE}/leads.json", {"leads": [
         {"id": "L-1", "title": "Topo", "url": "https://www.alpha.example/topo"},
         {"id": "L-2", "title": "No url", "url": None}]})
@@ -60,7 +63,7 @@ def test_suggestions():
 
 
 def test_a_permission_failure_does_not_break_the_list(monkeypatch):
-    def boom(url):
+    def boom(url, **k):
         raise RuntimeError("robots")
     monkeypatch.setattr(sitelabels.search, "site_permission", boom)
     assert by_site()["beta.example"]["permission"] is None
@@ -87,3 +90,14 @@ def test_a_human_save_is_stored_replaced_with_history_and_counted():
     assert r["totals"] == {"sites": 6, "labelled": 4, "good": 0, "junk": 4, "unsure": 0}
     sitelabels.save(HUMAN, RID, "delta.example", "unsure")
     assert sitelabels.list_(AGENT, RID)["totals"] == {"sites": 6, "labelled": 4, "good": 0, "junk": 3, "unsure": 1}
+
+
+def test_drawing_the_list_never_goes_to_the_network(monkeypatch):
+    """A site that does not answer made the screen wait 15 s on every draw (Oliena 2026-12-12)."""
+    from research import search
+    monkeypatch.setattr(search, "site_permission", REAL_PERMISSION)
+    asked = []
+    monkeypatch.setattr(search, "ROBOTS_FETCH", lambda url: asked.append(url) or (None, ""))
+    assert by_site()["beta.example"]["permission"] is None      # not read yet: said so, not guessed
+    assert asked == []
+    assert search.site_permission("https://beta.example/1")["status"] in ("ask_first", "allowed") and asked   # a run still asks

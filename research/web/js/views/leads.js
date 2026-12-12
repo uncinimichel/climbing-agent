@@ -71,32 +71,46 @@ export async function render(ctx) {
 
   const WHY = { not_read: ['not read', 'A database the app reads only in a browser, and only when asked.'],
     refused: ['refused', 'The site refused the app\u2019s request.'], blocked: ['blocked', 'The site\u2019s terms or robots file forbid reading it.'] };
-  // Sites the app cannot read stay in plain sight: a person can search them and bring back what they find.
-  function unreadPanel(openAll) {
+  // Sites the app cannot read are rows like every other lead: pick one, the right side says what to do.
+  const siteId = s => `site:${s.site}`;
+  const selSite = () => unread.sites.find(s => siteId(s) === selId);
+  function siteRow(s) {
+    return h('div', { class: `lead${siteId(s) === selId ? ' on' : ''}`, dataset: { id: siteId(s) }, onclick: () => select(siteId(s)) },
+      h('span', { class: 'tick' }),
+      h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, s.site), h('div', { class: 'dm' }, s.pages.length ? plural(s.pages.length, 'known page') : 'no page known yet')),
+      h('div', { class: 'chips' }, chip(WHY[s.why][0], s.why === 'blocked' ? 'blocked' : 'ask_first'), chip('read it yourself')));
+  }
+  function unreadGroup() {
     const ss = unread.sites;
     if (!ss.length) return null;
-    const c = unread.counts;
-    return h('details', { class: 'box unread', open: true },
-      h('summary', {}, `The app cannot read ${ss.length} site${ss.length === 1 ? '' : 's'} for this place`,
-        h('span', { class: 'muted', style: { fontWeight: 400 } }, ` \u00b7 ${[c.not_read && `${c.not_read} not read`, c.refused && `${c.refused} refused`, c.blocked && `${c.blocked} blocked`].filter(Boolean).join(' \u00b7 ')}`)),
-      h('p', { class: 'muted', style: { margin: '6px 0 10px', fontSize: '12.5px' } },
-        'Nothing from these sites reaches the research unless a person looks. Open or search each one, then add what you find on the right: a link, a note, or a file.'),
-      h('div', { class: 'unread-list' }, ss.map(s => h('div', { class: 'unread-row' },
-        h('div', { class: 'u-h' }, h('b', {}, s.site), chip(WHY[s.why][0], s.why === 'blocked' ? 'blocked' : 'ask_first'),
-          s.pages.length ? h('span', { class: 'muted' }, `${s.pages.length} known page${s.pages.length === 1 ? '' : 's'}`) : null),
-        h('div', { class: 'muted u-why', title: WHY[s.why][1] }, s.detail),
-        h('div', { class: 'u-links' }, s.look.map(k => h('a', { class: 'btn-s', href: k.url, target: '_blank', rel: 'noopener noreferrer' }, k.label))),
-        s.pages.length ? h('details', { open: !!openAll }, h('summary', { class: 'muted' }, 'known pages'),
-          h('ul', {}, s.pages.map(pg => h('li', {}, ext(pg.url), ' ', h('span', { class: 'muted' }, short(pg.title, 70)))))) : null))));
+    return h('div', { class: 'lead-group' },
+      h('div', { class: 'lg-h' }, h('h2', { title: 'Nothing from these sites reaches the research unless a person looks.' }, 'Sites to read yourself'), h('span', { class: 'c' }, String(ss.length))),
+      ss.map(siteRow));
   }
+  // a click on a row: mark it and show it on the right; the list is not drawn again, so nothing moves
+  function select(id) {
+    selId = id; sync(false);
+    center.querySelectorAll('.lead.on').forEach(e => e.classList.remove('on'));
+    center.querySelector(`.lead[data-id="${CSS.escape(id)}"]`)?.classList.add('on');
+    drawSide();
+  }
+  let lastOrder = [];
 
-  function drawCenter() {
+  function drawCenter(reveal = false) {
+    const y = center.scrollTop;
     clear(center);
     const vis = visible();
-    if (!vis.find(l => l.id === selId)) selId = ordered()[0]?.id || vis[0]?.id || null;
+    const showSites = !filter.state && !filter.kind && !filter.src && !filter.route && (!filter.perm || filter.perm === 'unread');
+    const ids = [...(showSites ? unread.sites.map(siteId) : []), ...(filter.perm === 'unread' ? [] : ordered().map(l => l.id))];
+    if (!ids.includes(selId)) {
+      // the row just decided left this list: go to the one that came after it, not back to the top
+      const at = lastOrder.indexOf(selId);
+      selId = (at >= 0 && lastOrder.slice(at + 1).find(i => ids.includes(i))) || (filter.perm === 'unread' ? ids[0] : ordered()[0]?.id) || ids[0] || null;
+    }
+    lastOrder = ids;
     const nSearch = leads.filter(fromSearch).length;
     const counts = Object.fromEntries(STATES.map(s => [s, leads.filter(l => l.state === s).length]));
-    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, src: null, route: null, [key]: filter[key] === val ? null : val }; sync(true); drawCenter(); drawSide(); } }, label);
+    const fb = (label, key, val) => h('button', { class: 'fbtn', 'aria-pressed': String(filter[key] === val), onclick: () => { filter = { state: null, kind: null, perm: null, src: null, route: null, [key]: filter[key] === val ? null : val }; sync(true); center.scrollTop = 0; drawCenter(); drawSide(); } }, label);
     center.append(
       h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'Survey · leads'), h('h1', {}, `${leads.length} leads`),
         about('leads', 'Nothing is captured until a person approves the lead. Default databases come pre-approved; ask-first sites stay parked until you record the permission.'),
@@ -105,13 +119,13 @@ export async function render(ctx) {
       h('div', { class: 'filters' }, h('button', { class: 'fbtn', 'aria-pressed': String(!filter.state && !filter.kind && !filter.perm && !filter.src && !filter.route), onclick: () => { filter = {}; sync(true); drawCenter(); drawSide(); } }, 'All'),
         filter.route ? fb(`only route: ${routeName(filter.route)} ×`, 'route', filter.route) : null,
         STATES.filter(s => counts[s]).map(s => fb(`${s} ${counts[s]}`, 'state', s)),
-        h('span', { class: 'fsep' }), unread.sites.length ? fb(`cannot read ${unread.sites.length}`, 'perm', 'unread') : null, fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
+        h('span', { class: 'fsep' }), unread.sites.length ? fb(`read yourself ${unread.sites.length}`, 'perm', 'unread') : null, fb(`ask first ${leads.filter(l => l.permission.status === 'ask_first').length}`, 'perm', 'ask_first'),
         KINDS.filter(([k]) => leads.some(l => l.kind === k) || filter.kind === k).map(([k, label]) => fb(`${label.toLowerCase()} ${leads.filter(l => l.kind === k).length}`, 'kind', k)),
         nSearch || filter.src ? [h('span', { class: 'fsep' }), fb(`from route search ${nSearch}`, 'src', 'routesearch')] : null),
     );
-    const up = unreadPanel(filter.perm === 'unread');
+    const up = showSites ? unreadGroup() : null;
     if (up) center.append(up);
-    if (filter.perm === 'unread') return;
+    if (filter.perm === 'unread') { center.scrollTop = y; return; }
     for (const [kind, label] of KINDS) {
       const ls = vis.filter(l => l.kind === kind);
       if (!ls.length) continue;
@@ -120,11 +134,12 @@ export async function render(ctx) {
         tied(ls) ? subgroups(ls).map(routeBlock) : ls.map(leadRow)));
     }
     if (!vis.length) center.append(h('div', { class: 'empty' }, h('b', {}, 'No leads match this filter.'), 'Pick another filter, or add a lead on the right.'));
-    center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' });
+    center.scrollTop = y;        // drawn again after a decision: stay where the reader was
+    if (reveal) center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' });
   }
 
   function leadRow(l) {
-    return h('div', { class: `lead s-${l.state}${l.id === selId ? ' on' : ''}`, dataset: { id: l.id }, onclick: () => { selId = l.id; sync(false); drawCenter(); drawSide(); } },
+    return h('div', { class: `lead s-${l.state}${l.id === selId ? ' on' : ''}`, dataset: { id: l.id }, onclick: () => select(l.id) },
       h('span', { class: 'tick ' + ({ approved: 'y', captured: 'c', parked: 'p', rejected: 'x', failed: 'f' }[l.state] || '') }),
       h('div', { style: { minWidth: 0 } }, h('div', { class: 'nm' }, l.title), h('div', { class: 'dm' }, l.url ? domain(l.url) : (l.isbn ? `ISBN ${l.isbn}` : short(l.notes, 80)))),
       h('div', { class: 'chips' }, fromSearch(l) && l.found_via.backend ? h('span', { class: 'chip via', title: 'Found by the route search through this search service' }, l.found_via.backend) : null,
@@ -196,43 +211,77 @@ export async function render(ctx) {
     } catch (e) { toast(e.message, true); }
   }
 
+  // The right side always has the same three parts: what this is, what is asked of you
+  // (with the buttons), then the details.
+  const ask = (title, lines, ...rest) => h('div', { class: 'ask' }, h('div', { class: 'eyebrow' }, 'What you are asked'), h('h3', {}, title),
+    lines?.length ? h('ul', {}, lines.map(([b, t]) => h('li', {}, h('b', {}, b), ' ', t))) : null, rest);
+
   function drawSide() {
+    const y = side.scrollTop;
     clear(side);
-    const l = leads.find(x => x.id === selId);
+    const site = selSite();
+    const l = site ? null : leads.find(x => x.id === selId);
+    if (site) drawSite(site);
     if (l) {
       const open = OPEN.has(l.state);
+      const askFirst = l.permission.status === 'ask_first';
       const perm = h('textarea', { placeholder: 'Who said yes, when, on what terms' });
       const rightsSel = h('select', {}, h('option', { value: '' }, 'keep the current label'), RIGHTS.map(([v, t]) => h('option', { value: v }, t)));
-      side.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, `${l.kind.replace(/_/g, ' ')} · ${l.id}`), h('h2', { style: { textTransform: 'none', letterSpacing: 0, fontSize: '19px' } }, l.title)),
+      const buttons = h('div', { class: 'row wrap' },
+        h('button', { class: 'btn primary', onclick: () => act('leads.approve', { ...(perm.value.trim() ? { permission: perm.value.trim() } : {}), ...(rightsSel.value ? { rights: rightsSel.value } : {}) }) }, 'Approve', h('span', { class: 'k' }, 'a')),
+        h('button', { class: 'btn', onclick: () => act('leads.park') }, 'Park', h('span', { class: 'k' }, 'p')),
+        h('button', { class: 'btn danger', onclick: () => act('leads.reject') }, 'Reject', h('span', { class: 'k' }, 'x')));
+      const book = l.kind === 'book_to_buy' || l.kind === 'book_owned';
+      const question = l.state === 'found' ? (book ? 'Is this book worth using for this place?' : l.url ? 'Should the app read this page?' : 'Should this be used?')
+        : l.state === 'approved' ? 'Approved. Nothing more is needed.' : 'Parked. Decide when you are ready.';
+      const lines = [['Approve:', l.url ? 'the page is fetched at Capture and its facts are read.' : 'it is kept as a source for this place.'],
+        ['Park:', 'kept in the list, nothing is fetched. Decide later.'], ['Reject:', 'never fetched, and left out of the count.']];
+      side.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, l.kind.replace(/_/g, ' ')), h('h2', { style: { textTransform: 'none', letterSpacing: 0, fontSize: '19px' } }, l.title),
+          l.url ? h('div', { class: 'side-url' }, ext(l.url, short(l.url, 64))) : null),
         h('div', { class: 'pane-b' },
+          open ? ask(question, l.state === 'approved' ? [['Park or Reject', 'only if you changed your mind.']] : lines,
+            askFirst ? h('label', { class: 'field' }, 'This site asks first. Write the permission you received (person only)', perm) : null,
+            buttons,
+            h('details', { class: 'ask-more' }, h('summary', { class: 'muted' }, 'Change the rights label when approving'), h('label', { class: 'field' }, 'Rights label', rightsSel)))
+            : ask(`This lead is ${l.state}.`, null, h('p', { class: 'muted', style: { margin: 0 } }, 'Only the capture stage changes it now. Nothing is asked of you.')),
+          h('div', { class: 'eyebrow side-sub' }, 'Details'),
           h('dl', { class: 'kv' },
-            h('dt', {}, 'Address'), h('dd', {}, l.url ? ext(l.url) : '—'),
-            h('dt', {}, 'Language'), h('dd', {}, l.language || '—'),
             h('dt', {}, 'Permission'), h('dd', {}, chip(PERM_LABEL[l.permission.status], l.permission.status), ' ', l.permission.basis || ''),
             l.permission.contact ? [h('dt', {}, 'Contact'), h('dd', {}, l.permission.contact)] : null,
             h('dt', {}, 'Rights'), h('dd', {}, (l.rights || 'not labelled').replace(/_/g, ' ')),
+            h('dt', {}, 'State'), h('dd', {}, chip(l.state, 's-' + l.state), l.state_reason ? ` ${l.state_reason}` : ''),
+            h('dt', {}, 'Language'), h('dd', {}, l.language || '—'),
+            l.needs_browser ? [h('dt', {}, 'Pages'), h('dd', {}, browserChip(l.needs_browser_reason), ' ', l.needs_browser_reason || '')] : null,
+            l.route ? [h('dt', {}, 'Found for route'), h('dd', {}, routeName(l.route), l.found_via?.query ? h('div', { class: 'muted' }, `Query: “${l.found_via.query}”`) : null)] : null,
+            h('dt', {}, 'Found by'), h('dd', {}, actorName(l.found_by), l.found_in_run ? ` · ${l.found_in_run}` : '', l.found_via?.query ? ` · “${l.found_via.query}”` : ''),
+            l.isbn ? [h('dt', {}, 'ISBN'), h('dd', {}, l.isbn)] : null,
+            l.notes ? [h('dt', {}, 'Notes'), h('dd', { style: { whiteSpace: 'pre-wrap' } }, l.notes)] : null,
             h('dt', { title: 'Used to say whether the reading agents have been scored on this kind of source. Set by a person; never guessed.' }, 'Kind of source'),
             h('dd', {}, h('select', { class: 'inp', style: { padding: '1px 4px' }, onchange: e => act('leads.set_kind', { kind: e.target.value || null }) },
               h('option', { value: '' }, 'unknown'), ['database', 'blog', 'guidebook', 'forum', 'scan'].map(k => h('option', { value: k, selected: l.source_kind === k }, k)))),
-            h('dt', {}, 'State'), h('dd', {}, chip(l.state, 's-' + l.state), l.state_reason ? ` ${l.state_reason}` : ''),
-            l.needs_browser ? [h('dt', {}, 'Pages'), h('dd', {}, browserChip(l.needs_browser_reason), ' ', l.needs_browser_reason || '')] : null,
-            l.route ? [h('dt', {}, 'Found for route'), h('dd', {}, routeName(l.route), l.found_via?.query ? h('div', { class: 'muted' }, `Query: \u201c${l.found_via.query}\u201d`) : null)] : null,
-            h('dt', {}, 'Found by'), h('dd', {}, actorName(l.found_by), l.found_in_run ? ` · ${l.found_in_run}` : '', l.found_via?.query ? ` · “${l.found_via.query}”` : ''),
-            l.isbn ? [h('dt', {}, 'ISBN'), h('dd', {}, l.isbn)] : null,
-            l.notes ? [h('dt', {}, 'Notes'), h('dd', { style: { whiteSpace: 'pre-wrap' } }, l.notes)] : null),
-          open ? h('div', { class: 'form' },
-            l.permission.status === 'ask_first' ? h('label', { class: 'field' }, 'Permission received (human only; needed to approve an ask-first site)', perm) : null,
-            h('label', { class: 'field' }, 'Rights label on approval', rightsSel),
-            h('div', { class: 'row wrap' },
-              h('button', { class: 'btn primary', onclick: () => act('leads.approve', { ...(perm.value.trim() ? { permission: perm.value.trim() } : {}), ...(rightsSel.value ? { rights: rightsSel.value } : {}) }) }, 'Approve', h('span', { class: 'k' }, 'a')),
-              h('button', { class: 'btn', onclick: () => act('leads.park') }, 'Park', h('span', { class: 'k' }, 'p')),
-              h('button', { class: 'btn danger', onclick: () => act('leads.reject') }, 'Reject', h('span', { class: 'k' }, 'x'))))
-            : h('p', { class: 'note' }, `This lead is ${l.state}; only the capture stage changes it now.`)));
+            h('dt', {}, 'Id'), h('dd', { class: 'mono muted' }, l.id))));
     }
-    side.append(addForms());
+    side.append(addForms(!!site));
+    side.scrollTop = keepSide === selId ? y : 0;      // the same row drawn again stays put; a new row starts at its top
+    keepSide = selId;
+  }
+  let keepSide = null;
+
+  // a site the app cannot read: the same three parts
+  function drawSite(s) {
+    side.append(h('div', { class: 'pane-h' }, h('div', { class: 'eyebrow' }, 'site the app cannot read'), h('h2', { style: { textTransform: 'none', letterSpacing: 0, fontSize: '19px' } }, s.site)),
+      h('div', { class: 'pane-b' },
+        ask('Look at this site yourself, then add what you find.',
+          [['1.', 'Open or search the site with the buttons here.'], ['2.', 'For each useful page, add a link, a note or a file below.'], ['3.', 'There is nothing to approve here. The site stays listed so it is not forgotten.']],
+          h('div', { class: 'row wrap' }, s.look.map(k => h('a', { class: 'btn-s', href: k.url, target: '_blank', rel: 'noopener noreferrer', style: { textDecoration: 'none' } }, k.label)))),
+        h('div', { class: 'eyebrow side-sub' }, 'Details'),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'Why not read'), h('dd', {}, chip(WHY[s.why][0], s.why === 'blocked' ? 'blocked' : 'ask_first'), ' ', WHY[s.why][1]),
+          h('dt', {}, 'Recorded'), h('dd', {}, s.detail),
+          h('dt', {}, 'Known pages'), h('dd', {}, s.pages.length ? h('ul', { class: 'side-pages' }, s.pages.map(pg => h('li', {}, ext(pg.url, short(pg.title || pg.url, 60))))) : 'none'))));
   }
 
-  function addForms() {
+  function addForms(openAdd = false) {
     const kind = h('select', {}, [['website', 'Link to a website'], ['social', 'Social post'], ['database', 'Database'], ['book_owned', 'Book I own'], ['book_to_buy', 'Book to buy'], ['note', 'Note']].map(([v, t]) => h('option', { value: v }, t)));
     const title = h('input', { placeholder: 'Title' }), url = h('input', { placeholder: 'https://…' });
     const lang = h('input', { placeholder: (state.brief?.languages || []).join(', '), maxlength: 3, style: { width: '70px' } });
@@ -271,7 +320,7 @@ export async function render(ctx) {
       } catch (e) { toast(e.message, true); }
     };
     return h('div', { class: 'pane-b' },
-      h('details', { class: 'box', open: !selId },
+      h('details', { class: 'box', open: openAdd || !selId },
         h('summary', {}, 'Add a link, book or note'),
         h('div', { class: 'form', style: { marginTop: '10px' } }, h('label', { class: 'field' }, 'Kind', kind), h('label', { class: 'field' }, 'Title', title),
           h('label', { class: 'field' }, 'Address', url), h('div', { class: 'two' }, h('label', { class: 'field' }, 'Language', lang), h('label', { class: 'field' }, 'Rights', rights)),
@@ -286,8 +335,8 @@ export async function render(ctx) {
           h('div', {}, h('button', { class: 'btn primary', onclick: attach }, 'Attach file')))));
   }
 
-  drawCenter(); drawSide();
-  const move = d => { const vis = ordered(); const i = vis.findIndex(l => l.id === selId); selId = vis[Math.max(0, Math.min(vis.length - 1, i + d))]?.id; sync(false); drawCenter(); drawSide(); };
+  drawCenter(true); drawSide();
+  const move = d => { const i = lastOrder.indexOf(selId); const id = lastOrder[Math.max(0, Math.min(lastOrder.length - 1, i + d))]; if (!id) return; select(id); center.querySelector('.lead.on')?.scrollIntoView({ block: 'nearest' }); };
   setKeys([
     [['j', 'k'], 'lead', e => move(e.key === 'j' ? 1 : -1)],
     ['a', 'approve', () => { const l = leads.find(x => x.id === selId); if (l?.permission.status === 'ask_first') side.querySelector('textarea')?.focus(); else act('leads.approve'); }],

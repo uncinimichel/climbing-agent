@@ -519,11 +519,16 @@ def _recorded(host: str) -> tuple[str, dict] | None:
     return None
 
 
-def robots(scheme: str, host: str) -> dict:
-    """{"status": http status|None, "text"} for host, fetched once and cached."""
+def robots(scheme: str, host: str, fetch: bool = True) -> dict:
+    """{"status": http status|None, "text"} for host, fetched once and cached.
+    fetch=False (a screen being drawn) never goes to the network: a host not in the cache
+    comes back with "unchecked". A site that does not answer is not cached, and asking it
+    again on every draw made the site labels screen wait 15 s (Oliena, 2026-12-12)."""
     key = f"{ROBOTS_CACHE}/{ids.slug(host)}.json"
     if store.exists(key):
         return store.read_json(key)
+    if not fetch:
+        return {"host": host, "status": None, "text": None, "unchecked": True}
     status, text = ROBOTS_FETCH(f"{scheme}://{host}/robots.txt")
     doc = {"host": host, "fetched_at": lineage.now(), "status": status, "text": text}
     if status is not None:  # do not cache a network failure
@@ -531,7 +536,9 @@ def robots(scheme: str, host: str) -> dict:
     return doc
 
 
-def site_permission(url: str) -> dict:
+def site_permission(url: str, fetch: bool = True) -> dict:
+    """fetch=False: for screens. Uses only what is recorded or cached; a site whose
+    robots.txt was never read comes back with status None (not checked), never a guess."""
     p = urllib.parse.urlsplit(url)
     host = (p.hostname or "").lower()
     if not host:
@@ -541,7 +548,9 @@ def site_permission(url: str) -> dict:
         d, e = rec
         return {"status": e["status"], "basis": f"recorded ({d}): {e['basis']}", "contact": e.get("contact"),
                 "rights": e.get("rights", "copyrighted"), "social": bool(e.get("social"))}
-    got = _by_robots(url, p, host)
+    got = _by_robots(url, p, host, fetch)
+    if got["status"] is None:
+        return got
     held = _held_on_all()
     if held and got["status"] != "allowed":   # the owner holds permission on every site; logins and platforms are in the table
         return {**got, "status": "allowed", "rights": "permission_held", "basis": f"{held}; robots said: {got['basis']}"}
@@ -564,10 +573,12 @@ def _parsed_robots(text: str) -> urllib.robotparser.RobotFileParser:
     return rp
 
 
-def _by_robots(url: str, p, host: str) -> dict:
+def _by_robots(url: str, p, host: str, fetch: bool = True) -> dict:
     out = {"contact": None, "rights": "copyrighted", "social": False}
-    r = robots(p.scheme or "https", host)
+    r = robots(p.scheme or "https", host, fetch)
     st, text = r["status"], r["text"] or ""
+    if r.get("unchecked"):
+        return {**out, "status": None, "basis": f"robots.txt on {host} not read yet"}
     if st in (404, 410):
         return {**out, "status": "allowed", "basis": f"robots.txt: none on {host} (HTTP {st})"}
     if st != 200:

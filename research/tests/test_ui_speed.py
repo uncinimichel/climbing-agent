@@ -235,3 +235,30 @@ def test_the_strip_marks_the_stage_that_was_clicked(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_picking_a_lead_does_not_move_the_list_and_says_what_is_asked(env):
+    """A click on a row marks it and fills the right side; the list is not drawn again
+    (it used to be rebuilt and scrolled on every click)."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, "leads"))
+        pg = b.page
+        assert pg.locator(".pane.side .ask h3").count() == 1          # the question comes first on the right
+        rows = pg.locator(".pane.center .lead")
+        n = rows.count()
+        assert n > 3
+        pg.evaluate("() => { const c = document.querySelector('.pane.center'); c.scrollTop = c.scrollHeight; "
+                    "window.__row = [...c.querySelectorAll('.lead')].at(-1); }")
+        y = pg.evaluate("() => document.querySelector('.pane.center').scrollTop")
+        rows.nth(n - 1).click()
+        pg.wait_for_function("() => window.__row.classList.contains('on')")       # the same element: not rebuilt
+        assert pg.evaluate("() => window.__row.isConnected")
+        assert pg.evaluate("() => document.querySelector('.pane.center').scrollTop") == y
+        assert pg.locator(".pane.center .lead.on").count() == 1
+        assert pg.locator(".pane.side .ask h3").count() == 1
+        assert pg.locator(".pane.side .ask button, .pane.side .ask a.btn-s, .pane.side .ask p").count() >= 1
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()

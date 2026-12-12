@@ -200,7 +200,7 @@ function stageStates() {
     if (st.id === 'capture' && s.capture?.files) txt = `${Object.keys(s.capture.by_folder || {}).length} sources`;
     if (st.id === 'extract' && s.extract?.files) txt = `${s.extract.files} files`;
     if (st.id === 'match' && s.match?.files) txt = `${s.match.by_folder?.groups ?? s.match.files} groups`;
-    if (st.id === 'normalise' && s.draft) txt = `${s.draft.drafts ?? s.draft.files} drafts`;
+    if (st.id === 'normalise' && s.draft) txt = (s.draft.drafts ?? s.draft.files) != null ? `${s.draft.drafts ?? s.draft.files} drafts` : 'waiting';
     if (st.id === 'publish') {
       const pub = state.overview?.published || 0;
       cls = pub ? 'done' : 'waiting';
