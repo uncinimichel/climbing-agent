@@ -14,8 +14,9 @@ Preconditions (otherwise nothing is written and the problems are listed):
 - no curated text repeats a run of VERBATIM_WORDS words from a copyrighted (or unknown
   rights) source: those fields are flagged for the human to rewrite (decide choice=type).
   Names, grades and first ascents are facts, never checked (Michel 2026-12-12). Descent,
-  abseil, rope and retreat facts may keep the page's exact words: such a value is
-  published as a quotation with its source named (`quoted_from`, Michel 2026-12-12);
+  abseil, rope and retreat facts, and (second round, same day) protection, gear, approach
+  and parking facts, may keep the page's exact words when picked from that page: such a
+  value is published as a quotation with its source named (`quoted_from`, Michel 2026-12-12);
 - a published route with the same name in the research (or the crag) has an answer from a
   person, and a draft with no known crag has been placed (research/stages/placing.py).
 - the safety check (stage Verify) has been run on the draft as it is now, and every red
@@ -114,8 +115,10 @@ def _grams(text: str, n: int) -> set:
 # facts, never prose: not checked for copied text and not part of the prose a value is compared with
 NOT_PROSE = ("name", "crag", "sector", "alternate_names", "grade", "proposed_grade", "first_ascent")
 NOT_PROSE_PITCH = ("grade",)
-# descent, abseil, rope and retreat facts: may be published in the page's words, as a credited quote
-QUOTE_HEADS = ("descent", "abseil", "rope", "retreat")
+# safety facts that may be published in the page's words, as a credited quote (Michel 2026-12-12):
+# descent, abseil, rope and retreat, then protection, gear, approach and parking.
+# Description, history, conditions, flags, access and restriction text are still refused when copied.
+QUOTE_HEADS = ("descent", "abseil", "rope", "retreat", "protection", "gear", "approach", "parking")
 
 
 def is_fact_not_prose(field: str, pitch: int | None = None) -> bool:
@@ -124,7 +127,9 @@ def is_fact_not_prose(field: str, pitch: int | None = None) -> bool:
 
 def may_quote(field: str, pitch: int | None = None) -> bool:
     """Descent fields, descent methods and stations, abseils, abseil count, rope length,
-    ropes, retreat and abseils on the route."""
+    ropes, retreat and abseils on the route. Every protection fact (own gear too), gear,
+    every approach field (text, time, steps, ways, difficulty) and every parking field.
+    Never a pitch field."""
     return pitch is None and re.split(r"[.\[]", field, maxsplit=1)[0].startswith(QUOTE_HEADS)
 
 

@@ -620,11 +620,23 @@ def test_mcp_tools_are_exactly_the_agent_actions():
 LONG = "Spigolo Giallo della Cima Piccola per la via dei Comici"     # ten words
 DESC_A = "Una via classica che sale lo spigolo giallo per fessure e diedri fino alla cima."
 SITE_C = "https://alpi.example/vie/spigolo-giallo-bis"                 # same site as A: never matched with it
+# made-up sentences of A's copyrighted page, eight words or more each (Michel 2026-12-12, second round)
+STEP_A = "Dal rifugio seguire il sentiero segnato fino alla base dello spigolo."
+PARK_A = "Parcheggiare nel grande piazzale sterrato subito dopo il terzo tornante."
+GEAR_A = "Dodici rinvii e due cordini lunghi bastano per tutti i tiri."
+BELAY_A = "Tutte le soste sono attrezzate con due spit e una catena."
+HAZARD_A = "Blocchi instabili cadono dalle cenge alte dopo ogni forte temporale autunnale."
+ACCESS_A = "Il proprietario chiede di tenere i cani al guinzaglio attraverso la fattoria."
+PITCH_A = "Salire la fessura strapiombante oltre tre vecchi chiodi fino a una sosta appesa."
 PAGES_Q = {
     SITE_A: f"""<html><head><title>{LONG}</title></head><body><main>
 <h1>{LONG}</h1>
 <p>Cima Piccola. Difficoltà VI-, sviluppo 330 m, 12 tiri.</p>
 <p>{DESC_A}</p>
+<p>{STEP_A} {PARK_A}</p>
+<p>{GEAR_A} {BELAY_A}</p>
+<p>{HAZARD_A} {ACCESS_A}</p>
+<p>{PITCH_A}</p>
 <p>Discesa: in doppia lungo la via normale, 8 doppie.</p>
 <p>Soste di calata attrezzate con anelli.</p>
 </main></body></html>""".encode(),
@@ -649,6 +661,14 @@ def extraction_q(prompt, model, tools):
                "pictures": [], "map_features": []}
     r = _route(LONG, "VI-", "Difficoltà VI-", 330, "sviluppo 330 m", "12 tiri", descent)
     r["description"] = DESC_A
+    r["approach"] = {"text": None, "time": None, "steps": [STEP_A], "pictures": [], "map_features": []}
+    r["parking"] = {"text": PARK_A, "time": None, "steps": [], "pictures": [], "map_features": []}
+    r["gear"] = GEAR_A
+    r["protection"] = {"style": [], "fixed_gear": [], "belays": [{"value": BELAY_A, "quote": BELAY_A}], "own_gear": []}
+    r["conditions"] = {"aspect": [], "sun": [], "wind": [], "tide": [], "seepage": [], "season": [],
+                       "hazards": [{"value": HAZARD_A, "quote": HAZARD_A}]}
+    r["access_text"] = ACCESS_A
+    r["pitches"] = [{"number": 1, "length": None, "grade": None, "description": PITCH_A, "pictures": []}]
     return json.dumps({"language": "it", "routes": [r], "names_only": []})
 
 
@@ -710,25 +730,43 @@ def test_publish_questions_through_dispatch(offline, monkeypatch):
     c = dict(research_id=rid, crag=kc.rsplit("/", 2)[1], route=kc.rsplit("/", 1)[1][:-5])
     assert a["crag"] == "cima-piccola" and c["crag"] == "unknown-crag"
 
-    # A: the long name is never refused; the copied description is; the descent is quoted with credit
+    # A: the long name is never refused; the copied description, conditions, access and pitch
+    # text are; the descent, approach, parking, gear and protection are quoted with credit
     _decide_from(d, a, rec_a)
     d("review.decide", HUMAN, **a, op="field", field="name", choice="pick",
       candidate=next(x["index"] for x in d("review.get", HUMAN, **a)["disputed"] + d("review.get", HUMAN, **a)["agreed"]
                      if x["field"] == "name" for x in x["candidates"] if x["record"] == rec_a))
     clear_safety(**a)
     probs = d("publish.route", HUMAN, **a, check=True)["problems"]
-    copied = [p["target"] for p in probs if "verbatim" in p["problem"]]
-    assert copied == ["description"], probs            # not the name, not the descent
-    d("review.decide", HUMAN, **a, op="field", field="description", choice="type", value="A classic line up the yellow edge.")
+    copied = {p["target"] for p in probs if "verbatim" in p["problem"]}
+    assert copied == {"description", "conditions.hazards.1", "access_text", "p1:description"}, probs   # not the name, not the safety facts
+    # a person who types the approach in the page's words is still refused
+    d("review.decide", HUMAN, **a, op="field", field="approach.step.1", choice="type", value=STEP_A)
+    assert "approach.step.1" in {p["target"] for p in d("publish.route", HUMAN, **a, check=True)["problems"]}
+    d("review.decide", HUMAN, **a, op="field", field="approach.step.1", choice="pick", candidate=0)
+    for f, pitch, words in (("description", None, "A classic line up the yellow edge."),
+                            ("conditions.hazards.1", None, "Loose blocks after storms."),
+                            ("access_text", None, "Dogs on a lead on the farm."),
+                            ("description", 1, "Up the steep crack to a hanging stance.")):
+        d("review.decide", HUMAN, **a, op="field", field=f, choice="type", value=words, **({"pitch": pitch} if pitch else {}))
     assert [p["target"] for p in d("publish.route", HUMAN, **a, check=True)["problems"]] == ["gate"]
     rec = store.read_json(d("publish.route", HUMAN, **a, accept_ungated=True)["key"])
     assert rec["fields"]["name"]["values"][0]["value"] == LONG
     text = rec["fields"]["descent.text"]["values"][0]
     assert text["quoted_from"] == {"site": "alpi.example", "url": SITE_A}
     assert text["attribution"]["kind"] == "source" and text["attribution"]["record"] == rec_a and text["attribution"]["evidence"]
+    for f in ("approach.step.1", "parking.text", "gear", "protection.belays.1"):
+        v = rec["fields"][f]["values"][0]
+        assert v["quoted_from"] == {"site": "alpi.example", "url": SITE_A}, f
+        assert v["attribution"]["kind"] == "source" and v["attribution"]["record"] == rec_a
     assert all("quoted_from" not in v for f, cf in rec["fields"].items() if not publish.may_quote(f) for v in cf["values"])
-    shown = next(x for x in multipitch.convert(rec)["climbData"]["descent"] if x["field"] == "descent.text")["values"][0]
+    climb = multipitch.convert(rec)
+    shown = next(x for x in climb["climbData"]["descent"] if x["field"] == "descent.text")["values"][0]
     assert shown["quote"] == {"site": "alpi.example"} and shown["text"] == text["value"]
+    on_page = {x["field"]: x["values"][0] for x in climb["climbData"]["approach"] + climb["more"]}
+    for f in ("approach.step.1", "parking.text", "gear", "protection.belays.1"):
+        assert on_page[f]["quote"] == {"site": "alpi.example"}, f
+    assert on_page["conditions.hazards.1"]["quote"] is None and on_page["access_text"]["quote"] is None
 
     # C: no crag and the same name as A: two questions, both block, both person only
     d("review.decide", HUMAN, **c, op="descent_not_stated", note="the page says nothing about it")

@@ -15,11 +15,14 @@ function srcMark(v) {
   return h('span', { class: 'src' + (s.kind === 'curator' ? ' cur' : ''), title }, label);
 }
 
+// the credit of a value quoted word for word from a page (descent, protection, gear, approach, parking)
+const quotedMark = v => h('span', { class: 'src quoted', title: `Quoted word for word from ${v.quote.site}. The words are theirs.` }, `quoted from ${v.quote.site}`);
+const markOf = v => (v.quote ? quotedMark(v) : srcMark(v));
+
 function one(v, { unit = true, marks = true } = {}) {
   const txt = v.text == null || v.text === '' ? null : v.text;
   // the page's own words, published as a quotation with the site named
-  if (v.quote && txt != null) return [h('q', { class: 'mp-quote' }, txt), ' ',
-    h('span', { class: 'src quoted', title: `Quoted word for word from ${v.quote.site}. The words are theirs.` }, `quoted from ${v.quote.site}`)];
+  if (v.quote && txt != null) return [h('q', { class: 'mp-quote' }, txt), ' ', quotedMark(v)];
   return [v.approximate ? h('span', { class: 'about' }, 'about ') : null,
     txt == null ? ns() : txt + (unit && v.unit && txt != null ? v.unit : ''),
     marks ? srcMark(v) : null];
@@ -72,7 +75,7 @@ const siteLines = (label, x) => x.values.map(v => `${label}: ${v.text ?? ''}${v.
 // one website field as a line: its value, each value's words with the source mark, any note
 function siteLine(k, x) {
   if (!x) return [h('span', { class: 'lbl' }, SITE_LABELS[k] || k, ': '), ns()];
-  const v = x.values.map((y, i) => [i ? ' · ' : null, y.text != null ? `“${y.text}”` : null, y.stated ? ` (${y.stated})` : null, srcMark(y)]);
+  const v = x.values.map((y, i) => [i ? ' · ' : null, y.text != null ? `“${y.text}”` : null, y.stated ? ` (${y.stated})` : null, markOf(y)]);
   const shown = x.value === true ? 'yes' : x.value === false ? 'no' : k === 'approachDifficulty' && x.value ? `${x.value} (${x.values.find(y => y.level)?.level || ''})` : x.value;
   return [h('span', { class: 'lbl' }, SITE_LABELS[k] || k, ': '), shown != null ? h('strong', {}, String(shown)) : ns(), ' ', h('small', {}, v),
     x.note ? h('span', { class: 'ns' }, ` ${x.note}`) : null];
@@ -81,7 +84,7 @@ function siteLine(k, x) {
 function approachLevel(x) {
   if (!x) return ns('difficulty not stated');
   const level = x.values.find(y => y.level)?.level || (typeof x.value === 'number' ? ['', 'easy', 'moderate', 'involved'][x.value] : null);
-  return x.value ? [level, srcMark(x.values[0])] : [ns('difficulty in words only'), srcMark(x.values[0])];
+  return x.value ? [level, markOf(x.values[0])] : [ns('difficulty in words only'), markOf(x.values[0])];
 }
 
 const yesFlags = climb => Object.keys(FLAG_RINGS).filter(k => climb.climbData?.[k]?.value === true || climb.card?.[k]?.value === true);
@@ -189,8 +192,10 @@ export function mpCard(climb, { onMore, picture } = {}) {
 
 // -- the full page ----------------------------------------------------------------------------
 function ring(label, f, { unit = true } = {}) {
-  const t = f ? f.values.map(v => `${v.approximate ? 'about ' : ''}${v.text ?? ''}${unit && v.unit ? v.unit : ''}`).join(' or ') : null;
-  const title = f ? f.values.map(v => `${label}: ${v.approximate ? 'about ' : ''}${v.text ?? ''}${unit && v.unit ? v.unit : ''} (from ${v.source?.label || 'a source'})`).join('\n') : `${label}: not stated`;
+  // a quoted value keeps its quote marks, and its title names the site it is quoted from
+  const words = v => v.quote ? `“${v.text ?? ''}”` : `${v.approximate ? 'about ' : ''}${v.text ?? ''}${unit && v.unit ? v.unit : ''}`;
+  const t = f ? f.values.map(words).join(' or ') : null;
+  const title = f ? f.values.map(v => `${label}: ${words(v)} (${v.quote ? `quoted from ${v.quote.site}` : `from ${v.source?.label || 'a source'}`})`).join('\n') : `${label}: not stated`;
   return h('div', { class: 'info-ring', title },
     h('span', { class: 'grade what' }, label), h('span', { class: 'info-divider' }),
     h('span', { class: 'grade amount' + (t && t.length > 9 ? ' long' : '') }, t || ns()));

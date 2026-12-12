@@ -1,6 +1,9 @@
 """The multi-pitch.com export view of a curated record: nothing inferred, converted or guessed."""
 import copy
 import json
+from pathlib import Path
+
+import pytest
 
 from research.export import multipitch as mp
 
@@ -217,3 +220,84 @@ def test_curator_entry_is_named_as_such():
     got = mp.convert(record(fields={"name": cf(val("X")), "descent.text": cf(v, decision="typed")}))
     s = got["climbData"]["descent"][0]["values"][0]["source"]
     assert s == {"kind": "curator", "label": "entered by tester", "record": None, "quote": None}
+
+
+# -- quoted safety facts (Michel 2026-12-12, "Protection and approach") ---------------------------
+
+QUOTED = {"site": "guides.example", "url": "https://guides.example/via-prova"}
+QUOTED_FIELDS = {
+    "approach.step.1": "Follow the marked path past the old hut to the gully",
+    "approach.time": "about forty five minutes from the hut on foot",
+    "parking.text": "Park in the gravel area after the third hairpin bend",
+    "gear": "Twelve quickdraws and two long slings for every pitch",
+    "protection.own_gear.1": "Bring cams up to size four for the wide crack",
+    "approach.difficulty.1": "easy",
+}
+
+
+def quoted_record():
+    fields = {"name": cf(val("Via Prova"))}
+    for f, text in QUOTED_FIELDS.items():
+        fields[f] = cf({**val(text), "quoted_from": QUOTED}, decision="picked")
+    fields["access_text"] = cf(val("Dogs on a lead through the farm"))     # not quoted: a plain value
+    return record(fields=fields)
+
+
+def test_quoted_protection_gear_approach_and_parking_carry_their_quote():
+    got = mp.convert(quoted_record(), pages={NAT: {"url": QUOTED["url"], "language": "en"}})
+    shown = {x["field"]: x["values"][0] for x in got["climbData"]["approach"] + got["more"]}
+    for f, text in QUOTED_FIELDS.items():
+        assert shown[f]["quote"] == {"site": "guides.example"} and shown[f]["text"] == text, f
+    assert shown["access_text"]["quote"] is None
+    assert got["card"]["approachTime"]["values"][0]["quote"] == {"site": "guides.example"}
+    # the website's approach difficulty, read from a quoted value, keeps the quote
+    diff = got["climbData"]["approachDifficulty"]
+    assert diff["value"] == 1 and diff["values"][0]["quote"] == {"site": "guides.example"}
+
+
+def test_the_page_shows_the_quotes_with_their_site():
+    """The climb page and card in Chromium (research/web/js/mpcard.js), from the converter's output."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("Playwright is not installed")
+    web = Path(__file__).resolve().parents[1] / "web"
+    climb = mp.convert(quoted_record())
+
+    def serve(route):
+        path = route.request.url.split("//", 1)[1].split("/", 1)[1].split("?")[0]
+        f = web / path
+        if path.endswith(".js") and f.is_file():
+            return route.fulfill(status=200, body=f.read_text(encoding="utf-8"), content_type="text/javascript")
+        return route.fulfill(status=200, body="<!doctype html><html><body></body></html>", content_type="text/html")
+    try:
+        p = sync_playwright().start()
+        browser = p.chromium.launch()
+    except Exception as e:
+        pytest.skip(f"Playwright's Chromium cannot start ({type(e).__name__})")
+    try:
+        page = browser.new_page()
+        page.route("**/*", serve)
+        page.goto("http://app.test/blank.html")
+        got = page.evaluate("""async climb => {
+          const m = await import('/js/mpcard.js');
+          const pg = m.mpPage(climb), card = m.mpCard(climb);
+          document.body.append(pg, card);
+          const lines = [...pg.querySelectorAll('li')].map(li => li.textContent);
+          return {lines, quoted: [...pg.querySelectorAll('.src.quoted')].map(x => x.textContent),
+                  q: [...pg.querySelectorAll('q.mp-quote')].map(x => x.textContent),
+                  card: card.textContent,
+                  ring: [...pg.querySelectorAll('.info-ring')].map(x => x.title).join('\\n')};
+        }""", climb)
+    finally:
+        browser.close()
+        p.stop()
+    for f, text in QUOTED_FIELDS.items():
+        assert text in got["q"], f
+        line = next(x for x in got["lines"] if text in x and "Approach difficulty:" not in x)
+        assert "quoted from guides.example" in line, f
+    assert not any("Dogs on a lead" in x for x in got["q"])
+    assert "quoted from guides.example" in got["card"]                      # the card's approach time
+    assert "quoted from guides.example" in got["ring"]                      # the approach ring's title
+    site_line = next(x for x in got["lines"] if x.startswith("Approach difficulty:"))
+    assert "quoted from guides.example" in site_line

@@ -6,7 +6,7 @@ from research.core.schemas import validate
 from research.stages import publish
 from research.tests.conftest import AGENT, HUMAN, clear_safety
 from research.tests.test_review import (CAP_A, CAP_B, CRAG, DESCENT_QUOTE, NAT_A, NAT_B, P, PIC_CLOSED, PIC_OPEN, PROSE, RID,
-                                        ROUTE, ROUTE_ARGS, decide, make_fixture)
+                                        ROUTE, ROUTE_ARGS, cand, decide, dfield, fld, make_fixture)
 
 KEY = f"record/italy/veneto/{CRAG}/{ROUTE}.json"
 
@@ -119,6 +119,65 @@ def test_a_typed_descent_that_copies_the_page_is_still_refused():
     decide_everything()
     decide(op="field", field="descent", choice="type", cite=0, value={"text": DESCENT_QUOTE})
     assert [p["target"] for p in pub(check=True)["problems"]] == ["descent"]
+
+
+# Michel 2026-12-12, second round, "Protection and approach": made-up sentences of the copyrighted page
+SAFETY_WORDS = {
+    "protection.own_gear.1": "Bring a full rack of cams up to size four for the wide crack",
+    "gear": "Twelve quickdraws and two long slings are enough for every pitch here",
+    "approach.step.1": "Follow the marked path past the old hut to the foot of the gully",
+    "parking.text": "Park in the large gravel area just after the third hairpin bend",
+}
+PROSE_WORDS = {
+    "conditions.hazards.1": "Loose blocks fall from the upper ledges after every heavy autumn storm",
+    "access_text": "The landowner asks climbers to keep dogs on a lead through the farm",
+}
+PITCH_WORDS = "Climb the leaning crack past three old pegs to a hanging belay"
+
+
+def add_copied_fields(fields, pitch=False):
+    """Copyrighted page (NAT_A) values, word for word, put into the draft."""
+    draft = store.read_json(f"{P}/draft/{CRAG}/{ROUTE}.json")
+    for f, text in fields.items():
+        draft["fields"][f] = dfield([cand(NAT_A, text, fld(text, text, CAP_A))])
+    if pitch:
+        draft["pitches"][0]["fields"]["description"] = dfield([cand(NAT_A, PITCH_WORDS, fld(PITCH_WORDS, PITCH_WORDS, CAP_A))])
+    store.write_json(f"{P}/draft/{CRAG}/{ROUTE}.json", draft)
+
+
+def test_protection_gear_approach_and_parking_in_the_pages_words_are_credited_quotes():
+    add_copied_fields(SAFETY_WORDS)
+    decide_everything()
+    for f in SAFETY_WORDS:
+        decide(op="field", field=f, choice="pick", candidate=0)
+    assert pub(check=True)["ready"]
+    pub()
+    rec = store.read_json(KEY)
+    for f, text in SAFETY_WORDS.items():
+        v = rec["fields"][f]["values"][0]
+        assert v["value"] == text and v["attribution"]["record"] == NAT_A
+        assert v["quoted_from"] == {"site": "ukc.example", "url": "https://ukc.example/comici"}, f
+    validate("curated-record", rec)
+
+
+def test_copied_description_conditions_access_and_pitch_text_are_still_refused():
+    add_copied_fields(PROSE_WORDS, pitch=True)
+    decide_everything()
+    decide(op="field", field="description", choice="pick", candidate=0)
+    for f in PROSE_WORDS:
+        decide(op="field", field=f, choice="pick", candidate=0)
+    decide(op="field", field="description", pitch=1, choice="pick", candidate=0)
+    problems = pub(check=True)["problems"]
+    assert {p["target"] for p in problems} == {"description", *PROSE_WORDS, "p1:description"}
+    assert all("verbatim" in p["problem"] and p["records"] == [NAT_A] for p in problems)
+
+
+def test_a_typed_approach_that_copies_the_page_is_still_refused():
+    add_copied_fields({"approach.step.1": SAFETY_WORDS["approach.step.1"]})
+    decide_everything()
+    decide(op="field", field="approach.step.1", choice="type", value="Note: " + SAFETY_WORDS["approach.step.1"])
+    problems = pub(check=True)["problems"]
+    assert [p["target"] for p in problems] == ["approach.step.1"] and "verbatim" in problems[0]["problem"]
 
 
 def test_descent_rewrite_keeps_source_evidence():

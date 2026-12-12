@@ -244,6 +244,16 @@ CHANGES = [
      "then": "A review decision is marked out of date when the value behind it changes, gone when its field or source is gone, and new information when a source adds a value. You look again and confirm it or change it. A published route is marked out of date when its draft, match or decisions change, and left behind when its draft moved or is gone. A route published before this check reads not known. The marks show in review, on the publish screen, on the Published list and map, on the route card and page, and in the inbox. Nothing changes by itself and nothing is blocked: you look again and publish.",
      "touches": ["the review decisions (what each was decided on)", "the route record (built_from)", "the review, publish and Published screens and the multi-pitch.com view", "the inbox"],
      "safety": True},
+    # -- second round of answers, 2026-12-12 ---------------------------------------------------
+    {"id": "protection-approach-quote-with-credit",
+     "answered_in_chat": "Michel, 2026-12-12, asked in the Claude Code session: \"Protection and approach\". Not recorded on this screen: a human key is set and only he can record it.",
+     "title": "Protection, gear, approach and parking from a copyrighted page, published in the page's own words",
+     "asked": "Found on 2026-12-12 on a test copy after the descent quote rule: 18 of 30 refused routes were still refused, for copied approach, protection, parking, description, conditions or access text.",
+     "page": "A guidebook site's approach step, parking line or protection sentence of eight words or more, picked as it stands in Review.",
+     "today": "Only descent, abseil, rope and retreat facts may keep the page's words. A copied approach, parking, gear or protection value is refused (\"verbatim copy of copyrighted prose: rewrite it\"), and a person must type it again in other words.",
+     "then": "Protection (every list, own gear too), gear, approach (text, time, steps, ways, difficulty) and parking join the descent on the credited quote list. They are safety facts, and exact words are safest. The same rule as the descent: the value was picked from a source, its own page holds the words, it gains quoted_from, and the published pages show it as a quote with the site's name. Descriptions, history, conditions text, flags, access text, restriction text and pitch descriptions are still refused when copied, and are written in other words. A value a person typed that copies a page is still refused.",
+     "touches": ["the publish check (the quote list)", "the published page and the multi-pitch.com view (the quote shown on these fields)"],
+     "safety": True},
 ]
 
 

@@ -13,8 +13,9 @@ An export view only: the stored record is never changed. Safety rules, not style
   said in plain words; the recorded rights are never changed here;
 - a picture is a topo only when its picture agent label, caption or alt text says so;
 - every value carries where it came from (site name and quote), never a link;
-- a descent value in a copyrighted page's own words is a quotation: it carries `quote`
-  with the site it is quoted from, and the page shows it as a quote;
+- a descent, protection, gear, approach or parking value in a copyrighted page's own words
+  is a quotation: it carries `quote` with the site it is quoted from, and the page shows it
+  as a quote (also in the approach difficulty the website field reads from it);
 - the website's own fields (Michel 2026-12-12, "Everything, you fill the rest"): a yes or no
   flag only from a page's words or a person's entry, never "no" from silence; the compass
   face and the approach difficulty only through the explicit tables of printed words below
@@ -197,7 +198,7 @@ def fact(field: str, cf: dict | None) -> dict | None:
                 "approximate": bool(v.get("approximate")), "source": _source(v.get("attribution")),
                 "numbers": [{**n, "approximate": bool(n.get("approximate"))} for n in v.get("numbers") or []],
                 # the page's own words, published as a quotation with its source named (never a link)
-                "quote": {"site": v["quoted_from"].get("site")} if v.get("quoted_from") else None}
+                "quote": _quote(v)}
         if v.get("flag"):         # a yes or no a page states, with the catalogue word in its quote
             item["flag"] = v["flag"]
         if field.endswith("grade") and isinstance(raw, dict):
@@ -311,9 +312,14 @@ def _curator(fields: dict, name: str) -> list[dict]:
     return [v for v in (fields.get(f"site.{name}") or {}).get("values") or [] if v.get("value") not in (None, "")]
 
 
+def _quote(v: dict) -> dict | None:
+    """The site a value is quoted from, when publish marked it a quotation."""
+    return {"site": v["quoted_from"].get("site")} if v.get("quoted_from") else None
+
+
 def _site_value(field: str, value, text: str, v: dict, **more) -> dict:
     return {"value": value, "text": text, "as_written": v.get("original"), "approximate": False,
-            "source": _source(v.get("attribution")), "numbers": [], "quote": None, **more}
+            "source": _source(v.get("attribution")), "numbers": [], "quote": _quote(v), **more}
 
 
 def _by_hand(field: str, vals: list[dict], read) -> dict | None:

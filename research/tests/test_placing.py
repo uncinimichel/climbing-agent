@@ -70,11 +70,17 @@ def test_a_long_name_from_a_copyrighted_page_is_not_refused():
     assert publish.is_fact_not_prose("grade", 3) and not publish.is_fact_not_prose("description", 3)
 
 
-def test_quote_marks_only_the_descent_family():
+def test_quote_marks_only_the_safety_facts():
     assert all(publish.may_quote(f) for f in ("descent.text", "descent.methods.2", "descent.stations.1", "descent.abseil.3.length",
                                              "descent.abseil_count", "descent.rope_length", "ropes.1", "retreat.2", "abseils_on_route.1"))
-    assert not any(publish.may_quote(f) for f in ("description", "approach.text", "access_text", "history", "protection.style.1"))
-    assert not publish.may_quote("descent.text", 2)
+    # second round, 2026-12-12: protection, gear, approach and parking join the list
+    assert all(publish.may_quote(f) for f in ("protection.style.1", "protection.own_gear.2", "protection.belays.1",
+                                             "protection.fixed_gear.3", "protection.style[0]", "gear", "approach.text",
+                                             "approach.time", "approach.step.2", "approach.ways.1", "approach.difficulty.1",
+                                             "parking.text", "parking.time", "parking.step.1", "parking.ways.2"))
+    assert not any(publish.may_quote(f) for f in ("description", "access_text", "restriction_text", "history",
+                                                 "conditions.hazards.1", "conditions.aspect.1", "flags.1", "name"))
+    assert not publish.may_quote("descent.text", 2) and not publish.may_quote("description", 1)
 
 
 def test_the_published_page_shows_a_quote_with_its_site():
