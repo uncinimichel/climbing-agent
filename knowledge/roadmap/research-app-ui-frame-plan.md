@@ -190,3 +190,35 @@ done by separate agents once step 1 is in, provided none touches `app.js`, `shel
 - Keys change from `a` `p` `x` to `a` `s` `x`.
 - "Ungated" becomes one banner per screen; acceptance at publish is unchanged.
 - File paths and run ids move into a details drawer.
+
+## What was built (2026-12-12)
+
+Every step went to main after a review by the implementing session and a green full suite.
+
+In the frame: other names, site labels, route search, crags, leads, pictures (each picture
+once under its page, from `web.page_pictures`), the route list, capture and extract (three
+steps at `roster`, `roster?stage=capture`, `roster?stage=extract`), match, the list of
+drafts, audit findings, one draft, the safety check, the publish checklist, and the agents
+queues (with the agents' own navigation on the left and no panel beside). The research home
+has one Continue to the first decision in pipeline order.
+
+Rules that came out of the reviews and now hold everywhere:
+
+- A key held down never acts twice. `app.js` ignores a repeating key unless it moves (the
+  arrows, j, k); the frame guards its action keys as well.
+- Keys: `a` the main answer, `s` the second, `x` no; arrows or k / j move. The help lists the
+  keys these replaced.
+- Next step lands on the next step where something waits; the left rail also lists the
+  stage's steps that carry no count.
+- On one draft, the action bar only opens other screens and carries no key; every decision
+  stays in its card; the count is of disagreements settled, with the descent said in words
+  beside it; no key can mark a descent fact (tested).
+- A picture goes to the descent only through its own confirmation.
+- The agents queues that hold held-back test items are looked at on made-up data only.
+
+Left out, on purpose:
+
+- The published map keeps its own layout.
+- No row of section links on the draft screen: on every other screen that row filters.
+- The agents overview and the single agent page are not in the frame.
+- The map's own tools (finish a line, save a moved line) stay on the map.
