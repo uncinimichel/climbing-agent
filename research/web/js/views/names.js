@@ -48,7 +48,7 @@ export async function render(ctx) {
 
   async function decide(p, decision) {
     if (busy || !p) return;
-    busy = true; drawPicked();
+    busy = true; f.setBusy(true);
     const before = visible(), i = before.findIndex(x => x.id === p.id);
     const full = ordered(doc.proposals), at = full.findIndex(x => x.id === p.id);
     try {
@@ -77,7 +77,7 @@ export async function render(ctx) {
         h('p', { class: 'muted' }, 'The proposals below are replaced by the new ones. Decisions you already made are kept for names that come back.')),
       'Search the place');
     if (!ok) return;
-    searching = true; draw();
+    searching = true; f.setWarning('Searching the place… This takes a minute or two.'); draw();
     try {
       const r = await call('names.propose', { research_id: rid });
       toast(`Found ${plural(r.other_names, 'other name')} and ${plural(r.new_routes, 'missing route')} from ${plural(r.pages, 'page')}.`);
@@ -86,7 +86,7 @@ export async function render(ctx) {
       await refresh();
       if (!visible().some(x => x.id === selId)) { selId = visible()[0]?.id || null; syncSel(); }
     } catch (e) { toast(e.message, true); }
-    searching = false; draw();
+    searching = false; f.setWarning(); draw();
   }
 
   function row(p) {
@@ -106,8 +106,6 @@ export async function render(ctx) {
   function beside(p) {
     if (!p) return h('div', { class: 'fr-b' }, h('p', { class: 'muted' }, 'Pick a name to see the pages that write it.'));
     const d = p.decision, close = p.close_to || [];
-    noteInput = h('input', { class: 'inp n-note', type: 'text', placeholder: 'A note with the decision (optional)', maxlength: 300, value: noteText, 'aria-label': 'Note with the decision',
-      oninput: e => { noteText = e.target.value; } });
     return h('div', { class: 'fr-b' },
       h('p', { class: 'fr-what' }, h('b', {}, p.name), p.kind === 'other_name' ? ' is another name of ' : ' is a route not in the list, on ', h('b', {}, p.kind === 'other_name' ? p.route : p.crag), '.'),
       warns(p) ? h('div', { class: 'fr-alert', role: 'alert' },
@@ -122,8 +120,7 @@ export async function render(ctx) {
       p.written_as && p.written_as.length > 1 ? h('p', { class: 'muted' }, 'Also written: ' + p.written_as.slice(1).join(' · ')) : null,
       h('h2', {}, plural((p.evidence || []).length, 'page') + ' that write' + ((p.evidence || []).length === 1 ? 's' : '') + ' it'),
       h('ul', { class: 'n-ev' }, (p.evidence || []).map(e => h('li', {}, ext(e.url, short(e.title || e.url, 90)), h('div', { class: 'muted' }, short(e.match || e.snippet || '', 220)),
-        e.match === '' ? h('div', { class: 'n-nomatch' }, 'The name is not in the line shown: open the page.') : null))),
-      noteInput);
+        e.match === '' ? h('div', { class: 'n-nomatch' }, 'The name is not in the line shown: open the page.') : null))));
   }
 
   function drawPicked() {
@@ -131,23 +128,28 @@ export async function render(ctx) {
     f.work.querySelectorAll('.fr-row.sel').forEach(el => el.classList.remove('sel'));
     const el = selId ? f.work.querySelector(`.fr-row[data-id="${CSS.escape(selId)}"]`) : null;
     if (el) { el.classList.add('sel'); el.scrollIntoView({ block: 'nearest' }); }
-    f.setBeside(beside(p));
+    f.setBeside(beside(p), selId);
     const before = stepLink(rid, 'names_to_decide', -1), after = stepLink(rid, 'names_to_decide', 1);
     f.setNav({
       pos: vis.length ? `${Math.max(i, 0) + 1} / ${vis.length}` : '',
-      prev: i > 0 ? () => select(vis[i - 1].id) : before ? () => go(before) : null,
-      next: i >= 0 && i < vis.length - 1 ? () => select(vis[i + 1].id) : after ? () => go(after) : null,
+      prev: i > 0 ? () => select(vis[i - 1].id) : null,
+      next: i >= 0 && i < vis.length - 1 ? () => select(vis[i + 1].id) : null,
+      prevStep: before && { name: before.name, go: () => go(before.hash) },
+      nextStep: after && { name: after.name, go: () => go(after.hash) },
     });
+    // the note goes with the decision, so it sits with the buttons
+    noteInput = p ? h('input', { class: 'inp n-note', type: 'text', placeholder: 'A note with the decision (optional)', maxlength: 300, value: noteText, 'aria-label': 'Note with the decision',
+      oninput: e => { noteText = e.target.value; } }) : null;
     f.setActions(p ? [
       { label: warns(p) ? 'Accept anyway: it is not that route' : p.kind === 'other_name' ? 'Accept: search under this name too' : 'Accept: it is a route here',
         key: 'a', hint: 'accept', tone: warns(p) ? '' : 'primary', disabled: busy ? 'Saving…' : null, fn: () => decide(cur(), 'accept') },
       { label: 'Reject', key: 'x', hint: 'reject', tone: 'danger', disabled: busy ? 'Saving…' : null, fn: () => decide(cur(), 'reject') },
-    ] : []);
+    ] : [], noteInput);
   }
 
   function draw() {
     const top = f.work.scrollTop;
-    clear(f.work); noteInput = null;
+    clear(f.work);
     const all = doc.proposals, vis = visible();
     if (!vis.some(p => p.id === selId)) selId = vis[0]?.id || null;
     const n = { waiting: 0, accepted: 0, rejected: 0 };

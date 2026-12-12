@@ -20,7 +20,10 @@ MOUNT = """async () => {
   main.replaceChildren();
   const f = frame(main, { kind: null, eyebrow: 'Test', title: 'A step', ask: 'One question?' });
   window.__t = { moved: 0, yes: 0, no: 0 };
-  f.setNav({ pos: '1 / 3', prev: () => { window.__t.moved--; }, next: () => { window.__t.moved++; } });
+  window.__t.crossed = 0;
+  window.__nav = end => f.setNav({ pos: '1 / 3', prev: () => { window.__t.moved--; }, next: end ? null : () => { window.__t.moved++; },
+    nextStep: { name: 'The next step', go: () => { window.__t.crossed++; } } });
+  window.__nav(false);
   f.setActions([
     { label: 'Yes', key: 'a', tone: 'primary', fn: () => { window.__t.yes++; } },
     { label: 'No', key: 'x', tone: 'danger', fn: () => { window.__t.no++; } },
@@ -84,6 +87,17 @@ def test_the_frame_moves_and_acts_once_per_press_and_never_while_typing(env):
             pg.keyboard.press(k)
         assert (t()["moved"], t()["yes"], t()["no"]) == (2, 1, 0)
         assert pg.locator("#typing").input_value() == "axjk"
+        # at the end of the list the button says it leads to the next step; one press crosses,
+        # a key held down stops there
+        pg.locator("#typing").blur()
+        pg.evaluate("() => window.__nav(true)")
+        assert pg.locator(".fr-mv").last.inner_text() == "Next step ›"
+        assert "The next step" in pg.locator(".fr-mv").last.get_attribute("title")
+        pg.keyboard.down("ArrowRight")
+        pg.keyboard.down("ArrowRight")      # the same key still down: a repeat
+        pg.keyboard.down("ArrowRight")
+        pg.keyboard.up("ArrowRight")
+        assert t()["crossed"] == 1 and t()["moved"] == 2
         # a tag is a filter: picking it tells the view, the frame changes nothing itself
         pg.locator(".fr-tag", has_text="Done").click()
         assert t()["tag"] == "done"

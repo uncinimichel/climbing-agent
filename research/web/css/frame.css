@@ -11,7 +11,7 @@
 /* the count stays for screen readers and in the title; the steps on the left show it */
 .stg .st{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .stg.done .bar{background:var(--ok);border-color:var(--ok)}
-.stg.needs .bar{background:var(--text);border-color:var(--text)}
+.stg.needs .bar{background:var(--warn);border-color:var(--warn)}
 .stg.running .bar{border-color:var(--cur-line);background:var(--cur-bg)}
 .stg.cur .bar{outline:2px solid var(--text);outline-offset:2px}
 .stg.cur .lbl{color:var(--text);font-weight:750}
@@ -30,6 +30,7 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.25fr) minmax(380px,.75f
 .fr-mv{width:30px;height:30px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-size:17px;line-height:1;color:var(--text-2)}
 .fr-mv:hover:not(:disabled){border-color:var(--text-2);color:var(--text)}
 .fr-pos{min-width:52px;text-align:center;font-size:12px}
+.fr-mv-step{width:auto;padding:0 10px;font-size:12.5px;font-weight:600}
 .fr-prog{height:3px;background:var(--line);margin-top:12px}
 .fr-prog i{display:block;height:100%;background:var(--ok);transition:width .25s}
 .fr-warn{margin-top:12px;padding:9px 12px;border:1px solid var(--warn);border-radius:4px;background:var(--warn-bg);color:var(--text)}
@@ -43,6 +44,7 @@ main.l-frame-wide{grid-template-columns:248px minmax(0,1.25fr) minmax(380px,.75f
 .fr-act{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 30px;border-top:1px solid var(--line);background:var(--panel-2)}
 .fr-act .btn{height:38px;padding:0 15px}
 .fr-act-note{font-size:12.5px}
+.fr-act .inp{flex:1 1 220px;min-width:180px;height:38px}
 .fr-beside{padding:0}
 
 /* the menu of other actions */

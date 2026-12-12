@@ -174,6 +174,16 @@ browser pass on real data without pressing person-only buttons. Pull with rebase
 Each step is its own merge, checked in the browser in both light and dark. Steps 2 to 5 can be
 done by separate agents once step 1 is in, provided none touches `app.js`, `shell.js` or `STEPS`.
 
+## Notes from the review of step 1
+
+- Until the other screens move into the frame, the strip shows state only and the count of each
+  step is in the rail.
+- `stepLink()` passes over steps done on the same screen. When moving forward it should later
+  also pass over steps with nothing waiting, so Continue lands where he is needed.
+- In the strip: green is done, amber needs you, the ring marks the current stage.
+- `j` and `k` stay in the footer beside the arrows.
+- Rebase on main before each merge; the daily report job commits there.
+
 ## Decisions for Michel
 
 - Keys change from `a` `p` `x` to `a` `s` `x`.

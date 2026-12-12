@@ -8,6 +8,7 @@
 import { h, clear, kbd } from './dom.js';
 import { rail, setKeys, href } from './app.js';
 import { STEPS } from './steps.js';
+import { shortTitle } from './inbox.js';
 
 const set = (el, ...kids) => { clear(el); el.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return el; };
 
@@ -20,12 +21,18 @@ export function tagRow(tags, active, onPick) {
   }, t.label, t.n === undefined || t.n === null ? null : h('small', {}, String(t.n)))));
 }
 
-// The address of the step before (d = -1) or after (d = 1) this one in the research, or null at
-// either end. Going there only changes the address.
+// The step before (d = -1) or after (d = 1) this one in the research: { name, hash }, or null at
+// either end. Steps that are done on this same screen are passed over (several still share a
+// screen). Going there only changes the address.
 export function stepLink(rid, kind, d) {
   const steps = STEPS.filter(x => x.stage !== 'agents');
-  const i = steps.findIndex(x => x.kind === kind), n = i < 0 ? null : steps[i + d];
-  return n ? href(rid, n.link) : null;
+  const screen = x => x.link.split('?')[0];
+  const i = steps.findIndex(x => x.kind === kind);
+  if (i < 0) return null;
+  for (let n = i + d; n >= 0 && n < steps.length; n += d) {
+    if (screen(steps[n]) !== screen(steps[i])) return { name: steps[n].label || shortTitle({ kind: steps[n].kind }) || steps[n].stage, hash: href(rid, steps[n].link) };
+  }
+  return null;
 }
 
 export function frame(main, { kind = null, eyebrow = '', title = '', ask = null, wide = false } = {}) {
@@ -47,10 +54,13 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
   const side = h('aside', { class: 'pane side fr-beside' });
   main.append(rail(kind), center, side);
 
-  let actions = [], moves = null, extra = [];
+  let actions = [], moves = null, extra = [], besideKey;
+  // A key moves to the next item; at the end of the list one press crosses to the next step,
+  // a key held down stops there.
+  const step = (item, to) => (item || to ? e => { if (item) item(); else if (!(e && e.repeat)) to.go(); } : null);
   const keys = () => setKeys([
     ...actions.filter(a => a.key).map(a => [a.key, a.hint || a.label.toLowerCase(), a.disabled ? null : a.fn]),
-    ...(moves ? [[['ArrowLeft', 'k'], 'previous', moves.prev || null], [['ArrowRight', 'j'], 'next', moves.next || null]] : []),
+    ...(moves ? [[['ArrowLeft', 'k'], 'previous', step(moves.prev, moves.prevStep)], [['ArrowRight', 'j'], 'next', step(moves.next, moves.nextStep)]] : []),
     ...extra,
   ]);
 
@@ -68,26 +78,31 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
     setTags(list, active, onPick) { set(tags, tagRow(list, active, onPick)); },
     // one warning per screen, never behind a disclosure
     setWarning(...w) { set(warn, w); warn.hidden = !w.length; },
-    setBeside(...els) { set(side, els); side.scrollTop = 0; },
+    // key: what the panel is about (the picked item's id). The scroll goes back to the top only
+    // when that changes.
+    setBeside(el, key = null) { set(side, [el]); if (key === null || key !== besideKey) side.scrollTop = 0; besideKey = key; },
     // actions: [{ label, key, fn, tone: 'primary' | 'danger', disabled: reason, hint }], the main one first.
     // Each button is one explicit action: nothing here calls fn in a loop.
     setActions(list, note = null) {
       actions = (list || []).filter(Boolean);
       set(act, actions.map(a => h('button', {
-        type: 'button', class: 'btn' + (a.tone ? ' ' + a.tone : ''), disabled: !!a.disabled,
+        type: 'button', class: 'btn' + (a.tone ? ' ' + a.tone : ''), disabled: !!a.disabled, dataset: { off: a.disabled ? '1' : '' },
         title: a.disabled || a.title || null, onclick: () => { if (!a.disabled) a.fn(); },
-      }, a.label, a.key ? kbd(a.key) : null)), note ? h('span', { class: 'fr-act-note muted' }, note) : null);
+      }, a.label, a.key ? kbd(a.key) : null)), typeof note === 'string' ? h('span', { class: 'fr-act-note muted' }, note) : note);
       act.hidden = !actions.length && !note;
       keys();
     },
-    // moves: { prev, next, pos: '3 / 107' }. A function left out draws its button disabled.
+    // while a call is going: the action buttons are off, nothing else is drawn again
+    setBusy(on) { act.querySelectorAll('button').forEach(b => { b.disabled = on || b.dataset.off === '1'; }); },
+    // moves: { prev, next, pos: '3 / 107', prevStep, nextStep }. prev and next move within the
+    // list. At an end, prevStep / nextStep ({ name, go }) lead to the neighbouring step, and the
+    // button says so; with neither, the button is off.
     setNav(m) {
       moves = m || null;
-      set(nav, moves ? [
-        h('button', { type: 'button', class: 'fr-mv', title: 'Previous (left arrow)', 'aria-label': 'Previous', disabled: !moves.prev, onclick: () => moves.prev && moves.prev() }, '‹'),
-        moves.pos ? h('span', { class: 'fr-pos mono' }, moves.pos) : null,
-        h('button', { type: 'button', class: 'fr-mv', title: 'Next (right arrow)', 'aria-label': 'Next', disabled: !moves.next, onclick: () => moves.next && moves.next() }, '›'),
-      ] : []);
+      const btn = (item, to, back) => item || !to
+        ? h('button', { type: 'button', class: 'fr-mv', title: back ? 'Previous (left arrow)' : 'Next (right arrow)', 'aria-label': back ? 'Previous' : 'Next', disabled: !item, onclick: () => item && item() }, back ? '‹' : '›')
+        : h('button', { type: 'button', class: 'fr-mv fr-mv-step', title: `${back ? 'Previous' : 'Next'} step: ${to.name}`, onclick: () => to.go() }, back ? '‹ Previous step' : 'Next step ›');
+      set(nav, moves ? [btn(moves.prev, moves.prevStep, true), moves.pos ? h('span', { class: 'fr-pos mono' }, moves.pos) : null, btn(moves.next, moves.nextStep, false)] : []);
       keys();
     },
     // the other things this screen can do (run again, rebuild): one menu, closed until asked for
