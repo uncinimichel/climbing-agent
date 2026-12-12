@@ -1,0 +1,117 @@
+"""The frame every stage screen shares (research/web/js/shell.js) and the stage strip drawn as
+stations: a real browser over the app on the made-up research, like test_ui_speed.py.
+
+  - the strip is nine stations, no label is cut off and no count is drawn in it;
+  - the frame has three panels, and the panel beside the work holds no button;
+  - left and right move, once per press, and do nothing while typing;
+  - an action key fires its action once per press and never while typing;
+  - the names screen is drawn in the frame;
+  - the home card's count and the research's own inbox agree.
+"""
+from research import perf
+from research.core import actions
+from research.tests.test_ui_speed import HUMAN, app, env  # noqa: F401  (fixtures)
+
+LABELS = ["Brief", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
+
+MOUNT = """async () => {
+  const { frame } = await import('/js/shell.js');
+  const main = document.querySelector('#main');
+  main.replaceChildren();
+  const f = frame(main, { kind: null, eyebrow: 'Test', title: 'A step', ask: 'One question?' });
+  window.__t = { moved: 0, yes: 0, no: 0 };
+  f.setNav({ pos: '1 / 3', prev: () => { window.__t.moved--; }, next: () => { window.__t.moved++; } });
+  f.setActions([
+    { label: 'Yes', key: 'a', tone: 'primary', fn: () => { window.__t.yes++; } },
+    { label: 'No', key: 'x', tone: 'danger', fn: () => { window.__t.no++; } },
+    { label: 'Not now', key: 's', disabled: 'nothing is asked of you', fn: () => { window.__t.no += 100; } },
+  ]);
+  f.setCount({ done: 1, total: 3 });
+  f.setTags([{ id: 'todo', label: 'To do', n: 2 }, { id: 'done', label: 'Done', n: 1 }], 'todo', id => { window.__t.tag = id; });
+  const inp = document.createElement('input'); inp.id = 'typing';
+  f.work.append(inp);
+  const p = document.createElement('p'); p.textContent = 'the page';
+  f.setBeside(p);
+}"""
+
+
+def test_the_strip_is_nine_stations_and_nothing_is_cut_off(env):
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(env["rid"], "match"))
+        pg = b.page
+        assert pg.locator("#stages a.stg .lbl").all_text_contents() == LABELS
+        cut = pg.locator("#stages a.stg .lbl").evaluate_all("els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
+        assert not cut, f"labels cut off in the strip: {cut}"
+        # the count is kept for screen readers and the title, and is not drawn
+        drawn = pg.locator("#stages a.stg .st").evaluate_all("els => els.filter(e => e.offsetWidth > 1 || e.offsetHeight > 1).length")
+        assert drawn == 0
+        assert pg.locator("#stages a.stg.cur").count() == 1
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
+
+
+def test_the_frame_moves_and_acts_once_per_press_and_never_while_typing(env):
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(env["rid"], "match"))
+        pg = b.page
+        pg.evaluate(MOUNT)
+        t = lambda: pg.evaluate("() => window.__t")  # noqa: E731
+        # three panels; the one beside the work holds no button
+        assert pg.locator("main.l-frame > aside.rail").count() == 1
+        assert pg.locator("main.l-frame > .pane.center.fr-work").count() == 1
+        assert pg.locator("main.l-frame > .pane.side.fr-beside").count() == 1
+        assert pg.locator(".fr-beside button").count() == 0
+        assert pg.locator(".fr-act button").all_inner_texts()[0].startswith("Yes")     # the main action first
+        assert pg.locator(".fr-count").inner_text() == "1 of 3 done"
+        # arrows and their buttons move, once each
+        pg.keyboard.press("ArrowRight")
+        pg.keyboard.press("ArrowRight")
+        pg.keyboard.press("ArrowLeft")
+        assert t()["moved"] == 1
+        pg.locator(".fr-mv").last.click()
+        assert t()["moved"] == 2
+        # one press, one action; a disabled action does nothing by key or by click
+        pg.keyboard.press("a")
+        pg.keyboard.press("s")
+        pg.locator(".fr-act button", has_text="Not now").click(force=True)
+        assert (t()["yes"], t()["no"]) == (1, 0)
+        # nothing happens while typing
+        pg.locator("#typing").focus()
+        for k in ("ArrowRight", "ArrowLeft", "a", "x", "j", "k"):
+            pg.keyboard.press(k)
+        assert (t()["moved"], t()["yes"], t()["no"]) == (2, 1, 0)
+        assert pg.locator("#typing").input_value() == "axjk"
+        # a tag is a filter: picking it tells the view, the frame changes nothing itself
+        pg.locator(".fr-tag", has_text="Done").click()
+        assert t()["tag"] == "done"
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
+
+
+def test_the_names_screen_is_drawn_in_the_frame(env):
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(env["rid"], "names"))
+        pg = b.page
+        assert pg.locator("main.l-frame .fr-title").inner_text() == "Other names and missing routes"
+        assert pg.locator("main.l-frame > aside.rail[data-shell-rail]").count() == 1
+        assert pg.locator(".fr-beside button").count() == 0
+        rows = pg.locator(".fr-body .fr-row").count()
+        # with nothing picked no decision is offered
+        assert pg.locator(".fr-act button").count() == (2 if rows else 0)
+        assert not b.errors and not b.failed, (b.errors, b.failed)
+    finally:
+        b.close()
+
+
+def test_the_home_card_and_the_inbox_count_the_same_decisions(env):
+    rid = env["rid"]
+    box = actions.dispatch("inbox.list", HUMAN, research_id=rid)
+    card = actions.dispatch("inbox.counts", HUMAN, research_ids=[rid])["counts"][rid]
+    here = [i for i in box["waiting_for_human"] if i["scope"] != "all researches"]
+    assert card["kinds_here"] == len(here)
+    assert card["waiting_here"] == box["waiting_here"]

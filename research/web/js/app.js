@@ -5,6 +5,7 @@ import { resumeRuns } from './runs.js';
 import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
 import { shortTitle } from './inbox.js';
 import { openHelp } from './help.js';
+import { STAGES, STEPS, INBOX_LINK } from './steps.js';
 
 const VIEWS = {
   home: () => import('./views/home.js'),
@@ -26,30 +27,7 @@ const VIEWS = {
   agents: () => import('./views/agents.js'),
 };
 
-export const STAGES = [
-  { id: 'brief', label: 'Brief', screen: '' },
-  { id: 'survey', label: 'Survey', screen: 'leads' },
-  { id: 'roster', label: 'Roster', screen: 'roster' },
-  { id: 'capture', label: 'Capture', screen: 'roster' },
-  { id: 'extract', label: 'Extract', screen: 'roster' },
-  { id: 'match', label: 'Match', screen: 'match' },
-  { id: 'normalise', label: 'Normalise', screen: 'review' },
-  { id: 'review', label: 'Review', screen: 'review' },
-  { id: 'publish', label: 'Publish', screen: 'published' },
-];
-
-// where an inbox item is decided
-export const INBOX_LINK = {
-  leads_to_approve: 'leads?state=found', permission_to_record: 'leads?perm=ask_first',
-  books_to_buy: 'leads?kind=book_to_buy', sites_by_hand: 'leads?perm=unread', names_to_decide: 'names', search_budget: 'roster',
-  matches_to_confirm: 'match?state=proposed', records_to_map: 'match?state=needs_mapping',
-  matches_to_recheck: 'match?state=needs_recheck', audit_findings: 'audit',
-  drafts_to_review: 'review', routes_to_publish: 'review?show=ready', needs_browser: 'roster',
-  crags_to_place: 'crags', crag_twins: 'crags', same_names: 'crags',
-  decisions_out_of_date: 'review?show=outofdate', published_out_of_date: 'published?sort=state', published_left_behind: 'published?sort=state',
-  // shared by every research: the Agents screen
-  vocabulary_to_approve: '#/agents/words', test_answers_to_judge: '#/agents/answers', gold_to_label: '#/agents',
-};
+export { STAGES, STEPS, INBOX_LINK };
 
 export const state = { me: null, rid: null, status: null, inbox: null, brief: null, cache: {} };
 
@@ -317,6 +295,7 @@ export function runsLine() {
 
 // -- keys --------------------------------------------------------------------------
 let keymap = {};
+const KEY_SIGN = { Enter: '↵', ArrowLeft: '←', ArrowRight: '→' };
 export function setKeys(list) {
   // list: [[key(s), label, fn]]; fn may be null for display only
   keymap = {};
@@ -324,7 +303,7 @@ export function setKeys(list) {
   for (const [keys, label, fn] of list) {
     const ks = Array.isArray(keys) ? keys : [keys];
     if (fn) ks.forEach(k => { keymap[k] = fn; });
-    box.append(h('span', {}, ks.map(k => kbd(k === 'Enter' ? '↵' : k)), label));
+    box.append(h('span', {}, ks.map(k => kbd(KEY_SIGN[k] || k)), label));
   }
   for (const [k, l] of [['t', 'theme'], ['?', 'help']]) box.append(h('span', {}, kbd(k), l));
 }
@@ -338,6 +317,8 @@ document.addEventListener('keydown', e => {
   }
   // Enter or Space on a focused link, button or disclosure header does what that element does
   if ((e.key === 'Enter' || e.key === ' ') && t.closest && t.closest('a,button,summary')) return;
+  // the arrows belong to a map that has the focus (it pans) and to an open or closed disclosure header
+  if (e.key.startsWith('Arrow') && t.closest && t.closest('.leaflet-container,summary')) return;
   if (keymap[e.key]) { e.preventDefault(); keymap[e.key](e); return; }
   if (e.key === 't') cycleTheme();
   else if (e.key === 'n') go('#/new');

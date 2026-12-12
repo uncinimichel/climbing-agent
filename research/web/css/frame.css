@@ -1,0 +1,76 @@
+/* The frame every stage screen shares (js/shell.js) and the stage strip drawn as stations. */
+
+/* ---------- the strip: nine stations on one line ---------- */
+.stages{gap:0;position:relative;align-items:start}
+.stages::before{content:"";position:absolute;left:5.5%;right:5.5%;top:9px;height:2px;background:var(--line-2)}
+.stg{align-items:center;gap:5px;position:relative;z-index:1;text-align:center}
+.stg .bar{width:12px;height:12px;margin-top:4px;border-radius:50%;border:2px solid var(--line-2);background:var(--panel);overflow:visible}
+.stg .bar i{display:none}
+.stg .lbl{justify-content:center}
+.stg.needs .lbl::before{display:none}
+/* the count stays for screen readers and in the title; the steps on the left show it */
+.stg .st{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.stg.done .bar{background:var(--ok);border-color:var(--ok)}
+.stg.needs .bar{background:var(--text);border-color:var(--text)}
+.stg.running .bar{border-color:var(--cur-line);background:var(--cur-bg)}
+.stg.cur .bar{outline:2px solid var(--text);outline-offset:2px}
+.stg.cur .lbl{color:var(--text);font-weight:750}
+.shell-updating #stages .bar{opacity:.5;transition:opacity .2s}
+
+/* ---------- three panels ---------- */
+main.l-frame{grid-template-columns:248px minmax(0,1fr) minmax(400px,.95fr)}
+main.l-frame-wide{grid-template-columns:248px minmax(0,1.25fr) minmax(380px,.75fr)}
+.fr-work{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.fr-head{padding:22px 30px 14px;border-bottom:1px solid var(--line)}
+.fr-top{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:30px}
+.fr-title{margin:6px 0 0}
+.fr-right{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.fr-count{font-size:12px;color:var(--text-2)}
+.fr-nav{display:flex;align-items:center;gap:6px}
+.fr-mv{width:30px;height:30px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-size:17px;line-height:1;color:var(--text-2)}
+.fr-mv:hover:not(:disabled){border-color:var(--text-2);color:var(--text)}
+.fr-pos{min-width:52px;text-align:center;font-size:12px}
+.fr-prog{height:3px;background:var(--line);margin-top:12px}
+.fr-prog i{display:block;height:100%;background:var(--ok);transition:width .25s}
+.fr-warn{margin-top:12px;padding:9px 12px;border:1px solid var(--warn);border-radius:4px;background:var(--warn-bg);color:var(--text)}
+.fr-ask{margin:12px 0 0;font-size:14.5px;color:var(--text-2);max-width:70ch}
+.fr-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.fr-tag{display:inline-flex;gap:6px;align-items:center;height:26px;padding:0 10px;border:1px solid var(--line-2);border-radius:13px;font-size:12.5px;color:var(--text-2);background:var(--panel)}
+.fr-tag:hover{border-color:var(--text-2)}
+.fr-tag[aria-pressed=true]{background:var(--ink-btn);color:var(--ink-btn-text);border-color:var(--ink-btn)}
+.fr-tag small{opacity:.65;font-size:11px}
+.fr-body{overflow:auto;min-height:0}
+.fr-act{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 30px;border-top:1px solid var(--line);background:var(--panel-2)}
+.fr-act .btn{height:38px;padding:0 15px}
+.fr-act-note{font-size:12.5px}
+.fr-beside{padding:0}
+
+/* the menu of other actions */
+.fr-menu{position:relative}
+.fr-menu>summary{list-style:none;width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-weight:700;color:var(--text-2);cursor:pointer}
+.fr-menu>summary::-webkit-details-marker{display:none}
+.fr-menu-list{position:absolute;right:0;top:36px;z-index:20;min-width:220px;padding:4px;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.fr-menu-list button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:4px}
+.fr-menu-list button:hover:not(:disabled){background:var(--sunk)}
+
+/* a list in the work panel: groups of rows, one of them picked */
+.fr-group-h{display:flex;align-items:baseline;gap:8px;padding:16px 30px 6px;font-family:var(--f-disp);font-stretch:72%;font-weight:700;font-size:14px;letter-spacing:.05em;text-transform:uppercase}
+.fr-group-h .c{font-family:var(--f-mono);font-size:11px;color:var(--muted);font-weight:400}
+.fr-row{display:block;width:100%;text-align:left;padding:10px 30px;border-top:1px solid var(--line);position:relative}
+.fr-row:hover{background:var(--panel-2)}
+.fr-row.sel{background:var(--bg)}
+.fr-row.sel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--text)}
+.fr-row.decided{color:var(--muted)}
+.fr-row .t{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fr-row .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.fr-list-foot{padding:18px 30px 28px}
+
+/* beside: what you look at */
+.fr-b{padding:22px 26px 36px}
+.fr-b h2{margin-bottom:10px}
+.fr-b .fr-what{font-size:16px;line-height:1.4;margin:0 0 14px}
+.fr-b ul{margin:0 0 16px;padding-left:18px}
+.fr-b li{margin:0 0 8px}
+.fr-b .fr-alert{margin:0 0 14px;padding:10px 12px;border:1px solid var(--conf);border-radius:4px;background:var(--conf-bg)}
+.fr-b .fr-alert.soft{border-color:var(--warn);background:var(--warn-bg)}
+.fr-b .inp{width:100%}

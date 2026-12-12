@@ -138,7 +138,7 @@ def test_every_screen_opens_fast_without_reading_the_counts_again(env, capsys):
 
 
 def _strip(b, label):
-    return b.page.locator("#stages a.stg", has=b.page.locator(".lbl", has_text=label)).first.locator(".st").inner_text()
+    return b.page.locator("#stages a.stg", has=b.page.locator(".lbl", has_text=label)).first.locator(".st").text_content()   # kept for screen readers; the steps on the left show it
 
 
 def _expected_survey(rid):
