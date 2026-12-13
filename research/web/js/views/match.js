@@ -157,7 +157,9 @@ export async function render({ rid, main, query, rest }) {
             h('td', { style: { width: '24px' } }, h('span', { class: 'lt' }, letter(i))),
             h('td', { style: { width: '24%' } }, m.source || '?', h('div', { class: 'row', style: { gap: '4px', marginTop: '2px' } }, m.language ? chip(m.language, 'lang') : null, m.gate === 'ungated' ? chip('ungated', 'gate') : null)),
             h('td', { style: { minWidth: '100px' } }, m.missing ? h('span', { class: 'muted' }, short(m.key, 60)) : m.name, m.link_up ? h('div', {}, chip('link-up', 's-failed')) : null),
-            h('td', { title: m.grade || '', style: { width: '20%' } }, short(m.grade ?? '—', 26), m.grade_system ? h('div', { class: 'muted' }, m.grade_system) : null),
+            h('td', { title: m.grade || '', style: { width: '20%' } }, short(m.grade ?? '—', 26), m.grade_system ? h('div', { class: 'muted' }, m.grade_system) : null,
+              (m.grade_other_scales || []).map(o => h('div', { class: 'muted', dataset: { otherScale: o.symbol }, style: { color: 'var(--conf)' }, title: `The record names ${m.grade_system}. ${o.symbol} could be: ${o.could_be.join('; or ')}` },
+                `${o.symbol} could be: ${o.could_be.map(c => c.split(':')[0]).join(', or ')}`))),
             h('td', { class: 'num', style: { whiteSpace: 'nowrap' } }, m.length_m != null ? `${m.length_m} m` : '—', m.pitch_count != null ? h('div', { class: 'muted' }, `${m.pitch_count} pitches`) : null),
             h('td', {}, h('div', { class: 'links' },
               m.capture ? h('button', { class: 'btn link', onclick: () => select(g.id, m.key) }, 'capture') : null,
@@ -206,7 +208,8 @@ export async function render({ rid, main, query, rest }) {
     const list = shownList(), at = list.findIndex(g => g.id === selId), next = list[at + 1]?.id || list[at - 1]?.id || null;
     groups = withLabels(await call('match.list', { research_id: rid }));
     if (!inTab().some(g => g.id === selId)) selId = next;
-    await refresh(); await draw();
+    refresh();   // the strip and the left list catch up behind; the next group does not wait for them
+    await draw();
   }
   async function decide(name, params, msg) {
     if (busy) return;

@@ -217,7 +217,7 @@ export async function render(ctx) {
       await call(name, { research_id: rid, lead_id: l.id, ...extra });
       toast(`${{ 'leads.approve': 'Approved', 'leads.park': 'Parked', 'leads.reject': 'Rejected', 'leads.set_kind': 'Kind of source saved' }[name]}: ${l.title}`);
       leads = (await call('leads.list', { research_id: rid })).leads;
-      await refresh();
+      refresh();   // the strip and the left list catch up behind; the next item does not wait for them
     } catch (e) { toast(e.message, true); }
     busy = false; drawCenter();
   }

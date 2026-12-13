@@ -107,3 +107,17 @@ def test_closed_scales_refuse_a_symbol_that_is_not_on_them_and_words_are_not_gra
     assert grades.looks_like_a_grade("V/V+") and grades.looks_like_a_grade("6a (5c obl.)") and grades.looks_like_a_grade("5º+")
     assert not grades.looks_like_a_grade("Marche") and not grades.looks_like_a_grade("facile") and not grades.looks_like_a_grade("easy")
     assert grades.looks_like_a_grade("MD") and grades.looks_like_a_grade("IV,5")     # unknown notations are not thrown away
+
+
+def test_a_symbol_from_another_scale_is_shown_never_decided():
+    """ "V+ y 6a+" labelled French: V+ is French written in roman, or UIAA. The screen says
+    so; nothing picks one (Michel 2026-12-04: V is not 5)."""
+    out = grades.outside_system("V+ y 6a+", "French")
+    assert [o["symbol"] for o in out] == ["V+"]
+    assert len(out[0]["could_be"]) == 2 and any("UIAA" in c for c in out[0]["could_be"])
+    assert [o["symbol"] for o in grades.outside_system("6a+ (V+ obl.)", "french")] == ["V+"]
+    assert grades.outside_system("6a+", "French") == []
+    assert grades.outside_system("6b+ A0", "French") == []            # aid is its own scale, not a doubt
+    assert grades.outside_system("VI+", "UIAA") == []
+    assert grades.outside_system("V+ y 6a+", "a system nobody knows") == []
+    assert grades.outside_system(None, "French") == []

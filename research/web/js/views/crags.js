@@ -47,7 +47,8 @@ export async function render({ rid, main, query }) {
       await call(name, { research_id: rid, ...params });
       toast(msg);
       q = await call('review.crag_questions', { research_id: rid });
-      await refresh();
+      refresh();   // the strip and the left list catch up behind; the next route does not wait for them
+
       // keep his place: the answered one left the list, so the one that came after it is now at its index
       const list = shown();
       if (!list.some(i => i.id === sel)) { sel = (list[Math.min(Math.max(at, 0), list.length - 1)] || {}).id || null; sync(); }

@@ -26,6 +26,7 @@ import json
 import posixpath
 import re
 
+from research import grades
 from research.core import ids, lineage, store
 from research.core.actions import action
 from research.stages import topics
@@ -122,6 +123,10 @@ def summary(key: str, rec: dict) -> dict:
             "grade": (grade.get("as_written") if isinstance(grade, dict) else None)
                      or (gv.get("value") if isinstance(gv, dict) else gv),
             "grade_system": gv.get("system") if isinstance(gv, dict) else None,
+            # symbols in the written grade that are not on the named scale (shown, never decided)
+            "grade_other_scales": grades.outside_system(
+                (grade.get("as_written") if isinstance(grade, dict) else None) or (gv.get("value") if isinstance(gv, dict) else gv),
+                gv.get("system")) if isinstance(gv, dict) and gv.get("system") else [],
             "length_m": length.get("value") if isinstance(length, dict) else length,
             "length_written": (rec.get("length") or {}).get("as_written") if isinstance(rec.get("length"), dict) else None,
             "pitch_count": _v(rec.get("pitch_count")),

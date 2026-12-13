@@ -57,7 +57,7 @@ export async function render(ctx) {
       await call('names.decide', params);
       toast(`${decision === 'accept' ? 'Accepted' : 'Rejected'}: ${p.name}`);
       doc = await call('names.list', { research_id: rid });
-      await refresh();
+      refresh();   // the strip and the left list catch up behind; the next item does not wait for them
       noteText = '';
       const vis = visible(), ids = new Set(vis.map(x => x.id));
       const nowFull = ordered(doc.proposals);

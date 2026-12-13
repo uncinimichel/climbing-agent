@@ -266,3 +266,32 @@ def test_picking_a_lead_does_not_move_the_list_and_says_what_is_asked(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_a_decision_shows_the_next_item_without_waiting_for_the_counts(env):
+    """After an answer the next lead is shown as soon as the list is read again. It used to
+    wait for the strip and the left list to be counted again first (about a second on a real
+    research, 2026-12-13). The counts still catch up behind."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, "leads") + "?state=found")
+        pg = b.page
+        held = []
+        pg.route("**/api/actions/inbox.list", lambda r: held.append(r))      # the counts never answer
+        first = pg.locator(".pane.center .lead.on").get_attribute("data-id")
+        assert first
+        pg.locator(".fr-act button", has_text="Approve").first.click()
+        pg.wait_for_function("(id) => { const on = document.querySelector('.pane.center .lead.on'); "
+                             "return on && on.dataset.id !== id; }", arg=first, timeout=5000)
+        for _ in range(100):                                                  # the counts are asked for behind it
+            if held:
+                break
+            pg.wait_for_timeout(50)
+        assert held, "the counts were not asked for again"
+        assert not pg.locator(".fr-act button", has_text="Approve").first.is_disabled()   # ready for the next answer
+        for r in held:
+            r.continue_()
+        pg.unroute("**/api/actions/inbox.list")
+    finally:
+        b.close()

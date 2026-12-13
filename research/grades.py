@@ -265,6 +265,24 @@ def identify(passage: str) -> list[dict]:
     return out
 
 
+def outside_system(written: str | None, system: str | None) -> list[dict]:
+    """Free-climbing symbols in a printed grade that are not on the scale the record names:
+    [{"symbol", "could_be": [what each possible scale is]}]. "V+ y 6a+" labelled French holds
+    V+, which is French written in roman or UIAA: the screen says so instead of showing one
+    system's name over both (V is not 5: nothing is decided here, the doubt is only shown).
+    Empty when the system's name is not one the ladder knows."""
+    code = system_code(system)
+    if not code:
+        return []
+    out, seen = [], set()
+    for g in identify(written or ""):
+        free = set(g["scales"]) & FREE_SCALES
+        if free and code not in g["scales"] and g["symbol"] not in seen:
+            seen.add(g["symbol"])
+            out.append({"symbol": g["symbol"], "could_be": [SCALES[k][1] for k in sorted(free)]})
+    return out
+
+
 def unassigned(original: str, parts: dict) -> list[str]:
     """Grade symbols printed in the passage that no part holds. Every grade a source
     prints must be listed: one left over here means the reading is incomplete, and the
