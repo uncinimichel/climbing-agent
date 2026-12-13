@@ -1,0 +1,84 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Research App Ux Walk 2026 12 13 · multi-pitch Live</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+:root{--ink:#0C0D10;--ink2:#12141B;--ink3:#191C27;--ink4:#20243A;--seam:#252840;
+--chalk:#EAE6DD;--chalk2:#9B9890;--chalk3:#5A5860;--go:#6CB268;--amb:#C8A44A;
+--wet:#B94438;--spike:#C4FF5C;--r:6px;--r-lg:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--chalk)}
+body{font-family:'Inter',system-ui,sans-serif;font-size:15px;line-height:1.65;
+-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:10;height:48px;background:var(--ink2);
+border-bottom:1px solid var(--seam);display:flex;align-items:center;gap:12px;padding:0 18px}
+.logo{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:var(--chalk);
+letter-spacing:-.2px;text-decoration:none}
+.top a.btn{margin-left:auto;font-size:12px;color:var(--chalk2);text-decoration:none;
+border:1px solid var(--seam);border-radius:var(--r);padding:5px 12px}
+.top a.btn:hover{color:var(--chalk);border-color:var(--chalk3)}
+.wrap{max-width:860px;margin:0 auto;padding:32px 22px 96px}
+.crumb{font-size:12px;color:var(--chalk3);margin-bottom:22px;font-family:'DM Mono',monospace}
+.crumb a{color:var(--chalk2);text-decoration:none}
+.crumb a:hover{color:var(--spike)}
+h1,h2,h3,h4{font-family:'Syne',sans-serif;letter-spacing:-.3px;line-height:1.25;
+scroll-margin-top:64px}
+h1{font-size:30px;font-weight:800;margin:.2em 0 .6em}
+h2{font-size:21px;font-weight:700;margin:1.8em 0 .5em;padding-top:.4em;
+border-top:1px solid var(--seam)}
+h3{font-size:16.5px;font-weight:700;margin:1.4em 0 .4em;color:var(--chalk)}
+h4{font-size:14px;font-weight:700;margin:1.2em 0 .3em;color:var(--chalk2)}
+p{margin:.7em 0}
+a{color:var(--amb);text-decoration:none;border-bottom:1px solid rgba(200,164,74,.28)}
+a:hover{color:var(--spike);border-bottom-color:var(--spike)}
+strong{color:#fff;font-weight:600}
+code{font-family:'DM Mono',ui-monospace,monospace;font-size:.86em;background:var(--ink3);
+border:1px solid var(--seam);border-radius:4px;padding:1px 5px;color:var(--amb)}
+pre{background:var(--ink2);border:1px solid var(--seam);border-radius:var(--r-lg);
+padding:16px 18px;overflow-x:auto;margin:1em 0}
+pre code{background:none;border:none;padding:0;color:var(--chalk2);font-size:12.5px;
+line-height:1.5;white-space:pre}
+blockquote{margin:1.1em 0;padding:.4em 16px;border-left:3px solid var(--amb);
+background:var(--amb-d,rgba(200,164,74,.07));border-radius:0 var(--r) var(--r) 0;
+color:var(--chalk2)}
+blockquote p{margin:.4em 0}
+hr{border:none;border-top:1px solid var(--seam);margin:2em 0}
+ul,ol{margin:.6em 0;padding-left:1.4em}
+li{margin:.28em 0}
+li>ul,li>ol{margin:.25em 0}
+.tw{overflow-x:auto;margin:1.1em 0;border:1px solid var(--seam);border-radius:var(--r-lg)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--seam);
+vertical-align:top}
+th{background:var(--ink3);font-family:'Syne',sans-serif;font-weight:700;font-size:12px;
+color:var(--chalk);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td code{white-space:nowrap}
+.idx-group{margin:1.4em 0}
+.idx-group h3{border-bottom:1px solid var(--seam);padding-bottom:.3em}
+.idx-card{display:block;padding:12px 14px;margin:8px 0;background:var(--ink2);
+border:1px solid var(--seam);border-radius:var(--r-lg);color:var(--chalk);
+border-bottom:1px solid var(--seam)}
+.idx-card:hover{border-color:var(--chalk3);color:var(--chalk)}
+.idx-card b{font-family:'Syne',sans-serif}
+.idx-card span{display:block;color:var(--chalk2);font-size:13px;margin-top:2px}
+@media(max-width:600px){.wrap{padding:22px 15px 80px}h1{font-size:24px}body{font-size:14px}}
+</style></head><body><div class=top><a class=logo href="../../index.html">🧗 multi-pitch <span style="color:var(--spike)">Live</span></a><a class=btn href="../../" title="The live ranked dashboard">Dashboard</a><a class=btn href="../../knowledge/index.html" title="The project knowledge base">Knowledge</a><a class=btn href="../../knowledge/corpus-inspector.html" title="Browse every climb with its taxonomy + weather (reads corpus.json)">Inspector</a><a class=btn href="../../knowledge/data-dependencies.html" title="How climb/venue data flows — the source of truth (decision #27)">Data map</a><a class=btn href="../../knowledge/operations/serpapi-quota.html" title="Live SerpApi/flight-search quota and API cost status">API Status</a><a class=btn href="https://multi-pitch.com/map/" title="Every venue on the multi-pitch.com map" target=_blank rel=noopener>Map</a><a class=btn href="https://docs.google.com/spreadsheets/d/1N4Xs-aSGFc8-ibysqpdCvQIfMH4Rjx4n5WQnqITGPC8/edit" title="The curated venue spreadsheet" target=_blank rel=noopener>Spreadsheet</a><a class=btn href="https://github.com/uncinimichel/climbing-agent" title="Project source on GitHub" target=_blank rel=noopener>GitHub</a><a class=btn href="https://multi-pitch.com/" target=_blank rel=noopener>multi-pitch.com ↗</a></div><div class=wrap><div class=crumb><a href="../index.html">📚 knowledge</a> / roadmap / <b style='color:var(--chalk2)'>research-app-ux-walk-2026-12-13</b></div><h1 id="research-app-ux-walk-after-the-frame-rework-2026-12-13">Research app: UX walk after the frame rework (2026-12-13)</h1>
+<p>A test person went through one research on a throwaway copy of the data, by mouse: every stage and step, then real decisions (leads, names, a match, a crag, pictures, a draft, the publish checklist, the words queue). Recorded as a video. This is the fix list from it.</p>
+<h2 id="the-rule-for-words-michel-2026-12-13">The rule for words (Michel, 2026-12-13)</h2>
+<ul><li><strong>A source's words stay as written</strong> through Extract, Match and the draft. They are</li></ul>
+<p>  evidence. Nothing here asks to change them.</p>
+<ul><li><strong>They converge to one standard term for publishing.</strong> The stage that converges them shows</li></ul>
+<p>  the standard term beside the source's words, so the person sees both and decides. Where an   agent proposes the standard term, it is an agent like the others: it has tests and evals   and can be trained.</p>
+<ul><li><strong>The app's own words are not source text.</strong> Labels, buttons and the names of things are</li></ul>
+<p>  the same on every screen at every stage.</p>
+<h2 id="fixes-in-order">Fixes, in order</h2>
+<ol><li><strong>Done: a decision took about 1 second to show.</strong> The next item waited for the strip and</li></ol>
+<p>   the left list to be counted again. It now shows as soon as the list is read (0.2 to 0.4 s    on Altea); the counts catch up behind. Leads, names, match, crags.</p>
+<ol><li><strong>Done: one system's name over a grade written in two notations.</strong> Match showed "V+ y 6a+"</li></ol>
+<p>   with the system "French". The grade catalogue says V+ could be French written in roman    figures (usual on Spanish topos) or UIAA, so the label is not proven wrong, but nothing    on screen showed the doubt. Match now writes under the grade which symbols are not on the    named scale and what they could be. Nothing is decided by code. Still to do: the same    note on the draft and the roster, and a code check on the route agent's answer so the    doubt becomes a training signal.</p>
+<ol><li><strong>Stale key hints.</strong> On a draft the bottom line still shows the pictures screen's keys.</li><li><strong>The standard term beside the source's words on a draft.</strong><ul><li>Climbing type: the draft shows "escalada deportiva"; the kind the catalogue reads from</li></ul></li></ol>
+<p>     it (sport) is not shown beside it.</p>
+<ul><li>Grades: the roster writes "6a+ (french) · obligatory 6a · alpine TD", match writes</li></ul>
+<p>     "6a+ / French", the draft writes "6a+" with no system. One way to write a grade and its      system, and one spelling of the system's name.</p>
+<ol><li><strong>Pictures.</strong><ul><li>The pictures screen knows "Linked by a reader to: &lt;route&gt;" but does not pre-select it.</li><li>On a draft the pictures are a small strip cut off at the right, with no larger view.</li><li>While a picture loads, its box looks like a broken image.</li></ul></li><li><strong>The app's own words, one each.</strong><ul><li>The person: "human", "person" and "curator" are all used.</li><li>"Descent" and "Way down".</li><li>"Previous step / Next step", "Previous screen / Next screen", "Next draft".</li></ul></li><li><strong>Plain words on the publish checklist.</strong> It shows <code>descent.abseil_count</code>, <code>choice=type</code>,</li></ol>
+<p>   <code>verify.run</code>, <code>accept_ungated=true</code>. Also "ungated", "slug", "eval" on many screens.</p>
+<ol><li><strong>Numbers that do not agree on the leads screen.</strong> "258" in the left list, "Found 285" on</li></ol>
+<p>   the chip, "65 of 350 decided" in the header, "1 / 19" in the pager.</p>
+<ol><li><strong>Screens not yet like the others.</strong><ul><li>On Brief the left list shows the other researches, not steps.</li><li>Publish on the strip opens the full map, laid out differently.</li><li>The words queue has its buttons on each card, not in the bottom bar, and no a/s/x keys.</li><li>A draft has "Next draft" twice and two buttons for the publish checklist.</li></ul></li></ol></div></body></html>

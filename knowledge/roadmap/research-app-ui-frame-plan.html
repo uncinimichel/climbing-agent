@@ -1,0 +1,171 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Research App Ui Frame Plan · multi-pitch Live</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+:root{--ink:#0C0D10;--ink2:#12141B;--ink3:#191C27;--ink4:#20243A;--seam:#252840;
+--chalk:#EAE6DD;--chalk2:#9B9890;--chalk3:#5A5860;--go:#6CB268;--amb:#C8A44A;
+--wet:#B94438;--spike:#C4FF5C;--r:6px;--r-lg:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--chalk)}
+body{font-family:'Inter',system-ui,sans-serif;font-size:15px;line-height:1.65;
+-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:10;height:48px;background:var(--ink2);
+border-bottom:1px solid var(--seam);display:flex;align-items:center;gap:12px;padding:0 18px}
+.logo{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:var(--chalk);
+letter-spacing:-.2px;text-decoration:none}
+.top a.btn{margin-left:auto;font-size:12px;color:var(--chalk2);text-decoration:none;
+border:1px solid var(--seam);border-radius:var(--r);padding:5px 12px}
+.top a.btn:hover{color:var(--chalk);border-color:var(--chalk3)}
+.wrap{max-width:860px;margin:0 auto;padding:32px 22px 96px}
+.crumb{font-size:12px;color:var(--chalk3);margin-bottom:22px;font-family:'DM Mono',monospace}
+.crumb a{color:var(--chalk2);text-decoration:none}
+.crumb a:hover{color:var(--spike)}
+h1,h2,h3,h4{font-family:'Syne',sans-serif;letter-spacing:-.3px;line-height:1.25;
+scroll-margin-top:64px}
+h1{font-size:30px;font-weight:800;margin:.2em 0 .6em}
+h2{font-size:21px;font-weight:700;margin:1.8em 0 .5em;padding-top:.4em;
+border-top:1px solid var(--seam)}
+h3{font-size:16.5px;font-weight:700;margin:1.4em 0 .4em;color:var(--chalk)}
+h4{font-size:14px;font-weight:700;margin:1.2em 0 .3em;color:var(--chalk2)}
+p{margin:.7em 0}
+a{color:var(--amb);text-decoration:none;border-bottom:1px solid rgba(200,164,74,.28)}
+a:hover{color:var(--spike);border-bottom-color:var(--spike)}
+strong{color:#fff;font-weight:600}
+code{font-family:'DM Mono',ui-monospace,monospace;font-size:.86em;background:var(--ink3);
+border:1px solid var(--seam);border-radius:4px;padding:1px 5px;color:var(--amb)}
+pre{background:var(--ink2);border:1px solid var(--seam);border-radius:var(--r-lg);
+padding:16px 18px;overflow-x:auto;margin:1em 0}
+pre code{background:none;border:none;padding:0;color:var(--chalk2);font-size:12.5px;
+line-height:1.5;white-space:pre}
+blockquote{margin:1.1em 0;padding:.4em 16px;border-left:3px solid var(--amb);
+background:var(--amb-d,rgba(200,164,74,.07));border-radius:0 var(--r) var(--r) 0;
+color:var(--chalk2)}
+blockquote p{margin:.4em 0}
+hr{border:none;border-top:1px solid var(--seam);margin:2em 0}
+ul,ol{margin:.6em 0;padding-left:1.4em}
+li{margin:.28em 0}
+li>ul,li>ol{margin:.25em 0}
+.tw{overflow-x:auto;margin:1.1em 0;border:1px solid var(--seam);border-radius:var(--r-lg)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--seam);
+vertical-align:top}
+th{background:var(--ink3);font-family:'Syne',sans-serif;font-weight:700;font-size:12px;
+color:var(--chalk);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td code{white-space:nowrap}
+.idx-group{margin:1.4em 0}
+.idx-group h3{border-bottom:1px solid var(--seam);padding-bottom:.3em}
+.idx-card{display:block;padding:12px 14px;margin:8px 0;background:var(--ink2);
+border:1px solid var(--seam);border-radius:var(--r-lg);color:var(--chalk);
+border-bottom:1px solid var(--seam)}
+.idx-card:hover{border-color:var(--chalk3);color:var(--chalk)}
+.idx-card b{font-family:'Syne',sans-serif}
+.idx-card span{display:block;color:var(--chalk2);font-size:13px;margin-top:2px}
+@media(max-width:600px){.wrap{padding:22px 15px 80px}h1{font-size:24px}body{font-size:14px}}
+</style></head><body><div class=top><a class=logo href="../../index.html">🧗 multi-pitch <span style="color:var(--spike)">Live</span></a><a class=btn href="../../" title="The live ranked dashboard">Dashboard</a><a class=btn href="../../knowledge/index.html" title="The project knowledge base">Knowledge</a><a class=btn href="../../knowledge/corpus-inspector.html" title="Browse every climb with its taxonomy + weather (reads corpus.json)">Inspector</a><a class=btn href="../../knowledge/data-dependencies.html" title="How climb/venue data flows — the source of truth (decision #27)">Data map</a><a class=btn href="../../knowledge/operations/serpapi-quota.html" title="Live SerpApi/flight-search quota and API cost status">API Status</a><a class=btn href="https://multi-pitch.com/map/" title="Every venue on the multi-pitch.com map" target=_blank rel=noopener>Map</a><a class=btn href="https://docs.google.com/spreadsheets/d/1N4Xs-aSGFc8-ibysqpdCvQIfMH4Rjx4n5WQnqITGPC8/edit" title="The curated venue spreadsheet" target=_blank rel=noopener>Spreadsheet</a><a class=btn href="https://github.com/uncinimichel/climbing-agent" title="Project source on GitHub" target=_blank rel=noopener>GitHub</a><a class=btn href="https://multi-pitch.com/" target=_blank rel=noopener>multi-pitch.com ↗</a></div><div class=wrap><div class=crumb><a href="../index.html">📚 knowledge</a> / roadmap / <b style='color:var(--chalk2)'>research-app-ui-frame-plan</b></div><h1 id="research-app-one-frame-for-every-stage-plan">Research app: one frame for every stage (plan)</h1>
+<p>Status: reviewed by the implementing session against b3810e53 on 2026-12-12; its changes are folded in below. Step 1 may start. Mockup: <code>research/web/experiments/workflow.html</code> (sample data only, untracked).</p>
+<h2 id="goal">Goal</h2>
+<p>A person who has never seen the app can open a research and work from Brief to Publish without reading an explanation first. Every screen has the same frame, so it is learned once. The work inside the frame differs by stage, because the stages differ.</p>
+<h2 id="what-michel-has-agreed">What Michel has agreed</h2>
+<ol><li>Three panels on every screen: steps of the stage (left), the work (middle), what you look at</li></ol>
+<p>   while you work (right). No decision buttons on the right; the picture lightbox, quote    navigation, external links and map drawing stay usable there.</p>
+<ol><li>The top bar shows the nine stages as stations on one line: done, current, not yet. No counts</li></ol>
+<p>   and no cut-off text in it.</p>
+<ol><li>The middle panel changes with the kind of work. Four kinds: decide, fill in, tick a list,</li></ol>
+<p>   start a run. A stage that needs nothing from him says so and offers Continue.</p>
+<ol><li>One action bar pinned at the bottom of the middle panel, main button first.</li><li>Previous and next by buttons and by the left and right arrow keys, on every screen.</li><li>One set of tags that are also the filters: click a tag on an item or in the chip row.</li><li>Less on screen: one sentence above the work, one warning per screen, secondary actions behind</li></ol>
+<p>   one menu, no file paths or run ids in the working view.</p>
+<h2 id="what-must-not-change-from-the-implementing-session">What must not change (from the implementing session)</h2>
+<p>These are checked at every merge. A simpler screen may not drop any of them.</p>
+<ul><li>Human key: <code>api.js call()</code> stays the only door. The key lives only in that tab's</li></ul>
+<p>  sessionStorage, is never prefilled or logged. "signing as ..." stays in the footer.</p>
+<ul><li>Person-only actions stay one explicit action each. No new bulk button or held key may fire</li></ul>
+<p>  them in a loop; the one bulk action that exists (leads, "Approve the N allowed") stays behind   its confirm dialog. Continue, next, previous and the arrow keys never write anything and never   start a run. On a "start a run" screen <code>a</code> may open the plan dialog but never confirms it.</p>
+<ul><li>"Done, nothing needs you" is derived from the inbox items and the stage state together. A</li></ul>
+<p>  stage whose run never happened or failed is not done.</p>
+<ul><li><code>frame()</code> makes no calls. Every new read action is added to <code>READS</code> in <code>api.js</code> and to the</li></ul>
+<p>  table in <code>perf.py</code>. Screen reads never go to the network.</p>
+<ul><li>A click or arrow that only changes the selection does not rebuild the list or move the scroll.</li><li>Warnings, descent, ungated marks and counts are never hidden behind a disclosure.</li><li>A refused person-only action is never retried another way.</li><li>Descent, abseils and ropes are never prefilled or suggested. The descent block has no default.</li><li>Every value is shown with its quote and the capture it came from.</li><li>Ungated output: list rows get one banner per screen instead of a tag per row. The per-field</li></ul>
+<p>  mark on a review draft stays, and the per-route acceptance at publish stays exactly as it is.</p>
+<ul><li>Grades as written, never converted. "Not stated" is shown as not stated.</li><li>Pictures keep their rights and credit tag; private ones stay marked; nothing is attached by</li></ul>
+<p>  the app.</p>
+<ul><li>Out-of-date marks stay and are never fixed automatically.</li><li>Every kind of fact is safety-critical, not only descent.</li><li>Lineage (file, run, capture) is one click away, in a details drawer.</li><li>Held-back test items are never shown outside the Agents screens they are on today.</li><li>Every action that takes <code>seen_version</code> keeps passing it.</li><li>No native alert or confirm apart from the existing key prompt.</li><li>No schema or API change. If one turns out to be needed, stop and ask Michel.</li></ul>
+<h2 id="design">Design</h2>
+<h3 id="the-frame-new-js-shell-js">The frame (new <code>js/shell.js</code>)</h3>
+<p>One function owns the layout. A view hands it built elements and no longer makes its own panes. It is called once per screen and returns handles; a change of selection updates parts through the handles and leaves the work panel mounted.</p>
+<pre><code>frame({
+  stage, step,            // which station and which step are current
+  title, count,           // &quot;Approve leads&quot;, {done, total}
+  ask,                    // one sentence
+  tags, filter,           // chip row; the same chips are drawn on items
+  work,                   // the middle: an element the view builds
+  beside,                 // the right panel: element, read-only
+  actions,                // [{label, key, fn, tone, personOnly}], main first
+  nav: {prev, next, pos}, // previous / next, position &quot;3 / 107&quot;
+  menu,                   // secondary actions (run the survey, rebuild, archive)
+  warning,                // at most one banner
+  details                 // lineage drawer content
+})
+// returns { work, setBeside(el), setActions([...]), setNav({...}), setTitle(t), setCount(c),
+//           setTags(tags, active), setWarning(w) }
+// An action may be disabled with a reason (&quot;already captured: nothing is asked of you&quot;).</code></pre>
+<ul><li>It keeps <code>rail()</code> as the left panel, changed to list the steps of the current stage in</li></ul>
+<p>  pipeline order with what is left in each. "Other stages" stays collapsed underneath.</p>
+<ul><li>It draws the action bar and registers its keys through <code>setKeys()</code>, so keys are still ignored</li></ul>
+<p>  while typing.</p>
+<ul><li>Left and right arrows call <code>nav.prev</code> and <code>nav.next</code>. They are ignored inside inputs,</li></ul>
+<p>  selects, textareas, dialogs (the lightbox too), details/summary and any Leaflet container.   <code>j</code> and <code>k</code> stay as aliases.</p>
+<ul><li>At the first or last item, previous and next go to the neighbouring step, then the</li></ul>
+<p>  neighbouring stage. This only changes the address; it never writes.</p>
+<h3 id="stages-and-steps-one-table">Stages and steps (one table)</h3>
+<p>A client table <code>STEPS</code> replaces the three tables that drift today (<code>INBOX_LINK</code>, <code>RAIL_STAGES</code>, <code>SCREEN_STAGE</code>). Each row: stage, step id, inbox kinds it covers, the view, the kind of work.</p>
+<div class="tw"><table><thead><tr><th>Stage</th><th>Steps</th><th>Kind</th></tr></thead><tbody><tr><td>Brief</td><td>Name the place</td><td>fill in</td></tr><tr><td>Survey</td><td>Leads to approve · Guidebooks · Sites to read yourself · Permissions · Site labels</td><td>decide</td></tr><tr><td>Roster</td><td>Choose routes · Other names</td><td>tick a list · decide</td></tr><tr><td>Capture</td><td>Search budget and start · Sources</td><td>start a run</td></tr><tr><td>Extract</td><td>Read the pages (automatic) · Pages that need a browser</td><td>start a run</td></tr><tr><td>Match</td><td>Matches to confirm · Groups by hand · Matches to recheck</td><td>decide</td></tr><tr><td>Normalise</td><td>Write the drafts (automatic)</td><td>start a run</td></tr><tr><td>Review</td><td>Fields · Descent · Position · Pictures · Audit findings · Crags · Out of date</td><td>decide · fill in</td></tr><tr><td>Publish</td><td>Checklist per route · Verify · Published routes</td><td>start a run</td></tr></tbody></table></div>
+<p>Audit findings are steps of Review. Verify is a step of Publish. Rules and Agents stay outside the nine. The help text is corrected to say this.</p>
+<p>Names other files import from <code>app.js</code> are kept (<code>inboxHref</code>, <code>stageRank</code>, <code>href</code>, <code>setQuery</code>, <code>setRest</code>, <code>go</code>, <code>rail</code>, <code>setKeys</code>, <code>refresh</code>, <code>state</code>, <code>stageHref</code>, <code>stageOf</code>). Every address that works today keeps resolving; when a step gets a new address, <code>parse()</code> redirects the old one. All <code>STEPS</code> rows go in during step 1 so later view merges do not touch the table.</p>
+<p>The strip shows a state per stage from the same data as today (<code>stageStates()</code>), drawn as stations. The counts move to the step list and the title. The full count stays in the tooltip.</p>
+<h3 id="keys">Keys</h3>
+<p>One set everywhere: <code>a</code> main action, <code>s</code> later, <code>x</code> no, arrows or <code>j</code> <code>k</code> to move, <code>?</code> help. This replaces <code>a</code> <code>p</code> <code>x</code> on leads (<code>p</code> for park becomes <code>s</code>). Screens with more actions (review: own value, descent, draw point) keep their extra keys, listed after the common ones. Match (<code>c</code> <code>r</code> <code>m</code>) and site labels (<code>g</code> <code>x</code> <code>u</code>) move to the common keys where the meaning is the same and keep the rest as extras. Taken globally: <code>t</code> <code>n</code> <code>?</code> <code>i</code>.</p>
+<h3 id="tags-and-filters">Tags and filters</h3>
+<p><code>chips(tags, active)</code> in the shell. Tags come from the item's own fields (state, kind, language, permission, crag). The chip row always starts with All, then To do, Done, Later. The active filter is kept in the address with <code>setQuery</code>, as leads does today. Changing step clears it.</p>
+<h3 id="counts">Counts</h3>
+<p><code>inbox.list</code> items are the single source for anything called "waiting". The title of a step shows <code>done of total</code> for that step only. Where a screen shows a larger set (all 172 leads), it says what the set is ("172 found, 107 need you").</p>
+<h2 id="order-of-work">Order of work</h2>
+<p>Branch <code>ui-frame</code> in a worktree. Small merges to main, each with the full suite green and a browser pass on real data without pressing person-only buttons. Pull with rebase first. No stash.</p>
+<ol><li><strong>Shell.</strong> <code>js/shell.js</code> with <code>frame()</code>, <code>chips()</code>, the action bar, navigation and <code>STEPS</code>.</li></ol>
+<p>   Strip redrawn as stations. No view moves yet; existing views keep working.    Tests: strip has nine stations and no truncated text; arrows do nothing inside an input;    a plain screen change still does not re-read the shell; <code>inbox.counts</code> and <code>inbox.list</code>    agree for one research. Existing browser tests keep their selectors or are updated in the    same merge.</p>
+<ol><li><strong>Small screens:</strong> sitelabels, names, sources, crags.</li><li><strong>Leads and pictures.</strong> The "What you are asked" box becomes the action bar; the right panel</li></ol>
+<p>   loses its decision buttons. Pictures become one row per picture grouped by source page, and    the question becomes "which route, and where".</p>
+<ol><li><strong>Roster, Capture, Extract</strong> become three stages with their own steps, using <code>runs.js</code></li></ol>
+<p>   dialogs unchanged. Normalise likewise. The <code>?stage=</code> links redirect.</p>
+<ol><li><strong>Match.</strong></li><li><strong>Home and inbox.</strong> One "Continue" button per research that opens the first step that needs</li></ol>
+<p>   him; the rest listed below. Fix "roster-7 undefined" in last runs. Cache <code>training.overview</code>    in the client.</p>
+<ol><li><strong>Review, publish, verify.</strong> Split review into steps (fields, descent, position, pictures)</li></ol>
+<p>   with no API change. Descent gets its own step with the page beside it. Publish checklist and    verify keep their behaviour. This is the riskiest step and goes last among the stages; the    list above is walked line by line before merging.</p>
+<ol><li><strong>Agents.</strong> The queues move into the frame as steps. The overview shows "Waiting for you"</li></ol>
+<p>   first and the explanation collapsed. Rules gets the frame header only.</p>
+<ol><li><strong>Tidy.</strong> Help text, theme switch into the avatar menu, glossary and "About this screen"</li></ol>
+<p>   blocks into help, old <code>shots/</code> removed or regenerated.</p>
+<p>Each step is its own merge, checked in the browser in both light and dark. Steps 2 to 5 can be done by separate agents once step 1 is in, provided none touches <code>app.js</code>, <code>shell.js</code> or <code>STEPS</code>.</p>
+<h2 id="notes-from-the-review-of-step-1">Notes from the review of step 1</h2>
+<ul><li>Until the other screens move into the frame, the strip shows state only and the count of each</li></ul>
+<p>  step is in the rail.</p>
+<ul><li><code>stepLink()</code> passes over steps done on the same screen. Going forward it lands on the next</li></ul>
+<p>  step where something waits (Michel, 2026-12-12); when nothing waits further on, on the plain   next step.</p>
+<ul><li>In the strip: green is done, amber needs you, the ring marks the current stage.</li><li><code>j</code> and <code>k</code> stay in the footer beside the arrows.</li><li>Rebase on main before each merge; the daily report job commits there.</li></ul>
+<h2 id="decisions-for-michel">Decisions for Michel</h2>
+<ul><li>Keys change from <code>a</code> <code>p</code> <code>x</code> to <code>a</code> <code>s</code> <code>x</code>.</li><li>"Ungated" becomes one banner per screen; acceptance at publish is unchanged.</li><li>File paths and run ids move into a details drawer.</li></ul>
+<h2 id="what-was-built-2026-12-12">What was built (2026-12-12)</h2>
+<p>Every step went to main after a review by the implementing session and a green full suite.</p>
+<p>In the frame: other names, site labels, route search, crags, leads, pictures (each picture once under its page, from <code>web.page_pictures</code>), the route list, capture and extract (three steps at <code>roster</code>, <code>roster?stage=capture</code>, <code>roster?stage=extract</code>), match, the list of drafts, audit findings, one draft, the safety check, the publish checklist, and the agents queues (with the agents' own navigation on the left and no panel beside). The research home has one Continue to the first decision in pipeline order.</p>
+<p>Rules that came out of the reviews and now hold everywhere:</p>
+<ul><li>A key held down never acts twice. <code>app.js</code> ignores a repeating key unless it moves (the</li></ul>
+<p>  arrows, j, k); the frame guards its action keys as well.</p>
+<ul><li>Keys: <code>a</code> the main answer, <code>s</code> the second, <code>x</code> no; arrows or k / j move. The help lists the</li></ul>
+<p>  keys these replaced.</p>
+<ul><li>Next step lands on the next step where something waits; the left rail also lists the</li></ul>
+<p>  stage's steps that carry no count.</p>
+<ul><li>On one draft, the action bar only opens other screens and carries no key; every decision</li></ul>
+<p>  stays in its card; the count is of disagreements settled, with the descent said in words   beside it; no key can mark a descent fact (tested).</p>
+<ul><li>A picture goes to the descent only through its own confirmation.</li><li>The agents queues that hold held-back test items are looked at on made-up data only.</li></ul>
+<p>Left out, on purpose:</p>
+<ul><li>The published map keeps its own layout.</li><li>No row of section links on the draft screen: on every other screen that row filters.</li><li>The agents overview and the single agent page are not in the frame.</li><li>The map's own tools (finish a line, save a moved line) stay on the map.</li><li>The front page (list of researches) and the brief (new research) screen are not in the frame.</li><li>No CSS was deleted: the older layout rules are still used by the front page, the published</li></ul>
+<p>  map, Rules, the agents overview and the dialogs.</p>
+<p>Added after the section above was written: the agents overview opens with what the screen is for and one link to the first queue that waits; the agents queues keep their narrow-window layout (under 900 px the navigation is not drawn and a link leads back).</p>
+<p>Open for Michel: <code>research/web/experiments/workflow.html</code> (the mockup) is untracked; commit it or remove it.</p></div></body></html>
