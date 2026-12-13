@@ -71,7 +71,9 @@ export function frame(main, { kind = null, eyebrow = '', title = '', ask = null,
   // A key moves to the next item; at the end of the list one press crosses to the next step,
   // a key held down stops there.
   const step = (item, to) => (item || to ? e => { if (item) item(); else if (!(e && e.repeat)) to.go(); } : null);
-  const keys = () => setKeys([
+  // only while this frame is on screen: a screen that was left may still finish a read and
+  // set its actions, and its keys must not land on the screen that replaced it
+  const keys = () => center.isConnected && setKeys([
     // one press, one action: a key held down repeats, and a repeat never acts, however often the
     // screen is drawn again under it. Only a person decides, one decision at a time.
     ...actions.filter(a => a.key).map(a => [a.key, a.hint || a.label.toLowerCase(), a.disabled ? null : e => { if (!(e && e.repeat)) a.fn(); }]),

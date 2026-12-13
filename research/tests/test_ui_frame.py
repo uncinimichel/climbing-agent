@@ -272,3 +272,35 @@ def test_the_agents_overview_says_what_it_is_for_and_where_to_start(env):
         assert not b.errors and not b.failed, (b.errors, b.failed)
     finally:
         b.close()
+
+
+def test_a_screen_that_was_left_does_not_set_its_keys_on_the_next_one(env):
+    """Leaving the pictures screen while it still reads: its answer used to land after the
+    draft was drawn and put the pictures keys (`a` = on the route) on the draft (2026-12-13).
+    A frame sets keys only while it is on screen."""
+    rid = env["rid"]
+    rows = actions.dispatch("web.drafts", HUMAN, research_id=rid)["drafts"]
+    if not rows:
+        pytest.skip("the test research has no draft")
+    b = perf.Browser(env["url"])
+    try:
+        b.open(perf._href(rid, f"review/{rows[0]['crag']}/{rows[0]['route']}"))
+        pg = b.page
+        want = pg.locator("#keys").inner_text()
+        held = []
+        pg.route("**/api/actions/web.page_pictures", lambda r: held.append(r))   # the pictures read is slow
+        pg.evaluate("(h) => { location.hash = h; }", perf._href(rid, "pictures"))
+        for _ in range(100):
+            if held:
+                break
+            pg.wait_for_timeout(50)
+        assert held
+        pg.evaluate("(h) => { location.hash = h; }", perf._href(rid, f"review/{rows[0]['crag']}/{rows[0]['route']}"))
+        pg.wait_for_function("(w) => document.querySelector('#keys').innerText === w", arg=want, timeout=10000)
+        for r in held:
+            r.continue_()                                                         # the left screen's read lands now
+        pg.wait_for_timeout(800)
+        assert pg.locator("#keys").inner_text() == want
+        assert "picture" not in pg.locator("#keys").inner_text()
+    finally:
+        b.close()

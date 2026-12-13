@@ -27,7 +27,9 @@ publish checklist, the words queue). Recorded as a video. This is the fix list f
    named scale and what they could be. Nothing is decided by code. Still to do: the same
    note on the draft and the roster, and a code check on the route agent's answer so the
    doubt becomes a training signal.
-3. **Stale key hints.** On a draft the bottom line still shows the pictures screen's keys.
+3. **Done: a left screen's keys on the next screen.** Leaving the pictures screen while it
+   still read put its keys on the draft: the hints, and the keys themselves (`a` = on the
+   route). A frame now sets keys only while it is on screen.
 4. **The standard term beside the source's words on a draft.**
    - Climbing type: the draft shows "escalada deportiva"; the kind the catalogue reads from
      it (sport) is not shown beside it.
