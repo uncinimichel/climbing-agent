@@ -506,7 +506,7 @@ def _stage_plan(research_id: str, stage: str) -> dict:
                 "todo": len(langs)}
     if stage == "roster.build":
         from research.stages import roster
-        return {"does": "Runs the database scrapers over the brief's box and writes the crag and route list. No model is used.",
+        return {"does": "Reads the climbing databases for every crag and route inside the circle you set for this place, and writes the route list. Code only: no model is used.",
                 "cost": [f"web fetches from {', '.join(roster.DEFAULT_SOURCES)} over a {brief.get('radius_km')} km box",
                          "can take several minutes"], "todo": 1}
     if stage == "capture.run":

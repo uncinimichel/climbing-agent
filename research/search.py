@@ -49,7 +49,6 @@ RESERVE = 25
 LEDGER = "_search/ledger.jsonl"
 ENV_PATH = store.REPO_ROOT / ".env"
 USER_AGENT = "climbing-research-app/0.1 (route research; low volume)"
-AGENT_SEARCH_MODEL = "sonnet"
 DEFAULT_BACKEND = "agent"   # the app's search; serpapi is one more optional input
 PERMISSIONS_FILE = Path(__file__).resolve().parent / "site_permissions.json"
 
@@ -298,23 +297,17 @@ def ready(backend: str) -> bool:
 
 # --- agent backend -----------------------------------------------------------
 
-AGENT_PROMPT = """Use the WebSearch tool to search the web for exactly this query, in the
-language "{lang}" (ISO 639-1):
-
-    {query}
-
-Run the search once (twice at most if the first returns nothing). Report the results the
-search actually returned, best first, at most {num}. Never invent or edit a URL, title or
-snippet. Reply with one JSON array only, no prose:
-
-[{{"title": "...", "url": "https://...", "snippet": "...", "date": "YYYY-MM-DD or null"}}]
-"""
+# The prompt and the model of the web search are the `websearch` agent's
+# (research/agents/websearch): what its test measures is what runs here.
+AGENT = "websearch"
 
 AGENT_CALL: Callable[[str, str, list], str] = agents.claude_call  # tests replace this
 
 
 def agent_backend(query: str, lang: str, num: int):
-    text = AGENT_CALL(AGENT_PROMPT.format(query=query, lang=lang, num=num), AGENT_SEARCH_MODEL, ["WebSearch"])
+    a = agents.load(AGENT)
+    prompt = agents.render(a["prompt"], {"query": query, "lang": lang, "num": num}, a["output_schema"])
+    text = AGENT_CALL(prompt, a["config"]["model"], a["config"].get("tools", []))
     try:
         rows = agents.parse(text)
     except (json.JSONDecodeError, IndexError):

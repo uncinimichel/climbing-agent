@@ -53,6 +53,7 @@ DOES = {
     "source-study": "Studies a sample of one website once and describes where that site writes each kind of fact.",
     "survey": "Searches the web for a place and sorts the sources a climber would use to research it.",
     "translation": "Translates climbing text into plain English without changing a single number, grade or descent detail.",
+    "websearch": "Runs one web search exactly as asked and reports what it returned. Survey uses it for the place and Capture for each route.",
     "vocabulary": "Looks up a proposed climbing word on the web and reports whether it is an established term. A person decides.",
 }
 
@@ -87,7 +88,7 @@ GOLD_QUEUES = ("facts", "pages", "grades", "prose")
 # tested and set). A stage without an agent is listed too, so the picture is whole.
 # A test fails when an agent folder is in no stage.
 PIPELINE = [
-    {"id": "survey", "title": "Survey", "agents": ["survey"],
+    {"id": "survey", "title": "Survey", "agents": ["survey", "websearch"],
      "about": "Searches the web for the place and lists the sources worth reading. You approve each source before anything is fetched."},
     {"id": "study", "title": "Study a site", "agents": ["source-study"],
      "about": "Before a new site is read, a sample of its pages is studied once to learn where that site writes each kind of fact."},

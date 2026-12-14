@@ -1,0 +1,11 @@
+{
+  "name": "websearch",
+  "model": "sonnet",
+  "tools": ["WebSearch"],
+  "pass_marks": {"well_formed": 1.0, "on_site": 0.9, "found_again": 0.7},
+  "pass_marks_note": "Provisional (2026-12-14), not yet agreed with a person. well_formed has no tolerance: a result that is not a web address, a page listed twice, or more results than asked for is a broken answer. found_again depends on the live web, which changes: 0.7 is a first guess.",
+  "gold": {"items": "data:_gold/websearch/items.jsonl",
+           "split": "data:_gold/websearch/split.json",
+           "build": "agent/.venv/bin/python research/agents/websearch/gold.py"},
+  "notes": "Added 2026-12-14 (Michel: 'do all of them'). The web search behind the Survey and Capture searches (research/search.py, backend 'agent') was a model call with no test and no gate, although it decides which pages every later stage can read. Its prompt and model now live here, and research/search.py runs this folder's prompt, so the test measures what runs. The known answers are built by code from what a person approved: for every query that found an approved lead, the sites it must find again. The web changes, so a test is a measure of the day it ran. The stages do not check this agent's gate yet: that changes what Capture stamps on its output, and waits for Michel's say."
+}

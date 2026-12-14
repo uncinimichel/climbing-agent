@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "web search agent output: the results the search returned, best first",
+  "type": "object", "additionalProperties": false, "required": ["results"],
+  "properties": {
+    "results": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["title", "url", "snippet", "date"],
+      "properties": {
+        "title": {"type": "string"},
+        "url": {"type": "string"},
+        "snippet": {"type": "string"},
+        "date": {"type": ["string", "null"]}
+      }}}
+  }
+}

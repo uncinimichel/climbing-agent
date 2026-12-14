@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Research app: architecture, agents and the person</title>
-<meta name="claude:search" content="An architecture overview of a climbing research app that turns a place name into a curated route in nine stages. Three diagrams show what code, AI agents and the person do in each stage, how an agent is tested before it may run, and the parts of the system. A table lists the sixteen agents with their model and test state.">
+<meta name="claude:search" content="An architecture overview of a climbing research app that turns a place name into a curated route in nine stages. Three diagrams show what code, AI agents and the person do in each stage, how an agent is tested before it may run, and the parts of the system. A table lists the seventeen agents with their model and test state.">
 <style>
 :root{--bg:#eef1f3;--panel:#f8fafb;--text:#17212b;--text2:#52606d;--line:#c9d1d8;--code:#dfe5ea;--agent:#d6e6f7;--agentl:#2f6fb5;--person:#f8e6bf;--personl:#a86a00;--ok:#cfe9d6;--okl:#1f7a3d;--shut:#f3d9d6;--shutl:#a8392f}
 @media (prefers-color-scheme:dark){:root{--bg:#12181e;--panel:#1a222b;--text:#e6ebf0;--text2:#9aa7b4;--line:#34404c;--code:#27323d;--agent:#1c3550;--agentl:#7db4ee;--person:#4a3a14;--personl:#f0b74a;--ok:#1d3f2a;--okl:#74d091;--shut:#4a2622;--shutl:#f09a90}}
@@ -57,9 +57,9 @@ ul{max-width:78ch;padding-left:20px}li{margin:4px 0}
 <rect class="chip shut" x="210" y="150" width="108" height="15" rx="3"/>
 <text class="chiptext" x="215" y="161">survey · Sonnet</text>
 <rect class="chip shut" x="210" y="168" width="108" height="15" rx="3"/>
-<text class="chiptext" x="215" y="179">source-study · Opus</text>
+<text class="chiptext" x="215" y="179">websearch · Sonnet</text>
 <rect class="chip shut" x="210" y="186" width="108" height="15" rx="3"/>
-<text class="chiptext" x="215" y="197">web search* · Sonnet</text>
+<text class="chiptext" x="215" y="197">source-study · Opus</text>
 <rect class="chip shut" x="210" y="204" width="108" height="15" rx="3"/>
 <text class="chiptext" x="215" y="215">coverage* · Sonnet</text>
 <text class="cell" x="213" y="342">Approves each lead</text>
@@ -81,7 +81,7 @@ ul{max-width:78ch;padding-left:20px}li{margin:4px 0}
 <text class="cell" x="455" y="92">a second per site,</text>
 <text class="cell" x="455" y="107">no logins</text>
 <rect class="chip shut" x="452" y="150" width="108" height="15" rx="3"/>
-<text class="chiptext" x="457" y="161">web search* · Sonnet</text>
+<text class="chiptext" x="457" y="161">websearch · Sonnet</text>
 <text class="cell" x="455" y="342">Sets the search</text>
 <text class="cell" x="455" y="357">budget</text>
 <rect class="stage" x="570" y="6" width="114" height="28" rx="4"/><text class="stagename" x="627.0" y="25" text-anchor="middle">5 Extract</text>
@@ -143,10 +143,10 @@ ul{max-width:78ch;padding-left:20px}li{margin:4px 0}
 <text class="none" x="1111.0" y="168" text-anchor="middle">none</text>
 <text class="cell" x="1060" y="342">Verifies</text>
 <text class="cell" x="1060" y="357">Publishes each route</text>
-</svg><figcaption>* A model call with web search that is not one of the sixteen tested agents: it has no known answers, no test and no gate. The web search finds pages for a query (in Survey for the place, in Capture for each route). The coverage check looks for pages the searches missed, and a person judges what it finds. Roster uses no model at all: it reads climbing databases with code. Most tested agents read pages in Extract. The person approves sources, confirms matches, decides every value at Review and publishes. Nothing about a descent is ever filled in or inferred: the agent copies the page's words and the person decides.</figcaption></figure>
+</svg><figcaption>The web search (websearch) runs in two stages: in Survey for the place and in Capture for each route. It became a tested agent on 14 December 2026 and has not been tested yet; the stages do not check its gate yet. * The coverage check is a model call with no test: it looks for pages the searches missed, and a person judges what it finds. Roster uses no model at all: it reads climbing databases with code. Most tested agents read pages in Extract. The person approves sources, confirms matches, decides every value at Review and publishes. Nothing about a descent is ever filled in or inferred: the agent copies the page's words and the person decides.</figcaption></figure>
 
 <h2>2. How an agent earns the right to run</h2>
-<p>Every agent has known answers, pass marks and a test. Three of sixteen have passed so far: description, matching and vocabulary.</p>
+<p>Every agent has known answers, pass marks and a test. Three of seventeen have passed so far: description, matching and vocabulary.</p>
 <figure><svg viewBox="0 0 980 300" role="img" aria-label="How an agent earns the right to run: known answers split in two halves, tuning on one, a person starts the test on the other">
 <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <rect class="box person" x="10" y="110" width="170" height="80" rx="6"/><text class="bt" x="95" y="140" text-anchor="middle">Known answers</text><text class="bs" x="95" y="158" text-anchor="middle">pages a person labelled</text><text class="bs" x="95" y="174" text-anchor="middle">1,762 pages</text>
@@ -173,16 +173,17 @@ ul{max-width:78ch;padding-left:20px}li{margin:4px 0}
 <rect class="box code" x="300" y="80" width="230" height="170" rx="6"/><text class="bt" x="415" y="108" text-anchor="middle">Action layer (local API)</text>
 <text class="bs" x="415" y="130" text-anchor="middle">every change is one named action</text><text class="bs" x="415" y="148" text-anchor="middle">permissions: person, agent or both</text><text class="bs" x="415" y="166" text-anchor="middle">human key checked on person-only</text><text class="bs" x="415" y="184" text-anchor="middle">agent gate checked before a stage</text><text class="bs" x="415" y="202" text-anchor="middle">every action written to the log</text><text class="bs" x="415" y="220" text-anchor="middle">with who did it</text>
 <line class="flow3" x1="530" y1="120" x2="648" y2="62"/><text class="lbl" x="588" y="78" text-anchor="middle">runs</text>
-<rect class="box agent" x="650" y="20" width="200" height="80" rx="6"/><text class="bt" x="750" y="48" text-anchor="middle">16 agents</text><text class="bs" x="750" y="66" text-anchor="middle">one task each, on the</text><text class="bs" x="750" y="82" text-anchor="middle">subscription (claude command)</text>
+<rect class="box agent" x="650" y="20" width="200" height="80" rx="6"/><text class="bt" x="750" y="48" text-anchor="middle">17 agents</text><text class="bs" x="750" y="66" text-anchor="middle">one task each, on the</text><text class="bs" x="750" y="82" text-anchor="middle">subscription (claude command)</text>
 <line class="flow3" x1="530" y1="165" x2="648" y2="165"/><text class="lbl" x="589" y="157" text-anchor="middle">fetches</text>
 <rect class="box code" x="650" y="125" width="200" height="80" rx="6"/><text class="bt" x="750" y="153" text-anchor="middle">Climbing websites</text><text class="bs" x="750" y="171" text-anchor="middle">1 request a second per site</text><text class="bs" x="750" y="187" text-anchor="middle">no logins, no personal details</text>
 <line class="flow3" x1="530" y1="210" x2="648" y2="268"/><text class="lbl" x="582" y="258" text-anchor="middle">reads, writes</text>
 <rect class="box code" x="650" y="230" width="200" height="90" rx="6"/><text class="bt" x="750" y="258" text-anchor="middle">Private store on disk</text><text class="bs" x="750" y="276" text-anchor="middle">pages, pictures, drafts, answers</text><text class="bs" x="750" y="292" text-anchor="middle">never in the public repository</text><text class="bs" x="750" y="308" text-anchor="middle">source and run kept with each file</text>
 </svg><figcaption>Everything goes through one action layer. It checks who is asking: actions that confirm, decide or publish need the human key, which only the person holds, so Claude and scripts cannot perform them. Scraped pages and pictures stay in a private store with their source, and never enter the public repository.</figcaption></figure>
 
-<h2>4. The sixteen agents</h2>
+<h2>4. The seventeen agents</h2>
 <div class="tw"><table><thead><tr><th>Agent</th><th>Stage</th><th>Model</th><th>What it does</th><th>Test</th></tr></thead><tbody>
 <tr><td><b>survey</b></td><td>Survey</td><td>Sonnet</td><td>Searches the web for a place and sorts the sources a climber would use.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>websearch</b></td><td>Survey, Capture</td><td>Sonnet</td><td>Runs one web search exactly as asked and reports what it returned.</td><td class="shut">Not tested yet</td></tr>
 <tr><td><b>source-study</b></td><td>Survey</td><td>Opus</td><td>Studies a sample of one website once and says where that site writes each kind of fact.</td><td class="shut">Not tested yet</td></tr>
 <tr><td><b>description</b></td><td>Extract</td><td>Haiku</td><td>Says which routes a page describes and copies the page's own description.</td><td class="ok">Passed</td></tr>
 <tr><td><b>grades</b></td><td>Extract</td><td>Sonnet</td><td>Copies each route's grade and each pitch's grade, with the parts of the grade.</td><td class="shut">Must be tested again (model changed)</td></tr>

@@ -92,25 +92,30 @@ Kept as one list. "Done" means fixed, tested and pushed.
     Leads screen menu. Before, nothing on screen could ask for them.
 23. **Done: the roster screen said "built from the climbing databases over the brief's box".**
     Plain words now, and the run card shows the step while the build runs.
-24. **Open: Peak District roster is almost empty (6 crags, 0 routes).** Cause found: only
-    Camptocamp, OpenStreetMap and OpenBeta were read. They hold almost nothing for England
-    (OpenStreetMap gave six crag names and no routes). UKClimbing and theCrag were approved
-    but not read (item 22), and the circle is 6 km around one point while the Peak District is
-    about 50 km across. To do: rebuild with UKClimbing ticked; say on the roster screen when
-    an approved database was not read; warn when the standard databases return no routes.
-25. **Open: a browser database is capped at 5 crags and 40 pages a run**, and the cap cannot
-    be changed on screen. Too small for a place like the Peak District.
-26. **Open: the same source listed several times on a crag** ("osm osm osm osm" on Bamford
-    Edge).
-27. **Open: "Irish climbing wiki" is an approved standard database on an English research.**
-28. **Open: Capture start, search service box.** Two boxes are shown but "Search service
-    (paid quota)" cannot be chosen. Either make it work or do not show it.
-29. **Open: Capture start does not show the real usage.** Show how much of the subscription
-    and of the paid quota is used and left, so the choice means something.
-30. **Open: every limit of a stage should be tunable where the stage is started**, the same
-    way as in Settings (crawl limits are there; roster caps, search counts, survey numbers
-    are not). Goes with item 13 (settings in one place).
-31. **Open: only Survey and Roster report progress.** Capture, Extract, Match and Normalise
-    still show only seconds and counts.
-32. **Open: the route search in Capture and Survey is a model call with no test and no gate**
-    (found while drawing the architecture report).
+24. **Done: Peak District roster almost empty (6 crags, 0 routes).** Cause: only Camptocamp,
+    OpenStreetMap and OpenBeta were read, and they hold almost nothing for England.
+    UKClimbing and theCrag were approved but not read, and the circle is 6 km around one
+    point. Now the build and the roster screen say when an approved database was not read,
+    and when no route came back. Left for Michel: build again with UKClimbing ticked and a
+    wider radius.
+25. **Done: the limits of a database read in a browser (5 crags, 40 pages) are set in the
+    roster start dialog**, up to 500 crags and 5,000 pages.
+26. **Done: a source that lists a crag several times is shown once with its count** ("osm ×4").
+27. **Done: the Irish climbing wiki is a standard database only for Ireland and Northern
+    Ireland.** The lead already on the Peak District research stays until it is rejected by
+    hand.
+28. **Done: Capture start, search service box.** The two boxes on the page only inform (now
+    dashed, and said so). In the dialog, picking the paid service reads its quota.
+29. **Done, as far as it can be: usage in the start dialog.** The app counts its own model
+    calls (last 5 hours, today, by model) and remembers the last time the limit was hit.
+    The subscription reports no used or left amount, so the account's total cannot be shown.
+30. **Done: every number a run accepts is set in its start dialog** (one table, kept honest
+    by a test that fails when a run gains a number that is not offered). These are for one
+    run; standing values stay in Settings (item 13).
+31. **Done: every stage says what it is doing while it runs.**
+32. **Partly done: the web search is an agent (`websearch`) with a test.** Its prompt and
+    model are the ones the live search runs. Known answers are built by code from the pages
+    a person approved. Open, for Michel: agree the pass marks (provisional), start its test,
+    and say whether Survey and Capture must check its gate (that changes what Capture stamps).
+33. **Open: plain words in the start dialogs.** "Eval gate", "backend", "ungated" are still
+    there (goes with item 7).
