@@ -19,7 +19,7 @@ const TITLE = {
   changes: 'Decide on proposed changes to the route record', corrections: 'Say which of your corrections should teach the agents',
 };
 const ASK = {
-  answers: 'An agent returned a grade, a size or a descent number that the known answer does not hold, or holds differently. Code cannot tell whether the gold forgot it or the agent put a printed value on the wrong route or pitch. Read the page\'s words around the agent\'s quote and say who is right.',
+  answers: 'The agent and the known answer disagree. Look at the picture, or read the page\'s words around the agent\'s quote, and say who is right.',
   facts: 'Check the descent, the approach and the protection of one route page against the page itself. The fields hold first guesses: correct them, then confirm each topic. Write only what the page states for this route; leave a field blank when it does not.',
   pages: 'List every route the page describes, with its grade as printed, its length in metres and its pitch count, then confirm the page. The table starts with a first guess.',
   grades: 'Say what each symbol of a grade is (free, obligatory, aid...). Where the page prints more than the known answer holds, add what is missing.',
@@ -27,6 +27,9 @@ const ASK = {
   words: 'Decide whether a climbing word the app recognises belongs in the data dictionary. An agent looked it up on the web; its report is advice and decides nothing.',
   changes: 'Each card is something a page says that the route record cannot hold today. It shows the words of the page, what the record holds now, and what it would hold. What a record can hold is never changed without your say.',
   corrections: 'While you review a research you sometimes type a value over what the sources gave. Each card is one of those. Say whether it shows a mistake the agents should learn from, or something particular to that route.',
+};
+const WHY = {
+  answers: 'An agent returned a grade, a size or a descent number that the known answer does not hold, or holds differently. Code cannot tell whether the gold forgot it or the agent put a printed value on the wrong route or pitch. Read the page\'s words around the agent\'s quote and say who is right.',
 };
 const DOES = {
   answers: '"The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable, leave out" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent.',
@@ -461,7 +464,7 @@ async function load(queue, st, o) {
 export async function renderQueue({ main, left, queue, overview, query, isCurrent }) {
   const f = frame(main, { left, two: true, eyebrow: 'Agents', title: TITLE[queue] });
   // where an answer changes what every agent may write, or a score, that is said before the cards
-  f.setAsk(ASK[queue], ['words', 'answers'].includes(queue) ? h('span', { class: 'muted' }, ' ', DOES[queue]) : null);
+  f.setAsk(ASK[queue], queue === 'words' ? h('span', { class: 'muted' }, ' ', DOES[queue]) : null);
   const center = f.work;
   const st = { state: STATESET.has(query.state) ? query.state : 'waiting', offset: 0, source: query.source || '', half: query.half || '', agent: query.agent || '' };
   const unit = UNIT[queue];
@@ -512,14 +515,14 @@ export async function renderQueue({ main, left, queue, overview, query, isCurren
     if (queue === 'answers') filters.append(sel_('Agent', 'agent', [['', 'every agent'], ...(r.agents || []).map(a => [a, a])]),
       h('span', { class: 'spacer' }), rescoreBtn());
     if (!(queue === 'answers' && r.hidden)) f.setWarning(); else f.setWarning(h('span', { dataset: { hiddenCases: String(r.hidden) } },
-      h('b', {}, `${r.hidden} held-back answers are not shown. `), 'They are for a person only, and this tab has not been given your key. ',
+      h('b', {}, `${r.hidden} held-back answers are not shown. `), 
       h('button', { class: 'btn small', type: 'button', onclick: () => { if (askHumanKey()) reload(false); } }, 'Type my key to see them')));
   }
   const rescoreBtn = () => { const b = h('button', { class: 'btn small', title: 'No agent is called: the answers already stored are scored against the gold with your verdicts', onclick: async () => { b.disabled = true; b.textContent = 'Scoring…';
     try { const out = await call('disputes.rescore', {}); toast('Scored again: ' + (Object.entries(out).map(([k, x]) => `${k.replace(' test', ', held-back half').replace(' dev', ', tuning half')}: ${x.status}`).join(' · ') || 'no stored runs')); } catch (err) { toast(err.message, true); }
     b.disabled = false; b.textContent = 'Score the stored runs again'; } }, 'Score the stored runs again'); return b; };
   if (queue === 'grades') body.append(gradesLegend());
-  body.append(list, more, h('div', { class: 'fr-list-foot' }, about(`queue-${queue}`, h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue])))));
+  body.append(list, more, h('div', { class: 'fr-list-foot' }, about(`queue-${queue}`, h('dl', { class: 'kv ag-ask' }, h('dt', {}, 'What you are asked'), h('dd', {}, WHY[queue] || ASK[queue]), h('dt', {}, 'What your answer does'), h('dd', {}, DOES[queue])))));
   // previous / next only move the focus to a card: they decide nothing
   const move = d => { if (!cards.length) return; sel = Math.max(0, Math.min(cards.length - 1, sel + d)); const n = list.querySelectorAll('article.ag-card')[sel]; if (n) { n.focus(); n.scrollIntoView({ block: 'start' }); } drawNav(); };
   function drawNav() {
