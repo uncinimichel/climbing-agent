@@ -36,7 +36,7 @@ const READS = new Set(['research.list', 'research.status', 'brief.get', 'brief.l
   'web.pictures', 'web.picture', 'web.rules', 'web.stage_plan', 'web.stage_runs', 'web.geocode', 'roster.get', 'roster.outside',
   'leads.list', 'leads.unread', 'names.list', 'routesearch.list', 'routesearch.get', 'routesearch.plan', 'sitelabels.list',
   'match.list', 'review.get', 'web.route_pictures', 'web.pictures_to_place', 'web.page_pictures', 'verify.get', 'capture.plan', 'capture.status', 'lineage.trace', 'training.overview', 'training.agent',
-  'training.facts_list', 'training.pages_list', 'training.grades_list', 'training.prose_list', 'disputes.list', 'vocabulary.list',
+  'training.facts_list', 'training.pages_list', 'training.grades_list', 'training.prose_list', 'disputes.list', 'disputes.picture', 'vocabulary.list',
   'changes.list', 'corrections.list']);
 export const isRead = (name, params) => READS.has(name) || (name === 'publish.route' && params?.check === true);
 // told 'start' and 'end' of every call that may write, and 'changed' when a run seen elsewhere ended

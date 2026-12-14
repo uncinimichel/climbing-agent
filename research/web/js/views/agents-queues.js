@@ -297,10 +297,27 @@ function dispute(group, reload) {
     const d = c.decision;
     const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note (needed to leave it out)', 'aria-label': `Note for ${c.what}` });
     const act = ([verdict, label]) => h('button', { class: `btn small${d?.verdict === verdict ? ' primary' : ''}`, onclick: async e => { e.target.disabled = true;
-      try { await call('disputes.decide', { key: c.key, verdict, note: note.value }); toast(`Saved: ${c.route}, ${c.what}: ${label.toLowerCase()}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, label);
+      try { await call('disputes.decide', { key: c.key, verdict, note: note.value }); toast(c.fact === 'kind' ? `Saved: ${label.toLowerCase()}` : `Saved: ${c.route}, ${c.what}: ${label.toLowerCase()}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, label);
     const same = c.quote && c.quote === lastQuote; lastQuote = c.quote;
     const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
       : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
+    const pic = c.picture ? h('div', { class: 'disp-pic', dataset: { dispPic: c.key }, style: { minHeight: '120px', background: 'var(--sunk)', borderRadius: '6px', margin: '8px 0', display: 'flex', justifyContent: 'center' } }) : null;
+    if (pic) call('disputes.picture', { key: c.key }).then(r => pic.append(h('img', { src: `data:${r.content_type};base64,${r.base64}`, alt: 'the picture in question', style: { maxWidth: '100%', maxHeight: '520px', objectFit: 'contain' } })))
+      .catch(e => pic.append(h('p', { class: 'muted', style: { padding: '12px' } }, `The picture cannot be shown: ${e.message}`)));
+    const kind = k => String(k || 'nothing').replace(/_/g, ' ');
+    if (c.fact === 'kind') return h('div', { class: 'disp-row' },
+      h('p', {}, h('b', {}, 'What kind of picture is this?'), ' The agent says ', h('b', {}, kind(c.got)), ', the answer sheet says ', h('b', {}, kind(c.gold)), '.'),
+      pic,
+      d ? h('p', { class: 'ag-decided' }, `${{ agent_right: `It is a ${kind(c.got)}`, gold_right: `It is a ${kind(c.gold)}`, leave_out: 'Left out', corrected: `It is a ${kind(d.value)}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+      h('div', { class: 'vocab-act' }, note,
+        [['agent_right', `It is a ${kind(c.got)}`], ['gold_right', `It is a ${kind(c.gold)}`], ['leave_out', 'Both fit, leave out']].map(act)),
+      (() => {
+        const right = h('select', { class: 'inp', style: { maxWidth: '220px' }, 'aria-label': 'Another kind' },
+          h('option', { value: '' }, 'Another kind…'), (c.choices || []).filter(k => k !== c.got && k !== c.gold).map(k => h('option', { value: k, selected: d?.verdict === 'corrected' && d.value === k }, kind(k))));
+        return h('div', { class: 'vocab-act' }, h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Neither?'), right,
+          h('button', { class: `btn small${d?.verdict === 'corrected' ? ' primary' : ''}`, onclick: async e => { if (!right.value) return toast('Pick the kind first', true); e.target.disabled = true;
+            try { await call('disputes.decide', { key: c.key, verdict: 'corrected', note: note.value, value: right.value }); toast(`Saved: it is a ${kind(right.value)}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, 'Save this kind'));
+      })());
     return h('div', { class: 'disp-row' },
       c.fact === 'stated'
         ? h('div', {}, h('p', {}, h('b', {}, 'Does the page describe a way down?'), ' The agent says yes and returned the descent below. The gold says the page never mentions one.'),
@@ -319,7 +336,7 @@ function dispute(group, reload) {
   });
   return h('article', { class: 'box vocab disp ag-card', tabindex: '-1', 'aria-label': `${c0.route}, ${c0.agent} agent` },
     h('div', { class: 'ag-card-top' }, chip(`${c0.agent} agent`, 'lang'), halfChip(c0.split === 'test' ? 'held back' : 'tuning'),
-      h('b', { class: 'ag-card-name' }, c0.route), c0.url ? ext(c0.url, 'open the page') : null, h('span', { class: 'muted mono' }, `${c0.item} · ${c0.source || ''}`)),
+      h('b', { class: 'ag-card-name' }, c0.route || (c0.fact === 'kind' ? 'Picture' : '')), c0.url ? ext(c0.url, 'open the page') : null, h('span', { class: 'muted mono' }, `${c0.item} · ${c0.source || ''}`)),
     rows);
 }
 

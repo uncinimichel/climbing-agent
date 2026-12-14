@@ -6,20 +6,61 @@ accuracy: kind equal. topo_recall: reported only for gold topo kinds (a topo lab
 as any topo kind counts). legible_exact: legibility equal. credit_exact: reported only
 when the gold states the printed credit; equal after whitespace is normalised (null
 equals null). No hard fail here.
+
+A kind the agent and the gold disagree on is a case for a person (research/evaldisputes.py):
+several kinds overlap (a crag from afar, a belayer looking at the camera), so code cannot
+say who is right. `disputes` lists it, `amend` applies the verdict to the gold, and a
+picture a person left out reports no accuracy and no topo recall.
 """
 import re
 
 TOPO = {"topo_line", "topo_diagram", "guide_page"}
+KINDS = ("topo_line", "topo_diagram", "guide_page", "route_photo", "approach_photo", "people", "junk")
 
 
 def _ws(s):
     return re.sub(r"\s+", " ", s).strip() if isinstance(s, str) and s.strip() else None
 
 
+def norm(route) -> str:
+    """A picture has no route: one case per picture."""
+    return ""
+
+
+def disputes(expected: dict, output: dict) -> list[dict]:
+    """The kind, when the agent's differs from the gold's (as built, before any verdict)."""
+    got = output.get("kind")
+    if got == expected.get("kind"):
+        return []
+    return [{"route": None, "fact": "kind", "gold": expected.get("kind"), "got": got, "quote": None, "choices": list(KINDS)}]
+
+
+def typed(fact: str, value) -> str:
+    """The kind a person names when neither answer is right."""
+    v = str(value or "").strip()
+    if v not in KINDS:
+        raise ValueError(f"the kind must be one of: {', '.join(KINDS)}")
+    return v
+
+
+def amend(expected: dict, verdicts: dict) -> dict:
+    """The gold under a person's verdict: the agent's kind (or the one typed) replaces the
+    gold's, or the picture is left out of the kind marks. gold_right changes nothing."""
+    v = verdicts.get(("", "kind"))
+    if not v:
+        return expected
+    if v["verdict"] == "agent_right" and v.get("got") in KINDS:
+        return {**expected, "kind": v["got"]}
+    if v["verdict"] == "leave_out":
+        return {**expected, "kind_left_out": True}
+    return expected
+
+
 def score(expected: dict, output: dict) -> dict:
-    m = {"accuracy": float(output.get("kind") == expected["kind"]),
-         "legible_exact": float(output.get("legibility") == expected.get("legibility"))}
-    if expected["kind"] in TOPO:
+    m = {"legible_exact": float(output.get("legibility") == expected.get("legibility"))}
+    if not expected.get("kind_left_out"):       # an arguable picture is not scored on its kind
+        m["accuracy"] = float(output.get("kind") == expected["kind"])
+    if expected["kind"] in TOPO and not expected.get("kind_left_out"):
         m["topo_recall"] = float(output.get("kind") in TOPO)
     if "printed_credit" in expected:
         m["credit_exact"] = float(_ws(output.get("printed_credit")) == _ws(expected["printed_credit"]))

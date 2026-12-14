@@ -2,6 +2,7 @@
 
     disputes.list      every case: an agent's answer where the gold is silent or differs,
                        on a zero-tolerance mark, with the passage of the page
+    disputes.picture   the picture of a picture case (a held-back one: a person only)
     disputes.decide    human only: the agent is right, the gold is right, or leave it out
     disputes.rescore   score the stored runs again under the verdicts (no agent call)
 """
@@ -28,13 +29,24 @@ def list_(actor):
                              {**{k: c[k] for k in keep}, "decided": bool(c["decision"]), "hidden": HIDDEN} for c in doc["cases"]]}
 
 
+@action("disputes.picture", stage=STAGE,
+        summary="The picture of one disputed picture answer, for showing beside the question (read only). A held-back picture is given to a person only",
+        params={"type": "object", "additionalProperties": False, "required": ["key"],
+                "properties": {"key": {"type": "string", "minLength": 5}}})
+def picture(actor, key):
+    try:
+        return evaldisputes.picture_bytes(key, human=actor.get("kind") == "human")
+    except evaldisputes.DisputeError as e:
+        raise ActionError(str(e)) from e
+
+
 @action("disputes.decide", stage=STAGE,
         summary="Human only: judge one disputed test answer. agent_right: the page says it, the gold takes the value; gold_right: the agent is wrong; leave_out: the page is arguable there (a note is required)",
         params={"type": "object", "additionalProperties": False, "required": ["key", "verdict"],
                 "properties": {"key": {"type": "string", "minLength": 5},
                                "verdict": {"enum": list(evaldisputes.VERDICTS)},
                                "note": {"type": "string"},
-                               "value": {"description": "with verdict corrected: the value the page gives, as you would write it", "type": ["string", "number"]}}})
+                               "value": {"description": "with verdict corrected: the value the page gives, as you would write it (for a picture: the kind)", "type": ["string", "number"]}}})
 def decide(actor, key, verdict, note=None, value=None):
     require_human(actor, "judging a disputed test answer")
     try:

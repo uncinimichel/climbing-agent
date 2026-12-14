@@ -28,7 +28,10 @@ run can be scored again with no agent call (`rescore`).
     rescore()                   score the latest stored runs again under the verdicts
 
 Agents covered: grades and sizes (a value where the gold has none) and descent (a number
-that differs from validated gold, and a descent on a page the gold says has none).
+that differs from validated gold, and a descent on a page the gold says has none). And the
+picture agent (2026-12-14): the kind of a picture where the agent and the gold differ,
+because several kinds overlap and only a person can say which one a picture is. Such a
+case shows the picture itself (`picture_bytes`).
 """
 from __future__ import annotations
 
@@ -40,7 +43,7 @@ from research.core import agents, store
 
 STORE = "_gold/disputes.json"
 # agent -> the gold it is scored on (grades and sizes share the routes gold)
-FAMILY = {"grades": "routes", "sizes": "routes", "descent": "descent"}
+FAMILY = {"grades": "routes", "sizes": "routes", "descent": "descent", "picture": "picture"}
 VERDICTS = {
     "agent_right": "The page says this for this route: the gold takes the agent's answer",
     "gold_right": "The agent is wrong: the gold stands",
@@ -112,6 +115,7 @@ def fact_words(fact: str) -> str:
     if fact.startswith("abseil ") and fact != "abseil_count":
         return f"length of abseil {fact.split(' ', 1)[1]} (m)"
     return {"grade": "route grade", "length": "route length (m)", "pitches": "number of pitches",
+            "kind": "kind of picture",
             "abseil_count": "number of abseils", "rope_length_m": "rope length (m)",
             "stated": "the page describes a descent"}.get(fact, fact)
 
@@ -150,6 +154,7 @@ def find(agent: str, splits=("dev", "test")) -> list[dict]:
                             "what": fact_words(d["fact"]), "gold": d["gold"], "got": d["got"], "written": d.get("written"), "returned": d.get("returned"), "quote": d["quote"],
                             "passage": passage((it.get("input") or {}).get("text"), d["quote"]),
                             "section": _ws(it["expected"].get("section"))[:SECTION] or None,
+                            "choices": d.get("choices"), "picture": bool((it.get("input") or {}).get("image_path")),
                             "run": items_key.rsplit("/", 1)[1], "decision": decided.get(k)})
     return out
 
@@ -211,7 +216,13 @@ def decide(actor: dict, key_: str, verdict: str, note: str | None = None, value=
     case = next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
     if case is None:
         raise DisputeError(f"no such case in the latest runs: {key_}")
-    right = _typed_value(case["fact"], value) if verdict == "corrected" else None
+    right = None
+    if verdict == "corrected":
+        mod = scorer(case["agent"])
+        try:
+            right = mod.typed(case["fact"], value) if hasattr(mod, "typed") else _typed_value(case["fact"], value)
+        except ValueError as e:
+            raise DisputeError(str(e)) from e
     doc = load()
     doc[key_] = {"verdict": verdict, "note": note or None, "by": actor.get("name"),
                  "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -220,6 +231,34 @@ def decide(actor: dict, key_: str, verdict: str, note: str | None = None, value=
         doc[key_]["value"] = right
     store.write_json(STORE, doc)
     return {"key": key_, **doc[key_], "waiting": len(waiting())}
+
+
+PICTURE_CAP = 12 * 1024 * 1024
+_MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png", b"GIF8": "image/gif"}
+
+
+def picture_bytes(key_: str, human: bool) -> dict:
+    """The picture of one case, for showing beside the question. The path comes from the
+    gold item the case was found on, never from the caller. A held-back picture is for a
+    person's eyes only."""
+    import base64
+    from pathlib import Path
+
+    from research.core import evalkit
+    case = next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
+    if case is None or not case.get("picture"):
+        raise DisputeError(f"no picture for this case: {key_}")
+    if case["split"] == "test" and not human:
+        raise DisputeError("held-back picture: shown to a person only")
+    it = next(i for i in (evalkit._load(case["agent"], case["split"], None, amend=False) or []) if i["id"] == case["item"])
+    path = Path(it["input"]["image_path"])
+    if not path.is_file() or path.stat().st_size > PICTURE_CAP:
+        raise DisputeError("the picture's file is missing or too large to show")
+    data = path.read_bytes()
+    ctype = next((t for m, t in _MAGIC.items() if data.startswith(m)), None)
+    if not ctype:
+        raise DisputeError("not a picture the app shows (JPEG, PNG or GIF only)")
+    return {"key": key_, "content_type": ctype, "base64": base64.b64encode(data).decode()}
 
 
 def rescore(splits=("dev", "test")) -> dict:

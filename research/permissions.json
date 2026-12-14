@@ -362,6 +362,10 @@
     "human",
     "agent"
   ],
+  "disputes.picture": [
+    "human",
+    "agent"
+  ],
   "disputes.decide": [
     "human"
   ],

@@ -47,7 +47,7 @@ def test_a_value_the_gold_lacks_is_listed_with_the_words_around_it(runs):
     by = {c["key"]: c for c in L["cases"]}
     assert set(by) == set(runs.values()) and L["waiting"] == 2
     assert L["by_agent"] == {"grades": {"waiting": 1, "decided": 0}, "sizes": {"waiting": 0, "decided": 0},
-                             "descent": {"waiting": 1, "decided": 0}}
+                             "descent": {"waiting": 1, "decided": 0}, "picture": {"waiting": 0, "decided": 0}}
     c = by[runs["pitch"]]
     assert (c["agent"], c["split"], c["what"], c["gold"], c["got"]) == ("grades", "test", "grade of pitch 3", None, "iii+")
     assert c["passage"]["quote"] == "La longueur suivante en III+" and c["passage"]["before"].endswith("L2 6a. ")
@@ -122,3 +122,63 @@ def test_a_descent_the_gold_says_is_not_there_is_shown_in_full(runs):
             "rope_length": {"value": {"value": 60, "unit": "m"}, "evidence": [{"quote": "corde de 60 m"}]}}
     case = d.disputes(gold, {"records": [{"name": {"value": "Voie Test"}, "descent": desc}]})[0]
     assert case["fact"] == "stated" and case["returned"] == ["way down: \u201c3 rappels\u201d", "number of abseils: 3", "rope length: 60 m"]
+
+
+# -- picture answers (2026-12-14): the kinds overlap, so a person says which one a picture is
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
+
+
+@pytest.fixture
+def pictures(tmp_path):
+    rows = []
+    for i, (split, gold, got) in enumerate((("dev", "route_photo", "approach_photo"), ("dev", "people", "people"),
+                                             ("test", "route_photo", "people"), ("dev", "topo_line", "guide_page")), 1):
+        p = tmp_path / f"img-{i}.jpg"
+        p.write_bytes(JPEG)
+        rows.append({"id": f"img-{i}", "split": split, "source": "site", "input": {"image_path": str(p)},
+                     "expected": {"kind": gold, "legibility": 3}, "got": got})
+    store.write_bytes("_gold/picture/items.jsonl", "".join(json.dumps({k: r[k] for k in ("id", "source", "input", "expected")}) + "\n" for r in rows).encode())
+    store.write_json("_gold/picture/split.json", {s: [r["id"] for r in rows if r["split"] == s] for s in ("dev", "test")})
+    for s in ("dev", "test"):
+        store.write_bytes(f"_evals/picture/2026-01-02-haiku-{s}.items.jsonl", "".join(json.dumps(
+            {"id": r["id"], "expected": r["expected"], "output": {"kind": r["got"], "legibility": 3}, "metrics": {}, "hard_fail": False, "error": None}) + "\n"
+            for r in rows if r["split"] == s).encode())
+    return {"dev": "picture|img-1||kind", "test": "picture|img-3||kind", "topo": "picture|img-4||kind"}
+
+
+def test_a_picture_whose_kind_differs_is_a_case_and_only_a_person_sees_a_held_back_one(pictures):
+    cases = {c["key"]: c for c in D.find("picture")}
+    assert set(cases) == set(pictures.values())                      # the picture both agree on is no case
+    c = cases[pictures["dev"]]
+    assert (c["gold"], c["got"], c["what"], c["picture"]) == ("route_photo", "approach_photo", "kind of picture", True)
+    assert "people" in c["choices"]
+    assert "image_path" not in json.dumps(c)                          # the path never leaves the server
+    # an agent: the tuning picture yes, the held-back one neither listed in full nor shown
+    seen = {x.get("key"): x for x in actions.dispatch("disputes.list", AGENT)["cases"]}
+    assert pictures["dev"] in seen and pictures["test"] not in seen
+    assert actions.dispatch("disputes.picture", AGENT, key=pictures["dev"])["content_type"] == "image/jpeg"
+    with pytest.raises(ActionError, match="person only"):
+        actions.dispatch("disputes.picture", AGENT, key=pictures["test"])
+    assert actions.dispatch("disputes.picture", HUMAN, key=pictures["test"])["base64"]
+    with pytest.raises(PermissionDenied):
+        actions.dispatch("disputes.decide", AGENT, key=pictures["dev"], verdict="agent_right")
+
+
+def test_a_verdict_on_a_picture_changes_the_gold_it_is_scored_on(pictures):
+    score = D.scorer("picture").score
+    gold = lambda: {i["id"]: i["expected"] for i in D.amended("picture", evalkit._load("picture", "dev", None, amend=False))}  # noqa: E731
+    assert score(gold()["img-1"], {"kind": "approach_photo"})["accuracy"] == 0.0
+    actions.dispatch("disputes.decide", HUMAN, key=pictures["dev"], verdict="agent_right")
+    assert gold()["img-1"]["kind"] == "approach_photo"
+    assert score(gold()["img-1"], {"kind": "approach_photo"})["accuracy"] == 1.0
+    # both fit: the picture no longer counts for or against the kind
+    actions.dispatch("disputes.decide", HUMAN, key=pictures["topo"], verdict="leave_out", note="a page with a topo on it")
+    m = score(gold()["img-4"], {"kind": "guide_page"})
+    assert "accuracy" not in m and "topo_recall" not in m
+    # neither: the person names the kind, and only a known kind is taken
+    with pytest.raises(ActionError, match="must be one of"):
+        actions.dispatch("disputes.decide", HUMAN, key=pictures["dev"], verdict="corrected", value="nice view")
+    actions.dispatch("disputes.decide", HUMAN, key=pictures["dev"], verdict="corrected", value="people")
+    assert gold()["img-1"]["kind"] == "people"
+    assert score(gold()["img-1"], {"kind": "approach_photo"})["accuracy"] == 0.0

@@ -99,7 +99,7 @@ def test_actions_the_browser_treats_as_reads_never_write(research):
              "training.pages_list": {}, "training.grades_list": {}, "training.prose_list": {}, "disputes.list": {},
              "vocabulary.list": {}, "changes.list": {}, "corrections.list": {}}
     # these reach outside (a geocoder, the network) or need a file the made-up research lacks
-    skip = {"brief.lookup", "web.geocode", "web.picture", "routesearch.get"}
+    skip = {"brief.lookup", "web.geocode", "web.picture", "routesearch.get", "disputes.picture"}
     unchecked = reads - skip - set(known) - set(extra)
     assert not unchecked, f"add params for {sorted(unchecked)}"
     for name in sorted(reads - skip):
