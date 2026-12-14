@@ -4,7 +4,7 @@
 // list actions hide them from agents. The labels are saved by the sheets' own functions
 // (training.*), the test answers and the proposed words by disputes.* and vocabulary.*
 // (the code of those two cards moved here from the Rules screen).
-import { call } from '../api.js';
+import { call, askHumanKey } from '../api.js';
 import { h, clear, chip, ext, toast, fmtDate, highlight, about } from '../dom.js';
 import { frame } from '../shell.js';
 
@@ -424,11 +424,13 @@ async function load(queue, st, o) {
   if (queue === 'answers') {
     const v = await call('disputes.list', {});
     const groups = new Map();
-    for (const c of v.cases) { if (st.agent && c.agent !== st.agent) continue; const k = `${c.agent}|${c.item}|${c.route}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+    // held-back answers come empty without the human key: they are counted and said, never drawn as cards
+    const hidden = v.cases.filter(c => c.hidden && (!st.agent || c.agent === st.agent)).length;
+    for (const c of v.cases) { if (c.hidden || (st.agent && c.agent !== st.agent)) continue; const k = `${c.agent}|${c.item}|${c.route}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     const all = [...groups.values()].map(g => ({ id: g[0].key, group: g, state: g.every(c => c.decision) ? 'done' : 'waiting' }));
     const shownCards = st.state === 'all' ? all : all.filter(c => c.state === st.state);
     const n = v.cases.length;
-    return { cards: shownCards.slice(st.offset, st.offset + LIMIT), shown: shownCards.length, counts: { waiting: v.waiting, done: n - v.waiting, all: n }, agents: Object.keys(v.by_agent), where: v.where, error: v.error };
+    return { cards: shownCards.slice(st.offset, st.offset + LIMIT), shown: shownCards.length, counts: { waiting: v.waiting, done: n - v.waiting, all: n }, agents: Object.keys(v.by_agent), where: v.where, error: v.error, hidden };
   }
   if (queue === 'words') {
     const v = await call('vocabulary.list', {});
@@ -509,6 +511,9 @@ export async function renderQueue({ main, left, queue, overview, query, isCurren
       sel_('Half', 'half', [['', 'both halves'], ['tuning', 'tuning half'], ['held back', 'held-back half']]));
     if (queue === 'answers') filters.append(sel_('Agent', 'agent', [['', 'every agent'], ...(r.agents || []).map(a => [a, a])]),
       h('span', { class: 'spacer' }), rescoreBtn());
+    if (!(queue === 'answers' && r.hidden)) f.setWarning(); else f.setWarning(h('span', { dataset: { hiddenCases: String(r.hidden) } },
+      h('b', {}, `${r.hidden} held-back answers are not shown. `), 'They are for a person only, and this tab has not been given your key. ',
+      h('button', { class: 'btn small', type: 'button', onclick: () => { if (askHumanKey()) reload(false); } }, 'Type my key to see them')));
   }
   const rescoreBtn = () => { const b = h('button', { class: 'btn small', title: 'No agent is called: the answers already stored are scored against the gold with your verdicts', onclick: async () => { b.disabled = true; b.textContent = 'Scoring…';
     try { const out = await call('disputes.rescore', {}); toast('Scored again: ' + (Object.entries(out).map(([k, x]) => `${k.replace(' test', ', held-back half').replace(' dev', ', tuning half')}: ${x.status}`).join(' · ') || 'no stored runs')); } catch (err) { toast(err.message, true); }

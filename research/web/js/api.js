@@ -65,6 +65,9 @@ export async function call(name, params = {}) {
   }
 }
 
+// a screen that holds things shown to a person only asks for the key itself (a read is never refused)
+export function askHumanKey() { return askKey(); }
+
 export async function actor() {
   const r = await fetch('/api/actions', { headers: userHeaders() });
   if (!r.ok) throw new Error('the API is not answering');
