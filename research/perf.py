@@ -156,7 +156,7 @@ def screen_plan(rid: str, crag: str | None, route: str | None) -> list[dict]:
     """Each step: a stage of the strip to click, or a screen to open as a link does."""
     steps = [{"name": "survey (strip)", "strip": "Survey"}, {"name": "roster (strip)", "strip": "Roster"},
              {"name": "match (strip)", "strip": "Match"}, {"name": "review (strip)", "strip": "Review"},
-             {"name": "published (strip)", "strip": "Publish"}, {"name": "home (strip)", "strip": "Brief"},
+             {"name": "published (strip)", "strip": "Publish"}, {"name": "home (strip)", "strip": "Place"},
              {"name": "names", "screen": "names"}, {"name": "sources", "screen": "sources"},
              {"name": "sitelabels", "screen": "sitelabels"}, {"name": "audit", "screen": "audit"},
              {"name": "review ready", "screen": "review?show=ready"},
@@ -166,7 +166,7 @@ def screen_plan(rid: str, crag: str | None, route: str | None) -> list[dict]:
                   {"name": "verify route", "screen": f"verify/{crag}/{route}"},
                   {"name": "publish checklist", "screen": f"publish/{crag}/{route}"}]
     steps += [{"name": "published (link)", "screen": "published"}, {"name": "survey (again)", "strip": "Survey"},
-              {"name": "match (again)", "strip": "Match"}, {"name": "home (again)", "strip": "Brief"}]
+              {"name": "match (again)", "strip": "Match"}, {"name": "home (again)", "strip": "Place"}]
     return steps
 
 

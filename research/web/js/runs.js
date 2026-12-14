@@ -93,6 +93,13 @@ export async function startStage(rid, action, { onDone } = {}) {
   run(rid, meta, params, onDone);
 }
 
+// Start a stage whose confirmation was already given on the screen that calls this (the
+// new-research screen: its Start button says what starts, and carries the ungated tick).
+export function runStage(rid, action, params = {}, onDone) {
+  if (running) { toast(`${running.label} is still running; wait for it to finish.`, true); return; }
+  run(rid, RUNNABLE.find(r => r.action === action), { research_id: rid, ...params }, onDone);
+}
+
 async function run(rid, meta, params, onDone) {
   const card = runCard();
   const t0 = Date.now();

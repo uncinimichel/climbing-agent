@@ -198,7 +198,7 @@ def test_a_stage_screen_lists_its_own_decisions_and_the_rest_on_a_click(env):
         every = rail.locator(".q a.qi").evaluate_all("els => els.filter(e => e.offsetParent).map(e => e.title.split(':')[0])")
         assert len(every) == len(box)                     # nothing waiting is out of reach
         # the research home keeps everything, grouped by stage in pipeline order
-        b.step(rid, {"name": "home", "strip": "Brief"})
+        b.step(rid, {"name": "home", "strip": "Place"})
         stages = b.page.locator(".pane.center > .ibl > .ibr-d .stage").all_text_contents()
         assert len(stages) == len(box)
         order = ["brief", "survey", "roster", "capture", "extract", "match", "normalise", "review", "audit", "publish", "rules", "agents"]
@@ -216,7 +216,7 @@ def test_the_strip_marks_the_stage_that_was_clicked(env):
     try:
         b.open(perf._href(rid, "published"))            # a click on the stage already open draws nothing
         labels = b.page.locator("#stages a.stg .lbl").all_text_contents()
-        assert labels == ["Brief", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
+        assert labels == ["Place", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
         for label in labels:
             row = b.step(rid, {"name": label, "strip": label})
             assert not row["error"], row

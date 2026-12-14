@@ -3,7 +3,7 @@
 // (plan: knowledge/roadmap/research-app-ui-frame-plan.md)
 
 export const STAGES = [
-  { id: 'brief', label: 'Brief', screen: '' },
+  { id: 'brief', label: 'Place', screen: '' },
   { id: 'survey', label: 'Survey', screen: 'leads' },
   { id: 'roster', label: 'Roster', screen: 'roster' },
   { id: 'capture', label: 'Capture', screen: 'roster' },

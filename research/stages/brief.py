@@ -230,6 +230,7 @@ def list_research(actor, include_archived=False):
                 if not include_archived:
                     continue
             out.append({"research_id": b["research_id"], "place": b["place"]["name"],
+                        "lat": b["place"].get("lat"), "lon": b["place"].get("lon"),
                         "radius_km": b["radius_km"], "created_at": (b.get("lineage") or {}).get("created_at"),
                         **({"archived": a} if a else {})})
     return {"research": out, "archived": archived}

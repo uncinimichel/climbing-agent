@@ -5,7 +5,7 @@ import { h, ago, actorName, chip, confirmDlg, toast, disclosure, about } from '.
 import { decisionTitle, unit, explain } from '../inbox.js';
 import { state, href, go, setKeys, inboxHref, loadResearch, renderTop, runsLine, stageRank } from '../app.js';
 import { makeMap, cragIcon } from '../map.js';
-import { stagePanel } from '../runs.js';
+import { stagePanel, startStage } from '../runs.js';
 import { helpBody } from '../help.js';
 
 export async function render({ rid, main, isCurrent }) {
@@ -88,7 +88,11 @@ export async function render({ rid, main, isCurrent }) {
       h('h1', {}, items.filter(here).length ? `${items.filter(here).length} decisions waiting for this place` : 'Nothing waiting for you here'),
       // one way forward: the first decision in pipeline order. It only opens that screen.
       next ? h('div', { class: 'home-next' }, h('a', { class: 'btn primary', href: inboxHref(rid, next.kind), style: { textDecoration: 'none' } }, `Continue: ${decisionTitle(next)}`, h('span', { class: 'k' }, 'a')),
-        h('span', { class: 'muted' }, `${next.count} ${unit(next)} · ${next.stage}`)) : null,
+        h('span', { class: 'muted' }, `${next.count} ${unit(next)} · ${next.stage}`))
+        // a place that was saved but never searched: the one thing to do is start the survey
+        : !(state.status?.runs?.survey || []).length ? h('div', { class: 'home-next' },
+          h('button', { class: 'btn primary', type: 'button', dataset: { startSurvey: '1' }, onclick: () => startStage(rid, 'survey.run', { onDone: () => go(href(rid, 'leads')) }) }, 'Start the survey…'),
+          h('span', { class: 'muted' }, 'Nothing has been searched for this place yet.')) : null,
       about('home', items.length ? `The agents have stopped where a person has to decide. The decisions are grouped by stage, in pipeline order. In each stage the one that unblocks the most work comes first (${ib.waiting_here ?? ib.total} items for this place). Open a row to see what it unblocks and who may do it.` : 'Every stage has what it needs. Run the next stage from the command line or an agent.')),
       h('div', { class: 'ib-sort' }, 'Grouped by ', h('b', {}, 'stage'), ', in pipeline order · ',
         h('button', { class: 'btn link', title: 'Take this research out of the list. Nothing is deleted.', onclick: archiveThis }, 'Archive this research…'))),

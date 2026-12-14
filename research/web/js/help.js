@@ -2,7 +2,7 @@
 import { h, clear, srcTag, curTag, chip } from './dom.js';
 
 export const STAGE_HELP = [
-  ['Brief', 'You name a place and a radius. That fixes the area and mints the research id.', 'you'],
+  ['Place', 'You name a place and a radius. That fixes the area for this research. Starting it also starts the survey.', 'you'],
   ['Survey', 'An agent searches the web in each language for leads. Nothing is fetched until you approve a lead.', 'agent + you'],
   ['Roster', 'The climbing databases list every known crag and route in the area. No model.', 'code'],
   ['Capture', 'Approved pages, pictures and files are stored privately, exactly as fetched.', 'code'],

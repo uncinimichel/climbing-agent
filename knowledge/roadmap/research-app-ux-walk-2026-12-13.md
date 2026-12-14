@@ -53,3 +53,20 @@ publish checklist, the words queue). Recorded as a video. This is the fix list f
    - Publish on the strip opens the full map, laid out differently.
    - The words queue has its buttons on each card, not in the bottom bar, and no a/s/x keys.
    - A draft has "Next draft" twice and two buttons for the publish checklist.
+
+## Added 2026-12-14 (Michel started a new research and nothing happened)
+
+10. **Done: Start research is one step.** The new-research screen saved the place and stopped;
+    the survey had to be found under "Start a stage". Start now saves the place and starts the
+    survey, and lands on the leads screen. When the survey agent has not passed its test the
+    screen carries the ungated tick, so the person still says so. "Save the place without
+    searching" stays as a quiet second choice. A place that was saved but never searched shows
+    one button, "Start the survey…".
+11. **Done: "Brief" is called "Place".** It is the settings of one research (place, radius,
+    languages, route filter), not a step with work in it.
+12. **Done: a place an existing research already covers is said before starting.**
+13. **Settings in two places only.** Place: everything about one research. Settings:
+    everything shared (today spread over Rules, Agents and the site decisions inside Survey).
+    Layout to propose; not built.
+14. **An agent's page has about 20 buttons** and the one that matters (run its test) sits in
+    the middle. Make the next thing to do obvious.

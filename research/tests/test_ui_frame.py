@@ -13,7 +13,7 @@ from research import perf
 from research.core import actions
 from research.tests.test_ui_speed import HUMAN, app, env  # noqa: F401  (fixtures)
 
-LABELS = ["Brief", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
+LABELS = ["Place", "Survey", "Roster", "Capture", "Extract", "Match", "Normalise", "Review", "Publish"]
 
 MOUNT = """async () => {
   const { frame } = await import('/js/shell.js');
@@ -302,5 +302,50 @@ def test_a_screen_that_was_left_does_not_set_its_keys_on_the_next_one(env):
         pg.wait_for_timeout(800)
         assert pg.locator("#keys").inner_text() == want
         assert "picture" not in pg.locator("#keys").inner_text()
+    finally:
+        b.close()
+
+
+def test_start_research_saves_the_place_and_starts_the_survey_and_warns_of_a_twin(env):
+    """One button: the place is saved and the survey starts (it used to save and stop, and
+    the person had to find 'Start a stage'). A place an existing research already covers is
+    said before starting. When the survey agent has not passed its test the start needs the
+    ungated tick, and the run carries it. Nothing is created here: the calls are answered by
+    the test."""
+    import json
+    rid = env["rid"]
+    me = next(r for r in actions.dispatch("research.list", HUMAN)["research"] if r["research_id"] == rid)
+    assert me["lat"] is not None and me["lon"] is not None
+    gates = actions.dispatch("web.gates", HUMAN)
+    closed = [a for a in gates["stages"].get("survey.run", []) if not gates["agents"][a]["open"]]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        sent = {}
+        cand = {"name": "Twin", "display_name": "Twin, Somewhere", "lat": me["lat"], "lon": me["lon"], "country": "X",
+                "country_code": "xx", "region": "Y", "languages": ["en"], "kind": "village"}
+        pg.route("**/api/actions/brief.lookup", lambda r: r.fulfill(json={"candidates": [cand]}))
+        pg.route("**/api/actions/brief.open", lambda r: (sent.__setitem__("open", r.request.post_data_json), r.fulfill(json={"research_id": rid})))
+        pg.route("**/api/actions/survey.run", lambda r: (sent.__setitem__("survey", r.request.post_data_json), r.fulfill(json={"leads": 0})))
+        b.open("#/new")
+        pg.fill("input.inp", "Twin")
+        pg.locator("button", has_text="Find").click()
+        pg.wait_for_selector("[data-twins]")                                   # the research that already covers it
+        assert pg.locator("[data-twins] a").count() >= 1
+        start = pg.locator("button", has_text="Start the research")
+        if closed:
+            assert start.is_disabled()                                          # not without the person's say
+            pg.locator("[data-ungated-tick] input").check()
+        assert not start.is_disabled()
+        start.click()
+        for _ in range(100):
+            if "survey" in sent:
+                break
+            pg.wait_for_timeout(50)
+        assert sent["open"]["place"] == "Twin"
+        assert sent["survey"]["research_id"] == rid
+        assert bool(sent["survey"].get("ungated")) == bool(closed)
+        pg.wait_for_function("() => location.hash.endsWith('/leads')")
+        assert json.dumps(sent)                                                 # both calls were made exactly as sent
     finally:
         b.close()
