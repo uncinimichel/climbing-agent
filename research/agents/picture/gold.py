@@ -54,5 +54,21 @@ def convert(private: Path = PRIVATE) -> dict:
     return {"items": len(rows), "dev": len(split["dev"]), "test": len(split["test"])}
 
 
+def context(item_id: str, private: Path | None = None) -> dict:
+    """Where one picture came from, for a person judging it: the page it was on, the site
+    as credited, and the route the page is about. Read from the private list when asked;
+    never given to the agent. The list holds no caption or alt text for these pictures."""
+    private = private or Path(os.environ.get("PRIVATE_EVALS", str(PRIVATE))).expanduser()
+    p = private / "images" / "items.jsonl"
+    if not p.is_file():
+        return {}
+    it = next((x for x in _lines(p) if x.get("id") == item_id), None)
+    if not it:
+        return {}
+    page = it.get("page") if str(it.get("page") or "").startswith(("http://", "https://")) else None
+    return {"page": page, "site": it.get("source") or None, "route": (it.get("route") or "").replace("|", ", ") or None,
+            "caption": it.get("caption") or it.get("alt") or None}
+
+
 if __name__ == "__main__":
     print(convert())

@@ -305,12 +305,15 @@ function dispute(group, reload) {
     const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
       : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
     const pic = c.picture ? h('div', { class: 'disp-pic', dataset: { dispPic: c.key }, style: { minHeight: '120px', background: 'var(--sunk)', borderRadius: '6px', margin: '8px 0', display: 'flex', justifyContent: 'center' } }) : null;
-    if (pic) call('disputes.picture', { key: c.key }).then(r => pic.append(h('img', { src: `data:${r.content_type};base64,${r.base64}`, alt: 'the picture in question', style: { maxWidth: '100%', maxHeight: '520px', objectFit: 'contain' } })))
+    const from = c.picture ? h('p', { class: 'muted', dataset: { dispFrom: c.key }, style: { margin: '4px 0 8px' } }) : null;
+    if (pic) call('disputes.picture', { key: c.key }).then(r => { pic.append(h('img', { src: `data:${r.content_type};base64,${r.base64}`, alt: 'the picture in question', style: { maxWidth: '100%', maxHeight: '520px', objectFit: 'contain' } }));
+      const x = r.from || {}; if (x.page || x.site || x.route) from.append('From ', h('b', {}, x.site || 'an unnamed site'), x.route ? `, on the page about ${x.route}. ` : '. ', x.page ? ext(x.page, 'Open the page') : '',
+        h('br'), x.caption ? h('span', {}, 'Caption: ', h('q', {}, x.caption)) : 'No caption or description was kept with this picture.'); })
       .catch(e => pic.append(h('p', { class: 'muted', style: { padding: '12px' } }, `The picture cannot be shown: ${e.message}`)));
     const kind = k => String(k || 'nothing').replace(/_/g, ' ');
     if (c.fact === 'kind') return h('div', { class: 'disp-row' },
       h('p', {}, h('b', {}, 'What kind of picture is this?'), ' The agent says ', h('b', {}, kind(c.got)), ', the answer sheet says ', h('b', {}, kind(c.gold)), '.'),
-      pic,
+      pic, from,
       d ? h('p', { class: 'ag-decided' }, `${{ agent_right: `It is a ${kind(c.got)}`, gold_right: `It is a ${kind(c.gold)}`, leave_out: 'Left out', corrected: `It is a ${kind(d.value)}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
       h('div', { class: 'vocab-act' }, note,
         [['agent_right', `It is a ${kind(c.got)}`], ['gold_right', `It is a ${kind(c.gold)}`], ['leave_out', 'Both fit, leave out']].map(act)),

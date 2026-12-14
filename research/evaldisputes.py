@@ -258,7 +258,13 @@ def picture_bytes(key_: str, human: bool) -> dict:
     ctype = next((t for m, t in _MAGIC.items() if data.startswith(m)), None)
     if not ctype:
         raise DisputeError("not a picture the app shows (JPEG, PNG or GIF only)")
-    return {"key": key_, "content_type": ctype, "base64": base64.b64encode(data).decode()}
+    ctx = {}
+    if case["agent"] == "picture":
+        spec = importlib.util.spec_from_file_location("picture_gold_disputes", agents.load("picture")["dir"] / "gold.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        ctx = mod.context(case["item"])
+    return {"key": key_, "content_type": ctype, "base64": base64.b64encode(data).decode(), "from": ctx}
 
 
 def rescore(splits=("dev", "test")) -> dict:

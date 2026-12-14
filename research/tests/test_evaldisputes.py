@@ -161,6 +161,19 @@ def test_a_picture_whose_kind_differs_is_a_case_and_only_a_person_sees_a_held_ba
     with pytest.raises(ActionError, match="person only"):
         actions.dispatch("disputes.picture", AGENT, key=pictures["test"])
     assert actions.dispatch("disputes.picture", HUMAN, key=pictures["test"])["base64"]
+
+
+def test_a_picture_case_says_which_page_the_picture_came_from(pictures, tmp_path, monkeypatch):
+    d = tmp_path / "private" / "images"
+    d.mkdir(parents=True)
+    (d / "items.jsonl").write_text(json.dumps({"id": "img-1", "page": "https://example.org/via", "source": "A blog", "route": "Toix|Via"}) + "\n"
+                                   + json.dumps({"id": "img-3", "page": "javascript:x", "source": "B"}) + "\n")
+    monkeypatch.setenv("PRIVATE_EVALS", str(tmp_path / "private"))
+    assert actions.dispatch("disputes.picture", AGENT, key=pictures["dev"])["from"] == {
+        "page": "https://example.org/via", "site": "A blog", "route": "Toix, Via", "caption": None}
+    assert actions.dispatch("disputes.picture", HUMAN, key=pictures["test"])["from"]["page"] is None   # only a web address is a link
+    monkeypatch.setenv("PRIVATE_EVALS", str(tmp_path / "nowhere"))
+    assert actions.dispatch("disputes.picture", AGENT, key=pictures["dev"])["from"] == {}            # the picture still shows
     with pytest.raises(PermissionDenied):
         actions.dispatch("disputes.decide", AGENT, key=pictures["dev"], verdict="agent_right")
 
