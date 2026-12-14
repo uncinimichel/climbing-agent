@@ -9,8 +9,9 @@ import { stagePanel, startStage } from '../runs.js';
 import { helpBody } from '../help.js';
 
 export async function render({ rid, main, isCurrent }) {
-  const list = (await call('research.list')).research;
-  if (!rid) { await loadResearch(null); renderTop('home'); if (isCurrent()) front(main, list); return; }
+  const all = await call('research.list');
+  const list = all.research;
+  if (!rid) { await loadResearch(null); renderTop('home'); if (isCurrent()) front(main, list, all.archived); return; }
   // the other researches' inboxes take a while to work out: their counts come in one call, after drawing
   const inboxes = { [rid]: state.inbox };
   const others = list.filter(r => r.research_id !== rid).map(r => r.research_id);
@@ -37,15 +38,7 @@ export async function render({ rid, main, isCurrent }) {
 
   const ib = state.inbox;
   // opened by mistake, or a test: out of the list, nothing deleted, research.restore brings it back
-  async function archiveThis() {
-    const why = h('input', { class: 'inp', type: 'text', placeholder: 'Why (for example: opened by mistake)', 'aria-label': 'Reason', style: { width: '100%' } });
-    const ok = await confirmDlg(`Archive ${state.brief.place.name}?`,
-      h('div', {}, h('p', {}, 'It leaves the list of researches. Nothing is deleted: its pages, leads and decisions stay on disk and it can be brought back.'), why),
-      'Archive', { ready: () => why.value.trim().length >= 3 });
-    if (!ok) return;
-    try { await call('research.archive', { research_id: rid, reason: why.value.trim() }); toast('Archived. Nothing was deleted.'); go('#/'); location.reload(); }
-    catch (e) { toast(e.message, true); }
-  }
+  const archiveThis = () => archiveDlg(rid, state.brief.place.name);
   const here = i => i.scope !== 'all researches';   // the agents' test sets are every research's work: listed last
   // grouped by stage in pipeline order; in a stage, the one that unblocks most first
   const items = [...ib.waiting_for_human].sort((a, b) => here(b) - here(a) || stageRank(a.stage) - stageRank(b.stage) || b.count - a.count);
@@ -153,15 +146,38 @@ export async function render({ rid, main, isCurrent }) {
 // The front page (#/): the name of the app, every research, and the two screens that
 // belong to no research. Nothing is opened for you: you pick.
 const LOGO = () => { const s = document.querySelector('.brand svg').cloneNode(true); s.setAttribute('class', 'front-logo'); return s; };
-function front(main, list) {
+// opened by mistake, or a test: out of the list, nothing deleted, research.restore brings it back
+async function archiveDlg(rid, place) {
+  const why = h('input', { class: 'inp', type: 'text', placeholder: 'Why (for example: opened by mistake)', 'aria-label': 'Reason', style: { width: '100%' } });
+  const ok = await confirmDlg(`Remove ${place} from the list?`,
+    h('div', {}, h('p', {}, 'It leaves the list of researches. Nothing is deleted: its pages, leads and decisions stay on disk, and you can bring it back from "Removed researches" on the front page.'), why),
+    'Remove from the list', { ready: () => why.value.trim().length >= 3 });
+  if (!ok) return;
+  try { await call('research.archive', { research_id: rid, reason: why.value.trim() }); toast('Removed from the list. Nothing was deleted.'); go('#/'); location.reload(); }
+  catch (e) { toast(e.message, true); }
+}
+
+function front(main, list, archived = 0) {
   main.className = 'front';
+  // removed researches: fetched only when the list is opened
+  const gone = h('div', { class: 'front-gone', dataset: { gone: String(archived) } });
+  const showGone = async () => {
+    const rs = (await call('research.list', { include_archived: true })).research.filter(r => r.archived);
+    gone.replaceChildren(...rs.map(r => h('div', { class: 'front-gone-row' },
+      h('span', {}, h('b', {}, r.place), ' ', h('span', { class: 'mono muted' }, r.research_id), h('br'),
+        h('span', { class: 'muted' }, `Removed ${ago(r.archived.at)}: ${r.archived.reason}`)),
+      h('button', { class: 'btn small', onclick: async e => { e.target.disabled = true;
+        try { await call('research.restore', { research_id: r.research_id }); toast(`${r.place} is back in the list`); location.reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, 'Bring back'))));
+  };
   const card = r => {
     const [country, region] = r.research_id.split('/');
     const waiting = h('span', { class: 'front-wait', dataset: { front: r.research_id } }, '…');
     return h('a', { class: 'front-card', href: href(r.research_id) },
       h('span', { class: 'eyebrow' }, `${country.replace(/-/g, ' ')} · ${region.replace(/-/g, ' ')}`),
       h('b', {}, r.place), h('span', { class: 'muted' }, r.radius_km ? `${r.radius_km} km around the place` : ''),
-      waiting, h('span', { class: 'mono front-id' }, r.research_id));
+      waiting, h('span', { class: 'front-foot' }, h('span', { class: 'mono front-id' }, r.research_id),
+        h('button', { class: 'btn link', type: 'button', dataset: { remove: r.research_id }, title: 'Take this research out of the list. Nothing is deleted.',
+          onclick: e => { e.preventDefault(); e.stopPropagation(); archiveDlg(r.research_id, r.place); } }, 'Remove…')));
   };
   const agentsLine = h('span', { class: 'muted' }, '…');
   call('training.overview').then(o => {
@@ -179,8 +195,11 @@ function front(main, list) {
   main.append(h('div', { class: 'front-in' },
     h('header', { class: 'front-head' }, LOGO(), h('div', {}, h('h1', {}, 'Research desk'),
       h('p', { class: 'front-lead' }, 'From a place name to a curated climbing route. Agents search and read; you approve, confirm, decide and publish. Nothing about a descent is ever filled in for you.'))),
-    h('h2', { class: 'eyebrow' }, list.length ? `Researches · ${list.length}` : 'No research yet'),
+    h('div', { class: 'front-bar' }, h('h2', { class: 'eyebrow' }, list.length ? `Researches · ${list.length}` : 'No research yet'),
+      h('a', { class: 'btn primary', href: '#/new', dataset: { newResearch: '' }, style: { textDecoration: 'none' } }, 'Start a new research')),
     h('div', { class: 'front-grid' }, list.map(card), h('a', { class: 'front-card new', href: '#/new' }, h('b', {}, 'Start a new research'), h('span', { class: 'muted' }, 'Type a place name; the app finds the point and you set the radius.'))),
+    archived ? h('details', { class: 'front-gone-d', ontoggle: e => { if (e.target.open) showGone(); } },
+      h('summary', { class: 'muted' }, `Removed researches · ${archived}`), gone) : null,
     h('h2', { class: 'eyebrow' }, 'For every research'),
     h('div', { class: 'front-grid' },
       h('a', { class: 'front-card', href: '#/agents' }, h('b', {}, 'Agents'), h('span', { class: 'muted' }, 'The readers that do the work, how they are tested, and what they need from you.'), agentsLine),

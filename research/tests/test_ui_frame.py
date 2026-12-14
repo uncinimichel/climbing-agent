@@ -349,3 +349,35 @@ def test_start_research_saves_the_place_and_starts_the_survey_and_warns_of_a_twi
         assert json.dumps(sent)                                                 # both calls were made exactly as sent
     finally:
         b.close()
+
+
+def test_the_front_page_removes_a_research_brings_it_back_and_starts_a_new_one(env):
+    """The front page manages the researches: each card has Remove (it leaves the list,
+    nothing is deleted), the removed ones are listed with Bring back, and one button starts
+    a new research. The env's own research is the one removed and brought back."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        b.open("#/")
+        pg.wait_for_selector("[data-new-research]")
+        assert pg.locator("[data-new-research]").get_attribute("href") == "#/new"
+        pg.locator(f'[data-remove="{rid}"]').click()
+        assert pg.url.endswith("#/")                                            # the card was not opened
+        ok = pg.locator("dialog button, .dlg button", has_text="Remove from the list")
+        assert ok.is_disabled()                                                 # a reason first
+        pg.fill('input[aria-label="Reason"]', "a test")
+        with pg.expect_navigation():
+            ok.click()
+        pg.wait_for_selector("[data-gone]", state="attached")
+        assert pg.locator(f'[data-remove="{rid}"]').count() == 0
+        assert rid not in [r["research_id"] for r in actions.dispatch("research.list", HUMAN)["research"]]
+        pg.locator(".front-gone-d summary").click()
+        with pg.expect_navigation():
+            pg.locator(".front-gone-row button", has_text="Bring back").first.click()
+        pg.wait_for_selector(f'[data-remove="{rid}"]')
+        assert rid in [r["research_id"] for r in actions.dispatch("research.list", HUMAN)["research"]]
+    finally:
+        if rid not in [r["research_id"] for r in actions.dispatch("research.list", HUMAN)["research"]]:
+            actions.dispatch("research.restore", HUMAN, research_id=rid)
+        b.close()
