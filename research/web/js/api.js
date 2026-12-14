@@ -33,7 +33,7 @@ async function body(r, name) {
 // (app.js). An action missing here only costs a reload, never a wrong count.
 const READS = new Set(['research.list', 'research.status', 'brief.get', 'brief.lookup', 'inbox.list', 'inbox.counts', 'inbox.stamp',
   'web.overview', 'web.gates', 'web.drafts', 'web.records', 'web.audit', 'web.published_map', 'web.published', 'web.capture',
-  'web.pictures', 'web.picture', 'web.rules', 'web.stage_plan', 'web.stage_runs', 'web.geocode', 'roster.get', 'roster.outside',
+  'web.pictures', 'web.picture', 'web.rules', 'web.stage_plan', 'web.usage', 'web.stage_runs', 'web.geocode', 'roster.get', 'roster.databases', 'roster.outside',
   'leads.list', 'leads.unread', 'names.list', 'routesearch.list', 'routesearch.get', 'routesearch.plan', 'sitelabels.list',
   'match.list', 'review.get', 'web.route_pictures', 'web.pictures_to_place', 'web.page_pictures', 'verify.get', 'capture.plan', 'capture.status', 'lineage.trace', 'training.overview', 'training.agent',
   'training.facts_list', 'training.pages_list', 'training.grades_list', 'training.prose_list', 'disputes.list', 'disputes.picture', 'vocabulary.list',

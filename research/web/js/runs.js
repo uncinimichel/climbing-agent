@@ -58,9 +58,20 @@ export async function startStage(rid, action, { onDone } = {}) {
   const ungated = h('input', { type: 'checkbox', class: 'cb' });
   const search = h('input', { type: 'checkbox', class: 'cb' });
   let backend = 'agent';
-  // the site crawl limits: how far capture goes on each site a lead belongs to
-  const num = (v, min, max) => h('input', { type: 'number', class: 'inp', value: v, min, max, style: { width: '84px' } });
-  const sitePages = num(500, 1, 5000), siteDepth = num(2, 0, 6), siteSearches = num(500, 0, 5000), maxFetches = num(500, 0, 2000);
+  // every limit of the stage (web.stage_plan "limits"): one number input each; an empty one sends nothing
+  const limitEls = Object.fromEntries((plan.limits || []).map(l => [l.param, h('input', { type: 'number', class: 'inp', value: l.default ?? '', min: l.min, max: l.max,
+    placeholder: l.default == null ? 'app setting' : '', title: l.help, style: { width: '92px' }, dataset: { limit: l.param } })]));
+  // this app's own use of the subscription, for stages that call a model
+  const usesModel = action !== 'roster.build';
+  const usage = usesModel ? await call('web.usage', {}).catch(() => null) : null;
+  const usageBox = usage ? h('div', { class: 'rp-usage', dataset: { usage: '' } },
+    h('p', { style: { margin: '2px 0' } }, h('b', {}, `${usage.last_5_hours.calls} model calls in the last 5 hours`), `, ${usage.today.calls} today`,
+      Object.keys(usage.today.by_model || {}).length ? ` (${Object.entries(usage.today.by_model).map(([m, n]) => `${m} ${n}`).join(', ')})` : '', '.'),
+    usage.limit ? h('p', { class: usage.limit.still_on ? 'warn' : '', style: { margin: '2px 0' } },
+      usage.limit.still_on ? h('b', {}, 'The subscription limit is on now. ') : 'The subscription limit was last hit ',
+      `${usage.limit.hours_ago} hours ago, after ${usage.limit.calls_before_it} calls by this app in the 5 hours before it`, usage.limit.message ? `: "${usage.limit.message}"` : '', '.')
+      : h('p', { style: { margin: '2px 0' } }, 'The subscription limit has not been hit since the app started counting.'),
+    h('p', { class: 'muted', style: { margin: '2px 0', fontSize: '11.5px' } }, usage.note)) : null;
   const bkSlot = h('div', {});
   // picking the paid service reads its quota, so the choice is made on numbers
   const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, async id => { backend = id; drawBk();
@@ -69,16 +80,14 @@ export async function startStage(rid, action, { onDone } = {}) {
       if (backend === 'serpapi') drawBk();
     } }));
   const nothing = plan.todo === 0;
-  // roster: which databases are read. Three always; UKClimbing and theCrag only when ticked, and only once their lead is approved.
-  const EXTRA_DB = [['ukc', 'UKClimbing', 'ukclimbing.com'], ['thecrag', 'theCrag', 'thecrag.com']];
-  const extra = [];
+  // roster: which databases are read (roster.databases). Some always; the others only when ticked, and only once their lead is approved.
+  let dbs = [], limits = {};
+  const limitInputs = {};
   if (action === 'roster.build') {
-    const leads = await call('leads.list', { research_id: rid }).then(r => r.leads).catch(() => []);
-    for (const [id, label, site] of EXTRA_DB) {
-      const lead = leads.find(l => l.default_database && (l.url || '').includes(site));
-      const ok = lead?.state === 'approved';
-      extra.push({ id, label, ok, box: h('input', { type: 'checkbox', class: 'cb', checked: ok, disabled: !ok, dataset: { rosterSource: id } }) });
-    }
+    const r = await call('roster.databases', { research_id: rid }).catch(() => ({ databases: [], limits: {} }));
+    limits = r.limits || {};
+    dbs = r.databases.map(d => ({ ...d, box: d.always ? null : h('input', { type: 'checkbox', class: 'cb', checked: d.approved, disabled: !d.approved, dataset: { rosterSource: d.source } }) }));
+    for (const [k, l] of Object.entries(limits)) limitInputs[k] = h('input', { type: 'number', class: 'inp', value: l.default, min: l.min, max: l.max, style: { width: '84px' }, dataset: { rosterLimit: k } });
   }
   const body = h('div', { class: 'runplan' },
     h('p', { class: 'rp-does' }, plan.does),
@@ -88,17 +97,19 @@ export async function startStage(rid, action, { onDone } = {}) {
     plan.gates.length ? h('div', { class: 'rp-gates' }, plan.gates.map(gateLine)) : h('p', { class: 'muted', style: { margin: '2px 0 8px' } }, 'No agent behind this stage, so no gate.'),
     nothing ? h('div', { class: 'okbox' }, 'Nothing is waiting for this stage. Starting it would do nothing.') : null,
     action === 'roster.build' ? [h('div', { class: 'eyebrow' }, 'Databases it reads'),
-      h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'Always: Camptocamp, OpenStreetMap, OpenBeta, and the routes already curated inside the circle.'),
-      extra.map(x => h('label', { class: 'rp-tick' }, x.box, h('span', {}, h('b', {}, `Also read ${x.label}. `),
-        x.ok ? 'Its lead is approved. It is read in a browser, slowly: at most 5 crags and 40 pages in one run.' : 'Not possible yet: approve its lead on the Leads screen first.')))] : null,
+      h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, `Always: ${dbs.filter(d => d.always).map(d => d.title).join(', ') || 'none'}, and the routes already curated inside the circle.`),
+      dbs.filter(d => !d.always).map(d => h('label', { class: 'rp-tick' }, d.box, h('span', {}, h('b', {}, `Also read ${d.title}. `),
+        !d.approved ? 'Not possible yet: approve its lead on the Leads screen first.' : d.slow ? 'Its lead is approved. It is read in a browser, slowly, under the limits below.' : 'Its lead is approved.'))),
+      dbs.some(d => d.slow && d.approved) && limitInputs.max_crags ? [h('div', { class: 'eyebrow' }, 'Limits of a database read in a browser, for this build'),
+        h('div', { class: 'row wrap', style: { gap: '14px', marginBottom: '8px' } },
+          h('label', { title: `From ${limits.max_crags.min} to ${limits.max_crags.max}` }, 'Crags ', limitInputs.max_crags), h('label', { title: `From ${limits.max_pages.min} to ${limits.max_pages.max}` }, 'Pages ', limitInputs.max_pages)),
+        h('p', { class: 'muted', style: { margin: '0 0 8px', fontSize: '11.5px' } }, 'One page a second, so 400 pages take about seven minutes. A big area needs more crags than the standard 5.')] : null] : null,
     action === 'capture.run' && plan.plan?.searches ? [h('div', { class: 'eyebrow' }, `Name searches · ${plan.plan.searches} waiting`), bkSlot,
       h('label', { class: 'rp-tick' }, search, h('span', {}, `Also run the name searches now, with the backend chosen above (the queue pauses at its limit).`))] : null,
-    action === 'capture.run' ? [h('div', { class: 'eyebrow' }, 'Site crawl limits'),
-      h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'From each approved lead, code looks for that site\'s other pages about this research\'s crags and routes. Database sites are not crawled.'),
-      h('div', { class: 'row wrap', style: { gap: '14px', marginBottom: '8px' } },
-        h('label', {}, 'Pages per site ', sitePages), h('label', {}, 'Link steps ', siteDepth), h('label', { title: 'Most requests in this run, over all sites; the next run carries on' }, 'Fetches this run ', maxFetches),
-        h('label', { title: 'Used only when the name searches are on and a site\'s own page list gives nothing' }, 'Site searches ', siteSearches)),
-      h('p', { class: 'muted', style: { margin: '0 0 8px', fontSize: '11.5px' } }, 'Set pages per site to 1 to fetch only the lead pages themselves.')] : null,
+    (plan.limits || []).length ? [h('div', { class: 'eyebrow' }, 'Limits for this run'),
+      action === 'capture.run' ? h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'From each approved lead, code looks for that site\'s other pages about this research\'s crags and routes. Database sites are not crawled.') : null,
+      h('div', { class: 'rp-limits' }, plan.limits.map(l => h('label', { class: 'rp-limit' }, h('span', {}, l.label, ' '), limitEls[l.param], h('small', { class: 'muted' }, l.help))))] : null,
+    usageBox ? [h('div', { class: 'eyebrow' }, 'Subscription use by this app'), usageBox] : null,
     h('label', { class: 'rp-tick' }, confirm, h('span', {}, h('b', {}, 'I confirm: '), `start ${meta.label.toLowerCase()} now, from this computer.`)),
     plan.needs_ungated ? h('label', { class: 'rp-tick warn' }, ungated, h('span', {}, h('b', {}, 'Run ungated. '),
       'The agent has not passed its eval. Everything it writes is stamped “ungated”; review shows it and publishing needs a second acceptance.')) : null);
@@ -108,13 +119,19 @@ export async function startStage(rid, action, { onDone } = {}) {
   if (!ok) return;
   const params = { research_id: rid };
   if (plan.needs_ungated) params.ungated = true;
-  if (action === 'roster.build') { const srcs = extra.filter(x => x.ok && x.box.checked).map(x => x.id); if (srcs.length) params.sources = srcs; }
-  if (action === 'capture.run') {
-    params.search = search.checked; if (search.checked) params.backend = backend;
-    const int = (el, d, min, max) => { const n = parseInt(el.value, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
-    params.site_pages = int(sitePages, 500, 1, 5000); params.site_depth = int(siteDepth, 2, 0, 6);
-    params.max_site_searches = int(siteSearches, 500, 0, 5000); params.max_fetches = int(maxFetches, 500, 0, 2000);
+  for (const l of plan.limits || []) {
+    const n = parseInt(limitEls[l.param].value, 10);
+    if (Number.isFinite(n)) params[l.param] = Math.min(l.max, Math.max(l.min, n));
   }
+  if (action === 'roster.build') {
+    const picked = dbs.filter(d => d.box && d.approved && d.box.checked);
+    if (picked.length) params.sources = picked.map(d => d.source);
+    if (picked.some(d => d.slow)) for (const [k, el] of Object.entries(limitInputs)) {
+      const n = parseInt(el.value, 10), l = limits[k];
+      params[k] = Number.isFinite(n) ? Math.min(l.max, Math.max(l.min, n)) : l.default;
+    }
+  }
+  if (action === 'capture.run') { params.search = search.checked; if (search.checked) params.backend = backend; }
   run(rid, meta, params, onDone);
 }
 

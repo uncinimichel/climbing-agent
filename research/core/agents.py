@@ -125,6 +125,9 @@ def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     result = payload.get("result") if isinstance(payload, dict) else None
     limit = _limit_message(result if isinstance(result, str) else None,
                            proc.stderr, None if payload is not None else proc.stdout)
+    from research.core import usage
+    failed = proc.returncode != 0 or payload is None or payload.get("is_error")
+    usage.record(model, "limit" if limit else "error" if failed else "ok", limit)
     if limit:
         raise UsageLimitError(f"usage limit: {limit}")
     if proc.returncode != 0:

@@ -93,11 +93,15 @@ def test_warnings_failed_source_empty_search_no_position():
         ["1 crag has no position, so the radius was not applied to it"]
 
 
-def test_irish_wiki_hint_by_country():
+def test_irish_wiki_hint_only_where_it_covers():
+    """The Irish climbing wiki covers Ireland and Northern Ireland, not England, Scotland or
+    Wales (2026-12-14: it was a standard database of a Peak District research)."""
     known = {"osm", "irishwiki"}
-    for cc in ("gb", "ie", "GB"):
-        (w,) = roster.source_warnings(cc, ["osm"], known)
-        assert "irishwiki" in w and "sources" in w
+    (w,) = roster.source_warnings("ie", ["osm"], known)
+    assert "Irish climbing wiki" in w and "sources=" not in w and "tick" in w
+    (w,) = roster.source_warnings("gb", ["osm"], known, region="Northern Ireland")
+    assert "Irish climbing wiki" in w
+    assert roster.source_warnings("gb", ["osm"], known, region="England") == []
+    assert roster.source_warnings("gb", ["osm"], known) == []
     assert roster.source_warnings("es", ["osm"], known) == []
-    assert roster.source_warnings("gb", ["osm", "irishwiki"], known) == []
-    assert roster.source_warnings("gb", ["osm"], {"osm"}) == []
+    assert roster.source_warnings("ie", ["osm", "irishwiki"], known) == []

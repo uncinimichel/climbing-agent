@@ -432,3 +432,77 @@ def test_a_running_roster_build_says_what_it_is_doing_and_stops_when_it_ends(off
     actions.dispatch("roster.build", AGENT, research_id=rid)
     assert "camptocamp, osm, openbeta" in seen[0]["step"] and "slow part" in seen[0]["detail"]
     assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}
+
+
+# -- the databases a roster reads (2026-12-14, Peak District: 6 crags and no route) -----------
+
+def _default_leads(rid):
+    from research.stages import survey
+    doc = survey._load(rid)
+    survey.add_defaults(doc, store.read_json(f"research/{rid}/brief.json"), AGENT, None)
+    survey._save(doc, AGENT)
+
+
+def test_the_roster_says_which_databases_it_can_read_and_which_it_read(offline):
+    """roster.databases lists every database for this place: the three always read, and the
+    ones read only when asked, each with whether its lead is approved and whether the last
+    build read it."""
+    rid = _open()
+    _default_leads(rid)
+    dbs = {d["source"]: d for d in actions.dispatch("roster.databases", AGENT, research_id=rid)["databases"]}
+    assert {s for s, d in dbs.items() if d["always"]} == {"camptocamp", "osm", "openbeta"}
+    assert dbs["ukc"]["approved"] and dbs["ukc"]["slow"] and not dbs["ukc"]["always"] and not dbs["ukc"]["read"]
+    assert "irishwiki" not in dbs                                        # not a database for Italy
+    assert dbs["ukc"]["title"] == "UKClimbing logbook"
+    actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc"])
+    dbs = {d["source"]: d for d in actions.dispatch("roster.databases", AGENT, research_id=rid)["databases"]}
+    assert dbs["ukc"]["read"] and dbs["camptocamp"]["read"] and not dbs["thecrag"]["read"]
+
+
+def test_an_approved_database_that_was_not_read_is_said_on_the_build_and_on_the_roster(offline):
+    """What went wrong at the Peak District: UKClimbing was approved and never read, and
+    nothing said so. The build's warnings and roster.get's notes name every approved
+    database the last build left out, in plain words, until a build reads it."""
+    rid = _open()
+    _default_leads(rid)
+    r = actions.dispatch("roster.build", AGENT, research_id=rid)
+    notes = actions.dispatch("roster.get", AGENT, research_id=rid)["notes"]
+    for said in (r["warnings"], notes):
+        line = next(w for w in said if "UKClimbing logbook" in w)
+        assert "approved" in line and "not read" in line and "sources=" not in line
+        assert any("theCrag" in w for w in said)
+    actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc", "thecrag"])
+    notes = actions.dispatch("roster.get", AGENT, research_id=rid)["notes"]
+    assert not any("UKClimbing" in w or "theCrag" in w for w in notes)
+
+
+def test_a_roster_with_no_route_says_so_and_what_to_try(offline, monkeypatch):
+    """Six crag names and no route is not a route list: the build and the roster say that the
+    databases returned no route, and what to try."""
+    rid = _open()
+
+    def nothing(bbox, sources, caps):
+        run = runstore.Run.create(bbox, list(sources), caps, {})
+        for s in sources:
+            run.set_status(s, "done")
+        return run.run_id
+    monkeypatch.setattr(roster, "INGEST", nothing)
+    monkeypatch.setattr(roster, "LEGACY_DIR", Path("/nonexistent"))
+    r = actions.dispatch("roster.build", AGENT, research_id=rid)
+    notes = actions.dispatch("roster.get", AGENT, research_id=rid)["notes"]
+    for said in (r["warnings"], notes):
+        assert any("no route" in w and "radius" in w for w in said)
+
+
+def test_the_limits_of_a_slow_database_can_be_set_for_one_build(offline):
+    """A database read in a browser is limited to 5 crags and 40 pages unless the build says
+    otherwise (the Peak District needs more)."""
+    rid = _open()
+    actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc"])
+    assert offline[-1][2] == {"max_crags": 5, "max_pages": 40}
+    actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc"], max_crags=60, max_pages=400)
+    assert offline[-1][2] == {"max_crags": 60, "max_pages": 400}
+    lim = actions.dispatch("roster.databases", AGENT, research_id=rid)["limits"]
+    assert lim == {"max_crags": {"default": 5, "min": 1, "max": 500}, "max_pages": {"default": 40, "min": 1, "max": 5000}}
+    with pytest.raises(Exception):
+        actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc"], max_pages=5001)

@@ -28,9 +28,9 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 BUDGET = {
     "research.list": (150, 10, 10), "research.status": (150, 10, 20), "brief.get": (100, 2, 2),
     "inbox.list": (500, 1300, 1500), "inbox.stamp": (200, 0, 0), "web.overview": (100, 2, 100),
-    "web.gates": (150, 20, 40), "roster.get": (100, 2, 2), "leads.list": (100, 4, 4), "leads.unread": (100, 10, 10),
+    "web.gates": (150, 20, 40), "web.usage": (100, 2, 2), "roster.get": (100, 6, 6), "leads.list": (100, 4, 4), "leads.unread": (100, 10, 10),
     "names.list": (100, 4, 4), "routesearch.list": (150, 10, 150), "sitelabels.list": (200, 30, 40),
-    "capture.plan": (100, 12, 12), "capture.status": (150, 160, 6), "roster.outside": (100, 3, 3),
+    "capture.plan": (100, 12, 12), "capture.status": (150, 160, 6), "roster.outside": (100, 3, 3), "roster.databases": (100, 6, 6),
     "match.list": (500, 700, 400), "web.drafts": (250, 250, 1000), "web.audit": (150, 100, 6),
     "web.published_map": (150, 100, 10), "review.get": (150, 20, 50), "verify.get": (200, 600, 320),
 }

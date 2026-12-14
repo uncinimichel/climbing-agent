@@ -37,9 +37,9 @@ def read_actions(rid: str, crag: str | None, route: str | None) -> list[tuple[st
     """Every read action a screen change uses, with its params. Only read actions here."""
     r = {"research_id": rid}
     out = [("research.list", {}), ("research.status", r), ("inbox.list", r), ("brief.get", r),
-           ("web.overview", r), ("web.gates", {}), ("roster.get", r), ("leads.list", r),
+           ("web.overview", r), ("web.gates", {}), ("web.usage", {}), ("roster.get", r), ("leads.list", r),
            ("leads.unread", r), ("names.list", r), ("routesearch.list", r), ("sitelabels.list", r),
-           ("capture.plan", r), ("capture.status", r), ("roster.outside", r), ("match.list", r),
+           ("capture.plan", r), ("capture.status", r), ("roster.outside", r), ("roster.databases", r), ("match.list", r),
            ("web.drafts", r), ("web.pictures_to_place", r), ("web.page_pictures", r), ("web.audit", r), ("web.published_map", r), ("web.rules", {}),
            ("training.overview", {})]
     if "inbox.counts" in _registry():

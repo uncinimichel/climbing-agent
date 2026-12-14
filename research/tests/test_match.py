@@ -368,6 +368,38 @@ def test_group_cap_splits_by_crag_then_needs_mapping(research, monkeypatch):
     assert r["not_checked_too_big"] == 0
 
 
+def test_a_running_match_says_what_it_is_doing_and_stops_saying_it_when_it_ends(research, monkeypatch):
+    """research.status "now" holds the step while match runs (read at each group written and
+    inside the matching agent's call), and nothing once it has ended, also when it failed."""
+    _three(research)
+    now = lambda: actions.dispatch("research.status", AGENT, research_id=RID)["now"].get("match")  # noqa: E731
+    agent, real_write, written = fake_agent(lambda rs: out("same", 0.93)), match._write_group, []
+
+    def call_and_look(prompt, model, tools):
+        written.append(("agent", now()))
+        return agent(prompt, model, tools)
+
+    def write_and_look(*a, **kw):
+        written.append(("write", now()))
+        return real_write(*a, **kw)
+    monkeypatch.setattr(match, "CALL", call_and_look)
+    monkeypatch.setattr(match, "_write_group", write_and_look)
+    actions.dispatch("match.run", AGENT, research_id=RID)
+    comparing = [s for _, s in written if s["step"] == "Comparing records"]
+    assert {(s["done"], s["total"]) for s in comparing} == {(0, 2), (1, 2)}   # two groups: the pair, Via Cassin
+    asked = [s for w, s in written if w == "agent"]
+    assert len(asked) == 1 and "matching agent" in asked[0]["detail"] and "2 records" in asked[0]["detail"]
+    assert actions.dispatch("research.status", AGENT, research_id=RID)["now"] == {}
+
+    def broken(*a, **kw):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(match, "_write_group", broken)
+    store.write_json(f"research/{RID}/match/config.json", {"threshold": 0.95})   # nothing reused: groups are written again
+    with pytest.raises(KeyboardInterrupt):
+        actions.dispatch("match.run", AGENT, research_id=RID)
+    assert actions.dispatch("research.status", AGENT, research_id=RID)["now"] == {}
+
+
 def test_call_cap_writes_needs_mapping(research, monkeypatch):
     monkeypatch.setattr(match, "CALL", fake_agent(lambda rs: out("same", 0.95)))
     put(rec("a", "Spigolo Giallo", length=350))

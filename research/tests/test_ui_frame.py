@@ -384,26 +384,33 @@ def test_the_front_page_removes_a_research_brings_it_back_and_starts_a_new_one(e
 
 
 def test_the_roster_start_names_the_databases_and_reads_ukc_only_when_ticked_and_approved(env):
-    """Before the roster build starts, the person sees which databases it reads. UKClimbing
-    and theCrag are offered as ticks: possible only when their lead is approved, and sent as
-    `sources` only when ticked. The calls are answered by the test: nothing is built."""
+    """Before the roster build starts, the person sees which databases it reads. The ones not
+    always read are ticks: possible only when their lead is approved, and sent as `sources`
+    only when ticked. The limits of a slow database can be set there and are sent with the
+    build. The calls are answered by the test: nothing is built."""
     rid = env["rid"]
     b = perf.Browser(env["url"])
     try:
         pg = b.page
         sent = {}
-        leads = [{"id": "L1", "default_database": True, "url": "https://www.ukclimbing.com/logbook/", "state": "approved", "kind": "database", "title": "UKC"},
-                 {"id": "L2", "default_database": True, "url": "https://www.thecrag.com/", "state": "parked", "kind": "database", "title": "theCrag"}]
+        db = lambda s, t, **k: {"source": s, "title": t, "always": False, "slow": False, "approved": False, "read": False, "lead_state": None, **k}  # noqa: E731
+        dbs = [db("camptocamp", "Camptocamp topoguide", always=True, approved=True), db("osm", "OpenStreetMap climbing data", always=True, approved=True),
+               db("ukc", "UKClimbing logbook", slow=True, approved=True, lead_state="approved"), db("thecrag", "theCrag", slow=True, lead_state="parked")]
+        limits = {"max_crags": {"default": 5, "min": 1, "max": 500}, "max_pages": {"default": 40, "min": 1, "max": 5000}}
         pg.route("**/api/actions/roster.build", lambda r: (sent.__setitem__("build", r.request.post_data_json), r.fulfill(json={"sources": {}})))
+        pg.route("**/api/actions/roster.databases", lambda r: r.fulfill(json={"databases": dbs, "limits": limits}))
         b.open(f"#/r/{rid}/leads")
         pg.wait_for_selector(".fr-work, .work")
-        pg.route("**/api/actions/leads.list", lambda r: r.fulfill(json={"leads": leads, "counts": {}}))
         pg.evaluate(f"void import('/js/runs.js').then(m => {{ m.startStage({rid!r}, 'roster.build'); }})")   # not awaited: it ends when the dialog closes
         pg.wait_for_selector('[data-roster-source="ukc"]')
-        assert "Camptocamp, OpenStreetMap, OpenBeta" in pg.locator(".runplan").inner_text()
+        text = pg.locator(".runplan").inner_text()
+        assert "Camptocamp topoguide" in text and "OpenStreetMap climbing data" in text
         ukc, crag = pg.locator('[data-roster-source="ukc"]'), pg.locator('[data-roster-source="thecrag"]')
         assert ukc.is_checked() and not ukc.is_disabled()                 # approved: offered and ticked
         assert crag.is_disabled() and not crag.is_checked()               # not approved: not possible
+        assert pg.locator('[data-roster-limit="max_crags"]').input_value() == "5"
+        pg.fill('[data-roster-limit="max_crags"]', "60")
+        pg.fill('[data-roster-limit="max_pages"]', "400")
         for box in pg.locator(".runplan label.rp-tick input:not([data-roster-source])").all():
             box.check()
         pg.locator("button", has_text="Start roster").click()
@@ -412,5 +419,68 @@ def test_the_roster_start_names_the_databases_and_reads_ukc_only_when_ticked_and
                 break
             pg.wait_for_timeout(50)
         assert sent["build"]["sources"] == ["ukc"]
+        assert (sent["build"]["max_crags"], sent["build"]["max_pages"]) == (60, 400)
+    finally:
+        b.close()
+
+
+def test_the_roster_screen_says_what_the_list_lacks_and_counts_a_source_once(env):
+    """An approved database the build did not read is said at the top of the roster screen
+    (Peak District, 2026-12-14: nothing said so). A crag that one source lists four times
+    shows that source once, with the count."""
+    import json
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+
+        def patched(route):
+            doc = route.fetch().json()
+            doc["notes"] = ["UKClimbing logbook is approved but was not read for this route list: build the route list again and tick it."]
+            c = doc["roster"]["crags"][0]
+            c["sources"] = [{**c["sources"][0], "source": "osm", "source_id": str(i)} for i in range(4)]
+            route.fulfill(body=json.dumps(doc), content_type="application/json")
+        pg.route("**/api/actions/roster.get", patched)
+        b.open(f"#/r/{rid}/roster")
+        pg.wait_for_selector("[data-roster-notes]")
+        assert "UKClimbing logbook is approved but was not read" in pg.locator("[data-roster-notes]").inner_text()
+        chips = pg.locator("[data-crag-sources]").first.inner_text()
+        assert chips.count("osm") == 1 and "×4" in chips
+    finally:
+        b.close()
+
+
+def test_the_start_dialog_shows_the_apps_usage_and_sends_the_limits_you_set(env):
+    """Before a stage that calls a model starts, the dialog says how many calls this app
+    made lately and whether the subscription's limit was hit, and every limit of the stage
+    is a number you can change there; what you type is what is sent. The calls are answered
+    by the test: nothing runs."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        sent = {}
+        pg.route("**/api/actions/web.usage", lambda r: r.fulfill(json={
+            "last_5_hours": {"calls": 37, "by_model": {"haiku": 30, "sonnet": 7}}, "today": {"calls": 52, "by_model": {"haiku": 40, "sonnet": 12}},
+            "limit": {"at": "2026-12-14T09:00:00+00:00", "message": "You've hit your 5-hour limit · resets 11:10pm", "hours_ago": 3.0, "calls_before_it": 210, "still_on": False},
+            "note": "Only this app's calls are counted."}))
+        pg.route("**/api/actions/match.run", lambda r: (sent.__setitem__("run", r.request.post_data_json), r.fulfill(json={"groups": 0})))
+        b.open(f"#/r/{rid}/match")
+        pg.wait_for_selector(".fr-work, .work")
+        pg.evaluate(f"void import('/js/runs.js').then(m => {{ m.startStage({rid!r}, 'match.run'); }})")
+        pg.wait_for_selector("[data-usage]")
+        said = pg.locator("[data-usage]").inner_text()
+        assert "37" in said and "52" in said and "210" in said and "Only this app" in said
+        assert pg.locator('[data-limit="max_calls"]').input_value() == "40"
+        assert pg.locator('[data-limit="max_group"]').input_value() == ""        # no number: the app's own setting is used
+        pg.fill('[data-limit="max_calls"]', "5")
+        for box in pg.locator(".runplan label.rp-tick input").all():
+            box.check()
+        pg.locator("#dlg button", has_text="Start match").click()
+        for _ in range(100):
+            if "run" in sent:
+                break
+            pg.wait_for_timeout(50)
+        assert sent["run"]["max_calls"] == 5 and "max_group" not in sent["run"]
     finally:
         b.close()

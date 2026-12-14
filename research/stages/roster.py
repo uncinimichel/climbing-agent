@@ -599,12 +599,14 @@ def _add_other(target: dict, name: str) -> None:
 IRISH_WIKI = "irishwiki"
 
 
-def source_warnings(country_code, used, known) -> list[str]:
+def source_warnings(country_code, used, known, region=None) -> list[str]:
     """Sentences about sources the roster cannot know it lacks (not the defaults, a hint only)."""
+    from research.stages import survey
     out = []
-    if (country_code or "").lower() in ("gb", "ie") and IRISH_WIKI in known and IRISH_WIKI not in used:
-        out.append("the Irish climbing wiki (irishwiki) was not asked, and it is the main route list for "
-                   "Ireland and Northern Ireland: ask it with the sources parameter, sources=[\"irishwiki\"]")
+    wiki = next((d for d in survey._defaults() if d["source"] == IRISH_WIKI), None)
+    if wiki and survey.covers(wiki, country_code, region) and IRISH_WIKI in known and IRISH_WIKI not in used:
+        out.append("The Irish climbing wiki was not read, and it is the main route list for Ireland and "
+                   "Northern Ireland: build the route list again and tick it.")
     return out
 
 
@@ -620,7 +622,48 @@ def build_warnings(counts, brief, routes, no_position, searched, used, known) ->
         k = len(no_position)
         out.append("1 crag has no position, so the radius was not applied to it" if k == 1 else
                    f"{k} crags have no position, so the radius was not applied to them")
-    return out + source_warnings(brief["place"].get("country_code"), used, known)
+    return out + [w for w in source_warnings(brief["place"].get("country_code"), used, known, brief["place"].get("region"))
+                  if not any("Irish climbing wiki" in x for x in out)]
+
+
+LIMITS = {"max_crags": {"default": BROWSER_CAPS["max_crags"], "min": 1, "max": 500},
+          "max_pages": {"default": BROWSER_CAPS["max_pages"], "min": 1, "max": 5000}}
+
+
+def databases(research_id: str) -> list[dict]:
+    """Every database a roster build can read for this place. `always`: read by every build;
+    the others only when the build names them. `approved`: its lead on the Leads screen is
+    approved (no lead yet counts as not approved). `slow`: read in a browser, under the
+    limits. `read`: the last build asked it."""
+    from ingest.sources import REGISTRY
+    from research.stages import survey
+    p = _p(research_id)
+    brief = store.read_json(f"{p}/brief.json")
+    leads = store.read_json(f"{p}/leads.json")["leads"] if store.exists(f"{p}/leads.json") else []
+    runs = sorted((k for k in store.list_keys(f"{p}/runs") if re.search(r"/roster-\d+\.json$", k)),
+                  key=lambda k: int(k.rsplit("-", 1)[1].split(".")[0]))
+    last = set((store.read_json(runs[-1]).get("params") or {}).get("sources") or []) if runs else set()
+    out = []
+    for d in survey._defaults():
+        if d["source"] not in REGISTRY or not survey.covers(d, brief["place"].get("country_code"), brief["place"].get("region")):
+            continue
+        site = survey._site(d["url"])
+        lead = next((l for l in leads if l.get("default_database") and l.get("url") and survey._site(l["url"]) == site), None)
+        out.append({"source": d["source"], "title": d["title"], "always": d["source"] in DEFAULT_SOURCES,
+                    "slow": d["source"] in BROWSER_SOURCES, "lead_state": lead["state"] if lead else None,
+                    "approved": bool(lead and lead["state"] == "approved"), "read": d["source"] in last})
+    return out
+
+
+def notes(research_id: str, routes: int) -> list[str]:
+    """What a person must know about a route list before trusting it is complete: approved
+    databases the last build did not read, and a list with no route in it."""
+    out = [f"{d['title']} is approved but was not read for this route list: build the route list again and tick it."
+           for d in databases(research_id) if d["approved"] and not d["always"] and not d["read"]]
+    if routes == 0:
+        out.append("The databases returned no route for this place. Tick the other approved databases and build "
+                   "again, or widen the radius: the place may be bigger than the circle.")
+    return out
 
 
 # ---------------------------------------------------------------- roster --
@@ -857,8 +900,8 @@ def _carry_over(roster, old, rebuilt):
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"},
                                "sources": {"type": "array", "items": {"type": "string"}},
-                               "max_crags": {"type": "integer", "minimum": 1},
-                               "max_pages": {"type": "integer", "minimum": 1},
+                               "max_crags": {"type": "integer", "minimum": 1, "maximum": 500},
+                               "max_pages": {"type": "integer", "minimum": 1, "maximum": 5000},
                                "ingest_run": {"type": "string", "description": "reuse a finished ingest run"},
                                "legacy": {"type": "boolean"}}})
 def build(actor, research_id, sources=None, max_crags=None, max_pages=None, ingest_run=None, legacy=True):
@@ -1016,7 +1059,8 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
             "crags": len(doc["crags"]), "routes": len(routes),
             "search": searched, "ticked": sum(1 for r in routes if r["ticked"]),
             "lines_not_routes": not_routes, "crags_without_position": no_position,
-            "warnings": build_warnings(counts, brief, len(routes), no_position, searched, srcs, set(REGISTRY))}
+            "warnings": build_warnings(counts, brief, len(routes), no_position, searched, srcs, set(REGISTRY))
+            + notes(research_id, len(routes))}
 
 
 @action("roster.get", stage="roster", summary="Read a research's roster",
@@ -1024,11 +1068,20 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
                 "properties": {"research_id": {"type": "string"}}})
 def get(actor, research_id):
     doc = store.read_json(f"{_p(research_id)}/roster.json")
+    said = notes(research_id, sum(len(c.get("routes", [])) for c in doc.get("crags", [])))
     for c in doc.get("crags", []):          # a roster built before 2026-12-05: shown with its kinds, not rewritten
         for r in c.get("routes", []):
             if "kinds" not in r:
                 r["kinds"], r["forms"] = record_kinds(r)
-    return {"research_id": research_id, "roster": doc}
+    return {"research_id": research_id, "roster": doc, "notes": said}
+
+
+@action("roster.databases", stage="roster",
+        summary="The databases a roster build can read for this place: which are always read, which only when asked, whether each is approved and was read by the last build, and the limits of a slow one (read only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id"],
+                "properties": {"research_id": {"type": "string"}}})
+def list_databases(actor, research_id):
+    return {"research_id": research_id, "databases": databases(research_id), "limits": LIMITS}
 
 
 @action("roster.outside", stage="roster",

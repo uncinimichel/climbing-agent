@@ -40,7 +40,7 @@ import re
 from collections import Counter
 
 from research import grades, numwords, sources
-from research.core import agents, gate, ids, lineage, store
+from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import action
 from research.core.schemas import validate
 from research.stages import extract, match
@@ -358,9 +358,10 @@ def draft_field(fid, kind, cands) -> dict:
 
 # ---------------------------------------------------------------- building a draft
 
-def _translations(recs: dict, model=None, budget: dict | None = None) -> dict:
+def _translations(recs: dict, model=None, budget: dict | None = None, say=None) -> dict:
     """(record key, field id) -> (english | None, note | None). `budget` {"left": n} caps the
-    translation calls of a whole run; past it a field is left untranslated with a note."""
+    translation calls of a whole run; past it a field is left untranslated with a note.
+    `say(language)`, when given, is told before each call to the translation agent."""
     out = {}
     for key, rec in recs.items():
         lang = rec.get("language", "en")
@@ -380,6 +381,8 @@ def _translations(recs: dict, model=None, budget: dict | None = None) -> dict:
         if budget is not None:
             budget["left"] -= 1
             budget["used"] = budget.get("used", 0) + 1
+        if say:
+            say(lang)
         try:
             got = TRANSLATE(lang, [{"id": k, "text": v} for k, v in texts.items()])
         except Exception as e:  # no translation is better than a wrong one
@@ -493,11 +496,11 @@ def extract_derived_count(rec: dict):
 
 
 def build(rid: str, group: dict, recs: dict, model=None, crag_map: dict | None = None,
-          budget: dict | None = None, marker=None, placed: str | None = None) -> dict:
+          budget: dict | None = None, marker=None, placed: str | None = None, say=None) -> dict:
     """`placed`: the crag a person picked for this route when no source states one
-    (review.place_crag). A crag a source states always comes first."""
+    (review.place_crag). A crag a source states always comes first. `say`: see _translations."""
     members = {k: recs[k] for k in group["records"] if k in recs}
-    tr = _translations(members, model, budget)
+    tr = _translations(members, model, budget, say)
     by_field: dict[str, tuple[str, list]] = {}
     by_pitch: dict[int, dict[str, tuple[str, list]]] = {}
     for key, rec in members.items():
@@ -600,8 +603,23 @@ def _needs_translation(rec: dict) -> bool:
                                "ungated": {"type": "boolean", "description": "translate although the translation agent has not passed its test-split eval; drafts with translations are stamped gate=ungated"},
                                "max_translation_calls": {"type": "integer", "minimum": 0, "description": "cap on translation agent calls this run; past it fields stay untranslated with a note"}}})
 def run(actor, research_id, model=None, ungated=False, max_translation_calls=None):
+    try:
+        return _run(actor, research_id, model, ungated, max_translation_calls)
+    finally:
+        progress.clear(research_id, "normalise")     # what it was doing is shown only while it runs
+
+
+# the languages the run card names in words; any other shows its code
+LANGUAGE_NAMES = {"it": "Italian", "de": "German", "fr": "French", "es": "Spanish", "ca": "Catalan",
+                  "pt": "Portuguese", "sl": "Slovenian", "hr": "Croatian", "cs": "Czech", "pl": "Polish",
+                  "nl": "Dutch", "el": "Greek", "ga": "Irish", "en": "English"}
+
+
+def _run(actor, research_id, model, ungated, max_translation_calls):
     rid = research_id
+    progress.say(rid, "normalise", "Starting: following groups to the latest reading of each page")
     remapped = match.remap(rid, actor)     # groups follow re-extracted pages before drafts are built
+    progress.say(rid, "normalise", "Loading the records")
     recs = extract.current_records(rid)   # the latest extraction of each page only
     budget = None if max_translation_calls is None else {"left": max_translation_calls, "used": 0}
     groups = [store.read_json(k) for k in match._current(rid)]
@@ -615,9 +633,16 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
     for k in draft_keys(rid):
         before.setdefault(store.read_json(k).get("match_group"), []).append(k)
     written, taken, moved, conflicts = [], {}, [], []
-    for g in groups:
+    for i, g in enumerate(groups):
+        name = next((match._v(recs[k].get("name")) for k in g["records"] if k in recs), None)
+        progress.say(rid, "normalise", "Writing drafts", done=i, total=len(groups), detail=name)
+
+        def say(lang, i=i, name=name):
+            progress.say(rid, "normalise", "Translating", done=i, total=len(groups),
+                         detail=f"{name}: {LANGUAGE_NAMES.get(lang, lang)} into English")
         doc = build(rid, g, recs, model, crag_map=names, budget=budget, marker=marker,
-                    placed=placed_crag(before.get(match._gkey(rid, g["id"]), [])))
+                    placed=placed_crag(before.get(match._gkey(rid, g["id"]), [])), say=say)
+        progress.say(rid, "normalise", "Writing drafts", done=i, total=len(groups), detail=doc["route"])
         key = _draft_key(rid, doc["crag"], doc["route"])
         if key in taken and taken[key] != g["id"]:  # same name, other route: keep both
             key = key[:-5] + f"-{g['id'][2:8]}.json"
@@ -638,6 +663,7 @@ def run(actor, research_id, model=None, ungated=False, max_translation_calls=Non
         for o in old:
             moved.append(_move_review(rid, o, key, run_id, actor, doc.get("crag_group")))
         written.append(key)
+    progress.say(rid, "normalise", "Finishing: counting discarded translations and asking sites for labels")
     flagged = sum(1 for k in written for f in store.read_json(k)["fields"].values()
                   for c in f["candidates"] if (c.get("english_note") or "").startswith("translation discarded"))
     from research.stages import labels   # rule 2: ask for labels from big unmeasured sites (asks only)

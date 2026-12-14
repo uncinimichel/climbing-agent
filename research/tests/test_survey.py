@@ -394,3 +394,17 @@ def test_a_running_survey_says_what_it_is_doing_and_stops_saying_it_when_it_ends
     with pytest.raises(KeyboardInterrupt):
         actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
     assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}
+
+
+def test_the_irish_wiki_is_a_standard_database_only_where_it_covers(offline, monkeypatch):
+    """It was added to an English research (Peak District, 2026-12-14) because the table said
+    "gb". It covers Ireland and Northern Ireland only."""
+    def titles(cc, region):
+        doc = {"research_id": "x", "leads": []}
+        survey.add_defaults(doc, {"research_id": "x", "place": {"country_code": cc, "region": region}}, AGENT, None)
+        return {l["title"] for l in doc["leads"]}
+    assert "Irish climbing wiki" in titles("ie", "Leinster")
+    assert "Irish climbing wiki" in titles("gb", "Northern Ireland")
+    assert "Irish climbing wiki" not in titles("gb", "England")
+    assert "Irish climbing wiki" not in titles("gb", "Scotland")
+    assert "UKClimbing logbook" in titles("gb", "England")

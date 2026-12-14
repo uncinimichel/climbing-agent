@@ -261,6 +261,36 @@ STAGE_AGENTS = {"survey.run": ["survey"], "roster.build": [], "capture.run": [],
                 "extract.run": list(topics.TOPICS), "match.run": ["matching"], "normalise.run": ["translation"]}
 
 
+# Every number a run accepts, offered where the stage is started (Michel 2026-12-14). The
+# dialog draws one input per row and sends what the person typed. default None: nothing is
+# sent unless a number is typed, and the stage uses its own setting. Kept honest by
+# research/tests/test_stage_limits.py: a row must be a real parameter inside the action's own
+# bounds, and a new integer parameter must be listed here. Roster's limits come with its
+# database list (roster.databases).
+def _lim(param, label, default, lo, hi, help_):
+    return {"param": param, "label": label, "default": default, "min": lo, "max": hi, "help": help_}
+
+
+STAGE_LIMITS = {
+    "survey.run": [
+        _lim("num", "Results per search", 8, 1, 20, "How many results each web search brings back for the survey agent to judge."),
+        _lim("max_extra_searches", "Extra searches by the agent", 3, 0, 20, "How many more searches the survey agent may run by itself, per language, to look for what is missing.")],
+    "capture.run": [
+        _lim("site_pages", "Pages per site", 500, 1, 5000, "Most pages fetched from one site. Set it to 1 to fetch only the lead pages themselves."),
+        _lim("site_depth", "Link steps", 2, 0, 6, "How many links away from a lead page the app follows on the same site."),
+        _lim("max_fetches", "Fetches this run", 500, 0, 2000, "Most requests in this run, over all sites. The next run carries on where this one stopped."),
+        _lim("max_site_searches", "Site searches", 500, 0, 5000, "Used only when the name searches are on and a site's own page list gives nothing."),
+        _lim("max_agent_searches", "Agent searches", 20, 0, 500, "Most name searches run with the agent's web search in this run. Each is one model call on your subscription.")],
+    "extract.run": [
+        _lim("limit", "Pages to read", None, 1, 5000, "Read only this many pages in this run. Empty: every page that is waiting.")],
+    "match.run": [
+        _lim("max_calls", "Agent calls", 40, 0, 500, "Most calls of the matching agent in this run. Groups it does not reach wait for you to map by hand."),
+        _lim("max_group", "Records per call", None, 2, 12, "Largest group of records sent to the agent in one call. Empty: the app's own setting (6).")],
+    "normalise.run": [
+        _lim("max_translation_calls", "Translation calls", None, 0, 5000, "Most calls of the translation agent in this run. Past it, text stays untranslated with a note. Empty: no cap.")],
+}
+
+
 def _in_capture(research_id: str, key: str) -> None:
     prefix = f"{ids.research_prefix(research_id)}/capture/"
     if not isinstance(key, str) or not key.startswith(prefix) or ".." in key.split("/") or "\\" in key:
@@ -519,8 +549,16 @@ def stage_plan(actor, research_id, stage):
     plan = _stage_plan(research_id, stage)
     need = plan.pop("agents_needed", STAGE_AGENTS[stage])
     gs = [_gate(a) for a in need]
-    return {"research_id": research_id, "stage": stage, **plan,
+    return {"research_id": research_id, "stage": stage, **plan, "limits": STAGE_LIMITS.get(stage, []),
             "gates": gs, "gated": all(g["open"] for g in gs), "needs_ungated": any(not g["open"] for g in gs)}
+
+
+@action("web.usage", stage="web",
+        summary="This app's own calls of the claude command in the last 5 hours and today, by model, and the last time the subscription's limit was hit (read only; the account's total is not known)",
+        params={"type": "object", "additionalProperties": False, "properties": {}})
+def app_usage(actor):
+    from research.core import usage
+    return usage.summary()
 
 
 # -- geocode preview (no research is minted) ---------------------------------------------

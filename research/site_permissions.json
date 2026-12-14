@@ -57,6 +57,7 @@
     {"source": "osm", "title": "OpenStreetMap climbing data", "url": "https://www.openstreetmap.org/", "countries": null},
     {"source": "climbook", "title": "Climbook", "url": "https://climbook.com/", "countries": ["it", "fr", "es"]},
     {"source": "falesiait", "title": "falesia.it", "url": "https://www.falesia.it/", "countries": ["it"]},
-    {"source": "irishwiki", "title": "Irish climbing wiki", "url": "http://wiki.climbing.ie/", "countries": ["ie", "gb"]}
+    {"source": "irishwiki", "title": "Irish climbing wiki", "url": "http://wiki.climbing.ie/", "countries": ["ie", "gb"],
+      "regions": {"gb": ["northern ireland"]}}
   ]
 }

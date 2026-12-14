@@ -43,7 +43,7 @@ import re
 import unicodedata
 
 from research import grades
-from research.core import agents, gate, ids, lineage, store
+from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import action, require_human
 from research.core.schemas import validate
 
@@ -785,12 +785,21 @@ def remap_action(actor, research_id):
                                "max_calls": {"type": "integer", "minimum": 0, "description": "agent calls this run may make (default 40); the rest is needs_mapping"},
                                "max_group": {"type": "integer", "minimum": 2, "description": "largest group sent to the agent in one call (default 6, or match/config.json max_group)"}}})
 def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CALLS, max_group=None):
+    try:
+        return _run(actor, research_id, model, ungated, max_calls, max_group)
+    finally:
+        progress.clear(research_id, "match")     # what it was doing is shown only while it runs
+
+
+def _run(actor, research_id, model, ungated, max_calls, max_group):
     rid = research_id
     g_ = gate.check("matching", ungated)
     cfg = config(rid)
     thr = float(cfg.get("threshold", DEFAULT_THRESHOLD))
     cap = int(max_group or cfg.get("max_group", DEFAULT_MAX_GROUP))
+    progress.say(rid, "match", "Starting: following earlier groups to the latest reading of each page")
     remapped = remap(rid, actor)
+    progress.say(rid, "match", "Loading the records")
     recs = load_records(rid)
     mass = massifs(rid)
     settled, kept, known = set(), [], {}
@@ -803,9 +812,11 @@ def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CAL
             for k in g["records"]:
                 known[k] = (gk, set(g["records"]))
     run_id = lineage.start_run(rid, "match", actor, {"records": len(recs), "gate": g_, "max_calls": max_calls})
+    progress.say(rid, "match", "Finding crags that may be the same crag", detail=f"{len(recs)} records")
     crag_keys, cmap, crags_proposed = _crag_groups(rid, run_id, actor, recs, mass)
     counts_crag = {"crag_groups_superseded": cmap.superseded}
     open_recs = {k: v for k, v in recs.items() if k not in settled}
+    progress.say(rid, "match", "Finding records that may be the same route", detail=f"{len(open_recs)} records")
     pairs = candidates(open_recs, cmap)
     agent = {"kind": "agent", "name": "matching"}
     written = list(kept)
@@ -847,6 +858,8 @@ def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CAL
     def judge(members):
         if counts["agent_calls"] >= max_calls:
             return unchecked(members, CALL_CAP, "not_checked_call_cap")
+        progress.say(rid, "match", "Comparing records", done=at[0], total=at[1],
+                     detail=f"the matching agent is comparing {len(members)} records")
         out = agents.run_agent("matching", agent_input(members, recs), call=CALL, model=model)
         counts["agent_calls"] += 1
         decision, keep = route(out, len(members), thr)
@@ -867,7 +880,12 @@ def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CAL
                                         thr, stage_actor=agent, gate_=g_))
             counts["needs_mapping"] += 1
 
-    for comp in components(open_recs, pairs):
+    comps = components(open_recs, pairs)
+    at = [0, len(comps)]     # for the run card: groups of records compared so far, and in all
+    for i, comp in enumerate(comps):
+        at[0] = i
+        progress.say(rid, "match", "Comparing records", done=at[0], total=at[1],
+                     detail=f"{len(pairs)} possible pairs among {len(open_recs)} records")
         if unchanged(comp):
             continue
         if len(comp) == 1:
@@ -892,6 +910,7 @@ def run(actor, research_id, model=None, ungated=False, max_calls=DEFAULT_MAX_CAL
                           "not_checked_too_big")
             else:
                 judge(part)
+    progress.say(rid, "match", "Saving the groups", detail=f"{len(written)} groups")
     _set_current(rid, written)
     lineage.write_json(f"{_prefix(rid)}/match/components.json",
                        {"research_id": rid, "components": sorted(set(seen_now))},

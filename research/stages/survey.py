@@ -215,11 +215,21 @@ def merge(doc: dict, lead: dict, *, by_domain: bool = True) -> str:
     return "new"
 
 
+def covers(d: dict, country_code, region) -> bool:
+    """Whether a standard database is one for this place: its countries, and inside a country
+    its regions when the table names them (the Irish wiki: all of Ireland, and of the United
+    Kingdom only Northern Ireland)."""
+    cc = (country_code or "").lower()
+    if d.get("countries") and cc not in d["countries"]:
+        return False
+    regions = (d.get("regions") or {}).get(cc)
+    return not regions or any(r in (region or "").lower() for r in regions)
+
+
 def add_defaults(doc: dict, brief: dict, actor: dict, run: str | None) -> int:
-    cc = brief["place"].get("country_code")
     n = 0
     for d in _defaults():
-        if d["countries"] and cc not in d["countries"]:
+        if not covers(d, brief["place"].get("country_code"), brief["place"].get("region")):
             continue
         lead = new_lead(kind="database", title=d["title"], url=d["url"], language="en", actor=actor,
                         run=run, found_via={"backend": "default", "query": None, "lang": None, "capture": None})

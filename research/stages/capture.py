@@ -35,7 +35,7 @@ from bs4 import BeautifulSoup
 
 from research import fetch as fetchmod
 from research import query_variants
-from research.core import agents, gate, ids, lineage, store
+from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import action, require_human
 from research.core.schemas import validate
 from research.source_plans import engine
@@ -1248,7 +1248,17 @@ def plan(actor, research_id, backend=None, max_agent_searches=MAX_AGENT_SEARCHES
 def run(actor, research_id, search=False, max_fetches=50, max_searches=None, auto_fetch_allowed=False,
         backend=None, max_agent_searches=MAX_AGENT_SEARCHES, site_pages=None, site_depth=None,
         max_site_searches=None):
+    try:
+        return _run(actor, research_id, search, max_fetches, max_searches, auto_fetch_allowed, backend,
+                    max_agent_searches, site_pages, site_depth, max_site_searches)
+    finally:
+        progress.clear(research_id, STAGE)     # what it was doing is shown only while it runs
+
+
+def _run(actor, research_id, search, max_fetches, max_searches, auto_fetch_allowed, backend,
+         max_agent_searches, site_pages, site_depth, max_site_searches):
     rid = research_id
+    progress.say(rid, STAGE, "Starting: putting the approved leads in the queue")
     backend = search_backend(rid, backend) if search else None
     run_id = lineage.start_run(rid, STAGE, actor, {"search": search, "max_fetches": max_fetches,
                                                    "auto_fetch_allowed": auto_fetch_allowed, "backend": backend,
@@ -1265,13 +1275,17 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
             "api": api, "backend": backend}
     stop = None
     i = 0
+    # for the run card: how many fetch and search jobs this run has done and has in all
+    count = {"fetch": [0, sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] == "fetch")],
+             "search": [0, sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] != "fetch")]}
     while i < len(q["jobs"]) and stop is None:
         job = q["jobs"][i]
         i += 1
         if job["state"] != "pending":
             continue
         if job["kind"] == "fetch":
-            stop = _do_fetch(ctx, job, stats, opts)
+            stop = _do_fetch(ctx, job, stats, opts, at=count["fetch"])
+            count["fetch"][0] += 1
         elif search:
             if max_searches is not None and stats["searches"] >= max_searches:
                 stop = f"max_searches {max_searches} reached"
@@ -1279,8 +1293,14 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
             if backend == "agent" and stats["searches"] >= max_agent_searches:
                 stop = f"max_agent_searches {max_agent_searches} reached"
                 break
+            progress.say(rid, STAGE, "Running the name searches", done=count["search"][0], total=count["search"][1],
+                         detail=job.get("query"))
+            n_jobs = len(q["jobs"])
             stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
+            count["search"][0] += 1
+            count["fetch"][1] += len(q["jobs"]) - n_jobs   # pages a search found, to fetch in this run
         _save_queue(rid, q, run_id, actor)
+    progress.say(rid, STAGE, "Saving what was captured")
     _tag_leads(rid, run_id, actor)   # the needs-browser roll-up per domain, onto the leads
     pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
     q["stopped"] = {"at": lineage.now(), "run": run_id,
@@ -1291,9 +1311,11 @@ def run(actor, research_id, search=False, max_fetches=50, max_searches=None, aut
             "backend": backend, "site_pages": opts["site_pages"], "site_depth": opts["site_depth"], **stats}
 
 
-def _do_fetch(ctx: Ctx, job: dict, stats: dict, opts: dict) -> str | None:
+def _do_fetch(ctx: Ctx, job: dict, stats: dict, opts: dict, at=(None, None)) -> str | None:
     rid, actor = ctx.research_id, ctx.actor
     lead = next((x for x in _leads(rid)["leads"] if x["id"] == job["lead_id"]), None)
+    progress.say(rid, STAGE, "Fetching approved leads", done=at[0], total=at[1],
+                 detail=engine.domain_of(lead["url"]) if lead and lead.get("url") else None)
     ok_states = ("approved", "found") if job.get("auto") else ("approved",)
     if lead is None or lead.get("state") not in ok_states:
         job.update(state="skipped", note="lead missing or no longer approved")

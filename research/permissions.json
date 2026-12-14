@@ -450,5 +450,13 @@
   ],
   "sources.check_judge": [
     "human"
+  ],
+  "roster.databases": [
+    "human",
+    "agent"
+  ],
+  "web.usage": [
+    "human",
+    "agent"
   ]
 }

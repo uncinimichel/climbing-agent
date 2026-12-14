@@ -27,7 +27,7 @@ import unicodedata
 
 from research import conditions as cond
 from research import grades
-from research.core import agents, gate, ids, lineage, store
+from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import action
 from research.core.schemas import SchemaError, errors, validate, validate_parsed
 
@@ -1167,6 +1167,13 @@ def page_input(rid: str, e: dict, entries: dict[str, dict]) -> dict:
                                "label_pictures": {"type": "boolean"},
                                "ungated": {"type": "boolean", "description": "run although a topic agent (or the picture agent) has not passed its test-split eval; every record is stamped gate=ungated"}}})
 def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False, topics=None):
+    try:
+        return _run(actor, research_id, captures, limit, leftovers, label_pictures, ungated, topics)
+    finally:
+        progress.clear(research_id, STAGE)     # what it was doing is shown only while it runs
+
+
+def _run(actor, research_id, captures, limit, leftovers, label_pictures, ungated, topics):
     from research.stages import topics as topic_agents
     readers = list(topics or topic_agents.TOPICS)
     g = gate.check_all(readers + (["picture"] if label_pictures else []), ungated)
@@ -1192,7 +1199,10 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
     result["run"] = run_id
     result["gate"] = g
     meta = dict(research_id=research_id, run=run_id, stage=STAGE, actor=actor, gate=g)
-    for e in todo:
+    who = f"read by the {', '.join(readers)} reader{'s' if len(readers) > 1 else ''}"
+    for i, e in enumerate(todo):
+        step = f"Reading page {i + 1} of {len(todo)}"
+        progress.say(research_id, STAGE, step, done=i, total=len(todo), detail=f"{e['source']}: {who}")
         try:
             inp = page_input(research_id, e, entries)
             got = topic_agents.process(inp, source=e["source"], call=CALL, topics=tuple(readers))
@@ -1220,6 +1230,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
                                 **({"gate": g} if g else {})})
         left_n, unverified = 0, 0
         if leftovers:
+            progress.say(research_id, STAGE, f"Checking what the readers left out (page {i + 1} of {len(todo)})",
+                         done=i, total=len(todo), detail=e["source"])
             try:
                 left, unverified = check_leftovers(inp, got["drafts"])
             except (agents.AgentError, SchemaError) as err:
@@ -1236,6 +1248,8 @@ def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pic
         if label_pictures:
             from research.core import evalkit
             version, model = evalkit.reader_version("picture"), agents.load("picture")["config"]["model"]
+            progress.say(research_id, STAGE, f"Labelling the pictures of page {i + 1} of {len(todo)}",
+                         done=i, total=len(todo), detail=f"{e['source']}: {len(inp['pictures'])} pictures")
             for pic in inp["pictures"]:
                 try:
                     labels[pic["picture"]] = label_picture(store.root() / pic["picture"], alt=pic.get("alt"),

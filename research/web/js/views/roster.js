@@ -39,8 +39,9 @@ export async function render({ rid, main, query }) {
 
   // -- Roster: the route list, ticked by hand ------------------------------------------------
   async function roster() {
+    let notes = [];   // what the list lacks: an approved database not read, no route at all
     let [doc, outside] = await Promise.all([
-      call('roster.get', { research_id: rid }).then(r => r.roster).catch(() => null),
+      call('roster.get', { research_id: rid }).then(r => { notes = r.notes || []; return r.roster; }).catch(() => null),
       // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
       call('roster.outside', { research_id: rid }).catch(() => null),
     ]);
@@ -76,6 +77,9 @@ export async function render({ rid, main, query }) {
       clear(f.work);
       head();
       const routes = routesOf();
+      if (notes.length) f.work.append(h('div', { class: 'note warn', dataset: { rosterNotes: String(notes.length) }, style: { margin: '0 0 10px' } },
+        notes.map(n => h('p', { style: { margin: '2px 0' } }, n)),
+        h('button', { class: 'btn small', onclick: build }, 'Build the route list again…')));
       f.work.append(h('div', { class: 'fr-find' }, h('label', { class: 'row' }, 'Kind of climbing ',
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { kind = e.target.value; drawList(); } },
           [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: kind === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`))))));
@@ -85,7 +89,9 @@ export async function render({ rid, main, query }) {
           h('div', { class: 'crag-h', onclick: () => focusCrag(c.id) },
             h('h3', {}, c.name), h('span', { class: 'd' }, `${c.routes.length} routes`),
             c.distance_km != null ? h('span', { class: 'd' }, `${c.distance_km} km from the point`) : h('span', { class: 'd' }, 'no position'),
-            h('span', { class: 'spacer' }), ...c.sources.map(s => chip(s.source))),
+            h('span', { class: 'spacer' }), h('span', { class: 'row', dataset: { cragSources: c.id }, style: { gap: '4px' } },
+              // one chip per source; a source that lists the crag several times is counted, not repeated
+              [...new Set(c.sources.map(s => s.source))].map(src => { const n = c.sources.filter(s => s.source === src).length; return chip(n > 1 ? `${src} ×${n}` : src); }))),
           rs.length ? h('table', { class: 'tbl route-tbl' },
             h('thead', {}, h('tr', {}, h('th', { title: 'tick by hand for a per-route search' }, 'Tick'), h('th', {}, 'Route'), h('th', { title: 'as the databases state it; a route with none is not "not trad", its kind is not stated' }, 'Kind'), h('th', {}, 'Grade'),
               h('th', { class: 'num' }, 'Length'), h('th', { class: 'num' }, 'Pitches'), h('th', {}, 'Sources'), h('th', {}, 'Searched by name'))),

@@ -265,6 +265,32 @@ def test_run_records_agent_failure_and_retries_later(research, monkeypatch):
     assert actions.dispatch("extract.run", HUMAN, research_id=RID)["pages"] == 2
 
 
+def test_a_running_extract_says_what_it_is_doing_and_stops_saying_it_when_it_ends(research, monkeypatch):
+    """research.status "now" holds the page being read (read from inside each model call),
+    and nothing once the run has ended, also when it failed."""
+    real, seen = extract.CALL, []
+
+    def call_and_look(prompt, model, tools):
+        seen.append((prompt[:20], actions.dispatch("research.status", HUMAN, research_id=RID)["now"].get("extract")))
+        return real(prompt, model, tools)
+    monkeypatch.setattr(extract, "CALL", call_and_look)
+    actions.dispatch("extract.run", HUMAN, research_id=RID)
+    reading = [s for p, s in seen if not p.startswith("# Leftovers check")]
+    assert {s["step"] for s in reading} == {"Reading page 1 of 2", "Reading page 2 of 2"}
+    assert sorted({(s["done"], s["total"]) for s in reading}) == [(0, 2), (1, 2)]
+    assert all("example" in s["detail"] and "description" in s["detail"] for s in reading)
+    left = [s for p, s in seen if p.startswith("# Leftovers check")]
+    assert left and all(s["step"].startswith("Checking what the readers left out") for s in left)
+    assert actions.dispatch("research.status", HUMAN, research_id=RID)["now"] == {}
+
+    def broken(prompt, model, tools):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(extract, "CALL", broken)
+    with pytest.raises(KeyboardInterrupt):
+        actions.dispatch("extract.run", HUMAN, research_id=RID, captures=[research[0][0]])
+    assert actions.dispatch("research.status", HUMAN, research_id=RID)["now"] == {}
+
+
 # --- schemas and scorers -----------------------------------------------------------
 
 def _module(path):

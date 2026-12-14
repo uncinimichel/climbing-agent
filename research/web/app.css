@@ -916,3 +916,7 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .ag-lede{margin:6px 0 0;font-size:13.5px;line-height:1.5;max-width:78ch;color:var(--text-2)}
 .ag-lede.ag-first{margin:6px 0 8px;color:var(--text)}
 .rc-now{font-size:12.5px;margin-top:3px}
+.rp-limits{display:grid;gap:6px;margin:2px 0 10px}
+.rp-limit{display:grid;grid-template-columns:190px 100px minmax(0,1fr);gap:8px;align-items:center;font-size:13px}
+.rp-limit small{font-size:11.5px}
+.rp-usage{font-size:13px;margin:2px 0 10px}.rp-usage .warn{color:var(--warn,#a86a00)}

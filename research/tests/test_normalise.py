@@ -165,6 +165,44 @@ def test_only_confirmed_groups_and_singles_are_drafted(monkeypatch):
     assert sorted(listed) == sorted(r["drafts"])
 
 
+def test_a_running_normalise_says_what_it_is_doing_and_stops_saying_it_when_it_ends(monkeypatch):
+    """research.status "now" holds the step while drafts are written (read at each draft check
+    and inside the translation call), and nothing once the run has ended, also when it failed."""
+    tr = fake_translate()
+    _setup(monkeypatch, tr)
+    gid = actions.dispatch("match.list", AGENT, research_id=RID, state="proposed")["groups"][0]["id"]
+    actions.dispatch("match.confirm", HUMAN, research_id=RID, group_id=gid)
+    now = lambda: actions.dispatch("research.status", AGENT, research_id=RID)["now"].get("normalise")  # noqa: E731
+    seen, real_validate = [], normalise.validate
+
+    def translate_and_look(language, fields):
+        seen.append(("translate", now()))
+        return tr(language, fields)
+
+    def validate_and_look(name, doc):
+        seen.append(("draft", now()))
+        return real_validate(name, doc)
+    monkeypatch.setattr(normalise, "TRANSLATE", translate_and_look)
+    monkeypatch.setattr(normalise, "validate", validate_and_look)
+    actions.dispatch("normalise.run", AGENT, research_id=RID)
+    drafts = [s for w, s in seen if w == "draft"]
+    assert [s["step"] for s in drafts] == ["Writing drafts"] * 2
+    assert sorted((s["done"], s["total"]) for s in drafts) == [(0, 2), (1, 2)]
+    assert {s["detail"] for s in drafts} >= {"Via Cassin"}
+    translating = [s for w, s in seen if w == "translate"]
+    assert translating and all(s["step"] == "Translating" and s["total"] == 2 for s in translating)
+    assert {s["detail"] for s in translating} == {"Spigolo Giallo: Italian into English",
+                                                    "Spigolo Giallo: German into English"}
+    assert actions.dispatch("research.status", AGENT, research_id=RID)["now"] == {}
+
+    def broken(name, doc):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(normalise, "validate", broken)
+    with pytest.raises(KeyboardInterrupt):
+        actions.dispatch("normalise.run", AGENT, research_id=RID)
+    assert actions.dispatch("research.status", AGENT, research_id=RID)["now"] == {}
+
+
 def _confirmed_draft(monkeypatch, translate):
     keys = _setup(monkeypatch, translate)
     gid = actions.dispatch("match.list", AGENT, research_id=RID, state="proposed")["groups"][0]["id"]
