@@ -14,8 +14,15 @@ picture a person left out reports no accuracy and no topo recall.
 """
 import re
 
-TOPO = {"topo_line", "topo_diagram", "guide_page"}
-KINDS = ("topo_line", "topo_diagram", "guide_page", "route_photo", "approach_photo", "people", "junk")
+TOPO = {"topo_line", "topo_diagram"}
+KINDS = ("topo_line", "topo_diagram", "route_photo", "approach_photo", "people", "junk")
+# Michel 2026-12-14: a guide page is a topo line. The old label, in gold built or answers
+# stored before that day, reads as topo_line everywhere below.
+OLD = {"guide_page": "topo_line"}
+
+
+def kind_of(k):
+    return OLD.get(k, k)
 
 
 def _ws(s):
@@ -29,15 +36,15 @@ def norm(route) -> str:
 
 def disputes(expected: dict, output: dict) -> list[dict]:
     """The kind, when the agent's differs from the gold's (as built, before any verdict)."""
-    got = output.get("kind")
-    if got == expected.get("kind"):
+    got, gold = kind_of(output.get("kind")), kind_of(expected.get("kind"))
+    if got == gold:
         return []
-    return [{"route": None, "fact": "kind", "gold": expected.get("kind"), "got": got, "quote": None, "choices": list(KINDS)}]
+    return [{"route": None, "fact": "kind", "gold": gold, "got": got, "quote": None, "choices": list(KINDS)}]
 
 
 def typed(fact: str, value) -> str:
     """The kind a person names when neither answer is right."""
-    v = str(value or "").strip()
+    v = kind_of(str(value or "").strip())
     if v not in KINDS:
         raise ValueError(f"the kind must be one of: {', '.join(KINDS)}")
     return v
@@ -49,8 +56,8 @@ def amend(expected: dict, verdicts: dict) -> dict:
     v = verdicts.get(("", "kind"))
     if not v:
         return expected
-    if v["verdict"] == "agent_right" and v.get("got") in KINDS:
-        return {**expected, "kind": v["got"]}
+    if v["verdict"] == "agent_right" and kind_of(v.get("got")) in KINDS:
+        return {**expected, "kind": kind_of(v["got"])}
     if v["verdict"] == "leave_out":
         return {**expected, "kind_left_out": True}
     return expected
@@ -59,9 +66,9 @@ def amend(expected: dict, verdicts: dict) -> dict:
 def score(expected: dict, output: dict) -> dict:
     m = {"legible_exact": float(output.get("legibility") == expected.get("legibility"))}
     if not expected.get("kind_left_out"):       # an arguable picture is not scored on its kind
-        m["accuracy"] = float(output.get("kind") == expected["kind"])
-    if expected["kind"] in TOPO and not expected.get("kind_left_out"):
-        m["topo_recall"] = float(output.get("kind") in TOPO)
+        m["accuracy"] = float(kind_of(output.get("kind")) == kind_of(expected["kind"]))
+    if kind_of(expected["kind"]) in TOPO and not expected.get("kind_left_out"):
+        m["topo_recall"] = float(kind_of(output.get("kind")) in TOPO)
     if "printed_credit" in expected:
         m["credit_exact"] = float(_ws(output.get("printed_credit")) == _ws(expected["printed_credit"]))
     return m

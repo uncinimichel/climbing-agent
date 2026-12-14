@@ -313,8 +313,12 @@ def test_extraction_scorer_hard_fails_on_unquoted_descent():
 
 def test_picture_scorer_and_eval_averaging(tmp_path):
     sc = _module(AGENTS / "picture" / "scorer.py")
-    assert sc.score({"kind": "topo_line", "legibility": 2}, {"kind": "guide_page", "legibility": 2}) == \
+    assert sc.score({"kind": "topo_line", "legibility": 2}, {"kind": "topo_diagram", "legibility": 2}) == \
         {"accuracy": 0.0, "legible_exact": 1.0, "topo_recall": 1.0}
+    # a guide page is a topo line (Michel 2026-12-14): the old label reads as topo_line on both sides
+    assert sc.score({"kind": "guide_page", "legibility": 2}, {"kind": "topo_line", "legibility": 2})["accuracy"] == 1.0
+    assert sc.score({"kind": "topo_line", "legibility": 2}, {"kind": "guide_page", "legibility": 2})["accuracy"] == 1.0
+    assert sc.disputes({"kind": "guide_page"}, {"kind": "topo_line"}) == [] and "guide_page" not in sc.KINDS
     # the printed credit is scored only where the gold states it (null: none printed)
     assert sc.score({"kind": "people", "legibility": 3, "printed_credit": "© A  Name"},
                     {"kind": "people", "legibility": 3, "printed_credit": " © A Name"})["credit_exact"] == 1.0

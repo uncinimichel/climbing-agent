@@ -133,7 +133,7 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
 def pictures(tmp_path):
     rows = []
     for i, (split, gold, got) in enumerate((("dev", "route_photo", "approach_photo"), ("dev", "people", "people"),
-                                             ("test", "route_photo", "people"), ("dev", "topo_line", "guide_page")), 1):
+                                             ("test", "route_photo", "people"), ("dev", "topo_line", "topo_diagram")), 1):
         p = tmp_path / f"img-{i}.jpg"
         p.write_bytes(JPEG)
         rows.append({"id": f"img-{i}", "split": split, "source": "site", "input": {"image_path": str(p)},
@@ -187,7 +187,7 @@ def test_a_verdict_on_a_picture_changes_the_gold_it_is_scored_on(pictures):
     assert score(gold()["img-1"], {"kind": "approach_photo"})["accuracy"] == 1.0
     # both fit: the picture no longer counts for or against the kind
     actions.dispatch("disputes.decide", HUMAN, key=pictures["topo"], verdict="leave_out", note="a page with a topo on it")
-    m = score(gold()["img-4"], {"kind": "guide_page"})
+    m = score(gold()["img-4"], {"kind": "topo_diagram"})
     assert "accuracy" not in m and "topo_recall" not in m
     # neither: the person names the kind, and only a known kind is taken
     with pytest.raises(ActionError, match="must be one of"):

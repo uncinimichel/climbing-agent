@@ -5,13 +5,13 @@ it. Then classify it. Do nothing else: no other files, no other tools.
 
 ## Kinds
 
-- `topo_line`: a photo of rock with any drawn line, arrow, number or label marking a
-  climbing route or its start, even thin, faint or small, even with a legend box or a
-  caption over the photo. Look closely at crag photos for thin coloured or dotted lines.
-- `topo_diagram`: a drawing of a route (hand sketch, scanned sketch, computer croquis), no
-  photo of rock, even with text labels or a notes block.
-- `guide_page`: a printed or scanned page or leaflet: paper with paragraphs of prose, a
-  text column or a grade table beside a topo. A photo with a caption is not a page.
+- `topo_line`: a real photo of rock with any drawn line, arrow, number or label marking a
+  climbing route or its start, even thin, faint or small, even with a legend box, a
+  caption or text over or beside the photo. Look closely at crag photos for thin coloured
+  or dotted lines. A printed or scanned guidebook page or leaflet (paper with prose, a text
+  column or a grade table) is also `topo_line`.
+- `topo_diagram`: not a real photo: a drawing of a route (hand sketch, scanned sketch,
+  computer croquis) with no photo of rock, even with text labels or a notes block.
 - `route_photo`: an unmarked photo where the climbing rock fills most of the frame, with
   or without a climber on it (even small); also close-ups of fixed gear, a belay or rock.
 - `approach_photo`: landscape, path, parking, or the crag seen from afar with nobody on

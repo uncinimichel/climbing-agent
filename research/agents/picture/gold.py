@@ -23,7 +23,7 @@ from research.core import evalkit, store  # noqa: E402
 
 PRIVATE = Path(os.environ.get("PRIVATE_EVALS", "~/dev/costa-blanca-climbing/evals")).expanduser()
 OUT = "_gold/picture"
-KINDS = {"approach": "approach_photo"}  # old label -> this agent's label
+KINDS = {"approach": "approach_photo", "guide_page": "topo_line"}  # old label -> this agent's label
 
 
 def _lines(p: Path) -> list[dict]:
