@@ -47,7 +47,7 @@ export async function render({ rid, main, query }) {
     const build = () => startStage(rid, 'roster.build', { onDone: () => go(here()) });
     f.setNav({ ...steps });
     if (!doc) {
-      f.setAsk('The roster is built from the climbing databases over the brief’s box.');
+      f.setAsk('The route list is every crag and route name the climbing databases know inside the circle you set for this place. Code reads them; no model is used. Press Build to see which databases it reads before it starts.');
       f.work.append(h('div', { class: 'empty' }, h('b', {}, 'No roster yet.'), 'Build it to see the crags and routes of this place.'));
       f.setBeside(h('div', { class: 'fr-b' }, h('p', { class: 'muted' }, 'The map appears once the roster is built.')), 'none');
       f.setActions([{ label: 'Build the roster…', key: 'a', hint: 'build the roster', tone: 'primary', fn: build }]);
@@ -206,7 +206,7 @@ export async function render({ rid, main, query }) {
         : 'Nothing needs you here: no search and no approved lead is waiting.');
       clear(f.work).append(h('div', { class: 'fr-b part-capture' },
         h('p', { class: 'fr-what' }, h('b', {}, `${plan.searches} name searches waiting`)),
-        h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them; you choose when you start.`),
+        h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them. These two boxes only inform: you choose one in the dialog that opens when you press Start capture.`),
         backendCosts(plan, 'agent'),
         h('p', { class: 'muted' }, `Languages: ${(plan.languages || []).join(', ')} · ${plural(plan.fetch_jobs, 'approved lead')} to fetch`),
         h('h2', {}, 'Queue'),

@@ -36,7 +36,7 @@ import unicodedata
 from pathlib import Path
 
 from research import grades
-from research.core import ids, lineage, store
+from research.core import ids, lineage, progress, store
 from research.core.actions import action
 from research.core.schemas import validate
 
@@ -874,7 +874,18 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
     if BROWSER_SOURCES & set(srcs):
         caps = {k: caps[k] or v for k, v in BROWSER_CAPS.items()}
     bbox = tuple(brief["bbox"])
+    try:
+        return _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p)
+    finally:
+        progress.clear(research_id, "roster")     # what it was doing is shown only while it runs
+
+
+def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
+    from ingest.runstore import Run
+    from ingest.sources import REGISTRY
     if ingest_run is None:
+        progress.say(research_id, "roster", f"Asking the databases for crags and routes: {', '.join(srcs)}",
+                     detail="the slow part; a database read in a browser can take minutes")
         ingest_run = INGEST(bbox, srcs, caps)
     irun = Run.load(ingest_run)
     status = irun.manifest.get("status", {})
@@ -893,6 +904,8 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                                        "also_listed": 0})
         listings = {}   # route source_id -> [(crag route count, order, raw, capture, crag, route)]
         raw_dir = irun.dir / "raw" / source
+        progress.say(research_id, "roster", f"Reading what {source} returned", done=list(irun.manifest["sources"]).index(source),
+                     total=len(irun.manifest["sources"]), detail=f"{len(roster.crags)} crags so far")
         for f in sorted(raw_dir.glob("*.json")) if raw_dir.is_dir() else []:
             data = f.read_bytes()
             raw = json.loads(data)
@@ -951,6 +964,7 @@ def build(actor, research_id, sources=None, max_crags=None, max_pages=None, inge
                 target = entry if alt["of"] == "route" else rc
                 _add_other(target, alt["value"])
 
+    progress.say(research_id, "roster", "Adding the routes already curated, then saving", detail=f"{len(roster.crags)} crags so far")
     items = legacy_routes(brief) if legacy else []
     if items:
         n = counts.setdefault("legacy", {"status": "done", "captures": 0, "crags": 0, "routes": 0, "records": 0})

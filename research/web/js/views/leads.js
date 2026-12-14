@@ -285,6 +285,7 @@ export async function render(ctx) {
       l && OPEN.has(l.state) ? { label: 'Approve with another rights label…', fn: () => approveWithRights(l) } : null,
       l ? { label: 'Set the kind of source…', fn: () => setKind(l) } : null,
       { label: 'Run the survey…', fn: () => startStage(rid, 'survey.run', { onDone: () => go(href(rid, 'leads')) }) },
+      { label: 'Build the route list from the databases…', fn: () => startStage(rid, 'roster.build', { onDone: () => go(href(rid, 'roster')) }) },
       { label: 'Label the sites: good or junk', fn: () => go(href(rid, 'sitelabels')) },
     ]);
     permEl = null;

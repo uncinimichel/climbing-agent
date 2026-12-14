@@ -70,3 +70,47 @@ publish checklist, the words queue). Recorded as a video. This is the fix list f
     Layout to propose; not built.
 14. **An agent's page has about 20 buttons** and the one that matters (run its test) sits in
     the middle. Make the next thing to do obvious.
+
+## Bugs and gaps Michel reported on 2026-12-14 (Peak District research)
+
+Kept as one list. "Done" means fixed, tested and pushed.
+
+15. **Done: empty cards in Judge test answers.** Held-back answers were drawn as empty cards
+    in a tab without the key. They are left out and one line offers "Type my key".
+16. **Done: the top text of Judge test answers filled the screen.** Two short lines now; the
+    long text is at the foot.
+17. **Done: a picture case shows the site, page and route the picture came from.** No caption
+    or alt text was kept with the 300 test pictures, so none can be shown.
+18. **Done: guide page merged into topo line** (six picture kinds).
+19. **Done: the front page manages researches.** Start a new one, remove one from the list,
+    bring it back. Nothing is deleted from disk.
+20. **Done: a running survey says what it is doing.** Same for the roster build (item 23).
+21. **Done: "allowed" and "not read" for the same site.** UKClimbing and theCrag are allowed
+    but were never read for the place; the screen said "the app cannot read this site".
+22. **Done: the roster start names the databases it reads**, with ticks for UKClimbing and
+    theCrag (possible once their lead is approved). The roster can also be started from the
+    Leads screen menu. Before, nothing on screen could ask for them.
+23. **Done: the roster screen said "built from the climbing databases over the brief's box".**
+    Plain words now, and the run card shows the step while the build runs.
+24. **Open: Peak District roster is almost empty (6 crags, 0 routes).** Cause found: only
+    Camptocamp, OpenStreetMap and OpenBeta were read. They hold almost nothing for England
+    (OpenStreetMap gave six crag names and no routes). UKClimbing and theCrag were approved
+    but not read (item 22), and the circle is 6 km around one point while the Peak District is
+    about 50 km across. To do: rebuild with UKClimbing ticked; say on the roster screen when
+    an approved database was not read; warn when the standard databases return no routes.
+25. **Open: a browser database is capped at 5 crags and 40 pages a run**, and the cap cannot
+    be changed on screen. Too small for a place like the Peak District.
+26. **Open: the same source listed several times on a crag** ("osm osm osm osm" on Bamford
+    Edge).
+27. **Open: "Irish climbing wiki" is an approved standard database on an English research.**
+28. **Open: Capture start, search service box.** Two boxes are shown but "Search service
+    (paid quota)" cannot be chosen. Either make it work or do not show it.
+29. **Open: Capture start does not show the real usage.** Show how much of the subscription
+    and of the paid quota is used and left, so the choice means something.
+30. **Open: every limit of a stage should be tunable where the stage is started**, the same
+    way as in Settings (crawl limits are there; roster caps, search counts, survey numbers
+    are not). Goes with item 13 (settings in one place).
+31. **Open: only Survey and Roster report progress.** Capture, Extract, Match and Normalise
+    still show only seconds and counts.
+32. **Open: the route search in Capture and Survey is a model call with no test and no gate**
+    (found while drawing the architecture report).

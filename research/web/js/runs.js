@@ -18,7 +18,8 @@ const serverTime = ts => Date.parse(String(ts || '').replace(/([+-]\d\d)(\d\d)$/
 export function backendCosts(pl, chosen, onPick) {
   const c = pl.costs || {};
   const a = c.agent || {}, s = c.serpapi || {}, q = s.quota || pl.quota || {};
-  const opt = (id, title, rows) => h('label', { class: 'bk' + (chosen === id ? ' on' : '') },
+  // with onPick the two boxes are a choice; without it they only inform, and must not look like buttons
+  const opt = (id, title, rows) => h(onPick ? 'label' : 'div', { class: 'bk' + (onPick ? '' : ' info') + (onPick && chosen === id ? ' on' : '') },
     h('span', { class: 'row' }, onPick ? h('input', { type: 'radio', name: 'backend', value: id, checked: chosen === id, onchange: () => onPick(id) }) : null, h('b', {}, title),
       id === 'agent' ? h('span', { class: 'chip allowed' }, 'default') : null),
     h('dl', { class: 'kv bk-kv' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
@@ -26,7 +27,7 @@ export function backendCosts(pl, chosen, onPick) {
     opt('agent', 'Agent web search', [['Agent calls', `${a.agent_calls ?? pl.searches}`], ['Paid searches', '0'],
       ['Per run', `at most ${a.per_run_cap ?? '?'}${a.runs != null ? `, so ${a.runs} runs` : ''}`], ['Note', a.note || '']]),
     opt('serpapi', 'Search service (paid quota)', [['Searches', `${s.searches ?? pl.searches}`],
-      ['Quota left', q.left != null ? `${q.left}` : (pl.backend === 'serpapi' ? 'not available' : 'read only when this backend is chosen (plan again)')],
+      ['Quota left', q.left != null ? `${q.left}` : (pl.quota_error ? `could not be read: ${pl.quota_error}` : pl.backend === 'serpapi' ? 'not available' : onPick ? 'shown when you pick this box' : 'shown in the start dialog when you pick it')],
       ['Reserve', q.reserve != null ? `${q.reserve} kept for the other project` : '—'],
       ['Per day', q.daily_limit != null ? `${q.daily_limit} (${q.spent_today ?? 0} spent today)${s.days != null ? `, so ${s.days} days` : ''}` : '—']]));
 }
@@ -61,8 +62,24 @@ export async function startStage(rid, action, { onDone } = {}) {
   const num = (v, min, max) => h('input', { type: 'number', class: 'inp', value: v, min, max, style: { width: '84px' } });
   const sitePages = num(500, 1, 5000), siteDepth = num(2, 0, 6), siteSearches = num(500, 0, 5000), maxFetches = num(500, 0, 2000);
   const bkSlot = h('div', {});
-  const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, id => { backend = id; drawBk(); }));
+  // picking the paid service reads its quota, so the choice is made on numbers
+  const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, async id => { backend = id; drawBk();
+    if (id === 'serpapi' && plan.plan.backend !== 'serpapi' && !plan.plan.quota_error) {
+      try { plan.plan = await call('capture.plan', { research_id: rid, backend: 'serpapi' }); } catch (e) { plan.plan = { ...plan.plan, quota_error: e.message }; }
+      if (backend === 'serpapi') drawBk();
+    } }));
   const nothing = plan.todo === 0;
+  // roster: which databases are read. Three always; UKClimbing and theCrag only when ticked, and only once their lead is approved.
+  const EXTRA_DB = [['ukc', 'UKClimbing', 'ukclimbing.com'], ['thecrag', 'theCrag', 'thecrag.com']];
+  const extra = [];
+  if (action === 'roster.build') {
+    const leads = await call('leads.list', { research_id: rid }).then(r => r.leads).catch(() => []);
+    for (const [id, label, site] of EXTRA_DB) {
+      const lead = leads.find(l => l.default_database && (l.url || '').includes(site));
+      const ok = lead?.state === 'approved';
+      extra.push({ id, label, ok, box: h('input', { type: 'checkbox', class: 'cb', checked: ok, disabled: !ok, dataset: { rosterSource: id } }) });
+    }
+  }
   const body = h('div', { class: 'runplan' },
     h('p', { class: 'rp-does' }, plan.does),
     h('div', { class: 'eyebrow' }, 'What it costs'),
@@ -70,6 +87,10 @@ export async function startStage(rid, action, { onDone } = {}) {
     h('div', { class: 'eyebrow' }, 'Eval gate'),
     plan.gates.length ? h('div', { class: 'rp-gates' }, plan.gates.map(gateLine)) : h('p', { class: 'muted', style: { margin: '2px 0 8px' } }, 'No agent behind this stage, so no gate.'),
     nothing ? h('div', { class: 'okbox' }, 'Nothing is waiting for this stage. Starting it would do nothing.') : null,
+    action === 'roster.build' ? [h('div', { class: 'eyebrow' }, 'Databases it reads'),
+      h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'Always: Camptocamp, OpenStreetMap, OpenBeta, and the routes already curated inside the circle.'),
+      extra.map(x => h('label', { class: 'rp-tick' }, x.box, h('span', {}, h('b', {}, `Also read ${x.label}. `),
+        x.ok ? 'Its lead is approved. It is read in a browser, slowly: at most 5 crags and 40 pages in one run.' : 'Not possible yet: approve its lead on the Leads screen first.')))] : null,
     action === 'capture.run' && plan.plan?.searches ? [h('div', { class: 'eyebrow' }, `Name searches · ${plan.plan.searches} waiting`), bkSlot,
       h('label', { class: 'rp-tick' }, search, h('span', {}, `Also run the name searches now, with the backend chosen above (the queue pauses at its limit).`))] : null,
     action === 'capture.run' ? [h('div', { class: 'eyebrow' }, 'Site crawl limits'),
@@ -87,6 +108,7 @@ export async function startStage(rid, action, { onDone } = {}) {
   if (!ok) return;
   const params = { research_id: rid };
   if (plan.needs_ungated) params.ungated = true;
+  if (action === 'roster.build') { const srcs = extra.filter(x => x.ok && x.box.checked).map(x => x.id); if (srcs.length) params.sources = srcs; }
   if (action === 'capture.run') {
     params.search = search.checked; if (search.checked) params.backend = backend;
     const int = (el, d, min, max) => { const n = parseInt(el.value, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };

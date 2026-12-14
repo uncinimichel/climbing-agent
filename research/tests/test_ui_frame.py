@@ -381,3 +381,36 @@ def test_the_front_page_removes_a_research_brings_it_back_and_starts_a_new_one(e
         if rid not in [r["research_id"] for r in actions.dispatch("research.list", HUMAN)["research"]]:
             actions.dispatch("research.restore", HUMAN, research_id=rid)
         b.close()
+
+
+def test_the_roster_start_names_the_databases_and_reads_ukc_only_when_ticked_and_approved(env):
+    """Before the roster build starts, the person sees which databases it reads. UKClimbing
+    and theCrag are offered as ticks: possible only when their lead is approved, and sent as
+    `sources` only when ticked. The calls are answered by the test: nothing is built."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        sent = {}
+        leads = [{"id": "L1", "default_database": True, "url": "https://www.ukclimbing.com/logbook/", "state": "approved", "kind": "database", "title": "UKC"},
+                 {"id": "L2", "default_database": True, "url": "https://www.thecrag.com/", "state": "parked", "kind": "database", "title": "theCrag"}]
+        pg.route("**/api/actions/roster.build", lambda r: (sent.__setitem__("build", r.request.post_data_json), r.fulfill(json={"sources": {}})))
+        b.open(f"#/r/{rid}/leads")
+        pg.wait_for_selector(".fr-work, .work")
+        pg.route("**/api/actions/leads.list", lambda r: r.fulfill(json={"leads": leads, "counts": {}}))
+        pg.evaluate(f"void import('/js/runs.js').then(m => {{ m.startStage({rid!r}, 'roster.build'); }})")   # not awaited: it ends when the dialog closes
+        pg.wait_for_selector('[data-roster-source="ukc"]')
+        assert "Camptocamp, OpenStreetMap, OpenBeta" in pg.locator(".runplan").inner_text()
+        ukc, crag = pg.locator('[data-roster-source="ukc"]'), pg.locator('[data-roster-source="thecrag"]')
+        assert ukc.is_checked() and not ukc.is_disabled()                 # approved: offered and ticked
+        assert crag.is_disabled() and not crag.is_checked()               # not approved: not possible
+        for box in pg.locator(".runplan label.rp-tick input:not([data-roster-source])").all():
+            box.check()
+        pg.locator("button", has_text="Start roster").click()
+        for _ in range(100):
+            if "build" in sent:
+                break
+            pg.wait_for_timeout(50)
+        assert sent["build"]["sources"] == ["ukc"]
+    finally:
+        b.close()

@@ -417,3 +417,18 @@ def test_roster_other_names_get_alternates():
     doc, _ = _routes(rid)
     cg = next(c for c in doc["crags"] if c["id"] == "cima-grande-di-lavaredo")
     assert "Grosse Zinne" in cg["other_names"]
+
+
+def test_a_running_roster_build_says_what_it_is_doing_and_stops_when_it_ends(offline, monkeypatch):
+    """The run card shows more than seconds: while the databases are asked (the slow part)
+    research.status "now" names them, and nothing is said once the build has ended."""
+    rid = _open()
+    real, seen = roster.INGEST, []
+
+    def ingest_and_look(bbox, sources, caps):
+        seen.append(actions.dispatch("research.status", AGENT, research_id=rid)["now"].get("roster"))
+        return real(bbox, sources, caps)
+    monkeypatch.setattr(roster, "INGEST", ingest_and_look)
+    actions.dispatch("roster.build", AGENT, research_id=rid)
+    assert "camptocamp, osm, openbeta" in seen[0]["step"] and "slow part" in seen[0]["detail"]
+    assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}
