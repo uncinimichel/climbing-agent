@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research app: architecture, agents and the person</title>
+<meta name="claude:search" content="An architecture overview of a climbing research app that turns a place name into a curated route in nine stages. Three diagrams show what code, AI agents and the person do in each stage, how an agent is tested before it may run, and the parts of the system. A table lists the sixteen agents with their model and test state.">
+<style>
+:root{--bg:#eef1f3;--panel:#f8fafb;--text:#17212b;--text2:#52606d;--line:#c9d1d8;--code:#dfe5ea;--agent:#d6e6f7;--agentl:#2f6fb5;--person:#f8e6bf;--personl:#a86a00;--ok:#cfe9d6;--okl:#1f7a3d;--shut:#f3d9d6;--shutl:#a8392f}
+@media (prefers-color-scheme:dark){:root{--bg:#12181e;--panel:#1a222b;--text:#e6ebf0;--text2:#9aa7b4;--line:#34404c;--code:#27323d;--agent:#1c3550;--agentl:#7db4ee;--person:#4a3a14;--personl:#f0b74a;--ok:#1d3f2a;--okl:#74d091;--shut:#4a2622;--shutl:#f09a90}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font:700 34px/1.1 "Arial Narrow","Helvetica Neue",Arial,sans-serif;font-stretch:condensed;margin:0 0 8px;letter-spacing:-.01em}
+h2{font:700 22px/1.2 "Arial Narrow","Helvetica Neue",Arial,sans-serif;font-stretch:condensed;margin:44px 0 6px}
+p{max-width:74ch;margin:6px 0 12px}.lead{color:var(--text2);font-size:16px}
+figure{margin:14px 0 6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+figure svg{display:block;min-width:900px;width:100%;height:auto;color:var(--text)}
+figcaption{color:var(--text2);font-size:13px;margin-top:10px;max-width:90ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;margin:10px 0}.key span{display:inline-flex;align-items:center;gap:6px}.key i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid var(--line)}
+svg text{fill:currentColor;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.lane.code,.box.code{fill:var(--code)}.lane.agent,.box.agent{fill:var(--agent)}.lane.person,.box.person{fill:var(--person)}
+.box{stroke:var(--line)}.box.ok,.chip.ok{fill:var(--ok);stroke:var(--okl)}.box.shut{fill:var(--shut);stroke:var(--shutl)}.chip.shut{fill:var(--panel);stroke:var(--agentl)}
+.lanename{font-size:12px;font-weight:700}.stage{fill:var(--text)}.stagename{fill:var(--bg);font-size:12px;font-weight:700}
+.cell{font-size:10.5px}.chiptext{font-size:10px}.none{font-size:10.5px;fill:var(--text2);font-style:italic}
+.flow{stroke:currentColor;stroke-width:1.5}.flow2,.flow3{stroke:currentColor;stroke-width:1.4;marker-end:url(#ar2)}.flow3{marker-end:url(#ar3)}
+.bt{font-size:13px;font-weight:700}.bs{font-size:11px}.lbl{font-size:11px;fill:var(--text2)}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:13.5px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--text2)}
+td.ok{color:var(--okl);font-weight:600}td.shut{color:var(--shutl)}.tw{overflow-x:auto}
+ul{max-width:78ch;padding-left:20px}li{margin:4px 0}
+</style></head><body><main>
+<h1>Research app: who does what</h1>
+<p class="lead">The app turns a place name into curated climbing routes in nine stages. Code moves the data, agents search and read, and a person makes every decision that reaches a climber. State on 14 December 2026.</p>
+
+<h2>1. The nine stages</h2>
+<p>Each column is a stage. Read down a column to see what code, agents and the person do there. Two stages (Match and Review) cannot finish without a person, and Publish is done by a person only.</p>
+<div class="key"><span><i style="background:var(--code)"></i>code, automatic</span><span><i style="background:var(--agent)"></i>agent</span><span><i style="background:var(--person)"></i>person</span><span><i style="background:var(--ok);border-color:var(--okl)"></i>agent that passed its test</span><span><i style="background:var(--panel);border-color:var(--agentl)"></i>agent that has not passed: the stage runs only if you tick "ungated", and its output is stamped so</span></div>
+<figure><svg viewBox="0 0 1179 430" role="img" aria-label="The nine stages across, with what code, agents and the person do in each">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="lane code" x="0" y="44" width="1179" height="92" rx="6"/>
+<text class="lanename" x="12" y="94.0">Code</text>
+<rect class="lane agent" x="0" y="144" width="1179" height="172" rx="6"/>
+<text class="lanename" x="12" y="234.0">Agents</text>
+<rect class="lane person" x="0" y="324" width="1179" height="96" rx="6"/>
+<text class="lanename" x="12" y="376.0">Person</text>
+<rect class="stage" x="86" y="6" width="114" height="28" rx="4"/><text class="stagename" x="143.0" y="25" text-anchor="middle">1 Place</text>
+<line class="flow" x1="200" y1="20" x2="207" y2="20"/>
+<text class="cell" x="92" y="62">Finds the point</text>
+<text class="cell" x="92" y="77">on the map from</text>
+<text class="cell" x="92" y="92">the name</text>
+<text class="none" x="143.0" y="168" text-anchor="middle">none</text>
+<text class="cell" x="92" y="342">Types the place</text>
+<text class="cell" x="92" y="357">Sets the radius</text>
+<rect class="stage" x="207" y="6" width="114" height="28" rx="4"/><text class="stagename" x="264.0" y="25" text-anchor="middle">2 Survey</text>
+<line class="flow" x1="321" y1="20" x2="328" y2="20"/>
+<text class="cell" x="213" y="62">Runs the web</text>
+<text class="cell" x="213" y="77">searches</text>
+<text class="cell" x="213" y="92">Adds standard</text>
+<text class="cell" x="213" y="107">sources</text>
+<rect class="chip shut" x="210" y="150" width="108" height="15" rx="3"/>
+<text class="chiptext" x="215" y="161">survey · Sonnet</text>
+<rect class="chip shut" x="210" y="168" width="108" height="15" rx="3"/>
+<text class="chiptext" x="215" y="179">source-study · Opus</text>
+<text class="cell" x="213" y="342">Approves each lead</text>
+<text class="cell" x="213" y="357">Records permissions</text>
+<text class="cell" x="213" y="372">Labels sites</text>
+<text class="cell" x="213" y="387">Decides books to buy</text>
+<rect class="stage" x="328" y="6" width="114" height="28" rx="4"/><text class="stagename" x="385.0" y="25" text-anchor="middle">3 Roster</text>
+<line class="flow" x1="442" y1="20" x2="449" y2="20"/>
+<text class="cell" x="334" y="62">Builds the route</text>
+<text class="cell" x="334" y="77">list from approved</text>
+<text class="cell" x="334" y="92">sources</text>
+<text class="none" x="385.0" y="168" text-anchor="middle">none</text>
+<text class="cell" x="334" y="342">Ticks the route list</text>
+<text class="cell" x="334" y="357">Decides other names</text>
+<rect class="stage" x="449" y="6" width="114" height="28" rx="4"/><text class="stagename" x="506.0" y="25" text-anchor="middle">4 Capture</text>
+<line class="flow" x1="563" y1="20" x2="570" y2="20"/>
+<text class="cell" x="455" y="62">Fetches pages and</text>
+<text class="cell" x="455" y="77">pictures: 1 request</text>
+<text class="cell" x="455" y="92">a second per site,</text>
+<text class="cell" x="455" y="107">no logins</text>
+<text class="none" x="506.0" y="168" text-anchor="middle">none</text>
+<text class="cell" x="455" y="342">Sets the search</text>
+<text class="cell" x="455" y="357">budget</text>
+<rect class="stage" x="570" y="6" width="114" height="28" rx="4"/><text class="stagename" x="627.0" y="25" text-anchor="middle">5 Extract</text>
+<line class="flow" x1="684" y1="20" x2="691" y2="20"/>
+<text class="cell" x="576" y="62">Sends each page</text>
+<text class="cell" x="576" y="77">to the readers</text>
+<text class="cell" x="576" y="92">Keeps the quote</text>
+<text class="cell" x="576" y="107">with every value</text>
+<rect class="chip ok" x="573" y="150" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="161">description · Haiku</text>
+<rect class="chip shut" x="573" y="168" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="179">grades · Sonnet</text>
+<rect class="chip shut" x="573" y="186" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="197">sizes · Sonnet</text>
+<rect class="chip shut" x="573" y="204" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="215">descent · Sonnet</text>
+<rect class="chip shut" x="573" y="222" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="233">approach · Sonnet</text>
+<rect class="chip shut" x="573" y="240" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="251">protection · Sonnet</text>
+<rect class="chip shut" x="573" y="258" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="269">conditions · Sonnet</text>
+<rect class="chip shut" x="573" y="276" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="287">picture · Haiku</text>
+<rect class="chip shut" x="573" y="294" width="108" height="15" rx="3"/>
+<text class="chiptext" x="578" y="305">leftovers · Sonnet</text>
+<text class="cell" x="576" y="342">Reads sites that</text>
+<text class="cell" x="576" y="357">need a browser</text>
+<rect class="stage" x="691" y="6" width="114" height="28" rx="4"/><text class="stagename" x="748.0" y="25" text-anchor="middle">6 Match</text>
+<line class="flow" x1="805" y1="20" x2="812" y2="20"/>
+<text class="cell" x="697" y="62">Groups records</text>
+<text class="cell" x="697" y="77">that may be one</text>
+<text class="cell" x="697" y="92">route</text>
+<rect class="chip ok" x="694" y="150" width="108" height="15" rx="3"/>
+<text class="chiptext" x="699" y="161">matching · Sonnet</text>
+<text class="cell" x="697" y="342">Confirms each match</text>
+<text class="cell" x="697" y="357">Maps groups by hand</text>
+<rect class="stage" x="812" y="6" width="114" height="28" rx="4"/><text class="stagename" x="869.0" y="25" text-anchor="middle">7 Normalise</text>
+<line class="flow" x1="926" y1="20" x2="933" y2="20"/>
+<text class="cell" x="818" y="62">Builds one draft</text>
+<text class="cell" x="818" y="77">per route</text>
+<text class="cell" x="818" y="92">Source words kept</text>
+<rect class="chip shut" x="815" y="150" width="108" height="15" rx="3"/>
+<text class="chiptext" x="820" y="161">translation · Haiku</text>
+<text class="none" x="869.0" y="348" text-anchor="middle">none</text>
+<rect class="stage" x="933" y="6" width="114" height="28" rx="4"/><text class="stagename" x="990.0" y="25" text-anchor="middle">8 Review</text>
+<line class="flow" x1="1047" y1="20" x2="1054" y2="20"/>
+<text class="cell" x="939" y="62">Lists what is out</text>
+<text class="cell" x="939" y="77">of date</text>
+<rect class="chip shut" x="936" y="150" width="108" height="15" rx="3"/>
+<text class="chiptext" x="941" y="161">audit · Sonnet</text>
+<text class="cell" x="939" y="342">Decides every value</text>
+<text class="cell" x="939" y="357">Settles audit findings</text>
+<text class="cell" x="939" y="372">Places crags</text>
+<text class="cell" x="939" y="387">Places pictures</text>
+<rect class="stage" x="1054" y="6" width="114" height="28" rx="4"/><text class="stagename" x="1111.0" y="25" text-anchor="middle">9 Publish</text>
+<text class="cell" x="1060" y="62">Runs the publish</text>
+<text class="cell" x="1060" y="77">checklist</text>
+<text class="none" x="1111.0" y="168" text-anchor="middle">none</text>
+<text class="cell" x="1060" y="342">Verifies</text>
+<text class="cell" x="1060" y="357">Publishes each route</text>
+</svg><figcaption>Agents work in four of the nine stages; most of them read pages in Extract. The person approves sources, confirms matches, decides every value at Review and publishes. Nothing about a descent is ever filled in or inferred: the agent copies the page's words and the person decides.</figcaption></figure>
+
+<h2>2. How an agent earns the right to run</h2>
+<p>Every agent has known answers, pass marks and a test. Three of sixteen have passed so far: description, matching and vocabulary.</p>
+<figure><svg viewBox="0 0 980 300" role="img" aria-label="How an agent earns the right to run: known answers split in two halves, tuning on one, a person starts the test on the other">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box person" x="10" y="110" width="170" height="80" rx="6"/><text class="bt" x="95" y="140" text-anchor="middle">Known answers</text><text class="bs" x="95" y="158" text-anchor="middle">pages a person labelled</text><text class="bs" x="95" y="174" text-anchor="middle">1,762 pages</text>
+<line class="flow2" x1="180" y1="135" x2="258" y2="70"/><line class="flow2" x1="180" y1="165" x2="258" y2="230"/>
+<rect class="box code" x="260" y="30" width="190" height="80" rx="6"/><text class="bt" x="355" y="60" text-anchor="middle">Tuning half</text><text class="bs" x="355" y="78" text-anchor="middle">859 pages</text><text class="bs" x="355" y="94" text-anchor="middle">Claude may read and rerun</text>
+<rect class="box person" x="260" y="190" width="190" height="80" rx="6"/><text class="bt" x="355" y="220" text-anchor="middle">Held-back half</text><text class="bs" x="355" y="238" text-anchor="middle">903 pages</text><text class="bs" x="355" y="254" text-anchor="middle">no agent or Claude reads it</text>
+<line class="flow2" x1="450" y1="70" x2="528" y2="70"/><text class="lbl" x="489" y="62" text-anchor="middle">tune</text>
+<rect class="box agent" x="530" y="30" width="170" height="80" rx="6"/><text class="bt" x="615" y="60" text-anchor="middle">Agent instructions</text><text class="bs" x="615" y="78" text-anchor="middle">improved until the</text><text class="bs" x="615" y="94" text-anchor="middle">tuning half scores well</text>
+<line class="flow2" x1="615" y1="110" x2="615" y2="188"/><text class="lbl" x="607" y="146" text-anchor="end">a person starts the test,</text><text class="lbl" x="607" y="160" text-anchor="end">with the key</text>
+<line class="flow2" x1="450" y1="230" x2="528" y2="230"/>
+<rect class="box person" x="530" y="190" width="170" height="80" rx="6"/><text class="bt" x="615" y="220" text-anchor="middle">Test</text><text class="bs" x="615" y="238" text-anchor="middle">scored by code against</text><text class="bs" x="615" y="254" text-anchor="middle">every pass mark</text>
+<line class="flow2" x1="700" y1="215" x2="788" y2="150"/><text class="lbl" x="736" y="176" text-anchor="end">pass</text>
+<rect class="box ok" x="790" y="100" width="180" height="64" rx="6"/><text class="bt" x="880" y="128" text-anchor="middle">Gate open</text><text class="bs" x="880" y="146" text-anchor="middle">the stage may use the agent</text>
+<line class="flow2" x1="700" y1="245" x2="788" y2="245"/><text class="lbl" x="744" y="237" text-anchor="middle">fail</text>
+<rect class="box shut" x="790" y="205" width="180" height="80" rx="6"/><text class="bt" x="880" y="232" text-anchor="middle">Gate closed</text><text class="bs" x="880" y="250" text-anchor="middle">person judges disputed</text><text class="bs" x="880" y="266" text-anchor="middle">answers, then tune again</text>
+</svg><figcaption>The known answers are split in two. Claude tunes an agent on one half only. The other half is held back: only a person can start the test on it, and neither Claude nor an agent reads it. An agent that fails keeps its gate closed until a person has judged the disputed answers and it is tuned and tested again.</figcaption></figure>
+
+<h2>3. The parts of the system</h2>
+<figure><svg viewBox="0 0 980 330" role="img" aria-label="The parts of the app: the browser, the action layer with permissions and the human key, the private store, the agents and the web">
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box person" x="10" y="40" width="170" height="90" rx="6"/><text class="bt" x="95" y="70" text-anchor="middle">Person in the browser</text><text class="bs" x="95" y="88" text-anchor="middle">the web app's screens</text><text class="bs" x="95" y="104" text-anchor="middle">types the key once per tab</text>
+<rect class="box agent" x="10" y="200" width="170" height="90" rx="6"/><text class="bt" x="95" y="230" text-anchor="middle">Claude and scripts</text><text class="bs" x="95" y="248" text-anchor="middle">no key: every person-only</text><text class="bs" x="95" y="264" text-anchor="middle">action is refused</text>
+<line class="flow3" x1="180" y1="85" x2="298" y2="140"/><line class="flow3" x1="180" y1="245" x2="298" y2="190"/>
+<rect class="box code" x="300" y="80" width="230" height="170" rx="6"/><text class="bt" x="415" y="108" text-anchor="middle">Action layer (local API)</text>
+<text class="bs" x="415" y="130" text-anchor="middle">every change is one named action</text><text class="bs" x="415" y="148" text-anchor="middle">permissions: person, agent or both</text><text class="bs" x="415" y="166" text-anchor="middle">human key checked on person-only</text><text class="bs" x="415" y="184" text-anchor="middle">agent gate checked before a stage</text><text class="bs" x="415" y="202" text-anchor="middle">every action written to the log</text><text class="bs" x="415" y="220" text-anchor="middle">with who did it</text>
+<line class="flow3" x1="530" y1="120" x2="648" y2="62"/><text class="lbl" x="588" y="78" text-anchor="middle">runs</text>
+<rect class="box agent" x="650" y="20" width="200" height="80" rx="6"/><text class="bt" x="750" y="48" text-anchor="middle">16 agents</text><text class="bs" x="750" y="66" text-anchor="middle">one task each, on the</text><text class="bs" x="750" y="82" text-anchor="middle">subscription (claude command)</text>
+<line class="flow3" x1="530" y1="165" x2="648" y2="165"/><text class="lbl" x="589" y="157" text-anchor="middle">fetches</text>
+<rect class="box code" x="650" y="125" width="200" height="80" rx="6"/><text class="bt" x="750" y="153" text-anchor="middle">Climbing websites</text><text class="bs" x="750" y="171" text-anchor="middle">1 request a second per site</text><text class="bs" x="750" y="187" text-anchor="middle">no logins, no personal details</text>
+<line class="flow3" x1="530" y1="210" x2="648" y2="268"/><text class="lbl" x="582" y="258" text-anchor="middle">reads, writes</text>
+<rect class="box code" x="650" y="230" width="200" height="90" rx="6"/><text class="bt" x="750" y="258" text-anchor="middle">Private store on disk</text><text class="bs" x="750" y="276" text-anchor="middle">pages, pictures, drafts, answers</text><text class="bs" x="750" y="292" text-anchor="middle">never in the public repository</text><text class="bs" x="750" y="308" text-anchor="middle">source and run kept with each file</text>
+</svg><figcaption>Everything goes through one action layer. It checks who is asking: actions that confirm, decide or publish need the human key, which only the person holds, so Claude and scripts cannot perform them. Scraped pages and pictures stay in a private store with their source, and never enter the public repository.</figcaption></figure>
+
+<h2>4. The sixteen agents</h2>
+<div class="tw"><table><thead><tr><th>Agent</th><th>Stage</th><th>Model</th><th>What it does</th><th>Test</th></tr></thead><tbody>
+<tr><td><b>survey</b></td><td>Survey</td><td>Sonnet</td><td>Searches the web for a place and sorts the sources a climber would use.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>source-study</b></td><td>Survey</td><td>Opus</td><td>Studies a sample of one website once and says where that site writes each kind of fact.</td><td class="shut">Not tested yet</td></tr>
+<tr><td><b>description</b></td><td>Extract</td><td>Haiku</td><td>Says which routes a page describes and copies the page's own description.</td><td class="ok">Passed</td></tr>
+<tr><td><b>grades</b></td><td>Extract</td><td>Sonnet</td><td>Copies each route's grade and each pitch's grade, with the parts of the grade.</td><td class="shut">Must be tested again (model changed)</td></tr>
+<tr><td><b>sizes</b></td><td>Extract</td><td>Sonnet</td><td>Copies length, heights, pitch count and pitch lengths.</td><td class="shut">Must be tested again (model changed)</td></tr>
+<tr><td><b>descent</b></td><td>Extract</td><td>Sonnet</td><td>Copies how to get down: ways down, abseils, rope length, stations.</td><td class="shut">Must be tested again (model changed)</td></tr>
+<tr><td><b>approach</b></td><td>Extract</td><td>Sonnet</td><td>Copies how to reach the start and where to park, word for word.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>protection</b></td><td>Extract</td><td>Sonnet</td><td>Copies how each route is protected: bolts, pegs, belays, gear to carry.</td><td class="shut">Must be tested again (model changed)</td></tr>
+<tr><td><b>conditions</b></td><td>Extract</td><td>Sonnet</td><td>Copies which way a route faces, sun, wind, tide, seepage, season, dangers.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>picture</b></td><td>Extract</td><td>Haiku</td><td>Says what kind of climbing picture it is and copies any credit printed on it.</td><td class="shut">Failed its last test (89% against 90%)</td></tr>
+<tr><td><b>leftovers</b></td><td>Extract</td><td>Sonnet</td><td>Lists every climbing fact on a page that no field holds, for a person to see.</td><td class="shut">Not tested yet</td></tr>
+<tr><td><b>matching</b></td><td>Match</td><td>Sonnet</td><td>Decides whether records from different sites describe the same route.</td><td class="ok">Passed</td></tr>
+<tr><td><b>translation</b></td><td>Normalise</td><td>Haiku</td><td>Translates climbing text into plain English without changing a number, grade or descent detail.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>audit</b></td><td>Review</td><td>Sonnet</td><td>Checks whether a quote really supports the value stored with it.</td><td class="shut">Failed its last test</td></tr>
+<tr><td><b>vocabulary</b></td><td>Helper</td><td>Haiku</td><td>Looks up a proposed climbing word on the web. A person decides.</td><td class="ok">Passed</td></tr>
+<tr><td><b>prompt-improver</b></td><td>Helper</td><td>Sonnet</td><td>Suggests better instructions for another agent from its mistakes. A person accepts or rejects.</td><td class="shut">Not tested yet</td></tr>
+</tbody></table></div>
+
+<h2>5. What only a person can do</h2>
+<ul>
+<li><b>Sources</b>: label a site.</li>
+<li><b>Match</b>: confirm, reject or map by hand that records describe the same route; decide other names.</li>
+<li><b>Review</b>: decide every value of a draft, place a route at a crag, attach a picture.</li>
+<li><b>Publish</b>: verify and publish each route.</li>
+<li><b>Agents</b>: start a test on the held-back half, judge disputed test answers, save known answers, accept a climbing word or a change to what a route record can hold.</li>
+<li><b>Rules</b>: change or reset any setting.</li>
+</ul>
+<p>Approving a lead, starting a stage and removing a research from the list can be done by a person or by Claude.</p>
+</main></body></html>
