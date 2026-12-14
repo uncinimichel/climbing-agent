@@ -72,7 +72,7 @@ export async function render(ctx) {
   }
   { const l0 = leads.find(l => l.id === selId) || (filter.route ? leads.find(l => l.route === filter.route) : null); if (l0?.route) isOpen(routeKey(l0)), openRoutes.add(routeKey(l0)); }
 
-  const WHY = { not_read: ['not read', 'A database the app reads only in a browser, and only when asked.'],
+  const WHY = { not_read: ['not read yet', 'Allowed, but not read for this place: the standard roster run leaves this database out.'],
     refused: ['refused', 'The site refused the app\u2019s request.'], blocked: ['blocked', 'The site\u2019s terms or robots file forbid reading it.'] };
   // Sites the app cannot read are rows like every other lead: pick one, the right side says what to do.
   const siteId = s => `site:${s.site}`;
@@ -289,7 +289,9 @@ export async function render(ctx) {
     ]);
     permEl = null;
     if (site) {
-      f.setAsk('The app cannot read this site. Look at it yourself, then add what you find.');
+      f.setAsk(site.why === 'not_read' ? 'You have permission for this site, but the app has not read it for this place: it is not in the standard roster run. Look at it yourself, then add what you find.'
+        : site.why === 'blocked' ? 'The app may not read this site. Look at it yourself, then add what you find.'
+          : 'The site refused the app. Look at it yourself, then add what you find.');
       f.setBeside(besideSite(site), selId);
       f.setActions([{ label: 'Add what you found…', key: 'a', hint: 'add a lead', tone: 'primary', fn: addLead }]);
       return;
