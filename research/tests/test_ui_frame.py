@@ -446,6 +446,9 @@ def test_the_roster_screen_says_what_the_list_lacks_and_counts_a_source_once(env
         assert "UKClimbing logbook is approved but was not read" in pg.locator("[data-roster-notes]").inner_text()
         chips = pg.locator("[data-crag-sources]").first.inner_text()
         assert chips.count("osm") == 1 and "×4" in chips
+        # a list that lacks something: the main button builds it again, Continue is second
+        main_btn = pg.locator(".fr-act button").first
+        assert "Build the route list again" in main_btn.inner_text()
     finally:
         b.close()
 
@@ -482,5 +485,41 @@ def test_the_start_dialog_shows_the_apps_usage_and_sends_the_limits_you_set(env)
                 break
             pg.wait_for_timeout(50)
         assert sent["run"]["max_calls"] == 5 and "max_group" not in sent["run"]
+    finally:
+        b.close()
+
+
+def test_a_search_box_on_the_capture_page_opens_the_start_dialog_with_it_chosen(env):
+    """The two search boxes on the Capture page looked like a choice but could not be picked
+    (Michel 2026-12-14, twice). Picking one opens the start dialog with that one chosen,
+    and for the paid service its quota read. Nothing runs."""
+    rid = env["rid"]
+    b = perf.Browser(env["url"])
+    try:
+        pg = b.page
+        asked = []
+
+        def plan(route):
+            body = route.request.post_data_json
+            asked.append(body.get("backend"))
+            doc = route.fetch().json()
+            if body.get("backend") == "serpapi":
+                doc.setdefault("costs", {}).setdefault("serpapi", {})["quota"] = {"left": 944, "reserve": 25, "daily_limit": 20, "spent_today": 0}
+                doc["backend"] = "serpapi"
+            route.fulfill(json=doc)
+        pg.route("**/api/actions/capture.plan", plan)
+        b.open(f"#/r/{rid}/roster?stage=capture")
+        pg.wait_for_selector(".part-capture .bk-pair")
+        assert pg.locator(".part-capture .bk-pair input[type=radio]").count() == 2       # a real choice now
+        pg.locator(".part-capture .bk-pair label.bk").nth(1).click()
+        pg.wait_for_selector("#dlg .bk-pair")
+        radios = pg.locator("#dlg .bk-pair input[type=radio]")
+        for _ in range(60):
+            if "944" in pg.locator("#dlg .bk-pair").inner_text():
+                break
+            pg.wait_for_timeout(50)
+        assert [r.is_checked() for r in radios.all()] == [False, True]
+        assert "944" in pg.locator("#dlg .bk-pair").inner_text() and "serpapi" in asked
+        assert pg.locator("#dlg label.rp-tick input").first.is_checked()                  # the searches are on: that is what was picked
     finally:
         b.close()

@@ -177,7 +177,8 @@ export async function render({ rid, main, query }) {
       { label: 'Other names and missing routes', fn: () => go(href(rid, 'names')) },
       { label: 'Route search results', fn: () => go(href(rid, 'sources')) },
     ]);
-    f.setActions([cont(true)]);
+    // a list that lacks something (an approved database not read, no route): building it again comes first
+    f.setActions(notes.length ? [{ label: 'Build the route list again…', key: 'a', hint: 'build the route list again', tone: 'primary', fn: build }, cont(false)] : [cont(true)]);
     drawList();
 
     map = makeMap(mapEl, { center: [state.brief.place.lat, state.brief.place.lon], zoom: 12 });
@@ -212,8 +213,8 @@ export async function render({ rid, main, query }) {
         : 'Nothing needs you here: no search and no approved lead is waiting.');
       clear(f.work).append(h('div', { class: 'fr-b part-capture' },
         h('p', { class: 'fr-what' }, h('b', {}, `${plan.searches} name searches waiting`)),
-        h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them. These two boxes only inform: you choose one in the dialog that opens when you press Start capture.`),
-        backendCosts(plan, 'agent'),
+        h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them: pick one to open the start dialog with it chosen. Nothing starts until you confirm there.`),
+        backendCosts(plan, null, id => startStage(rid, 'capture.run', { backend: id, onDone: () => go(here()) })),
         h('p', { class: 'muted' }, `Languages: ${(plan.languages || []).join(', ')} · ${plural(plan.fetch_jobs, 'approved lead')} to fetch`),
         h('h2', {}, 'Queue'),
         cstat.stopped ? h('p', { class: 'note' }, `Stopped ${ago(cstat.stopped.at)}: ${cstat.stopped.reason}.`) : h('p', { class: 'note' }, 'The queue has not run yet.'),

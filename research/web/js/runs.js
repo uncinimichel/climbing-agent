@@ -20,7 +20,7 @@ export function backendCosts(pl, chosen, onPick) {
   const a = c.agent || {}, s = c.serpapi || {}, q = s.quota || pl.quota || {};
   // with onPick the two boxes are a choice; without it they only inform, and must not look like buttons
   const opt = (id, title, rows) => h(onPick ? 'label' : 'div', { class: 'bk' + (onPick ? '' : ' info') + (onPick && chosen === id ? ' on' : '') },
-    h('span', { class: 'row' }, onPick ? h('input', { type: 'radio', name: 'backend', value: id, checked: chosen === id, onchange: () => onPick(id) }) : null, h('b', {}, title),
+    h('span', { class: 'row' }, onPick ? h('input', { type: 'radio', name: chosen == null ? 'backend-page' : 'backend', value: id, checked: chosen === id, onchange: () => onPick(id) }) : null, h('b', {}, title),
       id === 'agent' ? h('span', { class: 'chip allowed' }, 'default') : null),
     h('dl', { class: 'kv bk-kv' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
   return h('div', { class: 'bk-pair' },
@@ -49,14 +49,14 @@ export function gateLine(g) {
     g.open ? ' passed its eval' : ` has not passed its eval: ${g.reason}`);
 }
 
-export async function startStage(rid, action, { onDone } = {}) {
+export async function startStage(rid, action, { onDone, backend: picked } = {}) {
   if (running) { toast(`${running.label} is still running; wait for it to finish.`, true); return; }
   const meta = RUNNABLE.find(r => r.action === action);
   let plan;
   try { plan = await call('web.stage_plan', { research_id: rid, stage: action }); } catch (e) { toast(e.message, true); return; }
   const confirm = h('input', { type: 'checkbox', class: 'cb' });
   const ungated = h('input', { type: 'checkbox', class: 'cb' });
-  const search = h('input', { type: 'checkbox', class: 'cb' });
+  const search = h('input', { type: 'checkbox', class: 'cb', checked: !!picked });   // a search box was picked on the page: the searches are wanted
   let backend = 'agent';
   // every limit of the stage (web.stage_plan "limits"): one number input each; an empty one sends nothing
   const limitEls = Object.fromEntries((plan.limits || []).map(l => [l.param, h('input', { type: 'number', class: 'inp', value: l.default ?? '', min: l.min, max: l.max,
@@ -74,11 +74,12 @@ export async function startStage(rid, action, { onDone } = {}) {
     h('p', { class: 'muted', style: { margin: '2px 0', fontSize: '11.5px' } }, usage.note)) : null;
   const bkSlot = h('div', {});
   // picking the paid service reads its quota, so the choice is made on numbers
-  const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, async id => { backend = id; drawBk();
+  const pick = async id => { backend = id; drawBk();
     if (id === 'serpapi' && plan.plan.backend !== 'serpapi' && !plan.plan.quota_error) {
       try { plan.plan = await call('capture.plan', { research_id: rid, backend: 'serpapi' }); } catch (e) { plan.plan = { ...plan.plan, quota_error: e.message }; }
       if (backend === 'serpapi') drawBk();
-    } }));
+    } };
+  const drawBk = () => clear(bkSlot).append(backendCosts(plan.plan, backend, pick));
   const nothing = plan.todo === 0;
   // roster: which databases are read (roster.databases). Some always; the others only when ticked, and only once their lead is approved.
   let dbs = [], limits = {};
@@ -113,7 +114,7 @@ export async function startStage(rid, action, { onDone } = {}) {
     h('label', { class: 'rp-tick' }, confirm, h('span', {}, h('b', {}, 'I confirm: '), `start ${meta.label.toLowerCase()} now, from this computer.`)),
     plan.needs_ungated ? h('label', { class: 'rp-tick warn' }, ungated, h('span', {}, h('b', {}, 'Run ungated. '),
       'The agent has not passed its eval. Everything it writes is stamped “ungated”; review shows it and publishing needs a second acceptance.')) : null);
-  if (action === 'capture.run' && plan.plan) drawBk();
+  if (action === 'capture.run' && plan.plan) { drawBk(); if (picked && picked !== 'agent') pick(picked); }
   const ok = await confirmDlg(`Start ${meta.label}?`, body, `Start ${meta.label.toLowerCase()}`,
     { wide: true, ready: () => !nothing && confirm.checked && (!plan.needs_ungated || ungated.checked) });
   if (!ok) return;
