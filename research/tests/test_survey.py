@@ -369,3 +369,28 @@ def test_leads_added_while_the_survey_runs_are_kept(offline, monkeypatch):
     monkeypatch.setattr(survey, "merge", merge_and_add_meanwhile)
     actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
     assert "https://meanwhile.example/x" in leads(rid)
+
+
+def test_a_running_survey_says_what_it_is_doing_and_stops_saying_it_when_it_ends(offline, monkeypatch):
+    """The run card shows more than seconds: research.status "now" holds the step while the
+    survey runs (here read at the moment a lead is merged), and nothing once it has ended,
+    also when it failed."""
+    rid = new_research()
+    real, seen = survey.merge, []
+
+    def merge_and_look(doc, lead, **kw):
+        seen.append(actions.dispatch("research.status", AGENT, research_id=rid)["now"].get("survey"))
+        return real(doc, lead, **kw)
+    monkeypatch.setattr(survey, "merge", merge_and_look)
+    actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    assert seen[0]["step"].startswith("Starting")                       # the standard sources come first
+    assert "survey agent is reading" in seen[-1]["step"] and "language 1 of 1" in seen[-1]["step"]
+    assert seen[-1]["total"] >= 1 and seen[-1]["seconds_ago"] < 60
+    assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}
+
+    def broken(doc, lead, **kw):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(survey, "merge", broken)
+    with pytest.raises(KeyboardInterrupt):
+        actions.dispatch("survey.run", AGENT, research_id=rid, backend="fake", languages=["it"], lenses=["crags"])
+    assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}

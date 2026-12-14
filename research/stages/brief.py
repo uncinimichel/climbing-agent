@@ -324,6 +324,7 @@ def status(actor, research_id):
         runs.setdefault(run.rsplit("-", 1)[0], []).append(run)
     # counted, not parsed: the log gains a line on every call, reads included
     log = store.read_bytes(f"{p}/log.jsonl") if store.exists(f"{p}/log.jsonl") else b""
-    return {"research_id": research_id, "stages": st,
+    from research.core import progress
+    return {"research_id": research_id, "stages": st, "now": progress.get(research_id),
             "runs": {s: sorted(r, key=lambda x: int(x.rsplit("-", 1)[1])) for s, r in runs.items()},
             "log_entries": sum(1 for line in log.splitlines() if line.strip())}

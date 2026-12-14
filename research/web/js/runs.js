@@ -6,6 +6,9 @@ import { call, dataChanged } from './api.js';
 import { h, clear, toast, confirmDlg, fmtVal, short } from './dom.js';
 
 const RUN_KEY = 'rd-running';
+// what the stage says it is doing now (research.status "now"): one plain line, with "part 2 of 5" when it counts
+const nowLine = (st, stage) => { const n = st?.now?.[stage]; if (!n) return null;
+  return h('div', { class: 'rc-now', dataset: { runNow: stage } }, h('b', {}, n.step), n.total ? ` · part ${Math.min(n.total, (n.done || 0) + 1)} of ${n.total}` : '', n.detail ? h('span', { class: 'muted' }, ` · ${n.detail}`) : ''); };
 const saveRun = r => { try { r ? localStorage.setItem(RUN_KEY, JSON.stringify(r)) : localStorage.removeItem(RUN_KEY); } catch { /* private mode */ } };
 const loadRun = () => { try { return JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); } catch { return null; } };
 const serverTime = ts => Date.parse(String(ts || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
@@ -118,6 +121,7 @@ async function run(rid, meta, params, onDone) {
         h('span', { class: 'muted' }, done ? (error ? 'failed' : 'finished') : 'running', ` · ${secs}s`)),
       h('div', { class: 'rc-b mono' }, newRuns.length ? `run ${newRuns.join(', ')}` : 'waiting for the run to start…',
         s.files != null ? ` · ${s.files} files` : s.leads != null ? ` · ${s.leads} leads` : s.routes != null ? ` · ${s.routes} routes` : ''),
+      done ? null : nowLine(st, meta.stage),
       done ? h('div', { class: 'rc-r' }, error ? error.message : short(summary(result), 240)) : null,
       done ? h('button', { class: 'btn small', onclick: () => card.remove() }, 'Close') : null);
   };
@@ -185,6 +189,7 @@ export async function resumeRuns() {
         h('span', { class: 'muted' }, fin ? (fin.outcome !== 'ok' ? 'failed' : 'finished') : 'running', ` · ${secs}s`)),
       h('div', { class: 'rc-b mono' }, newRuns.length ? `run ${newRuns.join(', ')}` : 'waiting for the run to start…',
         s.files != null ? ` · ${s.files} files` : s.leads != null ? ` · ${s.leads} leads` : ''),
+      fin ? null : nowLine(st, meta.stage),
       h('div', { class: 'rc-r muted' }, 'Picked up again after the page was reloaded: progress comes from the research status and the action log.'),
       fin?.error ? h('div', { class: 'rc-r' }, short(fin.error, 240)) : null,
       fin ? h('button', { class: 'btn small', onclick: () => card.remove() }, 'Close') : null);

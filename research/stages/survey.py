@@ -24,7 +24,7 @@ import mimetypes
 from pathlib import Path
 
 from research import search
-from research.core import agents, gate, ids, lineage, store
+from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import PermissionDenied, action, require_human
 from research.core.schemas import validate
 
@@ -546,6 +546,13 @@ def crag_names(research_id: str) -> list[str]:
                                "ungated": {"type": "boolean", "description": "run although the survey agent has not passed its test-split eval; output is stamped gate=ungated"}}})
 def run_survey(actor, research_id, backend="agent", languages=None, lenses=None, num=8, max_extra_searches=3,
                ungated=False):
+    try:
+        return _run_survey(actor, research_id, backend, languages, lenses, num, max_extra_searches, ungated)
+    finally:
+        progress.clear(research_id, "survey")     # what it was doing is shown only while it runs
+
+
+def _run_survey(actor, research_id, backend, languages, lenses, num, max_extra_searches, ungated):
     brief = _brief(research_id)
     if backend not in search.BACKENDS:
         raise ValueError(f"unknown search backend {backend!r} (have: {', '.join(search.BACKENDS)})")
@@ -554,6 +561,7 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
     names = place_names(brief)
     run = lineage.start_run(research_id, "survey", actor,
                             {"backend": backend, "languages": langs, "lenses": lenses, "num": num, "gate": g})
+    progress.say(research_id, "survey", "Starting: adding the standard sources")
     doc = _load(research_id)
     defaults = add_defaults(doc, brief, actor, run)
     name_q = " OR ".join(f'"{n}"' for n in names)
@@ -562,8 +570,10 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
 
     searches, refusals, judged_all, errors = [], [], [], []
     tally = {"new": 0, "same": 0, "merged": 0, "junk": 0}
+    where = lambda lang: f"{lang}, language {langs.index(lang) + 1} of {len(langs)}"  # noqa: E731
     for lang in langs:
         results, seen = [], set()
+        progress.say(research_id, "survey", f"Searching the web ({where(lang)})", detail=f"{len(searches)} searches done")
         for lens, tmpl in LENSES.get(lang, LENSES["en"]).items():
             if wanted and lens not in wanted:
                 continue
@@ -590,6 +600,8 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
                     continue
                 cap = search.capture_of(research_id, via, q, lang, num)
                 searches.append({"lang": lang, "lens": lens, "query": q, "results": len(rows), "capture": cap})
+                progress.say(research_id, "survey", f"Searching the web ({where(lang)})",
+                             detail=f"{len(searches)} searches done, last: {lens.replace('_', ' ')}, {len(rows)} results")
                 for r in rows:
                     n = ids.normalise_url(r["url"])
                     if n not in seen:
@@ -604,6 +616,8 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
         for n, chunk in enumerate(chunks):   # the agent looks for what is missing only once it has seen the last part
             inp = {"place": place, "languages": [lang], "results": chunk,
                    "max_extra_searches": max_extra_searches if n == len(chunks) - 1 else 0}
+            progress.say(research_id, "survey", f"The survey agent is reading {len(rows)} search results ({where(lang)})",
+                         done=n, total=len(chunks), detail=f"{len(out['leads'])} judged so far in this language")
             try:
                 out["leads"] += agents.run_agent("survey", inp, call=AGENT_CALL)["leads"]
             except agents.UsageLimitError:
@@ -628,6 +642,7 @@ def run_survey(actor, research_id, backend="agent", languages=None, lenses=None,
                 continue
             tally[merge(doc, lead)] += 1
 
+    progress.say(research_id, "survey", "Saving the leads", detail=f"{tally['new']} new, {tally['merged']} merged, {tally['junk']} set aside")
     report_key = f"{ids.research_prefix(research_id)}/survey/{run}.json"
     lineage.write_json(report_key, {"searches": searches, "refusals": refusals, "errors": errors,
                                     "judged": judged_all},
