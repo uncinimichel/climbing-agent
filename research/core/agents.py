@@ -107,16 +107,35 @@ def render(prompt: str, input_doc, output_schema: dict) -> str:
     return prompt.replace("{{input}}", inp).replace("{{output_schema}}", out) + UNTRUSTED_NOTICE
 
 
+# An agent call starts bare: Claude Code's own instructions and the repo's files cost ~6,600
+# tokens a call (7,250 for a one-word call against ~600 bare, measured 2026-12-16), paid 8 times
+# a page at extract, and an agent has no use for them. --strict-mcp-config with no config loads no
+# MCP server: the account's connectors added ~83,000 tokens of tool definitions to every call
+# (86,206 for a one-word reply, 594 without; measured 2026-12-17). Its own prompt says everything it needs.
+SYSTEM_PROMPT = ("You are one step of a data pipeline. Follow the instructions in the user message "
+                 "exactly and reply in the format they ask for.")
+
+
+def _bare_dir() -> str:
+    """A folder with no project files, so `claude` loads no CLAUDE.md or project memory."""
+    import tempfile
+    d = Path(tempfile.gettempdir()) / "research-agent-call"
+    d.mkdir(exist_ok=True)
+    return str(d)
+
+
 def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     # --tools names every built-in tool the agent has: "" is none. Without it `claude -p`
     # keeps its default tools, so an agent given no tools could still open files (seen
     # 2026-12-06: two topic agents quoted the raw page file instead of the text they were given).
-    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json", "--tools", ",".join(tools)]
+    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json", "--tools", ",".join(tools),
+            "--system-prompt", SYSTEM_PROMPT, "--strict-mcp-config"]
     if tools:
         argv += ["--allowedTools", ",".join(tools)]
     # stdin is closed on purpose: `claude -p` reads anything on standard input as more prompt,
     # so a caller started from a piped script would leak that script into every agent call.
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL,
+                          cwd=_bare_dir())
     payload = None
     try:
         payload = json.loads(proc.stdout)

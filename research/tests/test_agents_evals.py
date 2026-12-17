@@ -246,3 +246,31 @@ def test_rescoring_fails_when_pages_were_added_to_the_half_after_the_run(agent_d
     split.write_text(json.dumps({"dev": ["a"], "test": ["b", "c", "d"]}))
     again = evalkit.rescore("echo", r["items_file"], agents_dir=agent_dir, scorer=exact)
     assert again["status"] == "fail" and any("no stored answer" in x for x in again["reasons"])
+
+
+def test_agent_calls_start_bare_outside_the_repo(monkeypatch):
+    """Each `claude -p` from inside the repo carried ~7,000 tokens of Claude Code's own
+    instructions and the project's files (measured 2026-12-16: 7,250 tokens for a one-word
+    call, ~600 bare), paid 8 times per page at extract. An agent gets a plain system prompt
+    and runs from a folder with no project files, so it sees only its own prompt."""
+    import subprocess
+    from pathlib import Path
+    from research.core import agents
+    seen = {}
+
+    class Done:
+        returncode, stdout, stderr = 0, '{"result": "ok"}', ""
+
+    def fake_run(argv, **kw):
+        seen["argv"], seen["kw"] = argv, kw
+        return Done()
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    agents.claude_call("p", "sonnet", [])
+    argv, cwd = seen["argv"], Path(seen["kw"]["cwd"]).resolve()
+    assert argv[argv.index("--system-prompt") + 1] == agents.SYSTEM_PROMPT
+    # no MCP servers: the account's connectors (mail, drive, calendar...) put ~83,000 tokens of tool
+    # definitions into every call (measured 2026-12-17: 86,206 tokens for a one-word reply, 594 without)
+    assert "--strict-mcp-config" in argv and "--mcp-config" not in argv
+    repo = Path(agents.__file__).resolve().parents[2]
+    assert repo not in cwd.parents and cwd != repo
+    assert not any((p / "CLAUDE.md").exists() for p in [cwd, *cwd.parents])
