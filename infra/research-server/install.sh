@@ -12,7 +12,7 @@ Wants=network-online.target
 StartLimitIntervalSec=0
 [Service]
 User=research
-WorkingDirectory=/opt/research/current
+WorkingDirectory=-/opt/research/current
 ExecStartPre=+/usr/local/sbin/research-prepare
 # "-": prepare writes it just before the app starts; without it the app stays on localhost
 EnvironmentFile=-/run/research.env

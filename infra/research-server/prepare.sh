@@ -14,14 +14,15 @@ if [ "$(readlink /opt/research/current || true)" != "/opt/research/releases/$nam
   chmod -R a+rX "/opt/research/releases/$name"
   ln -sfn "/opt/research/releases/$name" /opt/research/current
   ls -1dt /opt/research/releases/*/ | tail -n +4 | xargs -r rm -rf
-  req=/opt/research/current/infra/research-server/requirements.txt
-  if ! cmp -s "$req" /opt/research/requirements.txt; then
-    [ -d /opt/research/venv ] || python3 -m venv /opt/research/venv
-    /opt/research/venv/bin/pip install -q -r "$req"
-    PLAYWRIGHT_BROWSERS_PATH=/opt/research/browsers /opt/research/venv/bin/playwright install --with-deps chromium
-    cp "$req" /opt/research/requirements.txt
-  fi
   bash /opt/research/current/infra/research-server/install.sh update     # the service and timers of this version
+fi
+# outside the block above, so an install that failed is tried again
+req=/opt/research/current/infra/research-server/requirements.txt
+if ! cmp -s "$req" /opt/research/requirements.txt; then
+  [ -d /opt/research/venv ] || python3 -m venv /opt/research/venv
+  /opt/research/venv/bin/pip install -q -r "$req"
+  PLAYWRIGHT_BROWSERS_PATH=/opt/research/browsers /opt/research/venv/bin/playwright install --with-deps chromium > /dev/null
+  cp "$req" /opt/research/requirements.txt
 fi
 
 umask 027
