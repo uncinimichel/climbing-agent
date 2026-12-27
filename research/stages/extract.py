@@ -1051,6 +1051,17 @@ def captured_pictures(entries: dict) -> list[dict]:
                   key=lambda e: e["raw_key"])
 
 
+def pictures_to_label(research_id: str, entries: dict) -> tuple[list[dict], set, list[str], list[dict]]:
+    """(every captured picture, those labelled by the agent as it is now, those it cannot
+    open, those still to label)."""
+    from research.core import evalkit
+    version, done = evalkit.reader_version("picture"), picture_labels(research_id)
+    pics = captured_pictures(entries)
+    current = {e["raw_key"] for e in pics if (done.get(e["raw_key"]) or {}).get("agent_version") == version}
+    return (pics, current, [e["raw_key"] for e in pics if not _readable(e)],
+            [e for e in pics if _readable(e) and e["raw_key"] not in current])
+
+
 @action("extract.label_pictures", stage=STAGE,
         summary="Run the picture agent on every captured picture of a research with no label from the agent as it is now "
                 "(kind, legibility, visible text, credit printed on it). Each label is saved as it is made, so a run "
@@ -1060,16 +1071,19 @@ def captured_pictures(entries: dict) -> list[dict]:
                                "limit": {"type": "integer", "minimum": 1, "description": "label at most this many pictures now"},
                                "ungated": {"type": "boolean", "description": "run although the picture agent has not passed its test-split eval; every label is stamped gate=ungated"}}})
 def label_pictures(actor, research_id, limit=None, ungated=False):
+    try:
+        return _label_pictures(actor, research_id, limit, ungated)
+    finally:
+        progress.clear(research_id, STAGE)     # what it was doing is shown only while it runs
+
+
+def _label_pictures(actor, research_id, limit, ungated):
     from research.core import evalkit
     g = gate.check("picture", ungated)
     version = evalkit.reader_version("picture")
     model = agents.load("picture")["config"]["model"]
     entries = manifest(research_id)
-    pics = captured_pictures(entries)
-    done = picture_labels(research_id)
-    current = {e["raw_key"] for e in pics if (done.get(e["raw_key"]) or {}).get("agent_version") == version}
-    unreadable = [e["raw_key"] for e in pics if not _readable(e)]
-    todo = [e for e in pics if _readable(e) and e["raw_key"] not in current]
+    pics, current, unreadable, todo = pictures_to_label(research_id, entries)
     batch = todo[:limit] if limit else todo
     result = {"research_id": research_id, "run": None, "gate": g, "pictures": len(pics),
               "already_labelled": len(current), "labelled": 0, "failed": [], "not_readable": unreadable,
@@ -1077,8 +1091,9 @@ def label_pictures(actor, research_id, limit=None, ungated=False):
     if batch:
         run_id = lineage.start_run(research_id, STAGE, actor, {"label_pictures": len(batch), "gate": g})
         result["run"] = run_id
-        for e in batch:
+        for i, e in enumerate(batch):
             parent = entries.get(e.get("parent")) or {}
+            progress.say(research_id, STAGE, "Labelling pictures", done=i, total=len(batch), detail=e["raw_key"].rsplit("/", 1)[-1])
             try:
                 out = label_picture(store.root() / e["raw_key"], alt=e.get("alt"), caption=e.get("caption"))
             except agents.UsageLimitError as err:   # not the picture's fault: stop, the rest stay to do

@@ -35,7 +35,7 @@ import re
 from urllib.parse import urlparse
 
 from research import search
-from research.core import agents, ids, lineage, store
+from research.core import agents, ids, lineage, progress, store
 from research.core.actions import action
 
 SMALL = "haiku"        # checked 2026-12-10: of 40 results it dropped that Sonnet then read in full, none was about the route
@@ -334,7 +334,10 @@ def _google_done(rid: str, route_id: str) -> bool:
 
 
 def _routes(rid: str, route_ids: list[str] | None) -> list[tuple[dict, dict]]:
-    crags = store.read_json(f"{ids.research_prefix(rid)}/roster.json")["crags"]
+    p = ids.research_prefix(rid)
+    if not route_ids and store.exists(f"{p}/brief.json") and not store.exists(f"{p}/roster.json"):
+        return []        # no route list yet: no route is flagged for a search
+    crags = store.read_json(f"{p}/roster.json")["crags"]
     pairs = [(c, r) for c in crags for r in c.get("routes") or []]
     if route_ids:
         by = {r["id"]: (c, r) for c, r in pairs}
@@ -374,8 +377,18 @@ def run(actor, research_id, route_ids=None, max_routes=3, max_cost=1.0, more="au
         pairs = [(c, r) for c, r in pairs if r["id"] not in waiting]
     run_id = lineage.start_run(rid, "capture", actor, {"routesearch": True, "max_routes": max_routes, "max_cost": max_cost, "more": more})
     ctx = {"rid": rid, "run": run_id, "actor": actor}
+    todo = pairs[:max_routes]
+    try:
+        return _run_routes(actor, rid, todo, pairs, waiting, run_id, ctx, max_cost, more)
+    finally:
+        progress.clear(rid, "routesearch")     # what it was doing is shown only while it runs
+
+
+def _run_routes(actor, rid, todo, pairs, waiting, run_id, ctx, max_cost, more):
     out, spent, stopped, failed = [], 0.0, None, []
-    for crag, route in pairs[:max_routes]:
+    for i, (crag, route) in enumerate(todo):
+        progress.say(rid, "routesearch", f"Searching route {i + 1} of {len(todo)}: {route['name']}", done=i, total=len(todo),
+                     detail=f"{crag['name']}; ${spent:.2f} spent so far")
         if spent + INDEX_COST > max_cost:
             stopped = f"cost limit reached: ${spent:.2f} of ${max_cost:.2f}"
             break

@@ -975,3 +975,18 @@ def test_a_usage_limit_stops_the_run_and_leaves_the_pages_waiting(monkeypatch):
     assert r["stopped"].startswith("usage limit") and r["pages"] == 0 and r["failed"] == []
     monkeypatch.setattr(extract, "CALL", as_topics(fake(reply([sogni()]))))
     assert actions.dispatch("extract.run", HUMAN, research_id=RID, leftovers=False)["pages"] == 2
+
+
+def test_label_pictures_says_where_it_is_while_it_runs_and_stops_when_it_ends(monkeypatch):
+    from research.core import progress
+    ok = '{"kind": "topo_diagram", "legibility": 2, "text": null, "printed_credit": null}'
+    _labelling(monkeypatch, [ok, ok])
+    seen = []
+
+    def call(p, m, t):
+        seen.append(actions.dispatch("research.status", HUMAN, research_id=RID)["now"].get("extract"))
+        return ok
+    monkeypatch.setattr(extract, "CALL", call)
+    actions.dispatch("extract.label_pictures", HUMAN, research_id=RID)
+    assert seen and seen[0]["step"] == "Labelling pictures" and seen[0]["total"] == len(seen)
+    assert progress.get(RID) == {}

@@ -280,12 +280,12 @@ def test_a_running_capture_says_what_it_is_doing_and_stops_saying_it_when_it_end
     ended, also when it failed."""
     store.write_json(f"research/{RID}/brief.json", {"research_id": RID, "languages": ["en"]})
     write_leads(RID, [lead(1,"https://climb.example/crag/alpha"), lead(2, "https://climb.example/crags")])
-    real, seen = capture.crawl_site, []
+    real, seen = capture.lead_page, []
 
-    def crawl_and_look(ctx_, lead_, stats, opts):
+    def fetch_and_look(ctx_, lead_):
         seen.append(actions.dispatch("research.status", AGENT, research_id=RID)["now"].get("capture"))
-        return real(ctx_, lead_, stats, opts)
-    monkeypatch.setattr(capture, "crawl_site", crawl_and_look)
+        return real(ctx_, lead_)
+    monkeypatch.setattr(capture, "lead_page", fetch_and_look)
     actions.dispatch("capture.run", AGENT, research_id=RID, site_pages=1)
     assert [s["step"] for s in seen] == ["Fetching approved leads"] * 2
     assert [(s["done"], s["total"]) for s in seen] == [(0, 2), (1, 2)]
@@ -296,7 +296,7 @@ def test_a_running_capture_says_what_it_is_doing_and_stops_saying_it_when_it_end
 
     def broken(*a, **kw):
         raise KeyboardInterrupt
-    monkeypatch.setattr(capture, "crawl_site", broken)
+    monkeypatch.setattr(capture, "lead_page", broken)
     with pytest.raises(KeyboardInterrupt):
         actions.dispatch("capture.run", AGENT, research_id=RID, site_pages=1)
     assert actions.dispatch("research.status", AGENT, research_id=RID)["now"] == {}

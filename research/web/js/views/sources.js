@@ -75,6 +75,11 @@ export async function render(ctx) {
       'Search', { ready: () => parseInt(maxRoutes.value, 10) >= 1 && parseFloat(maxCost.value) >= 0 });
     if (!ok) return;
     running = true; f.setWarning('Searching… This can take a few minutes.'); drawCenter();
+    // the search is one call that holds this screen: its progress is read from the research status meanwhile
+    const watch = setInterval(async () => {
+      const n = (await call('research.status', { research_id: rid }).catch(() => null))?.now?.routesearch;
+      if (n && running) f.setWarning(`${n.step}${n.detail ? ` (${n.detail})` : ''}`);
+    }, 1500);
     try {
       const r = await call('routesearch.run', { research_id: rid, ...(routeIds ? { route_ids: routeIds } : {}),
         max_routes: Math.max(1, parseInt(maxRoutes.value, 10) || 1), max_cost: Math.max(0, parseFloat(maxCost.value) || 0), more: 'auto' });
@@ -84,7 +89,7 @@ export async function render(ctx) {
       if (r.waiting_for_the_index) toast(`${plural(r.waiting_for_the_index, 'route')} left as they are: only the index is missing and it cannot run now.`);
       for (const s of r.searched) for (const n of s.notes || []) toast(n, true);
     } catch (e) { toast(e.message, true); }
-    running = false; f.setWarning();
+    clearInterval(watch); running = false; f.setWarning();
     try { await reload(); } catch (e) { toast(e.message, true); drawCenter(); }
   }
 

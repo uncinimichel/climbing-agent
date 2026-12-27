@@ -42,6 +42,8 @@ def item_key(item: dict) -> str:
 
 
 class Run:
+    on_log = None      # optional callback(msg): a caller that wants the log lines as they are written
+
     def __init__(self, run_id: str):
         self.run_id = run_id
         self.dir = RUNS_DIR / run_id
@@ -134,3 +136,8 @@ class Run:
         with open(self.dir / "log.txt", "a") as f:
             f.write(line + "\n")
         print(line, flush=True)
+        if self.on_log:                      # a caller that shows progress (the research app's run card)
+            try:
+                self.on_log(msg)
+            except Exception:
+                pass

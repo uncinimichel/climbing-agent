@@ -506,3 +506,35 @@ def test_the_limits_of_a_slow_database_can_be_set_for_one_build(offline):
     assert lim == {"max_crags": {"default": 5, "min": 1, "max": 500}, "max_pages": {"default": 40, "min": 1, "max": 5000}}
     with pytest.raises(Exception):
         actions.dispatch("roster.build", AGENT, research_id=rid, sources=["ukc"], max_pages=5001)
+
+
+def test_roster_get_before_any_build_is_an_empty_answer_not_an_error(offline):
+    rid = _open()
+    out = actions.dispatch("roster.get", AGENT, research_id=rid)
+    assert out["roster"] is None and out["notes"] == []
+    with pytest.raises(LookupError):
+        actions.dispatch("roster.get", AGENT, research_id="italy/none/nowhere-0000")
+
+
+def test_the_databases_lines_reach_the_run_card_while_they_are_read(offline, monkeypatch):
+    """The readers log "thecrag: X -> +0 crag(s) [68 pages, ...]" per page; the run card shows the latest."""
+    rid = _open()
+    seen = []
+
+    def work_run(run):
+        run.log("thecrag: Bird Hide Block area -> +0 crag(s), +0 route(s) [68 pages, 6 crags, 188 routes, 22 pending]")
+        seen.append(actions.dispatch("research.status", AGENT, research_id=rid)["now"]["roster"])
+        for s in run.manifest["sources"]:
+            run.set_status(s, "done")
+    import ingest.runner
+    monkeypatch.setattr(ingest.runner, "work_run", work_run)
+    monkeypatch.setattr(roster, "INGEST", roster.run_ingest)
+    actions.dispatch("roster.build", AGENT, research_id=rid)
+    assert "Bird Hide Block area" in seen[0]["detail"] and "22 pending" in seen[0]["detail"]
+    assert "Asking the databases" in seen[0]["step"]
+
+
+def test_the_roster_plan_names_the_sources_it_will_read(offline):
+    rid = _open()
+    plan = actions.dispatch("web.stage_plan", AGENT, research_id=rid, stage="roster.build")
+    assert plan["sources"] == ["camptocamp", "osm", "openbeta"] and plan["radius_km"] == 6

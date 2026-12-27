@@ -4,6 +4,7 @@
 // research status so you can see the run appear and its files grow.
 import { call, dataChanged } from './api.js';
 import { h, clear, toast, confirmDlg, fmtVal, short } from './dom.js';
+import { href } from './app.js';
 
 const RUN_KEY = 'rd-running';
 // what the stage says it is doing now (research.status "now"): one plain line, with "part 2 of 5" when it counts
@@ -40,6 +41,21 @@ export const RUNNABLE = [
   { action: 'match.run', stage: 'match', label: 'Match', line: 'Group records from different sources that are the same route; you confirm.' },
   { action: 'normalise.run', stage: 'normalise', label: 'Normalise', line: 'Write drafts: metres, one grade ladder, an English reading aid beside the original.' },
 ];
+// startable from a screen that is not the home panel: not listed there
+const EXTRA = { 'extract.label_pictures': { action: 'extract.label_pictures', stage: 'extract', label: 'Label pictures' } };
+const metaOf = action => RUNNABLE.find(r => r.action === action) || EXTRA[action];
+// what the run card says before a run is recorded: a stage that is already saying what it does has started
+export const runWords = (newRuns, now) => (newRuns.length ? `run ${newRuns.join(', ')}` : now ? 'started' : 'waiting for the run to start…');
+
+// the route searches the roster flagged, which run from the Route search screen (paid), never from capture
+export async function routeSearchNote(rid, inDialog = false) {
+  const pl = await call('routesearch.plan', { research_id: rid }).catch(() => null);
+  if (!pl || !pl.to_search) return null;
+  const n = pl.to_search;
+  return h('p', { class: 'note', dataset: { routeSearchNote: String(n) } }, `${n} ${n === 1 ? 'route is' : 'routes are'} flagged for a route search: run it from `,
+    h('a', { href: href(rid, 'sources'), onclick: inDialog ? () => document.getElementById('dlg').close('cancel') : null }, 'Route search'),
+    ' (uses the paid search services).');
+}
 const STATUS_KEY = { survey: 'survey', roster: 'roster', capture: 'capture', extract: 'extract', match: 'match', normalise: 'draft' };
 
 let running = null; // one run at a time from this tab
@@ -51,7 +67,7 @@ export function gateLine(g) {
 
 export async function startStage(rid, action, { onDone, backend: picked } = {}) {
   if (running) { toast(`${running.label} is still running; wait for it to finish.`, true); return; }
-  const meta = RUNNABLE.find(r => r.action === action);
+  const meta = metaOf(action);
   let plan;
   try { plan = await call('web.stage_plan', { research_id: rid, stage: action }); } catch (e) { toast(e.message, true); return; }
   const confirm = h('input', { type: 'checkbox', class: 'cb' });
@@ -90,10 +106,27 @@ export async function startStage(rid, action, { onDone, backend: picked } = {}) 
     dbs = r.databases.map(d => ({ ...d, box: d.always ? null : h('input', { type: 'checkbox', class: 'cb', checked: d.approved, disabled: !d.approved, dataset: { rosterSource: d.source } }) }));
     for (const [k, l] of Object.entries(limits)) limitInputs[k] = h('input', { type: 'number', class: 'inp', value: l.default, min: l.min, max: l.max, style: { width: '84px' }, dataset: { rosterLimit: k } });
   }
+  // the roster's cost follows the databases ticked below: the first line names every database it will ask
+  const costUl = h('ul', { class: 'rp-cost' });
+  const drawCost = () => {
+    let lines = plan.cost;
+    if (action === 'roster.build' && plan.sources) {
+      const ticked = dbs.filter(d => d.box && d.approved && d.box.checked);
+      const read = [...plan.sources, ...ticked.map(d => d.source)];
+      const slow = ticked.filter(d => d.slow);
+      const n = k => parseInt(limitInputs[k]?.value, 10) || limits[k]?.default;
+      lines = [`web fetches from ${read.join(', ')} over a ${plan.radius_km} km box`,
+        ...(slow.length ? [`${slow.map(d => d.title).join(' and ')} ${slow.length === 1 ? 'is' : 'are'} read in a browser, one page a second, up to ${n('max_crags')} crags and ${n('max_pages')} pages`] : []),
+        ...plan.cost.slice(1)];
+    }
+    clear(costUl).append(...lines.map(c => h('li', {}, c)));
+  };
+  const costNote = action === 'capture.run' ? await routeSearchNote(rid, true) : null;
   const body = h('div', { class: 'runplan' },
     h('p', { class: 'rp-does' }, plan.does),
     h('div', { class: 'eyebrow' }, 'What it costs'),
-    h('ul', { class: 'rp-cost' }, plan.cost.map(c => h('li', {}, c))),
+    costUl,
+    costNote,
     h('div', { class: 'eyebrow' }, 'Eval gate'),
     plan.gates.length ? h('div', { class: 'rp-gates' }, plan.gates.map(gateLine)) : h('p', { class: 'muted', style: { margin: '2px 0 8px' } }, 'No agent behind this stage, so no gate.'),
     nothing ? h('div', { class: 'okbox' }, 'Nothing is waiting for this stage. Starting it would do nothing.') : null,
@@ -108,12 +141,15 @@ export async function startStage(rid, action, { onDone, backend: picked } = {}) 
     action === 'capture.run' && plan.plan?.searches ? [h('div', { class: 'eyebrow' }, `Name searches · ${plan.plan.searches} waiting`), bkSlot,
       h('label', { class: 'rp-tick' }, search, h('span', {}, `Also run the name searches now, with the backend chosen above (the queue pauses at its limit).`))] : null,
     (plan.limits || []).length ? [h('div', { class: 'eyebrow' }, 'Limits for this run'),
-      action === 'capture.run' ? h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'From each approved lead, code looks for that site\'s other pages about this research\'s crags and routes. Database sites are not crawled.') : null,
+      action === 'capture.run' ? h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'Every approved lead\'s own page is fetched first, with its pictures. Then, on climbing and guidebook sites, code looks for that site\'s other pages about this research\'s crags and routes; on other sites it follows only links that name one of them. Database sites are not crawled.') : null,
       h('div', { class: 'rp-limits' }, plan.limits.map(l => h('label', { class: 'rp-limit' }, h('span', {}, l.label, ' '), limitEls[l.param], h('small', { class: 'muted' }, l.help))))] : null,
     usageBox ? [h('div', { class: 'eyebrow' }, 'Subscription use by this app'), usageBox] : null,
     h('label', { class: 'rp-tick' }, confirm, h('span', {}, h('b', {}, 'I confirm: '), `start ${meta.label.toLowerCase()} now, from this computer.`)),
     plan.needs_ungated ? h('label', { class: 'rp-tick warn' }, ungated, h('span', {}, h('b', {}, 'Run ungated. '),
       'The agent has not passed its eval. Everything it writes is stamped “ungated”; review shows it and publishing needs a second acceptance.')) : null);
+  drawCost();
+  for (const el of [...dbs.map(d => d.box), ...Object.values(limitInputs)]) el?.addEventListener('input', drawCost);
+  for (const d of dbs) d.box?.addEventListener('change', drawCost);
   if (action === 'capture.run' && plan.plan) { drawBk(); if (picked && picked !== 'agent') pick(picked); }
   const ok = await confirmDlg(`Start ${meta.label}?`, body, `Start ${meta.label.toLowerCase()}`,
     { wide: true, ready: () => !nothing && confirm.checked && (!plan.needs_ungated || ungated.checked) });
@@ -140,7 +176,7 @@ export async function startStage(rid, action, { onDone, backend: picked } = {}) 
 // new-research screen: its Start button says what starts, and carries the ungated tick).
 export function runStage(rid, action, params = {}, onDone) {
   if (running) { toast(`${running.label} is still running; wait for it to finish.`, true); return; }
-  run(rid, RUNNABLE.find(r => r.action === action), { research_id: rid, ...params }, onDone);
+  run(rid, metaOf(action), { research_id: rid, ...params }, onDone);
 }
 
 async function run(rid, meta, params, onDone) {
@@ -159,10 +195,10 @@ async function run(rid, meta, params, onDone) {
     clear(card).append(
       h('div', { class: 'rc-h' }, h('span', { class: 'rc-bar' + (done ? (error ? ' err' : ' ok') : '') }, h('i')), h('b', {}, `${meta.label}${params.ungated ? ' (ungated)' : ''}`),
         h('span', { class: 'muted' }, done ? (error ? 'failed' : 'finished') : 'running', ` · ${secs}s`)),
-      h('div', { class: 'rc-b mono' }, newRuns.length ? `run ${newRuns.join(', ')}` : 'waiting for the run to start…',
+      h('div', { class: 'rc-b mono' }, runWords(newRuns, st?.now?.[meta.stage]),
         s.files != null ? ` · ${s.files} files` : s.leads != null ? ` · ${s.leads} leads` : s.routes != null ? ` · ${s.routes} routes` : ''),
       done ? null : nowLine(st, meta.stage),
-      done ? h('div', { class: 'rc-r' }, error ? error.message : short(summary(result), 240)) : null,
+      done ? h('div', { class: 'rc-r' }, error ? error.message : short(summary(result), 240 + (typeof result?.message === 'string' ? result.message.length : 0))) : null,
       done ? h('button', { class: 'btn small', onclick: () => card.remove() }, 'Close') : null);
   };
   draw(before);
@@ -180,8 +216,9 @@ async function run(rid, meta, params, onDone) {
 
 function summary(r) {
   if (!r) return '';
-  const skip = new Set(['research_id', 'records', 'drafts', 'lineage', 'params']);
-  return Object.entries(r).filter(([k, v]) => !skip.has(k) && v != null && typeof v !== 'object').map(([k, v]) => `${k.replace(/_/g, ' ')}: ${fmtVal(v)}`).join(' · ')
+  const skip = new Set(['research_id', 'records', 'drafts', 'lineage', 'params', 'message']);
+  // a run that says what it did in plain words (capture.run) shows that first
+  return (typeof r.message === 'string' ? r.message + ' · ' : '') + Object.entries(r).filter(([k, v]) => !skip.has(k) && v != null && typeof v !== 'object').map(([k, v]) => `${k.replace(/_/g, ' ')}: ${fmtVal(v)}`).join(' · ')
     + (Array.isArray(r.drafts) ? ` · ${r.drafts.length} drafts` : '') + (Array.isArray(r.records) ? ` · ${r.records.length} records` : '');
 }
 
@@ -215,7 +252,7 @@ export function startButton(rid, action, label, onDone) {
 export async function resumeRuns() {
   const r = loadRun();
   if (!r || running) return;
-  const meta = RUNNABLE.find(x => x.action === r.action);
+  const meta = metaOf(r.action);
   if (!meta || Date.now() - r.t0 > 12 * 3600e3) { saveRun(null); return; }
   running = { label: meta.label };
   dataChanged('start');    // a run seen again after a reload: the counts are read again until it ends
@@ -227,7 +264,7 @@ export async function resumeRuns() {
     clear(card).append(
       h('div', { class: 'rc-h' }, h('span', { class: 'rc-bar' + (fin ? (fin.outcome !== 'ok' ? ' err' : ' ok') : '') }, h('i')), h('b', {}, `${meta.label}${r.ungated ? ' (ungated)' : ''}`),
         h('span', { class: 'muted' }, fin ? (fin.outcome !== 'ok' ? 'failed' : 'finished') : 'running', ` · ${secs}s`)),
-      h('div', { class: 'rc-b mono' }, newRuns.length ? `run ${newRuns.join(', ')}` : 'waiting for the run to start…',
+      h('div', { class: 'rc-b mono' }, runWords(newRuns, st?.now?.[meta.stage]),
         s.files != null ? ` · ${s.files} files` : s.leads != null ? ` · ${s.leads} leads` : ''),
       fin ? null : nowLine(st, meta.stage),
       h('div', { class: 'rc-r muted' }, 'Picked up again after the page was reloaded: progress comes from the research status and the action log.'),

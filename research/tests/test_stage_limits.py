@@ -9,7 +9,7 @@ actions.load_stages()
 
 
 def test_every_listed_limit_is_a_real_parameter_inside_the_actions_own_bounds():
-    assert set(webread.STAGE_LIMITS) == {"survey.run", "capture.run", "extract.run", "match.run", "normalise.run"}
+    assert set(webread.STAGE_LIMITS) == {"survey.run", "capture.run", "extract.run", "extract.label_pictures", "match.run", "normalise.run"}
     for stage, rows in webread.STAGE_LIMITS.items():
         props = actions.REGISTRY[stage].params["properties"]
         for r in rows:

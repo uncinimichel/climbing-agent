@@ -7,8 +7,12 @@ of that site worth capturing. No agent and no per-site plan:
      searches that carry a roster name (a crag or route of this research);
   2. a guided walk from the found page: links are visited best first (roster name in the
      address or link text, then climbing words), a link with no such sign is followed only
-     from a page that is itself about a route;
+     from a page that is itself about a route; with names_only (a general site, not a
+     climbing site) only links that carry a roster name are followed;
   3. it stops at max_pages pages or max_depth link steps (both set by the caller).
+
+Crawl walks one page per step, so the caller can take turns between sites (capture.run
+shares what is left of its fetch limit round-robin); crawl() runs one walk to its end.
 
 Every fetched page is stored whole by the capture function the caller passes in, and read
 the same way as any other page. Pictures are downloaded only for pages with a climbing
@@ -118,58 +122,105 @@ def sitemap_locs(fetch, start_url: str) -> list[str]:
     return out[:SITEMAP_LOCS]
 
 
-def crawl(start: str, capture, *, keys: list[str], max_pages: int, max_depth: int, seeds=(), signal=None,
-          never=()) -> dict:
-    """Best-first walk of one site from `start`. capture(url, content: bool) ->
-    {"manifest", "raw", "images"}; signal(manifest) -> "none" | "some" | "route" for a captured
-    page. Returns {"pages", "content", "failed", "complete", "stopped", "skipped_links", "left",
-    "unread": capture ids of pages with no climbing signal (never the start page)}."""
-    import heapq
-    from research import climbwords
-    domain = domain_of(start)
-    heap, order, seen = [], 0, {ids.capture_id(u) for u in never}   # never: addresses a person turned down
+NAME_SCORE = 3   # climbwords.relevance gives 3 per roster name, 1 for a climbing word
 
-    def push(url, depth, score):
-        nonlocal order
+
+class Crawl:
+    """Best-first walk of one site from `start`, one page at a time (step), so a caller can
+    take turns between sites. capture(url, content: bool) -> {"manifest", "raw", "images"};
+    signal(manifest) -> "none" | "some" | "route" for a captured page.
+
+    names_only: a link is followed only when its address or its text names a roster crag or
+    route (a general site: one page about the place, not a climbing site to walk).
+
+    result(): {"pages", "content", "failed", "complete", "stopped", "skipped_links", "left",
+    "unread": capture ids of pages with no climbing signal (never the start page)}."""
+
+    def __init__(self, start: str, capture, *, keys: list[str], max_pages: int, max_depth: int, seeds=(),
+                 signal=None, never=(), names_only: bool = False):
+        from research import climbwords
+        self._relevance = climbwords.relevance
+        self.start, self.capture, self.keys, self.signal = start, capture, keys, signal
+        self.max_pages, self.max_depth, self.names_only = max_pages, max_depth, names_only
+        self.domain = domain_of(start)
+        self.heap, self.order = [], 0
+        self.seen = {ids.capture_id(u) for u in never}   # never: addresses a person turned down
+        self.pages, self.content, self.failed, self.unread = [], [], [], []
+        self.stopped, self.skipped, self.n_ok = None, 0, 0
+        self._push(start, 0, 1000)
+        for u in list(seeds)[:SEED_CAP]:
+            self._push(u, 0, 100 + self._relevance(u, "", keys))
+
+    def _push(self, url, depth, score):
+        import heapq
         cid = ids.capture_id(url)
-        if cid in seen or not same_site(url, domain) or (SKIP.search(url) and url != start):
+        if cid in self.seen or not same_site(url, self.domain) or (SKIP.search(url) and url != self.start):
             return
-        seen.add(cid)
-        order += 1
-        heapq.heappush(heap, (-score, depth, order, url))
-    push(start, 0, 1000)
-    for u in list(seeds)[:SEED_CAP]:
-        push(u, 0, 100 + climbwords.relevance(u, "", keys))
-    pages, content, failed, stopped, skipped, n_ok, unread = [], [], [], None, 0, 0, []
-    while heap and n_ok < max_pages:
-        _, depth, _, url = heapq.heappop(heap)
+        self.seen.add(cid)
+        self.order += 1
+        heapq.heappush(self.heap, (-score, depth, self.order, url))
+
+    @property
+    def finished(self) -> bool:
+        return self.stopped is not None or not self.heap or self.n_ok >= self.max_pages
+
+    def step(self) -> bool:
+        """Capture the next page (and its pictures when it has a climbing signal). False when
+        there was nothing to do. Raises FetchCapReached (after noting it) when the run's fetch
+        limit is spent: the caller stops every site."""
+        import heapq
+        if self.finished:
+            return False
+        _, depth, _, url = heapq.heappop(self.heap)
         try:
-            got = capture(url, False)
+            got = self.capture(url, False)
         except FetchCapReached as e:
-            stopped = str(e)
-            break
+            self.stopped = str(e)
+            raise
         m = got["manifest"]
-        pages.append(m)
+        self.pages.append(m)
         if m["status"] != "ok":
-            failed.append(m)
-            continue
-        n_ok += 1
-        sig = signal(m) if signal else "some"
-        if sig == "none" and url != start:
-            unread.append(m["capture_id"])
-        if sig != "none" or url == start:
+            self.failed.append(m)
+            return True
+        self.n_ok += 1
+        sig = self.signal(m) if self.signal else "some"
+        if sig == "none" and url != self.start:
+            self.unread.append(m["capture_id"])
+        if sig != "none" or url == self.start:
             try:
-                got = capture(url, True)       # the page is reused; this brings its pictures
+                got = self.capture(url, True)       # the page is reused; this brings its pictures
             except FetchCapReached as e:
-                stopped = str(e)
-                break
-            content.append(got["manifest"])
-        if depth < max_depth and (m.get("content_type") or "").endswith("html") and got.get("raw"):
+                self.stopped = str(e)
+                raise
+            self.content.append(got["manifest"])
+        if depth < self.max_depth and (m.get("content_type") or "").endswith("html") and got.get("raw"):
             for link, text in links_with_text(got["raw"], url):
-                score = climbwords.relevance(link, text, keys) + (1 if sig == "route" else 0)
-                if score > 0:
-                    push(link, depth + 1, score)
+                score = self._relevance(link, text, self.keys)
+                if self.names_only:
+                    ok = score >= NAME_SCORE
                 else:
-                    skipped += 1
-    return {"pages": pages, "content": content, "failed": failed, "complete": stopped is None,
-            "stopped": stopped, "skipped_links": skipped, "left": len(heap), "unread": unread}
+                    score += 1 if sig == "route" else 0
+                    ok = score > 0
+                if ok:
+                    self._push(link, depth + 1, score)
+                else:
+                    self.skipped += 1
+        return True
+
+    def result(self) -> dict:
+        return {"pages": self.pages, "content": self.content, "failed": self.failed,
+                "complete": self.stopped is None, "stopped": self.stopped, "skipped_links": self.skipped,
+                "left": len(self.heap), "unread": self.unread}
+
+
+def crawl(start: str, capture, *, keys: list[str], max_pages: int, max_depth: int, seeds=(), signal=None,
+          never=(), names_only: bool = False) -> dict:
+    """One site's whole walk (Crawl, stepped to the end). See Crawl."""
+    c = Crawl(start, capture, keys=keys, max_pages=max_pages, max_depth=max_depth, seeds=seeds, signal=signal,
+              never=never, names_only=names_only)
+    try:
+        while c.step():
+            pass
+    except FetchCapReached:
+        pass
+    return c.result()

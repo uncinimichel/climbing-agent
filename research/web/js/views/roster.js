@@ -8,7 +8,7 @@ import { h, clear, chip, toast, confirmDlg, ago, fmtVal, browserChip, ext, short
 import { state, refresh, go, href } from '../app.js';
 import { frame, stepLink } from '../shell.js';
 import { makeMap, cragIcon } from '../map.js';
-import { startStage, backendCosts } from '../runs.js';
+import { startStage, backendCosts, routeSearchNote } from '../runs.js';
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const STEP = { roster: 'route_list', capture: 'search_budget', extract: 'needs_browser' };
@@ -40,7 +40,9 @@ export async function render({ rid, main, query }) {
   // -- Roster: the route list, ticked by hand ------------------------------------------------
   async function roster() {
     let notes = [];   // what the list lacks: an approved database not read, no route at all
-    let [doc, outside] = await Promise.all([
+    let rsNote = null;   // the routes flagged for a route search run from another screen
+    let [, doc, outside] = await Promise.all([
+      routeSearchNote(rid).then(n => { rsNote = n; }),
       call('roster.get', { research_id: rid }).then(r => { notes = r.notes || []; return r.roster; }).catch(() => null),
       // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
       call('roster.outside', { research_id: rid }).catch(() => null),
@@ -80,6 +82,7 @@ export async function render({ rid, main, query }) {
       if (notes.length) f.work.append(h('div', { class: 'note warn', dataset: { rosterNotes: String(notes.length) }, style: { margin: '0 0 10px' } },
         notes.map(n => h('p', { style: { margin: '2px 0' } }, n)),
         h('button', { class: 'btn small', onclick: build }, 'Build the route list again…')));
+      if (rsNote) f.work.append(rsNote.cloneNode(true));
       f.work.append(h('div', { class: 'fr-find' }, h('label', { class: 'row' }, 'Kind of climbing ',
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { kind = e.target.value; drawList(); } },
           [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: kind === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`))))));
@@ -198,6 +201,7 @@ export async function render({ rid, main, query }) {
   // -- Capture: the search budget, then the queue --------------------------------------------
   async function capture() {
     let [plan, cstat] = await Promise.all([call('capture.plan', { research_id: rid }), call('capture.status', { research_id: rid })]);
+    const rsNote = await routeSearchNote(rid);
     f.setNav({ ...steps });
     f.setMenu([{ label: 'Route search results', fn: () => go(href(rid, 'sources')) }]);
     const run = () => startStage(rid, 'capture.run', { onDone: async () => {
@@ -214,6 +218,7 @@ export async function render({ rid, main, query }) {
       clear(f.work).append(h('div', { class: 'fr-b part-capture' },
         h('p', { class: 'fr-what' }, h('b', {}, `${plan.searches} name searches waiting`)),
         h('p', { class: 'muted' }, `${plan.crag_searches} crag, ${plan.route_searches} route. Two ways to run them: pick one to open the start dialog with it chosen. Nothing starts until you confirm there.`),
+        rsNote,
         backendCosts(plan, null, id => startStage(rid, 'capture.run', { backend: id, onDone: () => go(here()) })),
         h('p', { class: 'muted' }, `Languages: ${(plan.languages || []).join(', ')} · ${plural(plan.fetch_jobs, 'approved lead')} to fetch`),
         h('h2', {}, 'Queue'),
@@ -248,6 +253,8 @@ export async function render({ rid, main, query }) {
         : h('p', { class: 'muted' }, 'None.')));
     f.setBeside(h('div', { class: 'fr-b' }, h('h2', {}, 'Captures per source'), captures(cstat)), 'captures');
     const run = () => startStage(rid, 'extract.run', { onDone: () => go(here('?stage=extract')) });
+    // pictures found on captured pages are labelled by the picture agent; the plan comes first, as for every stage
+    f.setMenu([{ label: 'Label the captured pictures…', fn: () => startStage(rid, 'extract.label_pictures', { onDone: () => go(here('?stage=extract')) }) }]);
     f.setActions(waiting ? [{ label: 'Extract captured pages…', key: 'a', hint: 'open the extract plan', tone: 'primary', fn: run }, cont(false)]
       : [cont(true), { label: 'Extract captured pages…', fn: run }]);
   }

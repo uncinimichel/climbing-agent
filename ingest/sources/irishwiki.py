@@ -106,38 +106,46 @@ def fetch(item: dict, session=None) -> dict:
     return _api({"action": "parse", "page": item["id"], "prop": "text"})
 
 
-def parse(item: dict, payload: dict, bbox: geo.Bbox) -> dict:
+def route_bolds(payload: dict) -> tuple[list[dict], str]:
+    """([{bold, raw_name, name, stars, block, grade_match, length_match}], intro) for every bold
+    the parser takes as a route, in page order: route n (source id "<page>#n") is entry n-1.
+    Shared with the research roster, which reads the same bold back to quote its line."""
     html = ((payload.get("parse") or {}).get("text") or {}).get("*") or ""
     soup = BeautifulSoup(html, "html.parser")
     # walk bold elements; a bold is a route when its following text starts with
     # grade/length tokens within the first ~100 chars
-    routes = []
+    out = []
     bolds = soup.find_all("b")
-    intro = ""
-    if bolds:
-        first_block = _text_between(soup, None, bolds[0])
-        intro = first_block[:700]
+    intro = _text_between(soup, None, bolds[0])[:700] if bolds else ""
     for i, b in enumerate(bolds):
         raw_name = b.get_text(" ", strip=True)
         if not raw_name or len(raw_name) > 80:
             continue
-        stars = raw_name.count("*")
-        name = raw_name.replace("*", "").strip(" .")
         block = _text_between(soup, b, bolds[i + 1] if i + 1 < len(bolds) else None)
         head = block[:110]
         gm, lm = GRADE_RE.search(head), LEN_RE.search(head)
         if not gm and not lm:
             continue  # a heading (Approach/Descent), not a route
+        out.append({"bold": b, "raw_name": raw_name, "name": raw_name.replace("*", "").strip(" ."),
+                    "stars": raw_name.count("*"), "block": block, "grade_match": gm, "length_match": lm})
+    return out, intro
+
+
+def parse(item: dict, payload: dict, bbox: geo.Bbox) -> dict:
+    found, intro = route_bolds(payload)
+    routes = []
+    for r in found:
+        gm, lm = r["grade_match"], r["length_match"]
         grade = gm.group(1).strip() if gm else None
         system = "uk_adjectival_tech" if grade and re.match(r"^(E\d|XS|HVS|VS|HS|MS|VD|S|D|M|Hard|Mild|Severe|Diff|Moderate)", grade) else None
         routes.append(schema.route(
-            f"{item['id']}#{len(routes)+1}", name,
+            f"{item['id']}#{len(routes)+1}", r["name"],
             grade_value=grade, grade_system=system,
             length_m=int(lm.group(1)) if lm else None,
-            stars=stars or None,
+            stars=r["stars"] or None,
             disciplines=["trad"],   # the wiki is the trad register; bouldering lives on tor pages with font grades kept verbatim
             url=item["url"],
-            description=block[:800],
+            description=r["block"][:800],
         ))
     c = schema.crag(
         SOURCE_ID, item["id"], item["name"],

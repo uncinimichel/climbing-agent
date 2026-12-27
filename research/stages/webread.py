@@ -258,7 +258,7 @@ PUBLISHABLE_RIGHTS = ("own", "open_licence", "permission_held")
 AGENTS = ("survey", *topics.TOPICS, "picture", "matching", "translation")
 # which agent(s) each startable stage runs behind; extract adds "picture" only with label_pictures
 STAGE_AGENTS = {"survey.run": ["survey"], "roster.build": [], "capture.run": [],
-                "extract.run": list(topics.TOPICS), "match.run": ["matching"], "normalise.run": ["translation"]}
+                "extract.run": list(topics.TOPICS), "extract.label_pictures": ["picture"], "match.run": ["matching"], "normalise.run": ["translation"]}
 
 
 # Every number a run accepts, offered where the stage is started (Michel 2026-12-14). The
@@ -283,6 +283,8 @@ STAGE_LIMITS = {
         _lim("max_agent_searches", "Agent searches", 20, 0, 500, "Most name searches run with the agent's web search in this run. Each is one model call on your subscription.")],
     "extract.run": [
         _lim("limit", "Pages to read", None, 1, 5000, "Read only this many pages in this run. Empty: every page that is waiting.")],
+    "extract.label_pictures": [
+        _lim("limit", "Pictures to label", None, 1, 5000, "Label only this many pictures in this run. Empty: every captured picture that has no label yet.")],
     "match.run": [
         _lim("max_calls", "Agent calls", 40, 0, 500, "Most calls of the matching agent in this run. Groups it does not reach wait for you to map by hand."),
         _lim("max_group", "Records per call", None, 2, 12, "Largest group of records sent to the agent in one call. Empty: the app's own setting (6).")],
@@ -508,7 +510,8 @@ def _stage_plan(research_id: str, stage: str) -> dict:
         from research.stages import roster
         return {"does": "Reads the climbing databases for every crag and route inside the circle you set for this place, and writes the route list. Code only: no model is used.",
                 "cost": [f"web fetches from {', '.join(roster.DEFAULT_SOURCES)} over a {brief.get('radius_km')} km box",
-                         "can take several minutes"], "todo": 1}
+                         "can take several minutes"], "todo": 1,
+                "sources": list(roster.DEFAULT_SOURCES), "radius_km": brief.get("radius_km")}
     if stage == "capture.run":
         pl = cap.plan({"kind": "human", "name": "web"}, research_id)
         return {"does": "Fetches the approved leads and, from each one, the other pages of its site about this research's crags and routes (the site crawl). When you tick it, also runs the confirmed searches with the backend you choose. Pages and pictures are stored privately, verbatim.",
@@ -522,6 +525,12 @@ def _stage_plan(research_id: str, stage: str) -> dict:
         return {"does": "One reader takes every captured page that has not been extracted yet and answers seven separate jobs, one per kind of fact; code joins the answers into native records, every value with its quote.",
                 "cost": [f"{len(waiting)} pages waiting", f"about {2 * len(waiting)} agent calls (the reader and the leftovers check on each page)"],
                 "todo": len(waiting)}
+    if stage == "extract.label_pictures":
+        pics, current, unreadable, todo = extract.pictures_to_label(research_id, extract.manifest(research_id))
+        return {"does": "The picture agent looks at every captured picture that has no label yet and says what kind it is, how legible it is, and what text and credit are printed on it. Each label is saved as it is made, so a stopped run carries on.",
+                "cost": [f"{len(todo)} pictures to label, one agent call each", f"{len(current)} of {len(pics)} pictures are labelled already"]
+                        + ([f"{len(unreadable)} pictures are in a format the agent cannot open"] if unreadable else []),
+                "todo": len(todo)}
     if stage == "match.run":
         recs = extract.current_records(research_id)
         return {"does": "Pairs records from different sources and asks the matching agent whether they are one route. Above the threshold a group is proposed for you to confirm; below, you map by hand.",

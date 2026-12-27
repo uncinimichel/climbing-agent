@@ -1273,76 +1273,146 @@ def _run(actor, research_id, search, max_fetches, max_searches, auto_fetch_allow
             "site_depth": SITE_DEPTH if site_depth is None else site_depth,
             "max_site_searches": MAX_SITE_SEARCHES if max_site_searches is None else max_site_searches,
             "api": api, "backend": backend}
-    stop = None
-    i = 0
+    # The run works in three parts (Fair Head end-to-end run, 2026-12-17: three leads' site
+    # crawls spent the whole fetch limit and 42 approved leads and every name search waited):
+    #   1. every approved lead's own page, with its pictures;
+    #   2. the name searches: they use no fetch requests, so they run even when the fetch
+    #      limit is spent (they stop at their own limits); leads they fetch at once
+    #      (auto_fetch_allowed) get their own page right after;
+    #   3. the site crawls, taking turns one page at a time, so what is left of the fetch
+    #      limit is shared fairly between sites.
+    fetch_stop = search_stop = None
+    crawls: dict[str, dict] = {}   # domain -> {"lead", "mode", "jobs"}: one crawl per site per run
     # for the run card: how many fetch and search jobs this run has done and has in all
     count = {"fetch": [0, sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] == "fetch")],
              "search": [0, sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] != "fetch")]}
-    while i < len(q["jobs"]) and stop is None:
-        job = q["jobs"][i]
-        i += 1
-        if job["state"] != "pending":
-            continue
-        if job["kind"] == "fetch":
-            stop = _do_fetch(ctx, job, stats, opts, at=count["fetch"])
+    tried: set[str] = set()
+
+    def lead_pages():
+        nonlocal fetch_stop
+        for job in q["jobs"]:
+            if fetch_stop or job["kind"] != "fetch" or job["state"] != "pending" or job["id"] in tried:
+                continue
+            tried.add(job["id"])
+            fetch_stop, crawl_lead = _do_fetch(ctx, job, stats, opts, at=count["fetch"])
             count["fetch"][0] += 1
-        elif search:
+            if crawl_lead is not None:
+                _plan_crawl(crawls, job, crawl_lead)
+            _save_queue(rid, q, run_id, actor)
+
+    lead_pages()
+    if search:
+        for job in q["jobs"]:
+            if job["kind"] == "fetch" or job["state"] != "pending":
+                continue
             if max_searches is not None and stats["searches"] >= max_searches:
-                stop = f"max_searches {max_searches} reached"
+                search_stop = f"max_searches {max_searches} reached"
                 break
             if backend == "agent" and stats["searches"] >= max_agent_searches:
-                stop = f"max_agent_searches {max_agent_searches} reached"
+                search_stop = f"max_agent_searches {max_agent_searches} reached"
                 break
             progress.say(rid, STAGE, "Running the name searches", done=count["search"][0], total=count["search"][1],
                          detail=job.get("query"))
             n_jobs = len(q["jobs"])
-            stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
+            search_stop = _do_search(ctx, api, job, q, stats, auto_fetch_allowed, backend)
             count["search"][0] += 1
             count["fetch"][1] += len(q["jobs"]) - n_jobs   # pages a search found, to fetch in this run
-        _save_queue(rid, q, run_id, actor)
+            _save_queue(rid, q, run_id, actor)
+            if search_stop:
+                break
+        lead_pages()   # the pages the searches found, fetched at once when allowed
+    if crawls and not fetch_stop:
+        fetch_stop = _crawl_sites(ctx, list(crawls.values()), stats, opts)
+    elif crawls:
+        for c in crawls.values():   # the fetch limit is spent: the crawls wait for the next run
+            for job in c["jobs"]:
+                job.setdefault("note", "site crawl waits for the next run (fetch limit reached)")
+    _save_queue(rid, q, run_id, actor)
     progress.say(rid, STAGE, "Saving what was captured")
     _tag_leads(rid, run_id, actor)   # the needs-browser roll-up per domain, onto the leads
     pending = [j for j in q["jobs"] if j["state"] == "pending" and (search or j["kind"] == "fetch")]
+    stop = "; ".join(r for r in (fetch_stop, search_stop) if r) or None
     q["stopped"] = {"at": lineage.now(), "run": run_id,
                     "reason": stop or ("queue empty" if not pending else "nothing runnable")}
     _save_queue(rid, q, run_id, actor)
-    return {"research_id": rid, "run": run_id, "jobs_added": added, "stopped": q["stopped"]["reason"],
-            "requests": ctx.fetcher.requests, "pending": sum(1 for j in q["jobs"] if j["state"] == "pending"),
-            "backend": backend, "site_pages": opts["site_pages"], "site_depth": opts["site_depth"], **stats}
+    not_run = sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] == "search") if search else 0
+    out = {"research_id": rid, "run": run_id, "jobs_added": added, "stopped": q["stopped"]["reason"],
+           "requests": ctx.fetcher.requests, "pending": sum(1 for j in q["jobs"] if j["state"] == "pending"),
+           "backend": backend, "site_pages": opts["site_pages"], "site_depth": opts["site_depth"], **stats,
+           "searches_not_run": not_run}
+    out["message"] = _run_message(out, q, search=search, max_fetches=max_fetches, fetch_stop=fetch_stop,
+                                  search_stop=search_stop)
+    return out
 
 
-def _do_fetch(ctx: Ctx, job: dict, stats: dict, opts: dict, at=(None, None)) -> str | None:
+def _plural(n: int, word: str, many: str | None = None) -> str:
+    return f"{n} {word if n == 1 else (many or word + 's')}"
+
+
+def _run_message(out: dict, q: dict, *, search: bool, max_fetches: int, fetch_stop, search_stop) -> str:
+    """What the run did, in plain words, for the run card."""
+    bits = [f"Fetched {_plural(out['fetched_leads'], 'lead')} ({_plural(out['pages'], 'page')} in all)."]
+    if out["failed_leads"]:
+        bits.append(f"{_plural(out['failed_leads'], 'lead')} could not be fetched.")
+    if fetch_stop:
+        waiting = sum(1 for j in q["jobs"] if j["state"] == "pending" and j["kind"] == "fetch")
+        bits.append(f"The fetch limit of {max_fetches} requests was reached; "
+                    f"{_plural(waiting, 'lead')} still {'has' if waiting == 1 else 'have'} a page or a site crawl "
+                    f"waiting for the next run.")
+    if search:
+        bits.append(f"Ran {_plural(out['searches'], 'name search', 'name searches')}, "
+                    f"which found {_plural(out['new_leads'], 'new lead')}.")
+        if out["searches_not_run"]:
+            bits.append(f"{_plural(out['searches_not_run'], 'name search', 'name searches')} did not run: "
+                        f"{search_stop or 'they wait for the next run'}.")
+    return " ".join(bits)
+
+
+def lead_page(ctx: Ctx, lead: dict) -> dict:
+    """A lead's own page and its pictures (capture_url). Raises fetch.FetchCapReached."""
+    return capture_url(ctx, lead["url"], lead=lead, content=True)
+
+
+def _do_fetch(ctx: Ctx, job: dict, stats: dict, opts: dict, at=(None, None)) -> tuple[str | None, dict | None]:
+    """A fetch job's lead page. Returns (why the run must stop or None, the lead when its
+    site is to be crawled next or None)."""
     rid, actor = ctx.research_id, ctx.actor
     lead = next((x for x in _leads(rid)["leads"] if x["id"] == job["lead_id"]), None)
     progress.say(rid, STAGE, "Fetching approved leads", done=at[0], total=at[1],
                  detail=engine.domain_of(lead["url"]) if lead and lead.get("url") else None)
     ok_states = ("approved", "found") if job.get("auto") else ("approved",)
+    if job.get("page") == "done":
+        ok_states += ("captured",)   # its page is in; its site crawl was left unfinished
     if lead is None or lead.get("state") not in ok_states:
         job.update(state="skipped", note="lead missing or no longer approved")
-        return None
+        return None, None
     if lead["kind"] == "database":
         job.update(state="skipped", note="database leads are captured by the hand-written scrapers")
-        return None
+        return None, None
     if lead["permission"]["status"] != "allowed":
         job.update(state="skipped", note=f"lead permission is {lead['permission']['status']}")
-        return None
-    res = crawl_site(ctx, lead, stats, opts)
-    stats["pages"] += sum(1 for m in res["pages"] if m["status"] == "ok")
-    if not res["complete"]:
-        return res["stopped"]  # job stays pending; the next run resumes it (fresh captures are reused)
-    ok = [m for m in res["pages"] if m["status"] == "ok"]
-    if res.get("crawled"):
-        job["note"] = f"site crawl: {len(ok)} pages, {len(res['content'])} with a climbing signal"
-    if ok:
-        _set_lead_state(rid, lead["id"], "captured", None, ctx.run, actor)
-        job.update(state="done", captures=[m["capture_id"] for m in res["pages"]])
+        return None, None
+    if job.get("page") != "done":
+        try:
+            m = lead_page(ctx, lead)["manifest"]
+        except fetchmod.FetchCapReached as e:
+            # the fetch limit was spent on this page or one of its pictures: the job stays
+            # pending and the next run picks it up (found 2026-12-11)
+            return str(e), None
+        if m["status"] != "ok":
+            reason = (m.get("reason") or "")[:500] or "nothing captured"
+            _set_lead_state(rid, lead["id"], "failed", reason, ctx.run, actor)
+            job.update(state="failed", note=reason)
+            stats["failed_leads"] += 1
+            return None, None
+        stats["pages"] += 1
         stats["fetched_leads"] += 1
-    else:
-        reason = "; ".join(m.get("reason") or "" for m in res["failed"])[:500] or "nothing captured"
-        _set_lead_state(rid, lead["id"], "failed", reason, ctx.run, actor)
-        job.update(state="failed", note=reason)
-        stats["failed_leads"] += 1
-    return None
+        _set_lead_state(rid, lead["id"], "captured", None, ctx.run, actor)
+        job.update(page="done", captures=[m["capture_id"]])
+    if _wants_crawl(rid, lead, opts):
+        return None, lead   # job stays pending until its site crawl is done
+    job.update(state="done")
+    return None, None
 
 
 def _do_search(ctx: Ctx, api, job: dict, q: dict, stats: dict, auto_fetch_allowed: bool,
@@ -1482,10 +1552,12 @@ def pictures(actor, research_id, check=False, max_fetches=200):
 # -- the site crawl ---------------------------------------------------------------------
 #
 # When a lead of a non-database site is fetched, code looks for the other pages of that site
-# worth capturing (engine.crawl): the site's own page list (sitemap.xml) and, when searches
+# worth capturing (engine.Crawl): the site's own page list (sitemap.xml) and, when searches
 # are on, searches restricted to the site, both filtered by this research's crag and route
-# names; then a guided walk from the lead's page. Once per site per research
-# (capture/site-crawls.json); later leads of the same site capture their own page only.
+# names; then a guided walk from the lead's page. On a general site (crawl_mode "names")
+# only links naming the roster are followed and no site search is made. Once per site per
+# research (capture/site-crawls.json); later leads of the same site capture their own page
+# only. The crawls run after every lead's own page, one page per site in turn.
 # Limits come from capture.run: site_pages, site_depth, max_site_searches.
 
 SITE_PAGES, SITE_DEPTH, MAX_SITE_SEARCHES, SITE_SEARCH_NAMES = 500, 2, 500, 5
@@ -1565,26 +1637,68 @@ def _site_search_seeds(ctx: Ctx, api, backend, domain: str, crags: list[str], st
     return list(dict.fromkeys(out))
 
 
-def crawl_site(ctx: Ctx, lead: dict, stats: dict, opts: dict) -> dict:
-    """The site crawl for one lead: engine.crawl's result plus {"seeds", "crawled": bool}."""
+# Which sites get the whole-site crawl. Found on the Fair Head end-to-end run (2026-12-17):
+# one blog post found by a search on a brand's site (lasportivausa.com, petzl.com) made the
+# crawl walk up to site_pages pages of that brand's site, with every picture, though the site
+# had one page about the place. Now:
+#   "site"   the guided walk as before: a lead the survey called a website, or a site whose
+#            kind a person set (lead.source_kind, else _sources/domain-kinds.json) to one of
+#            SITE_CRAWL_KINDS;
+#   "names"  every other lead (a search result, a social post, a blog, a site of unknown kind):
+#            its own page, then only links whose address or text names a crag or route of
+#            this research's roster (no site-restricted searches).
+SITE_CRAWL_KINDS = ("database", "guidebook")
+CRAWL_MODES = ("site", "names")
+
+
+def crawl_mode(lead: dict) -> str:
+    """'site' (walk the climbing site) or 'names' (follow only links naming the roster)."""
+    from research import sources
+    if lead.get("kind") == "website":
+        return "site"
+    kind = lead.get("source_kind")
+    if not kind and lead.get("url"):
+        table = sources.kind_table()
+        kind = table.get(sources.registrable_domain(lead["url"]) or "") or table.get(engine.domain_of(lead["url"]))
+    return "site" if kind in SITE_CRAWL_KINDS else "names"
+
+
+def _wants_crawl(rid: str, lead: dict, opts: dict) -> bool:
+    """A crawl is still to do from this lead's page: crawls are on (site_pages > 1), the site
+    is not a database the scrapers cover, and this research has not crawled it in this mode
+    (or in the wider "site" mode) already."""
+    domain = engine.domain_of(lead["url"])
+    if opts["site_pages"] <= 1 or lead.get("kind") == "database" or domain in scraper_domains(rid):
+        return False
+    have = site_crawls(rid)["sites"].get(domain) or {}
+    if have.get("state") != "done":
+        return True
+    return crawl_mode(lead) == "site" and have.get("mode", "site") != "site"
+
+
+def _plan_crawl(crawls: dict, job: dict, lead: dict) -> None:
+    """One crawl per site per run, from the first lead of that site that asks for one; a later
+    lead whose site is a climbing site widens it to the "site" mode."""
+    domain, mode = engine.domain_of(lead["url"]), crawl_mode(lead)
+    c = crawls.get(domain)
+    if c is None:
+        crawls[domain] = {"lead": lead, "mode": mode, "jobs": [job]}
+        return
+    c["jobs"].append(job)
+    if mode == "site" and c["mode"] != "site":
+        c["lead"], c["mode"] = lead, mode
+
+
+def start_crawl(ctx: Ctx, lead: dict, mode: str, stats: dict, opts: dict) -> dict:
+    """Set up one site's crawl (its sitemap's addresses that name the roster are seeds, and in
+    "site" mode a site-restricted search when the sitemap gives none). Returns
+    {"lead", "mode", "domain", "seeds", "crawl": engine.Crawl}."""
     from research import climbwords
     rid, url = ctx.research_id, lead["url"]
     domain = engine.domain_of(url)
 
     def cap(u, is_content):
         return capture_url(ctx, u, lead=lead, content=is_content)
-    doc = site_crawls(rid)
-    done = (doc["sites"].get(domain) or {}).get("state") == "done"
-    if opts["site_pages"] <= 1 or done or lead.get("kind") == "database" or domain in scraper_domains(rid):
-        try:
-            got = cap(url, True)   # this page (and its pictures) only
-        except fetchmod.FetchCapReached as e:
-            # the run's fetch limit was spent on this page or one of its pictures: stop the run
-            # cleanly; the job stays pending and the next run picks it up (found 2026-12-11)
-            return {"pages": [], "content": [], "failed": [], "complete": False, "stopped": str(e), "crawled": False}
-        m = got["manifest"]
-        return {"pages": [m], "content": [m] if m["status"] == "ok" else [], "failed": [] if m["status"] == "ok" else [m],
-                "complete": True, "stopped": None, "crawled": False}
     names = roster_names(rid)
     keys = climbwords.name_keys(names["crags"] + names["routes"])
 
@@ -1594,22 +1708,76 @@ def crawl_site(ctx: Ctx, lead: dict, stats: dict, opts: dict) -> dict:
         except fetchmod.FetchCapReached:
             return None
         return r["content"] if r.get("ok") else None
-    seeds = [u for u in engine.sitemap_locs(raw_fetch, url) if climbwords.relevance(u, "", keys) >= 3]
-    if not seeds and opts.get("api") is not None:
+    seeds = [u for u in engine.sitemap_locs(raw_fetch, url) if climbwords.relevance(u, "", keys) >= engine.NAME_SCORE]
+    spent = ctx.fetcher.requests >= ctx.fetcher.max_requests   # no page could be fetched from the seeds
+    if not seeds and mode == "site" and opts.get("api") is not None and not spent:
         seeds = _site_search_seeds(ctx, opts["api"], opts["backend"], domain, names["crags"], stats,
                                    opts["max_site_searches"])
-    res = engine.crawl(url, cap, keys=keys, max_pages=opts["site_pages"], max_depth=opts["site_depth"],
-                       seeds=seeds, signal=_signal_of,
-                       never=[x["url"] for x in _leads(rid)["leads"]
-                              if x.get("url") and x.get("state") in ("rejected", "parked") and x["id"] != lead["id"]])
+    crawl = engine.Crawl(url, cap, keys=keys, max_pages=opts["site_pages"], max_depth=opts["site_depth"],
+                         seeds=seeds, signal=_signal_of, names_only=mode == "names",
+                         never=[x["url"] for x in _leads(rid)["leads"]
+                                if x.get("url") and x.get("state") in ("rejected", "parked") and x["id"] != lead["id"]])
+    return {"lead": lead, "mode": mode, "domain": domain, "seeds": len(seeds), "crawl": crawl}
+
+
+def _finish_crawl(ctx: Ctx, c: dict, opts: dict) -> dict:
+    """Store one site's crawl in capture/site-crawls.json; returns the crawl's result."""
+    rid, url, domain = ctx.research_id, c["lead"]["url"], c["domain"]
+    res = c["crawl"].result()
     ok = [m for m in res["pages"] if m["status"] == "ok"]
     doc = site_crawls(rid)
-    doc["sites"][domain] = {"state": "done" if res["complete"] else "stopped", "start": url, "pages": len(ok),
-                            "content": len(res["content"]), "seeds": len(seeds), "site_pages": opts["site_pages"],
-                            "site_depth": opts["site_depth"], "run": ctx.run, "at": lineage.now(),
+    doc["sites"][domain] = {"state": "done" if res["complete"] else "stopped", "mode": c["mode"], "start": url,
+                            "pages": len(ok), "content": len(res["content"]), "seeds": c["seeds"],
+                            "site_pages": opts["site_pages"], "site_depth": opts["site_depth"], "run": ctx.run,
+                            "at": lineage.now(),
                             "unread": sorted(set(res["unread"]) | set((doc["sites"].get(domain) or {}).get("unread") or [])),
                             "note": res["stopped"] or (f"{res['left']} more links were waiting at the page limit"
                                                        if res.get("left") and len(ok) >= opts["site_pages"] else None)}
     lineage.write_json(_crawls_key(rid), {k: v for k, v in doc.items() if k != "lineage"}, research_id=rid,
                        run=ctx.run, stage=STAGE, actor=ctx.actor)
-    return {**res, "seeds": len(seeds), "crawled": True}
+    return res
+
+
+def _crawl_sites(ctx: Ctx, planned: list[dict], stats: dict, opts: dict) -> str | None:
+    """Every planned site crawl, one page per site in turn (round-robin), so the fetch limit
+    left after the lead pages is shared fairly. Pictures of a fetched page are always fetched
+    with it. Returns why the run stopped (the fetch limit) or None. A crawl that did not finish
+    leaves its jobs pending: the next run resumes it (fresh captures are reused, not fetched)."""
+    rid = ctx.research_id
+    progress.say(rid, STAGE, "Crawling the leads' sites", done=0, total=len(planned))
+    active = [{**start_crawl(ctx, p["lead"], p["mode"], stats, opts), "jobs": p["jobs"]} for p in planned]
+    stop, n_done = None, 0
+
+    def finish(c):
+        nonlocal n_done
+        res = _finish_crawl(ctx, c, opts)
+        start = c["lead"]["url"]
+        stats["pages"] += sum(1 for m in res["pages"] if m["status"] == "ok" and m["url"] != start)
+        n_done += 1
+        if not res["complete"]:
+            for job in c["jobs"]:
+                job["note"] = f"site crawl stopped: {res['stopped']}; the next run resumes it"
+            return
+        ok = [m for m in res["pages"] if m["status"] == "ok"]
+        for job in c["jobs"]:
+            job.update(state="done", note=f"site crawl ({c['mode']}): {len(ok)} pages, "
+                                          f"{len(res['content'])} with a climbing signal")
+            if job["lead_id"] == c["lead"]["id"]:
+                job["captures"] = list(dict.fromkeys((job.get("captures") or []) + [m["capture_id"] for m in res["pages"]]))
+
+    while active and stop is None:
+        for c in list(active):
+            try:
+                c["crawl"].step()
+            except fetchmod.FetchCapReached as e:
+                stop = str(e)
+                break
+            if c["crawl"].finished:
+                active.remove(c)
+                finish(c)
+                progress.say(rid, STAGE, "Crawling the leads' sites", done=n_done, total=len(planned),
+                             detail=c["domain"])
+    for c in active:   # left unfinished at the fetch limit
+        c["crawl"].stopped = c["crawl"].stopped or stop
+        finish(c)
+    return stop

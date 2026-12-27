@@ -149,3 +149,17 @@ def test_a_route_with_no_page_of_its_own_gets_the_pages_that_list_it_as_leads_of
     assert "Face SSW - Voie Delenda Carthago" in lead["notes"]
     row = actions.dispatch("routesearch.list", AGENT, research_id=rid)["routes"][0]
     assert [x["url"] for x in row["listed_on"]] == ["https://ukc.example/crag"]
+
+
+def test_a_running_route_search_says_which_route_it_is_on_and_stops_when_it_ends(place, monkeypatch):
+    rid, calls = place
+    seen = []
+    real = rs.INDEX
+
+    def index(query, results):
+        seen.append(actions.dispatch("research.status", AGENT, research_id=rid)["now"].get("routesearch"))
+        return real(query, results)
+    monkeypatch.setattr(rs, "INDEX", index)
+    actions.dispatch("routesearch.run", AGENT, research_id=rid)
+    assert seen[0]["step"] == "Searching route 1 of 1: Face SSW - Voie Delenda Carthago"
+    assert actions.dispatch("research.status", AGENT, research_id=rid)["now"] == {}

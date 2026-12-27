@@ -32,6 +32,7 @@ import json
 import math
 import re
 import sys
+import threading
 import unicodedata
 from pathlib import Path
 
@@ -54,11 +55,15 @@ _NUM = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:m)?\s*$")   # "550", "30 m"; not "a
 
 # ---------------------------------------------------------------- ingest --
 
+_LISTEN = threading.local()     # the build in this thread says what each database line says (run card)
+
+
 def run_ingest(bbox, sources, caps) -> str:
     """Run the ingest scrapers in-process (their log goes to stderr)."""
     from ingest.runner import work_run
     from ingest.runstore import Run
     run = Run.create(tuple(bbox), list(sources), caps, {})
+    run.on_log = getattr(_LISTEN, "cb", None)
     with contextlib.redirect_stdout(sys.stderr):
         work_run(run)
     return run.run_id
@@ -457,6 +462,53 @@ def _openbeta(raw, capture, crag, route):
     return rec
 
 
+# UKClimbing route keys (the reader stores the crag page's own table row, corpus/tools/ukc_client.py):
+# name, adjectival_grade + tech_grade -> grade (joined with a space, as UKC prints "E1 5b"),
+# length_m -> length, pitches -> pitch_count, description, sector_name -> sector,
+# discipline_label -> climbing_type, stars -> other_stated. The grade system is set only by the
+# rule the legacy importer already used for UKC (corpus/tools/route_mapping.py writes UKC trad
+# routes as BAS): BAS when UKC labels the route Trad and the grade has the British shape
+# (corpus/tools/curate.py's BAS pattern). Anything else (a Font "f6A" on a boulder problem, a
+# sport grade) keeps its text and no system: nothing is converted.
+UKC_BAS = re.compile(r"^(M|D|VD|HVD|MS|S|HS|MVS|VS|HVS|E\d{1,2})(\s\d[abc])?$")
+UKC_LENGTH_NOTE = "UKC's own table names this number height; the reader stores it as length_m"
+
+
+def _ukc(raw, capture, crag, route):
+    pay = raw.get("payload") or {}
+    sid = str(route["source_id"])
+    obj = next((r for r in pay.get("routes") or [] if str(r.get("id")) == sid), None)
+    if obj is None or not obj.get("name") or obj["name"] != route["name"]:
+        return None
+    base = f"$.payload.routes{sel(id=sid)}"
+    rec = _empty_record("ukc", obj.get("url") or route.get("url") or "", sid, capture, "en",
+                        _fld(capture, base, "name", obj["name"]))
+    keys = [k for k in ("adjectival_grade", "tech_grade") if isinstance(obj.get(k), str) and obj[k].strip()]
+    if keys:
+        text = " ".join(obj[k].strip() for k in keys)
+        trad = (obj.get("discipline_label") or "").strip().lower() == "trad"
+        rec["grade"] = {"value": {"value": text, "system": "BAS" if trad and UKC_BAS.match(text) else None,
+                                  "original": text},
+                        "as_written": text, "evidence": [_ev(capture, base + key_seg(k), k, obj[k]) for k in keys]}
+    if isinstance(obj.get("length_m"), (int, float)) and not isinstance(obj["length_m"], bool) and obj["length_m"] > 0:
+        rec["length"] = _fld(capture, base, "length_m", obj["length_m"], {"value": obj["length_m"], "unit": "m"})
+        rec["length"]["evidence"][0]["note"] = UKC_LENGTH_NOTE
+    if isinstance(obj.get("pitches"), int) and not isinstance(obj["pitches"], bool) and obj["pitches"] > 0:
+        rec["pitch_count"] = _fld(capture, base, "pitches", obj["pitches"])
+    if isinstance(obj.get("description"), str) and obj["description"].strip():
+        rec["description"] = _fld(capture, base, "description", obj["description"])
+    if isinstance(obj.get("sector_name"), str) and obj["sector_name"].strip():
+        rec["sector"] = _fld(capture, base, "sector_name", obj["sector_name"])
+    if isinstance(obj.get("discipline_label"), str) and obj["discipline_label"].strip():
+        rec["climbing_type"] = _fld(capture, base, "discipline_label", obj["discipline_label"])
+    rec["other_stated"] = [_other(capture, base, "stars", obj["stars"], "stars as given by UKClimbing")] \
+        if obj.get("stars") not in (None, "") else []
+    item = raw.get("item") or {}
+    if item.get("name") and item["name"] == crag["name"]:
+        rec["crag"] = _fld(capture, "$.item", "name", item["name"])
+    return rec
+
+
 def _text_only(source, raw, capture, crag, route):
     """Sources without a converter (HTML pages): the name only, as a verbatim quote."""
     page = raw.get("payload")
@@ -467,11 +519,9 @@ def _text_only(source, raw, capture, crag, route):
                           "evidence": [{"capture": capture, "quote": route["name"]}]})
 
 
-CONVERTERS = {"camptocamp": _c2c, "osm": _osm, "openbeta": _openbeta}
-
-
 def native_from_payload(source, raw, capture, crag, route) -> dict | None:
-    """A native record for one ingest route, mapped from the stored payload by key."""
+    """A native record for one ingest route, mapped from the stored payload by key
+    (CONVERTERS is defined below the wiki line parser, which the wiki converter uses)."""
     return CONVERTERS.get(source, lambda *a: _text_only(source, *a))(raw, capture, crag, route)
 
 
@@ -597,6 +647,87 @@ def _add_other(target: dict, name: str) -> None:
 
 
 IRISH_WIKI = "irishwiki"
+
+
+# Irish climbing wiki: the stored payload is the page's HTML (MediaWiki parse API). A route is
+# the bold the reader took as one (ingest/sources/irishwiki.py route_bolds; source id
+# "<page>#n" is the n-th). Only a line of the whole shape is read: either the bold holds it
+# ("239. Girona * 47m VS (4c, 4c)", parse_wiki_line) or the bold is the name and the text after
+# it on the same line is "<n>m <grade>" ("Tapiola  10m VD"). The grade is kept as printed with
+# no system (as the roster's wiki rule); a pitch count only from two or more bracketed pitch
+# grades. Each value's evidence is its verbatim text in the page HTML, checked to be there; HTML
+# has no per-value path, so the note names the payload path and the line as printed.
+WIKI_HTML_PATH = '$.payload.parse.text["*"]'
+_WIKI_TAIL = re.compile(rf"^\s*\**\s*(?:(?P<len>\d+(?:\.\d+)?)\s*m\.?(?:\s+|$))?(?P<grade>{_GRADE})?\s*$")
+_WIKI_LEN = re.compile(r"\d+(?:\.\d+)?\s*m")
+
+
+def _wiki_tail(bold) -> str:
+    """The text after the bold up to the end of its line (a tag or a line break)."""
+    out = []
+    for s in bold.next_siblings:
+        if not isinstance(s, str):
+            break
+        out.append(s.split("\n", 1)[0])
+        if "\n" in s:
+            break
+    return "".join(out)
+
+
+def _irishwiki(raw, capture, crag, route):
+    from ingest.sources.irishwiki import route_bolds
+    pay = raw.get("payload") or {}
+    html = ((pay.get("parse") or {}).get("text") or {}).get("*")
+    sid = str(route["source_id"])
+    n = sid.rsplit("#", 1)[-1]
+    if not isinstance(html, str) or not n.isdigit():
+        return None
+    found, _ = route_bolds(pay)
+    if not 0 < int(n) <= len(found) or found[int(n) - 1]["name"] != route["name"]:
+        return None
+    b = found[int(n) - 1]
+    whole = _WIKI_LINE.match(b["name"])
+    if whole:
+        line, m = b["raw_name"], whole
+        name = m.group("name").strip()
+        text = b["name"]
+    else:
+        tail = _wiki_tail(b["bold"])
+        m = _WIKI_TAIL.match(tail)
+        if m and not (m.group("len") or m.group("grade")):
+            m = None
+        line, name, text = re.sub(r"\s+", " ", f"{b['raw_name']} {tail}").strip(), b["name"], tail
+
+    def fld(value, quote):
+        if quote not in html:
+            return None
+        return {"value": value, "as_written": quote,
+                "evidence": [{"capture": capture, "quote": quote,
+                              "note": f'in the page HTML at {WIKI_HTML_PATH}, on the line "{line}"'}]}
+    nf = fld(name, name)
+    if nf is None:
+        return None
+    rec = _empty_record(IRISH_WIKI, route.get("url") or "", sid, capture, "en", nf)
+    if m and m.group("grade"):
+        g = m.group("grade").strip()
+        rec["grade"] = fld({"value": g, "system": None, "original": g}, g)
+        br = _BRACKET.search(g)
+        grades_in = [x for x in br.group(1).split(",") if x.strip()] if br else []
+        if len(grades_in) >= 2:
+            rec["pitch_count"] = fld(len(grades_in), br.group(0))
+            if rec["pitch_count"]:
+                rec["pitch_count"]["evidence"][0]["note"] += " (one pitch grade each, in brackets)"
+    if m and m.group("len"):
+        x = float(m.group("len"))
+        rec["length"] = fld({"value": int(x) if x.is_integer() else x, "unit": "m"},
+                            _WIKI_LEN.match(text, m.start("len")).group(0))
+    title = pay["parse"].get("title")
+    if title and title.replace("_", " ") == crag["name"]:
+        rec["crag"] = _fld(capture, "$.payload.parse", "title", title, crag["name"])
+    return rec
+
+
+CONVERTERS = {"camptocamp": _c2c, "osm": _osm, "openbeta": _openbeta, "ukc": _ukc, IRISH_WIKI: _irishwiki}
 
 
 def source_warnings(country_code, used, known, region=None) -> list[str]:
@@ -929,7 +1060,12 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
     if ingest_run is None:
         progress.say(research_id, "roster", f"Asking the databases for crags and routes: {', '.join(srcs)}",
                      detail="the slow part; a database read in a browser can take minutes")
-        ingest_run = INGEST(bbox, srcs, caps)
+        first = f"Asking the databases for crags and routes: {', '.join(srcs)}"
+        _LISTEN.cb = lambda msg: progress.say(research_id, "roster", first, detail=re.sub(r"\s+", " ", msg)[:200])
+        try:
+            ingest_run = INGEST(bbox, srcs, caps)
+        finally:
+            _LISTEN.cb = None
     irun = Run.load(ingest_run)
     status = irun.manifest.get("status", {})
     run = lineage.start_run(research_id, "roster", actor,
@@ -1063,10 +1199,14 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
             + notes(research_id, len(routes))}
 
 
-@action("roster.get", stage="roster", summary="Read a research's roster",
+@action("roster.get", stage="roster", summary="Read a research's roster (roster null and no notes before the first build)",
         params={"type": "object", "additionalProperties": False, "required": ["research_id"],
                 "properties": {"research_id": {"type": "string"}}})
 def get(actor, research_id):
+    if not store.exists(f"{_p(research_id)}/brief.json"):
+        raise LookupError(f"no research {research_id!r}")
+    if not store.exists(f"{_p(research_id)}/roster.json"):     # not built yet: an empty answer, as roster.outside gives
+        return {"research_id": research_id, "roster": None, "notes": []}
     doc = store.read_json(f"{_p(research_id)}/roster.json")
     said = notes(research_id, sum(len(c.get("routes", [])) for c in doc.get("crags", [])))
     for c in doc.get("crags", []):          # a roster built before 2026-12-05: shown with its kinds, not rewritten
