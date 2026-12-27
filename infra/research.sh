@@ -33,7 +33,7 @@ build() {
 case "${1:-}" in
   build) build ;;
   deploy)
-    [ -z "$(git -C .. status --porcelain -- ../research ../ingest ../infra | grep -v '^??')" ] || { echo "commit your changes first: the server gets what is committed"; exit 1; }
+    [ -z "$(git -C .. status --porcelain -- research ingest infra | grep -v '^??')" ] || { echo "commit your changes first: the server gets what is committed"; exit 1; }
     build; export PATH="$PWD/.venv/bin:$PATH"
     npx --yes aws-cdk@2 deploy $STACK --exclusively --require-approval never --outputs-file research-outputs.json ;;
   push-data)

@@ -37,7 +37,8 @@ STUDIO_POOL = "eu-west-2_tc4axWcjI"          # ClimbingAgentStudio's pool: same 
 MODEL = "anthropic.claude-sonnet-5-6"
 PARAMS = "/climbing-agent/research"
 PORT = 8895
-UBUNTU = "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+# Ubuntu 24.04 arm64 in London, 2026-12-27. Fixed: a newer image would replace the server.
+UBUNTU = "ami-0f9baca6ba9209fa4"
 
 WAKE = """
 import os, boto3, botocore
@@ -116,15 +117,13 @@ class ResearchStack(cdk.Stack):
         server = ec2.Instance(
             self, "Server", vpc=vpc, vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC),
             instance_type=ec2.InstanceType("t4g.small"), security_group=sg, role=role, user_data=user_data,
-            machine_image=ec2.MachineImage.from_ssm_parameter(UBUNTU, os=ec2.OperatingSystemType.LINUX, cached_in_context=False),
+            machine_image=ec2.MachineImage.generic_linux({self.region: UBUNTU}),
             associate_public_ip_address=True,      # for going out (pages, Bedrock); nothing may come in
             require_imdsv2=True,                   # a crawled address can never read the server's role
             credit_specification=ec2.CpuCredits.STANDARD,     # never a surprise CPU charge
             block_devices=[ec2.BlockDevice(device_name="/dev/sda1", volume=ec2.BlockDeviceVolume.ebs(
                 16, encrypted=True, volume_type=ec2.EbsDeviceVolumeType.GP3))])
         server.node.add_dependency(p_bundle)
-        # a newer Ubuntu image must never replace the running server and its disk
-        server.instance.add_property_override("ImageId", self.node.try_get_context("researchAmi") or "ami-0f9baca6ba9209fa4")
 
         pool = cognito.UserPool.from_user_pool_id(self, "People", STUDIO_POOL)
         client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
