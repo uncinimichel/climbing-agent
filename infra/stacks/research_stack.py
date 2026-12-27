@@ -38,6 +38,9 @@ MODEL = "anthropic.claude-sonnet-5-6"
 PARAMS = "/climbing-agent/research"
 PORT = 8895
 # Ubuntu 24.04 arm64 in London, 2026-12-27. Fixed: a newer image would replace the server.
+# AWS makes this group (CloudFront-VPCOrigins-Service-SG) with the VPC's first private origin:
+# only this account's CloudFront is in it. A brand-new VPC needs one deploy without the rule.
+CLOUDFRONT_SG = "sg-07fa47208352f5539"
 UBUNTU = "ami-0f9baca6ba9209fa4"
 
 WAKE = """
@@ -98,7 +101,7 @@ class ResearchStack(cdk.Stack):
         vpc = ec2.Vpc.from_lookup(self, "Vpc", is_default=True)
         sg = ec2.SecurityGroup(self, "Sg", vpc=vpc, description="Research app: reached only from inside the VPC, by CloudFront",
                                allow_all_outbound=True)
-        sg.add_ingress_rule(ec2.Peer.ipv4("172.31.0.0/16"), ec2.Port.tcp(PORT), "CloudFront VPC origin")
+        sg.add_ingress_rule(ec2.Peer.security_group_id(CLOUDFRONT_SG), ec2.Port.tcp(PORT), "CloudFront VPC origin")
         role = iam.Role(self, "ServerRole", role_name="ClimbingAgentResearchServer", assumed_by=iam.ServicePrincipal("ec2.amazonaws.com"),
                         managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMManagedInstanceCore")])
         data.grant_read_write(role, "data/*")
@@ -124,6 +127,8 @@ class ResearchStack(cdk.Stack):
             block_devices=[ec2.BlockDevice(device_name="/dev/sda1", volume=ec2.BlockDeviceVolume.ebs(
                 16, encrypted=True, volume_type=ec2.EbsDeviceVolumeType.GP3))])
         server.node.add_dependency(p_bundle)
+        cdk.Validations.of(server).acknowledge(cdk.Acknowledgment(
+            id="CloudFormation-Validate::W9010", reason="fixed on purpose: a newer image would replace the server"))
 
         pool = cognito.UserPool.from_user_pool_id(self, "People", STUDIO_POOL)
         client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),

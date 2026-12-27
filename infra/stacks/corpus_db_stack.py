@@ -57,6 +57,8 @@ class CorpusDbStack(cdk.Stack):
             backup=rds.BackupProps(retention=cdk.Duration.days(7)),
             removal_policy=cdk.RemovalPolicy.SNAPSHOT,
         )
+        cdk.Validations.of(self.cluster).acknowledge(cdk.Acknowledgment(
+            id="CloudFormation-Validate::W9011", reason="public by design, one address allowed: see the access model above"))
 
         cdk.CfnOutput(self, "Endpoint", value=self.cluster.cluster_endpoint.hostname)
         cdk.CfnOutput(self, "SecretArn", value=self.cluster.secret.secret_arn)
