@@ -96,7 +96,7 @@ class ResearchStack(cdk.Stack):
         p_bundle = param("APP_BUNDLE", bundle.s3_object_url)
 
         vpc = ec2.Vpc.from_lookup(self, "Vpc", is_default=True)
-        sg = ec2.SecurityGroup(self, "Sg", vpc=vpc, description="Research app: reached only from inside the VPC (CloudFront's private origin)",
+        sg = ec2.SecurityGroup(self, "Sg", vpc=vpc, description="Research app: reached only from inside the VPC, by CloudFront",
                                allow_all_outbound=True)
         sg.add_ingress_rule(ec2.Peer.ipv4("172.31.0.0/16"), ec2.Port.tcp(PORT), "CloudFront VPC origin")
         role = iam.Role(self, "ServerRole", role_name="ClimbingAgentResearchServer", assumed_by=iam.ServicePrincipal("ec2.amazonaws.com"),
