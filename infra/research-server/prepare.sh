@@ -21,6 +21,7 @@ if [ "$(readlink /opt/research/current || true)" != "/opt/research/releases/$nam
     PLAYWRIGHT_BROWSERS_PATH=/opt/research/browsers /opt/research/venv/bin/playwright install --with-deps chromium
     cp "$req" /opt/research/requirements.txt
   fi
+  bash /opt/research/current/infra/research-server/install.sh update     # the service and timers of this version
 fi
 
 umask 027

@@ -14,7 +14,8 @@ StartLimitIntervalSec=0
 User=research
 WorkingDirectory=/opt/research/current
 ExecStartPre=+/usr/local/sbin/research-prepare
-EnvironmentFile=/run/research.env
+# "-": prepare writes it just before the app starts; without it the app stays on localhost
+EnvironmentFile=-/run/research.env
 ExecStart=/opt/research/venv/bin/python -m research.api
 Restart=always
 RestartSec=30
@@ -35,4 +36,4 @@ timer idle 2min
 systemctl daemon-reload
 systemctl enable --now research-backup.timer research-idle.timer
 systemctl enable research.service
-systemctl start --no-block research.service
+[ "${1:-}" = update ] || systemctl start --no-block research.service

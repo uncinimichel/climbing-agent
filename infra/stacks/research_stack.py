@@ -149,7 +149,9 @@ class ResearchStack(cdk.Stack):
             additional_behaviors={
                 "/api/*": cf.BehaviorOptions(
                     origin=cfo.VpcOrigin.with_ec2_instance(server, http_port=PORT, protocol_policy=cf.OriginProtocolPolicy.HTTP_ONLY,
-                                                           read_timeout=cdk.Duration.seconds(60)),
+                                                           read_timeout=cdk.Duration.seconds(60),
+                                                           # a sleeping server is noticed in 5 s, not 30
+                                                           connection_attempts=1, connection_timeout=cdk.Duration.seconds(5)),
                     allowed_methods=cf.AllowedMethods.ALLOW_ALL, cache_policy=cf.CachePolicy.CACHING_DISABLED,
                     origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER, response_headers_policy=safe,
                     viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY),
