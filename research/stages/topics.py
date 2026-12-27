@@ -37,7 +37,7 @@ import importlib.util
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-from research.core import agents, store
+from research.core import agents, models, store
 from research.core.schemas import SchemaError
 from research.stages import extract
 
@@ -198,7 +198,7 @@ def kept(call):
     scored on the same pages, so a page is read once, and a test stopped by the usage limit
     carries on where it stopped. Any change to the rules is a new prompt, so a new read."""
     def cached(prompt, model, tools):
-        key = hashlib.sha256(json.dumps([model, tools, prompt]).encode()).hexdigest()[:32]
+        key = hashlib.sha256(json.dumps([models.label(model), tools, prompt]).encode()).hexdigest()[:32]
         k = f"_cache/page-reader/{key}.json"
         if store.exists(k):
             return store.read_json(k)["text"]

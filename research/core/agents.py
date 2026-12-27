@@ -7,10 +7,10 @@
     input.schema.json   validated before the call
     output.schema.json  validated after; one retry with the error, then raise
 
-The model is called through the `claude` command on the subscription
-(`claude -p <prompt> --model <model> --output-format json`), as ingest/llm.py
-does. No API key, no SDK. Pass `call=` to replace the command (tests, or a
-Strands/Bedrock call later): call(prompt, model, tools) -> the model's text.
+Every model call goes through claude_call(prompt, model, tools) -> the model's text. It
+sends the call where a person chose (research/core/models.py): the `claude` command on the
+subscription (`claude -p <prompt> --model <model> --output-format json`, as ingest/llm.py
+does), or Claude Sonnet 5.6 on Amazon Bedrock. Pass `call=` to replace it (tests).
 """
 from __future__ import annotations
 
@@ -125,6 +125,14 @@ def _bare_dir() -> str:
 
 
 def claude_call(prompt: str, model: str, tools: list[str]) -> str:
+    """One model call, on the backend a person chose (models.backend)."""
+    from research.core import models
+    if models.backend() == "bedrock":
+        return models.call(prompt, model, tools)
+    return subscription_call(prompt, model, tools)
+
+
+def subscription_call(prompt: str, model: str, tools: list[str]) -> str:
     # --tools names every built-in tool the agent has: "" is none. Without it `claude -p`
     # keeps its default tools, so an agent given no tools could still open files (seen
     # 2026-12-06: two topic agents quoted the raw page file instead of the text they were given).

@@ -27,7 +27,7 @@ import unicodedata
 
 from research import conditions as cond
 from research import grades
-from research.core import agents, gate, ids, lineage, progress, store
+from research.core import agents, gate, ids, lineage, models, progress, store
 from research.core.actions import action
 from research.core.schemas import SchemaError, errors, validate, validate_parsed
 
@@ -1081,7 +1081,7 @@ def _label_pictures(actor, research_id, limit, ungated):
     from research.core import evalkit
     g = gate.check("picture", ungated)
     version = evalkit.reader_version("picture")
-    model = agents.load("picture")["config"]["model"]
+    model = models.label(agents.load("picture")["config"]["model"])
     entries = manifest(research_id)
     pics, current, unreadable, todo = pictures_to_label(research_id, entries)
     batch = todo[:limit] if limit else todo
@@ -1279,7 +1279,7 @@ def _run(actor, research_id, captures, limit, leftovers, label_pictures, ungated
         labels = {}
         if label_pictures:
             from research.core import evalkit
-            version, model = evalkit.reader_version("picture"), agents.load("picture")["config"]["model"]
+            version, model = evalkit.reader_version("picture"), models.label(agents.load("picture")["config"]["model"])
             progress.say(research_id, STAGE, f"Labelling the pictures of page {i + 1} of {len(todo)}",
                          done=i, total=len(todo), detail=f"{e['source']}: {len(inp['pictures'])} pictures")
             for pic in inp["pictures"]:

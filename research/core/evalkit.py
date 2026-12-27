@@ -52,7 +52,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from research.core import agents, store
+from research.core import agents, models, store
 
 NO_GOLD = "no gold yet"
 WORKERS = 1   # gold items scored at the same time in one eval run (each is an independent agent call)
@@ -167,7 +167,7 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
     cfg = agents.load(agent, agents_dir)["config"]
     model = model or cfg.get("model", "unknown")
     marks = cfg.get("pass_marks") or {}
-    result = {"agent": agent, "split": split, "model": model, "pass_marks": marks,
+    result = {"agent": agent, "split": split, "model": models.label(model), "pass_marks": marks,
               "metrics": {}, "hard_fails": [], "errors": [], "n": 0, "passed": False}
     items = _load(agent, split, agents_dir)
     if not items:
@@ -284,8 +284,10 @@ def reader_version(agent: str, model: str | None = None, agents_dir: Path | None
     a = agents.load(agent, agents_dir)
     d = a["dir"]
     names = ("prompt.md", "input.schema.json", "output.schema.json")
-    parts = {"render": agents.RENDER_VERSION, "model": model or a["config"].get("model"),
+    parts = {"render": agents.RENDER_VERSION, "model": models.label(model or a["config"].get("model")),
              "files": {f: _file_hash(d / f) for f in names}}
+    if models.backend() == "bedrock":
+        parts["bedrock"] = models.in_force()
     others = [n for n in agents.companions(agent, agents_dir, model) if n != agent]
     if others:      # asked in one call with others: their rules stand in the same prompt, so they count too
         parts["together"] = {"version": agents.TOGETHER_VERSION,

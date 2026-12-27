@@ -28,11 +28,15 @@ class GateClosed(ActionError):
 
 
 def latest_test(agent: str) -> dict | None:
-    """{"key", "date", "model", "status"} of the newest test-split report, or None."""
+    """{"key", "date", "model", "status"} of the newest test-split report made on the backend
+    in use now (subscription or Amazon Bedrock), or None: a test passed on one says nothing
+    about the other."""
+    from research.core import models
+    on_aws = models.backend() == "bedrock"
     best = None
     for k in store.list_keys(f"_evals/{agent}"):
         m = _REPORT.match(k.rsplit("/", 1)[1])
-        if not m:
+        if not m or models.is_bedrock_label(m.group(2)) != on_aws:
             continue
         order = (m.group(1), store.written_at(k), int(m.group(3) or 1))
         if best is None or order > best[0]:
@@ -46,7 +50,8 @@ def latest_test(agent: str) -> dict | None:
 
 def status(agent: str) -> dict:
     """{"agent", "open": bool, "reason", "report"}."""
-    model = agents.load(agent)["config"].get("model")
+    from research.core import models
+    model = models.label(agents.load(agent)["config"].get("model"))
     r = latest_test(agent)
     if r is None:
         return {"agent": agent, "open": False, "reason": "no test-split eval report", "report": None}

@@ -1,0 +1,13 @@
+# The research app on the server (infra/stacks/research_stack.py). The versions tested on
+# Michel's computer.
+anthropic[bedrock]==0.116.0
+beautifulsoup4==4.15.0
+fastapi==0.139.0
+httpx==0.28.1
+jsonschema==4.26.0
+pillow==12.3.0
+playwright==1.61.0
+PyJWT[crypto]==2.15.1
+pypdf==6.17.0
+python-multipart==0.0.32
+uvicorn==0.50.0

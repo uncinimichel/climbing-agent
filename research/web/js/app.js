@@ -1,6 +1,7 @@
 // Shell: router, top bar (research + nine-stage strip + theme), the needs-a-human rail,
 // keyboard shortcuts shown in the footer. Each screen lives in views/<name>.js.
 import { call, actor, userName, setUserName, NAME_RE, onWrite } from './api.js';
+import { cloud } from './cloud.js';
 import { resumeRuns } from './runs.js';
 import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
 import { shortTitle } from './inbox.js';
@@ -426,6 +427,7 @@ async function loadMe() {
 (async () => {
   $('#me').addEventListener('click', () => askName());
   await loadMe();
+  if (cloud) setUserName(state.me?.name || '');   // the login gives the name
   window.addEventListener('hashchange', route);
   route();
   if (!userName()) askName(true);

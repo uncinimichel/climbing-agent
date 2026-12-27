@@ -97,7 +97,7 @@ def test_actions_the_browser_treats_as_reads_never_write(research):
              "web.pictures": {**r, "key": cap}, "lineage.trace": {"key": pub_key, "field": "name"},
              "routesearch.plan": r, "training.agent": {"name": "descent"}, "training.facts_list": {},
              "training.pages_list": {}, "training.grades_list": {}, "training.prose_list": {}, "disputes.list": {},
-             "vocabulary.list": {}, "changes.list": {}, "corrections.list": {}}
+             "vocabulary.list": {}, "changes.list": {}, "corrections.list": {}, "models.status": {}}
     # these reach outside (a geocoder, the network) or need a file the made-up research lacks
     skip = {"brief.lookup", "web.geocode", "web.picture", "routesearch.get", "disputes.picture"}
     unchecked = reads - skip - set(known) - set(extra)

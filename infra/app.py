@@ -18,6 +18,7 @@ from stacks.api_stack import ApiStack
 from stacks.auth_stack import AuthStack
 from stacks.corpus_db_stack import CorpusDbStack
 from stacks.data_stack import DataStack
+from stacks.research_stack import ResearchStack
 from stacks.studio_stack import StudioStack
 from stacks.test_stack import TestStack
 
@@ -34,5 +35,6 @@ data = DataStack(app, "ClimbingAgentData", env=ENV)
 ApiStack(app, "ClimbingAgentApi", env=ENV, auth=auth, data=data)
 TestStack(app, "ClimbingAgentTest", env=ENV)
 StudioStack(app, "ClimbingAgentStudio", env=ENV)
+ResearchStack(app, "ClimbingAgentResearch", env=ENV)     # the research app online: infra/research.sh
 CorpusDbStack(app, "ClimbingAgentCorpusDb", env=ENV)
 app.synth()

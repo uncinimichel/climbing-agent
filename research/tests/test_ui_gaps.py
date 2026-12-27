@@ -137,3 +137,23 @@ def test_a_route_search_shows_which_route_it_is_on_while_it_runs(env, monkeypatc
         assert not b.errors, b.errors
     finally:
         b.close()
+
+
+def test_the_start_dialog_says_who_answers_and_switches(env, monkeypatch):
+    from research.core import models
+    monkeypatch.setenv("RESEARCH_BEDROCK_ROLE", "1")
+    b = perf.Browser(env["url"])
+    try:
+        _go(b, env["rid"], "roster", "?stage=extract")
+        b.page.get_by_role("button", name="Extract captured pages…").first.click()
+        b.page.wait_for_selector("#dlg [data-model-switch]")
+        assert b.page.locator("#dlg [data-usage]").count() == 1
+        b.page.locator('#dlg [data-backend="bedrock"]').click()
+        b.page.wait_for_selector('#dlg[open] [data-backend="bedrock"][aria-pressed="true"]')     # opened again with the other gates
+        b.page.wait_for_function("() => !document.querySelector('#dlg [data-usage]')")
+        assert "$5.00" in b.page.locator("#dlg [data-model-switch]").inner_text() and models.backend() == "bedrock"
+        assert b.page.locator("#dlg-ok").is_disabled()
+        assert not b.errors, b.errors
+    finally:
+        models.choose("subscription", HUMAN)
+        b.close()

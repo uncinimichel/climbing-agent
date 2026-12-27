@@ -37,8 +37,9 @@ def _settings_in_force() -> dict:
     """The overrides a person set on the Rules screen that are active as this run starts:
     kept with the run so an experiment's output can be traced to its settings."""
     from research import settings
+    from research.core import models
     on = settings.active()
-    return {"settings_overridden": on} if on else {}
+    return {"model_backend": models.in_force(), **({"settings_overridden": on} if on else {})}
 
 
 def start_run(research_id: str, stage: str, actor: dict, params: dict | None = None) -> str:

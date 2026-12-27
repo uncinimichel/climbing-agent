@@ -4,3 +4,5 @@ corpus-db-outputs.json
 lambda-build/
 ui-build/
 studio-outputs.json
+research-build/
+research-outputs.json

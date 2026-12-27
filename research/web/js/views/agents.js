@@ -8,6 +8,7 @@ import { call } from '../api.js';
 import { h, clear, chip, toast, disclosure, about, aboutSec } from '../dom.js';
 import { editable } from './rules.js';
 import { setKeys } from '../app.js';
+import { modelSwitch } from '../models.js';
 import { renderQueue, QUEUE_NAMES } from './agents-queues.js';
 
 // the glossary: one sentence each, used in the primer and on every first use of a term
@@ -221,8 +222,8 @@ function testSection(a, redraw, isCurrent) {
   const otherBusy = busy && busy.agent !== a.agent;
   const canStart = t.can_run && !busy;
   const runBtn = half => h('button', { class: 'btn' + (half === 'test' ? ' primary' : ''), disabled: !canStart || !t.pages[half],
-    title: !t.pages[half] ? `No gold on the ${halfWords(half)} yet` : `${t.pages[half]} pages, each one a model call on the subscription`,
-    onclick: () => { if (confirm(`Run the ${a.agent} agent on the ${halfWords(half)}? ${t.pages[half]} pages, each one a model call on the subscription. It can take from minutes to an hour.`)) act('training.test_start', { agent: a.agent, half }, 'Test started')(); } },
+    title: !t.pages[half] ? `No gold on the ${halfWords(half)} yet` : `${t.pages[half]} pages, each one a model call`,
+    onclick: () => { if (confirm(`Run the ${a.agent} agent on the ${halfWords(half)}? ${t.pages[half]} pages, each one a model call on the service chosen on the Agents screen. It can take from minutes to an hour.`)) act('training.test_start', { agent: a.agent, half }, 'Test started')(); } },
     half === 'test' ? `Run the test (${t.pages[half] || 0} held-back pages)` : `Run on the tuning half (${t.pages[half] || 0} pages)`);
   return h('section', { class: 'ag-sec', id: 'ag-test' }, h('h2', {}, 'Its test'),
     aboutSec('agent-test', 'The test is this agent reading every page of the ', term('held-back half'), ' and being scored against the known answers. Only the test on the held-back half opens the ', term('gate'), '. A run on the ', term('tuning half'), ' is for finding mistakes to fix.'),
@@ -231,7 +232,7 @@ function testSection(a, redraw, isCurrent) {
       : h('p', { class: 'note' }, 'This agent has no scorer yet, so there is no test to run. It needs known answers and a scorer first.'),
     t.held_back_runs >= 3 ? h('p', { class: 'note' }, `This agent has read the held-back half ${t.held_back_runs} times. Each run on the same pages makes the test a little less fair, because whoever tunes learns from every verdict even without reading a page. A fresh batch of held-back pages is the cure.`)
       : t.held_back_runs ? h('p', { class: 'muted', style: { fontSize: '12.5px' } }, `It has read the held-back half ${t.held_back_runs === 1 ? 'once' : `${t.held_back_runs} times`}.`) : null,
-    otherBusy ? h('p', { class: 'note' }, 'A test of ', h('a', { href: `#/agents/a/${busy.agent}` }, busy.agent), ' is running. One runs at a time, so the subscription is not flooded.') : null,
+    otherBusy ? h('p', { class: 'note' }, 'A test of ', h('a', { href: `#/agents/a/${busy.agent}` }, busy.agent), ' is running. One runs at a time, so the model service is not flooded.') : null,
     status,
     h('h3', { class: 'ag-h3' }, 'How the test is judged'),
     h('div', { class: 'ag-tw' }, h('table', { class: 'tbl ag-set' },
@@ -320,7 +321,12 @@ export async function render({ main, rest = [], query, isCurrent }) {
     await renderQueue({ main, left: nav(o, first), queue: first, overview: o, query, isCurrent, redraw: () => { clear(main); render({ main, rest, query, isCurrent }); } });
     return;
   }
-  main.append(nav(o, 'overview'), overviewBody(o));
+  const body = overviewBody(o);
+  main.append(nav(o, 'overview'), body);
+  modelSwitch({ onChange: () => { if (isCurrent()) { clear(main); render({ main, rest, query, isCurrent }); } } }).then(sw => {
+    const at = body.querySelector('.ag-loop');
+    if (sw && at && isCurrent()) at.before(h('section', { class: 'ag-sec' }, h('h2', {}, 'Who answers the agents'), sw));
+  });
   const rows = [...main.querySelectorAll('.ag-ibr, .ag-row')];
   let sel = -1;
   const move = d => { if (!rows.length) return; sel = Math.max(0, Math.min(rows.length - 1, sel + d)); rows[sel].focus(); rows[sel].scrollIntoView({ block: 'nearest' }); };

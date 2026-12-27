@@ -5,6 +5,7 @@
 import { call, dataChanged } from './api.js';
 import { h, clear, toast, confirmDlg, fmtVal, short } from './dom.js';
 import { href } from './app.js';
+import { modelSwitch } from './models.js';
 
 const RUN_KEY = 'rd-running';
 // what the stage says it is doing now (research.status "now"): one plain line, with "part 2 of 5" when it counts
@@ -80,7 +81,10 @@ export async function startStage(rid, action, { onDone, backend: picked } = {}) 
   // this app's own use of the subscription, for stages that call a model
   const usesModel = action !== 'roster.build';
   const usage = usesModel ? await call('web.usage', {}).catch(() => null) : null;
-  const usageBox = usage ? h('div', { class: 'rp-usage', dataset: { usage: '' } },
+  // another service has other gates: the dialog is opened again, so it never shows the old ones
+  const service = usesModel ? await modelSwitch({ onChange: () => { document.getElementById('dlg').close('cancel'); setTimeout(() => startStage(rid, action, { onDone, backend: picked }), 0); } }) : null;
+  const onAws = usage?.backend === 'bedrock';
+  const usageBox = usage && !onAws ? h('div', { class: 'rp-usage', dataset: { usage: '' } },
     h('p', { style: { margin: '2px 0' } }, h('b', {}, `${usage.last_5_hours.calls} model calls in the last 5 hours`), `, ${usage.today.calls} today`,
       Object.keys(usage.today.by_model || {}).length ? ` (${Object.entries(usage.today.by_model).map(([m, n]) => `${m} ${n}`).join(', ')})` : '', '.'),
     usage.limit ? h('p', { class: usage.limit.still_on ? 'warn' : '', style: { margin: '2px 0' } },
@@ -143,6 +147,7 @@ export async function startStage(rid, action, { onDone, backend: picked } = {}) 
     (plan.limits || []).length ? [h('div', { class: 'eyebrow' }, 'Limits for this run'),
       action === 'capture.run' ? h('p', { class: 'muted', style: { margin: '2px 0 6px', fontSize: '12.5px' } }, 'Every approved lead\'s own page is fetched first, with its pictures. Then, on climbing and guidebook sites, code looks for that site\'s other pages about this research\'s crags and routes; on other sites it follows only links that name one of them. Database sites are not crawled.') : null,
       h('div', { class: 'rp-limits' }, plan.limits.map(l => h('label', { class: 'rp-limit' }, h('span', {}, l.label, ' '), limitEls[l.param], h('small', { class: 'muted' }, l.help))))] : null,
+    service ? [h('div', { class: 'eyebrow' }, 'Who answers the agents'), service] : null,
     usageBox ? [h('div', { class: 'eyebrow' }, 'Subscription use by this app'), usageBox] : null,
     h('label', { class: 'rp-tick' }, confirm, h('span', {}, h('b', {}, 'I confirm: '), `start ${meta.label.toLowerCase()} now, from this computer.`)),
     plan.needs_ungated ? h('label', { class: 'rp-tick warn' }, ungated, h('span', {}, h('b', {}, 'Run ungated. '),

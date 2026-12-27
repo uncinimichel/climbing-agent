@@ -20,8 +20,10 @@ lines to.
 from __future__ import annotations
 
 import importlib
+import itertools
 import json
 import pkgutil
+import time
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +58,8 @@ class Action:
 
 REGISTRY: dict[str, Action] = {}
 _loaded = False
+RUNNING: dict[int, tuple[str, float]] = {}   # the actions this process is running now: token -> (name, started)
+_token = itertools.count()
 
 
 def action(name: str, *, stage: str, summary: str, params: dict | None = None):
@@ -149,6 +153,8 @@ def dispatch(name: str, actor: dict, /, **params) -> dict:
         jsonschema.validate(params, act.params)
     except jsonschema.ValidationError as e:
         fail("error", ActionError(f"{name}: invalid params: {e.message}"))
+    token = next(_token)
+    RUNNING[token] = (name, time.monotonic())
     try:
         result = act.fn(actor, **params)
     except PermissionDenied as e:
@@ -157,6 +163,8 @@ def dispatch(name: str, actor: dict, /, **params) -> dict:
         _log(rid, {**entry, "outcome": "error", "error": f"{type(e).__name__}: {e}",
                    "trace": traceback.format_exc(limit=3)})
         raise
+    finally:
+        RUNNING.pop(token, None)
     if not isinstance(result, dict):
         raise ActionError(f"{name} returned {type(result).__name__}, expected dict")
     json.dumps(result)  # must be JSON-serialisable

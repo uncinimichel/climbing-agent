@@ -458,5 +458,12 @@
   "web.usage": [
     "human",
     "agent"
+  ],
+  "models.status": [
+    "human",
+    "agent"
+  ],
+  "models.choose": [
+    "human"
   ]
 }

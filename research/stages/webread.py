@@ -567,7 +567,8 @@ def stage_plan(actor, research_id, stage):
         params={"type": "object", "additionalProperties": False, "properties": {}})
 def app_usage(actor):
     from research.core import usage
-    return usage.summary()
+    from research.core import models
+    return {**usage.summary(), "backend": models.backend()}
 
 
 # -- geocode preview (no research is minted) ---------------------------------------------

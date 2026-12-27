@@ -25,12 +25,15 @@ NOTE = ("Only this app's calls are counted. The subscription reports no used or 
         "and your other Claude use is not seen here.")
 
 
-def record(model: str, outcome: str, message: str | None = None, at: datetime | None = None) -> None:
+def record(model: str, outcome: str, message: str | None = None, at: datetime | None = None, *,
+           tokens: dict | None = None, usd: float | None = None) -> None:
     """Never raises: a failed note must not fail the call it describes."""
     try:
         row = {"at": (at or datetime.now(timezone.utc)).isoformat(timespec="seconds"), "model": model, "outcome": outcome}
         if message:
             row["message"] = message[:300]
+        if usd is not None:      # Amazon Bedrock only: the subscription states no price
+            row.update(tokens=tokens, usd=usd)
         store.append_jsonl(KEY, row)
     except Exception:
         pass
@@ -43,12 +46,19 @@ def _count(rows: list[dict]) -> dict:
     return {"calls": len(rows), "by_model": dict(sorted(by.items()))}
 
 
+def spent_today(now: datetime | None = None) -> float:
+    """Dollars spent on Amazon Bedrock today (UTC), by this app's own estimate."""
+    day = (now or datetime.now(timezone.utc)).date().isoformat()
+    return sum(r.get("usd") or 0 for r in (store.read_jsonl(KEY) if store.exists(KEY) else [])
+               if str(r.get("at", "")).startswith(day))
+
+
 def summary(now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    rows = []
+    rows, aws = [], []
     for r in (store.read_jsonl(KEY) if store.exists(KEY) else []):
         try:
-            rows.append({**r, "_at": datetime.fromisoformat(r["at"])})
+            (aws if str(r["model"]).startswith("bedrock-") else rows).append({**r, "_at": datetime.fromisoformat(r["at"])})
         except (KeyError, ValueError):
             continue
     window = [r for r in rows if now - r["_at"] <= timedelta(hours=WINDOW_H) and r["_at"] <= now]
@@ -62,4 +72,6 @@ def summary(now: datetime | None = None) -> dict:
         limit = {"at": hit["at"], "message": hit.get("message"), "hours_ago": round((now - hit["_at"]).total_seconds() / 3600, 1),
                  "calls_before_it": len(before),
                  "still_on": bool(wait is not None and hit["_at"] + timedelta(seconds=wait) > now)}
-    return {"last_5_hours": _count(window), "today": _count(today), "limit": limit, "note": NOTE}
+    return {"last_5_hours": _count(window), "today": _count(today), "limit": limit, "note": NOTE,
+            "bedrock_today": {"calls": sum(1 for r in aws if r["_at"].date() == now.date()),
+                              "usd": round(sum(r.get("usd") or 0 for r in aws if r["_at"].date() == now.date()), 2)}}
