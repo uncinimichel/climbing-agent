@@ -458,6 +458,27 @@ placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 `claude -p ... --model M --output-format json`, validates, retries once, raises
 `AgentError`. Tests pass `call=lambda prompt, model, tools: '{"...": ...}'`.
 
+### Who answers: the Claude subscription or Amazon Bedrock (`research/core/models.py`)
+
+One switch for every agent, on the Agents screen and in every start dialog (`models.choose`,
+a person only). **Claude subscription** runs the `claude` command. **Amazon Bedrock** calls
+Claude Sonnet 5.6 with `AWS_BEARER_TOKEN_BEDROCK` from the git-ignored `.env`.
+
+- Each service has its own tests, gates and stored replies: a pass on one never opens a gate
+  on the other. There is no quiet fallback to another model.
+- Bedrock stops for the day at `RESEARCH_BEDROCK_DAILY_USD` (5). The sum uses the public list
+  prices, so it is an estimate; the AWS bill is the truth.
+- From London, Sonnet 5.6 is offered only through the global profile: AWS may process a call
+  outside Europe.
+- Bedrock has no web search of its own; the app answers searches with Serper, then Exa.
+
+### Online (`research/cloud.py`, `infra/research.sh`)
+
+The same app on a private server in Michel's AWS account, Bedrock only, behind the Curation
+Studio's logins. It sleeps after 40 idle minutes and is woken from the page. A run longer than
+20 seconds is answered with a job the page asks for. Online and local data are two separate
+copies: nothing syncs between them. `infra/research.sh` with no argument lists the commands.
+
 ## The eval gate (`research.core.gate`)
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the

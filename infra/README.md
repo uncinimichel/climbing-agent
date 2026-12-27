@@ -76,6 +76,14 @@ aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol tcp --port 
 (then optionally revoke the old rule with `revoke-security-group-ingress`).
 
 
+## The research app online (`ClimbingAgentResearch`, 27 Dec 2026)
+
+`./research.sh` is the one command: `deploy`, `push-data` (first time only), `key NAME`,
+`status`, `wake`, `sleep`, `restart`, `log`, `pull-data DIR`, `destroy`. The design and the
+costs are at the top of `stacks/research_stack.py`. The deploy policy `ClimbingAgentCdkExec`
+was widened for it (v6): EC2 in London, roles named `ClimbingAgentResearch*`, its settings
+and its buckets.
+
 ## AWS identities (18 Jul 2026)
 
 Day-to-day CLI runs as the least-privilege user **`climbing-agent`**
