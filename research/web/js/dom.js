@@ -99,7 +99,7 @@ export function short(s, n = 140) { s = String(s ?? ''); return s.length > n ? s
 
 // a field's value for display: lengths are stored in metres
 export function fmtField(field, v) {
-  if (typeof v === 'number' && /(^|\.)length$|length_m$/.test(field || '')) return `${v} m`;
+  if (typeof v === 'number' && /(^|\.)length$|length_m$|abseil_lengths\.\d+$/.test(field || '')) return `${v} m`;
   return fmtVal(v);
 }
 
@@ -109,7 +109,9 @@ export function humanField(f) {
   let m;
   if ((m = f.match(/^(approach|parking)\.ways\.(\d+)$/))) return `${m[1] === 'approach' ? 'Approach' : 'Parking'}, way ${m[2]} (one of several the sources give; none is chosen)`;
   if ((m = f.match(/^retreat\.(\d+)$/))) return `Retreat ${m[1]} (where the route can be abandoned; not the way down)`;
-  if ((m = f.match(/^abseils_on_route\.(\d+)$/))) return `Abseil on the route ${m[1]} (part of the climb; not the way down)`;
+  if ((m = f.match(/^abseils_on_route\.(\d+)$/))) return `Abseil on the way in or on the route ${m[1]} (not the way down)`;
+  if ((m = f.match(/^descent\.down_route\.(\d+)$/))) return `The abseils go down another route ${m[1]}`;
+  if ((m = f.match(/^descent\.abseil_lengths\.(\d+)$/))) return `Abseil length ${m[1]} (the page does not say which abseil)`;
   if ((m = f.match(/^flags\.(\d+)$/))) return `Stated yes or no ${m[1]} (a flag the page states in words)`;
   if ((m = f.match(/^(approach|parking)\.difficulty\.(\d+)$/))) return `${m[1] === 'approach' ? 'Approach' : 'Parking'} difficulty ${m[2]} (the page's words)`;
   if ((m = f.match(/^site\.(\w+)$/))) return `Website field: ${m[1]} (your own entry)`;

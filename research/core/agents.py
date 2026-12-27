@@ -203,3 +203,98 @@ def run_agent(name: str, input_doc, *, call: Callable[[str, str, list], str] | N
             return out
         problem = "Schema errors: " + "; ".join(bad[:10])
     raise AgentError(f"{name}: invalid output after retry: {problem}")
+
+
+# ---------------------------------------------------------------- several agents, one call
+# Agents that read the same input can be asked in ONE call: the input is sent once and the
+# reply holds one section per agent. Each agent keeps its own folder, prompt, schemas,
+# scorer, gold and pass marks; agent.json "reads_with": "<name>" says which agents may
+# share a call. (Extract, 2026-12-27: seven calls a page became one.)
+# Bump when the way the shared prompt is put together changes: it is part of the reader
+# version of every agent that shares a call, so their gates close until retested.
+TOGETHER_VERSION = 1
+
+
+def companions(name: str, agents_dir: Path | None = None, model: str | None = None) -> list[str]:
+    """The agents that share this agent's call, itself included (sorted): same "reads_with"
+    and same model. Just [name] for an agent that is asked alone. An agent given another
+    model is read on its own: that is how one is split back out."""
+    me = load(name, agents_dir)["config"]
+    if not me.get("reads_with"):
+        return [name]
+    out = []
+    for p in sorted((agents_dir or AGENTS_DIR).glob("*/agent.json")):
+        cfg = load(p.parent.name, agents_dir)["config"]
+        if cfg.get("reads_with") == me["reads_with"] and (model or cfg.get("model") == me.get("model")):
+            out.append(p.parent.name)
+    return out
+
+
+def _sections(prompt: str) -> list[str]:
+    return [x.strip() for x in re.split(r"\n(?=## )", prompt)]
+
+
+def render_together(loaded: dict[str, dict], input_doc, problems: dict[str, str] | None = None) -> str:
+    """One prompt for several agents. Nothing is reworded: a section every agent's prompt
+    holds word for word is printed once, each agent keeps the sections only it has, and the
+    input stands once, at the end (so the part before it is the same for every page)."""
+    names = list(loaded)
+    per = {n: _sections(a["prompt"]) for n, a in loaded.items()}
+    skip = ("## Input", "## Output")
+    shared = [x for x in per[names[0]] if len(names) > 1 and all(x in per[n] for n in names) and not x.startswith(skip)]
+    lines = ["# Several jobs on one input", "",
+             "Do each job below on its own, exactly as its instructions say, as if it were the only job. "
+             "A sentence of the page may serve several jobs: quote it in each job that uses it. "
+             "The input is given once, at the end of this message, under \"The input\". "
+             "Reply with ONE JSON object, no commentary, whose keys are the job names (" + ", ".join(names) + "); "
+             "each value is one JSON value valid against that job's schema.", ""]
+    if shared:
+        lines += ["=================== Rules for every job ===================", "", *shared, ""]
+    for i, n in enumerate(names, 1):
+        own = [x for x in per[n] if x not in shared and not x.startswith(skip)]
+        lines += [f"=================== JOB {i} of {len(names)}: {n} ===================", "", *own, "",
+                  "Schema of this job's value: " + json.dumps(loaded[n]["output_schema"], separators=(",", ":")), ""]
+    lines += ["=================== The input ===================", "", "```json",
+              json.dumps(input_doc, indent=2, ensure_ascii=False), "```"]
+    text = "\n".join(lines) + UNTRUSTED_NOTICE
+    if problems:
+        text += ("\n\n## Your previous reply to these jobs was rejected\n\n"
+                 + "\n".join(f"- {n}: {p}" for n, p in problems.items()) + "\n\nReply again with valid JSON only.")
+    return text
+
+
+def run_together(names, input_doc, *, call: Callable[[str, str, list], str] | None = None,
+                 model: str | None = None) -> tuple[dict, dict[str, str]]:
+    """Ask several agents in one call. Returns (answers by agent, failures by agent). Each
+    section is held to its own agent's schema; the retry asks again only for the sections
+    that failed, and a section that fails twice loses that agent's answer and no other."""
+    loaded = {n: load(n) for n in names}
+    for n, a in loaded.items():
+        bad = errors(a["input_schema"], input_doc)
+        if bad:
+            raise SchemaError(f"{n}: invalid input: {'; '.join(bad[:5])}")
+    call = call or claude_call
+    model = model or loaded[names[0]]["config"]["model"]
+    tools = sorted({t for a in loaded.values() for t in a["config"].get("tools", [])})
+    answers, problems = {}, {}
+    for attempt in (1, 2):
+        todo = {n: a for n, a in loaded.items() if n not in answers}
+        text = call(render_together(todo, input_doc, problems or None), model, tools)
+        try:
+            out = parse(text)
+            whole = None if isinstance(out, dict) else "the reply is not one JSON object"
+        except (json.JSONDecodeError, IndexError) as e:
+            out, whole = {}, f"Not valid JSON: {e}"
+        problems = {}
+        for n, a in todo.items():
+            if whole or n not in out:
+                problems[n] = whole or "this job is missing from the reply"
+                continue
+            bad = errors(a["output_schema"], out[n])
+            if bad:
+                problems[n] = "Schema errors: " + "; ".join(bad[:10])
+            else:
+                answers[n] = out[n]
+        if not problems:
+            break
+    return answers, {n: f"{n}: invalid output after retry: {p}"[:300] for n, p in problems.items()}

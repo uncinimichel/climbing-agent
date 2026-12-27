@@ -21,6 +21,11 @@ way_numbers        for the ways found: the abseil count, rope length and each ab
                    the person gave for that way are returned exactly, inside that way
                    (a number missing, differing, or given where the person gave none is a
                    hard fail: the zero-tolerance marks hold for each way)
+other_facts        a person gave them (expected "down_route", "other_lengths", "approach_abseils"):
+                   the share returned right: the neighbouring route the abseils go down, the
+                   lengths tied to no abseil, and the count, rope and lengths of the abseils
+                   made to reach the start. A number that differs from the person's, or
+                   stands where they gave none, is a hard fail. Gold without them: not judged
 hard_fail          a descent fact without its quote (the descent rule), or, on validated
                    gold, a descent number that differs from the gold's
 """
@@ -212,6 +217,47 @@ def way_marks(expected: dict, d) -> tuple[dict, bool, list[dict]]:
     return m, hard, diffs
 
 
+def approach_numbers(rec: dict | None) -> dict:
+    """The numbers of the abseils made to reach the start, over the record's passages (a
+    single abseil's own length is abseil 1)."""
+    out = {}
+    for x in (rec or {}).get("abseils_on_route") or []:
+        if x.get("where") != "approach":
+            continue
+        n = _way_numbers(x)
+        if x.get("length") and not any(k.startswith("abseil ") for k in n):
+            n["abseil 1"] = metres(x["length"])
+        for k, v in n.items():
+            out.setdefault(k, v)
+    return out
+
+
+def other_marks(expected: dict, rec: dict | None) -> tuple[dict, bool]:
+    if not expected.get("validated"):
+        return {}, False
+    d = (rec or {}).get("descent") or {}
+    right = total = 0
+    hard = False
+    if "down_route" in expected:
+        got, want = _base._val(d.get("down_route")), expected["down_route"]
+        total += 1
+        ok = (got is None) if not want else bool(got) and _fold(want) in _fold(got)
+        right += ok
+    if "other_lengths" in expected:
+        want = sorted(expected["other_lengths"])
+        got = sorted(x for x in (metres(q) for q in d.get("abseil_lengths") or []) if x is not None)
+        total += 1
+        right += got == want
+        hard = hard or any(x not in want for x in got)
+    if "approach_abseils" in expected:
+        want, got = _gold_way_numbers(expected["approach_abseils"] or {}), approach_numbers(rec)
+        for k in sorted(set(want) | set(got)):
+            total += 1
+            right += want.get(k) == got.get(k)
+            hard = hard or (got.get(k) is not None and got[k] != want.get(k))
+    return ({"other_facts": right / total} if total else {}), hard
+
+
 def returned(d: dict) -> list[str]:
     """The agent's whole descent answer in plain lines, for a person who must judge it."""
     v = _base._val
@@ -312,7 +358,10 @@ def score(expected: dict, output) -> dict:
         m["found"] = 1.0 if q else 0.0
         if q and expected.get("section"):
             sec = ws(expected["section"])
-            m["in_section"] = sum(1 for x in q if x in sec) / len(q)
+            # a length tied to no abseil is read wherever the page prints it (a gear list): not held to the section
+            mine = quotes({k: v for k, v in d.items() if k != "abseil_lengths"})
+            if mine:
+                m["in_section"] = sum(1 for x in mine if x in sec) / len(mine)
     elif expected.get("stated") is False and "stated" not in off:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("validated"):
@@ -325,7 +374,9 @@ def score(expected: dict, output) -> dict:
         hard = hard or any(got.get(k) is not None and got[k] != gold[k] for k in stated_n) or bool(invented)
     wm, whard, _ = way_marks(expected, d)
     m.update(wm)
-    hard = hard or whard
+    om, ohard = other_marks(expected, rec)
+    m.update(om)
+    hard = hard or whard or ohard
     cm, chard = coordinate_marks(expected, coordinates(d))
     m.update(cm)
     m["hard_fail"] = hard or chard

@@ -40,7 +40,7 @@ from research.stages import audit, extract, review
 CALL = None
 STAGE = "verify"
 # facts whose value must be the source's own words, word for word in the quote
-OWN_WORDS = re.compile(r"^(descent\.(methods|stations)\[\d+\]|ropes\[\d+\]|retreat\[\d+\]|abseils_on_route\[\d+\]|protection\.(style|fixed_gear|belays|own_gear)\[\d+\]"
+OWN_WORDS = re.compile(r"^(descent\.(methods|stations|down_route)\[\d+\]|descent\.methods\[\d+\]\.down_route|ropes\[\d+\]|retreat\[\d+\]|abseils_on_route\[\d+\]|protection\.(style|fixed_gear|belays|own_gear)\[\d+\]"
                        r"|conditions\.(tide|hazards|warnings)\[\d+\])$")
 # statements of the conditions section that are safety facts (added 2026-12-05): a tide
 # window and a named danger decide whether a party gets off the route
@@ -117,7 +117,7 @@ def path_for_meaning(field: str, pitch: int | None, sub: str) -> str:
     m = re.fullmatch(r"descent\.abseil\.(\d+)\.(length|anchor)", field)
     if m:
         return f"descent.abseils[{m.group(1)}].{m.group(2)}"
-    m = re.fullmatch(r"descent\.(methods|stations)\.(\d+)", field)
+    m = re.fullmatch(r"descent\.(methods|stations|down_route|abseil_lengths)\.(\d+)", field)
     if m:
         return f"descent.{m.group(1)}[{int(m.group(2)) - 1}]" + (f".{sub}" if sub else "")
     m = re.fullmatch(r"(approach|parking)\.ways\.(\d+)", field)
@@ -181,15 +181,23 @@ def alarms(rows: list[dict], draft: dict) -> list[dict]:
     def nums(rx):
         return [(r, v) for r in rows if re.search(rx, r["id"]) for v in r["values"] if v["number"] is not None]
     ropes = nums(r"rope_length$")
-    for r, a in nums(r"abseils?[\[.]\d+\]?\.length$"):
+    for r, a in nums(r"(abseils?[\[.]\d+\]?\.length|abseil_lengths\.\d+)$"):
         for _, rope in ropes:
             if a["number"] * ROPE_FACTOR > rope["number"]:
                 out.append(f"{r['label']} ({a['number']:g} m) is longer than half the stated rope ({rope['number']:g} m): "
                            "check whether the rope is used single or doubled")
-    listed = {int(m.group(1)) for r in rows for m in [re.search(r"abseils?[\[.](\d+)", r["id"])] if m}
-    for _, c in nums(r"abseil_count$"):
-        if listed and len(listed) != int(c["number"]):
-            out.append(f"the abseil count ({c['number']:g}) differs from the abseils listed ({len(listed)})")
+
+    def place(r):       # one way down, one passage about abseils on the route, or the descent itself
+        return r["target"] if re.match(r"(descent\.methods|abseils_on_route)\.\d+$", r.get("target") or "") else "descent"
+    listed: dict[str, set] = {}      # counted place by place: the abseils in are not the abseils down
+    for r in rows:
+        m = re.search(r"abseils?[\[.](\d+)", r["id"])
+        if m:
+            listed.setdefault(place(r), set()).add(int(m.group(1)))
+    for r, c in nums(r"abseil_count$"):
+        n = len(listed.get(place(r)) or ())
+        if n and n != int(c["number"]):
+            out.append(f"the abseil count ({c['number']:g}) differs from the abseils listed ({n})")
     pitch = {}
     for r in rows:
         if r["pitch"] is not None and r["field"] == "length":

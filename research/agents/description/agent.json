@@ -1,6 +1,7 @@
 {
   "name": "description",
-  "model": "haiku",
+  "model": "sonnet",
+  "reads_with": "page",
   "tools": [],
   "pass_marks": {
     "name": 0.9,

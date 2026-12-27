@@ -365,7 +365,7 @@ def test_agent_page_is_a_control_panel(fx):
     assert {m["key"] for m in c["marks"]} == {f"agent:grades:pass_marks.{m}" for m in a["pass_marks"]}
     assert [r["name"] for r in a["test_rules"]["numbers"]] == ["min_source_items", "max_source_share", "min_kind_sources"]
     assert a["stage"]["id"] == "extract" and a["prompt"]["text"] and a["test"]["can_run"]
-    assert any(x["name"] == "WORKERS" for x in a["settings"])
+    assert any(x["name"] == "TOPICS" for x in a["settings"])
     g = a["gold"]
     assert g["has_gold"] and g["tuning"] + g["held_back"] == sum(s["tuning"] + s["held_back"] for s in g["sites"])
     assert a["test"]["pages"] == {"test": g["held_back"], "dev": g["tuning"]}
@@ -424,3 +424,20 @@ def test_a_run_whose_process_is_gone_is_reported_as_stopped(fx):
     store.write_json(testruns._key("grades"), {"agent": "grades", "half": "test", "state": "running", "pid": 2 ** 22 + 12345, "calls": 4, "pages": 9})
     j = testruns.job("grades")
     assert j["state"] == "stopped" and "without a result" in j["error"]
+
+
+def test_a_newer_label_replaces_the_verdicts_given_earlier_on_that_page(fx):
+    """Michel, 2026-12-27: his verdicts of 2026-12-06 would have silently undone his newer
+    answer on the same page. The older ones stay on file, marked replaced."""
+    from research import evaldisputes as E
+    v = {"verdict": "agent_right", "by": "tester", "at": "2026-12-06", "agent": "descent", "gold": None, "got": 9, "quote": None}
+    store.write_json(E.STORE, {"descent|c2c-101-fr|x|abseil_count": dict(v), "descent|c2c-102-fr|y|abseil_count": dict(v)})
+    c = next(c for c in d("training.facts_list")["cards"] if c["id"] == "c2c-101-fr")
+    item = {"id": "c2c-101-fr", "expected": {"route": "x", "abseil_count": 3}}
+    same = {"id": c["id"], "approach": c["approach"], "protection": c["protection"]}
+    d("training.facts_save", **same, descent={**c["descent"], "confirmed": True})            # the descent was not touched
+    assert E.amended("descent", [item])[0]["expected"]["abseil_count"] == 9
+    d("training.facts_save", **same, descent={**c["descent"], "confirmed": True, "touched": True})
+    assert E.amended("descent", [item])[0]["expected"]["abseil_count"] == 3
+    doc = store.read_json(E.STORE)
+    assert doc["descent|c2c-101-fr|x|abseil_count"]["replaced"]["by"] == "tester" and "replaced" not in doc["descent|c2c-102-fr|y|abseil_count"]

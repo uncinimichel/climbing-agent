@@ -82,7 +82,7 @@ def amended(agent: str, items: list[dict]) -> list[dict]:
     """Gold items with the verdicts applied (what the eval harness scores against)."""
     if agent not in FAMILY:
         return items
-    decided = [(k.split("|"), v) for k, v in load().items() if k.startswith(FAMILY[agent] + "|")]
+    decided = [(k.split("|"), v) for k, v in load().items() if k.startswith(FAMILY[agent] + "|") and not v.get("replaced")]
     if not decided:
         return items
     by_item: dict[str, dict] = {}
@@ -92,6 +92,20 @@ def amended(agent: str, items: list[dict]) -> list[dict]:
         by_item.setdefault(item_id, {})[(route, fact)] = v
     mod = scorer(agent)
     return [{**it, "expected": mod.amend(it["expected"], by_item[it["id"]])} if it["id"] in by_item else it for it in items]
+
+
+def replace(actor: dict, agent: str, item_id: str) -> int:
+    """A person labelled this page again: their newer label stands, and their earlier
+    verdicts on the page's facts are no longer laid over it (they would silently undo it,
+    found 2026-12-27). The verdicts stay in the file, marked with who replaced them and when."""
+    doc, n = load(), 0
+    for k, v in doc.items():
+        if k.startswith(f"{agent}|{item_id}|") and not v.get("replaced"):
+            v["replaced"] = {"by": actor.get("name"), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "with": "a newer label"}
+            n += 1
+    if n:
+        store.write_json(STORE, doc)
+    return n
 
 
 def latest(agent: str, split: str) -> str | None:

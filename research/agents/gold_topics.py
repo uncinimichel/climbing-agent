@@ -224,6 +224,11 @@ def facts_of(item: dict) -> dict | None:
             "proposed": {"descent": propose_descent(sec.get("descent")), "protection": propose_protection(text)}}
 
 
+# decided 2026-12-27: the neighbouring route the abseils go down, lengths the page ties to no
+# abseil, and the abseils made to reach the start (never part of the descent)
+EXTRA = ("down_route", "other_lengths", "approach_abseils")
+
+
 def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
     """One item's expected value for one topic; a person's confirmed label fills the facts."""
     lab = (label or {}).get(topic) or {}
@@ -238,6 +243,7 @@ def expected(topic: str, f: dict, text: str, label: dict | None) -> dict:
             e.update({k: lab.get(k) for k in ("abseil_count", "rope_length_m")}, abseils=lab.get("abseils") or {})
             if isinstance(lab.get("ways"), list):   # a person listed every way down with its own numbers
                 e["ways"] = lab["ways"]
+            e.update({k: lab[k] for k in EXTRA if k in lab})      # absent: a person said nothing about it, so it is not judged
             if lab.get("stated") is not None:
                 e["stated"] = lab["stated"]
         return e
@@ -852,13 +858,23 @@ def save(entry: dict) -> None:
                 out.append({"words": words, "abseil_count": _int(w.get("abseil_count")), "rope_length_m": _int(w.get("rope_length_m")),
                             "abseils": {str(_int(k)): _int(v) for k, v in (w.get("abseils") or {}).items() if _int(k) and _int(v)}})
         return out
+    def extra(o):
+        """The facts of EXTRA, each kept only when it was given."""
+        out = {}
+        if "down_route" in o:
+            out["down_route"] = str(o["down_route"] or "").strip() or None
+        if isinstance(o.get("other_lengths"), list):
+            out["other_lengths"] = [n for n in map(_int, o["other_lengths"]) if n]
+        if isinstance(o.get("approach_abseils"), dict):
+            out["approach_abseils"] = {k: v for k, v in ways([{**o["approach_abseils"], "words": "-"}])[0].items() if k != "words"}
+        return out
     labels = read_labels()
     labels[iid] = {
         "descent": {"stated": tri(d.get("stated")), "abseil_count": _int(d.get("abseil_count")),
                     "rope_length_m": _int(d.get("rope_length_m")),
                     "abseils": {str(_int(k)): _int(v) for k, v in (d.get("abseils") or {}).items() if _int(k) and _int(v)},
                     "points": pts(d.get("points")), "confirmed": bool(d.get("confirmed")), **who(d),
-                    **({"ways": ways(d["ways"])} if isinstance(d.get("ways"), list) else {})},
+                    **({"ways": ways(d["ways"])} if isinstance(d.get("ways"), list) else {}), **extra(d)},
         "approach": {"stated": tri(a.get("stated")), "points": pts(a.get("points")), "confirmed": bool(a.get("confirmed")), **who(a)},
         "protection": {**{k: [str(s).strip() for s in p.get(k) or [] if str(s).strip()] for k in ("style", "fixed_gear", "belays")},
                        **({"own_gear": [str(s).strip() for s in p["own_gear"] if str(s).strip()]} if isinstance(p.get("own_gear"), list) else {}),

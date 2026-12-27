@@ -104,10 +104,12 @@ FAMILIES = [
     (r"descent\.rope_length", "descent", "Rope length"),
     (r"descent\.abseil\.\d+\.length", "descent", "Abseil length"),
     (r"descent\.abseil\.\d+\.anchor", "descent", "Abseil anchor"),
+    (r"descent\.abseil_lengths\.\d+", "descent", "Abseil length (which abseil is not stated)"),
+    (r"descent\.down_route\.\d+", "descent", "The abseils go down another route"),
     (r"descent\.step\.\d+", "descent", "Descent step"),
     (r"descent\.method", "descent", "Descent category (older extraction)"),
     (r"retreat\.\d+", "descent", "Retreat (where the route can be abandoned, not the way down)"),
-    (r"abseils_on_route\.\d+", "descent", "Abseil on the route (part of the climb, not the way down)"),
+    (r"abseils_on_route\.\d+", "descent", "Abseil on the way in or on the route (not the way down)"),
     (r"ropes\.\d+", "descent", "Ropes"),
     (r"sector", "more", "Sector"),
     (r"alternate_names", "more", "Other names"),
@@ -132,7 +134,7 @@ FAMILIES = [
 ]
 # fields that fill a multi-pitch place of their own
 OWN_PLACE = {"name", "crag", "grade", "length", "pitch_count", "rock_type", "description", "status", "pictures"}
-LENGTHS = re.compile(r"(^|\.)length$|rope_length$")
+LENGTHS = re.compile(r"(^|\.)length$|rope_length$|abseil_lengths\.\d+$")
 
 
 def _source(attr: dict) -> dict:

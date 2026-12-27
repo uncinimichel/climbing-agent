@@ -175,11 +175,28 @@ site's own data, so the eval is independent of the check):
 Pass marks: `grade_parts` 0.95 and `heights` 0.95 (set by Michel 2026-12-04), judged overall, per source and per kind
 like every other mark.
 
-### Independent topic agents (the reader "topics")
+### Seven topics, one reader (the reader "topics")
 
-Decided by Michel on 2026-12-04: every topic is its own agent, on a cheaper model, so any
-one can be tuned, scored and replaced alone. `research/stages/topics.py` runs seven agents
-side by side on the same cleaned page text and joins their answers by route name:
+Since 2026-12-27 a page is read by **one call that answers seven separate jobs** (Michel;
+it replaces the seven calls a page of 2026-12-04). Each topic is still its own folder with
+its own rules, schema, gold, scorer and pass marks, and is scored alone; only the call is
+shared (`agents.run_together`; `agent.json` `"reads_with": "page"`). How it works:
+
+- The shared prompt rewords nothing: rules every topic holds word for word stand once, each
+  topic keeps its own, the page stands once at the end.
+- Each section is held to its own schema. A retry asks only for the sections that failed.
+- All topics on one model share the call. A topic given another model on the Rules screen
+  is read in a call of its own: that is how one is split back out.
+- A change to any one topic's rules changes the prompt of all seven, so it closes all seven
+  gates until they are tested again (`evalkit.reader_version`).
+- The tests score the answer of the shared call, never a topic's prompt on its own. A gold
+  page is read once for the seven tests (`_cache/page-reader/`).
+
+Measured on the same 40 tuning pages (`research/experiments/one_reader.py`): 52 calls
+against 268 and 2.9M prompt characters against 3.8M, every pass mark held or better except
+the approach quotes inside their section (0.94 against 0.98, mark 0.90). It lists more of
+the other routes a page mentions (0.17 a page against 0.03): read one by one, they were on
+the page, and the gold names only the page's own route.
 
 | Agent | Its one job | Gold today |
 |---|---|---|
@@ -191,16 +208,23 @@ side by side on the same cleaned page text and joins their answers by route name
 | `protection` | how the route is protected, belays, fixed gear, gear to carry | gear section from site structure; statements once a person confirms them |
 | `conditions` | aspect, sun, wind, tide, seepage, season and hazards, as the page's own words; code tags them by keyword (`research/conditions.py`) | aspect from Camptocamp's own orientation row (one site only, so its gate cannot open yet); nothing for the other six questions |
 
-Each folder under `research/agents/` holds its own prompt, schemas, `scorer.py` (the
-routes scorer limited to that agent's facts) and pass marks, all on Haiku. None sees
-another's answer. The joined route goes through the checks of `extract.to_native` (every
-quote in the page, the descent rule). They are the only reader of the Extract stage
-(Michel, 2026-12-06: the single extraction agent is deleted; `extract.run topics=[...]`
-picks some of the seven). `topics.evaluate(<agent>, split)` is one agent's eval gate. While
-a topic agent's gate is closed, `extract.run` needs `ungated=true` and everything it writes
-is stamped as not tested. All of them run on Haiku, the safety topics included (Michel,
-2026-12-04): their facts still go through Verify and a person. After the seven, the
-`leftovers` agent lists the facts no field holds; it has no gold and no test yet.
+The joined route goes through the checks of `extract.to_native` (every quote in the page,
+the descent rule). They are the only reader of the Extract stage; `extract.run topics=[...]`
+keeps some of the seven. `topics.evaluate(<topic>, split)` is one topic's eval gate. While a
+gate is closed, `extract.run` needs `ungated=true` and everything it writes is stamped as
+not tested. After the reader, the `leftovers` agent lists the facts no field holds (a second
+call per page); it has no gold and no test yet.
+
+**Where an abseil is recorded** (Michel, 2026-12-27). An abseil is recorded in every place
+the page uses it, and never copied to a place the page does not say:
+- *To reach the start:* `abseils_on_route` with `where: approach`, its count, rope and
+  lengths. "Go back the way you came" after it stays the descent in those words.
+- *Down a neighbouring route:* the descent, with `down_route` naming the other route.
+- *A length tied to no abseil* ("rápel de 30 m" in a gear list): in the gear and in
+  `descent.abseil_lengths`; never abseil 1, never a count.
+The gold holds these as `approach_abseils`, `down_route` and `other_lengths`, scored as
+`other_facts`; gold without them is not judged on them. When a person confirms a page's
+descent again, their earlier verdicts on it are marked replaced (`evaldisputes.replace`).
 
 The shared gold of the description, grades and sizes agents (the "routes gold",
 `_gold/routes/`) is built by the tools in `research/agents/routes_gold/`, which also holds

@@ -71,6 +71,24 @@ Return one entry for every route the page describes (rules below), named exactly
   rejects the descent when a way's number is quoted from outside that way's passage. A
   number the page does not tie to one way is left out of every way.
   Never add up, never copy a number from one way to another.
+- **Abseils down another route.** When the page says you get down by abseiling a
+  neighbouring route ("5 abseils on the Jean Aubert route, which is adjacent", "en rappel
+  dans la voie voisine"), those abseils are this route's descent: give their count, rope
+  and lengths as usual, and give `down_route`: the other route in the page's words with
+  the quote (a name when it is named, else the words, "la voie voisine"). With two or more
+  ways down, `down_route` goes inside the way it belongs to. Leave it null when the
+  abseils go down this route or the page does not say.
+- **A length tied to no abseil** (`abseil_lengths`). When the page states an abseil length
+  but not which abseil it is for, often in the gear list ("10 cintas exprés, rápel de
+  30 m"), give it here with its quote. Never make it abseil 1, never take a count from it,
+  and never call it a rope length. It may stand beside two or more ways down. A length that
+  the page does tie to an abseil goes in `abseils`, not here. A length of an abseil that is
+  not on the way down (approach, climb, retreat) does not go here.
+- **An abseil is recorded in every place the page uses it.** Abseils can serve the
+  approach, the climb, a retreat or the descent. When the page itself says the same abseils
+  serve two of these, give them in both. Never copy them to a place the page does not say:
+  "go back the way you came" after an abseil approach is the descent in those words, with
+  no abseils added.
 - **An abseil that is not the way down** never goes in the descent. The page may mention
   an abseil for another purpose:
   - `retreat` (of the route, beside `descent`): where the page says the route can be
@@ -79,7 +97,12 @@ Return one entry for every route the page describes (rules below), named exactly
   - `abseils_on_route`: an abseil that is part of the climb or of reaching it: inside a
     pitch description ("rappel de 8 m" in pitch 7), between two parts of the route, or on
     the approach to the start ("6 rápeles para llegar a la cornisa"). Give the page's
-    words, the quote, and `pitch` and `length` only when the quote states them.
+    words and the quote, one item for one passage, and `where`: "approach" when the abseils
+    are made to reach the start, "climb" when they are made during the climb, null when the
+    page does not make it plain. Give every number the passage states: "Descente en 3
+    rappels avec une 50 mètres (30 m, 20 m, puis 50 m)" has `abseil_count` 3, `rope_length`
+    50 and `abseils` 1, 2 and 3 of 30, 20 and 50 m. The item's quote must hold the quote of
+    each number. For one single abseil give `length` and, when the quote names it, `pitch`.
   An abseil is part of the descent only when the page says it is how you get down after
   the route. If you cannot tell which of the three it is, leave it out of all of them.
 - `stations`: sentences that say abseil stations, anchors, rings or fixed gear exist on

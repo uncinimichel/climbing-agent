@@ -78,6 +78,10 @@ FIELD_MEANINGS = [
     (r"descent\.rope_length", "the rope length needed for the descent, as stated (not one abseil's length)"),
     (r"descent\.abseils\[\]\.length", "the length of that one abseil (its number is in the field name)"),
     (r"descent\.abseils\[\]\.anchor", "the anchor of that one abseil, as written"),
+    (r"descent\.abseil_lengths(\[\])?", "an abseil length the source states without saying which abseil it is for (it may stand in a "
+                                     "gear list). It claims nothing about how many abseils there are or which one this is"),
+    (r"descent\.(methods\[\]\.)?down_route(\[\])?", "the name or description, in the source's words, of the OTHER route that the abseils of this "
+                                                   "descent go down"),
     (r"descent\.steps\[\]\.text|descent\.steps\[\]", "one verbatim step of the descent"),
     (r"protection\.style\[\]", "a statement of the source, in its own words, about how this route as a whole is protected "
                                 "(bolted, partly equipped, no fixed gear ...); not a category, and not about another route"),
@@ -96,6 +100,10 @@ FIELD_MEANINGS = [
                                "(inside a pitch, between two parts of the route, on the approach), in the source's "
                                "own words. It is not the way down after the route"),
     (r"abseils_on_route\[\]\.length", "the length of an abseil that is part of climbing this route or reaching its start, as the source states it"),
+    (r"abseils_on_route\[\]\.abseil_count", "the number of abseils in this passage, which are part of the climb or of reaching its start and not the way down"),
+    (r"abseils_on_route\[\]\.rope_length", "the rope length the source gives for these abseils, which are part of the climb or of reaching its start"),
+    (r"abseils_on_route\[\]\.abseils\[\]\.length", "the length of one of these abseils, which are part of the climb or of reaching its start"),
+    (r"abseils_on_route\[\]\.abseils\[\]\.anchor", "the anchor of one of these abseils, in the source's words"),
     (r"descent\.methods\[\]\.abseil_count", "the number of abseils the source states for THIS one way down, not for another way"),
     (r"descent\.methods\[\]\.rope_length", "the rope length the source states for THIS one way down, not for another way"),
     (r"descent\.methods\[\]\.abseils\[\]\.length", "the length of one abseil of THIS one way down, as the source states it"),
@@ -236,7 +244,7 @@ def _show(value) -> str:
     return str(value)
 
 
-WAY_NUMBERS = ("abseil_count", "rope_length", "abseils", "time", "length", "from")
+WAY_NUMBERS = ("abseil_count", "rope_length", "abseils", "time", "length", "from", "down_route")
 
 
 def fields_of(rec: dict) -> list[tuple[str, dict]]:

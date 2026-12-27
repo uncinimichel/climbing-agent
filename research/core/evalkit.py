@@ -283,8 +283,14 @@ def reader_version(agent: str, model: str | None = None, agents_dir: Path | None
     prompts are put together."""
     a = agents.load(agent, agents_dir)
     d = a["dir"]
-    return _digest({"render": agents.RENDER_VERSION, "model": model or a["config"].get("model"),
-                    "files": {f: _file_hash(d / f) for f in ("prompt.md", "input.schema.json", "output.schema.json")}})
+    names = ("prompt.md", "input.schema.json", "output.schema.json")
+    parts = {"render": agents.RENDER_VERSION, "model": model or a["config"].get("model"),
+             "files": {f: _file_hash(d / f) for f in names}}
+    others = [n for n in agents.companions(agent, agents_dir, model) if n != agent]
+    if others:      # asked in one call with others: their rules stand in the same prompt, so they count too
+        parts["together"] = {"version": agents.TOGETHER_VERSION,
+                             "files": {n: {f: _file_hash(d.parent / n / f) for f in names} for n in others}}
+    return _digest(parts)
 
 
 def judge_version(agent: str, agents_dir: Path | None = None) -> str:

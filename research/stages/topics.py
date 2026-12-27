@@ -1,7 +1,7 @@
-"""Reading a page with independent topic agents (decided 2026-12-04).
+"""Reading a page: seven topics, one call (decided 2026-12-27).
 
-Seven small agents each read the
-same cleaned page text for ONE kind of fact and name the routes themselves:
+One reader is sent the cleaned page text once and answers seven separate jobs, one per
+kind of fact, naming the routes itself in each:
 
     description   which routes the page describes, their crag and sector, the page's own
                   description, first ascent and history, rock type, kind of climbing,
@@ -16,30 +16,34 @@ same cleaned page text for ONE kind of fact and name the routes themselves:
                   (added 2026-12-05); flags stated in words (tidal, seepage, polished,
                   loose, grass ledges, traverse), added 2026-12-12
 
-They do not depend on each other: none sees another's answer, any one can be run, tuned,
-scored and replaced alone. Code joins their answers by route name and then runs exactly
-the checks in research/stages/extract.py (every quote in the page, the descent rule).
+Each topic is still its own agent folder: its rules, schema, gold, scorer and pass marks
+are its own, and it is scored alone. Only the call is shared (agents.run_together), because
+sending every page seven times was 94% of the tokens (measured 2026-12-18). A topic given
+another model on the Rules screen is read in a call of its own. Code joins the answers by
+route name and then runs exactly the checks in research/stages/extract.py (every quote in
+the page, the descent rule).
 
     process(inp, source=..., topics=...)   the extract stage's reader
-    evaluate(topic, split)                 one agent's eval gate, on its own facts only
+    evaluate(topic, split)                 one topic's eval gate, on its own facts only
 
-The baseline behind the choice (an experiment on 37 tuning-half pages, 2026-12-04):
-this design matched one agent reading everything on both models and cost about the same on
-the cheaper one; a routes-list step and a page splitter were no better and cost more.
+A topic is always scored on the answer of the whole shared call, never on a prompt of its
+own: what is tested is what Extract runs. The same page is read once for all seven tests
+(the replies are kept under _cache/page-reader/, by prompt and model).
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 from concurrent.futures import ThreadPoolExecutor
 
-from research.core import agents
+from research.core import agents, store
 from research.core.schemas import SchemaError
 from research.stages import extract
 
 CALL = None
 TOPICS = ("description", "grades", "sizes", "descent", "approach", "protection", "conditions")
-WORKERS = 7
-# what each agent contributes to a route (keys of the joined route draft)
+# what each topic contributes to a route (keys of the joined route draft)
 OWNS = {
     "description": ("link_up", "crag", "sector", "first_ascent", "history", "rock_type", "climbing_type", "description",
                     "access_text", "restriction_text", "pictures"),
@@ -113,25 +117,39 @@ def join(answers: dict[str, dict]) -> tuple[list[dict], dict]:
     return routes, report
 
 
-def process(inp: dict, *, source: str, call=None, model: str | None = None, topics=TOPICS) -> dict:
-    """Run the topic agents on one page and keep what the text supports. Returns records,
-    drafts, names_only, language, repairs, notes, descent_rejected and "topics": who named
-    what and which agent failed."""
-    call = call or CALL
-    failed: dict[str, str] = {}
+def read(inp: dict, *, call=None, model: str | None = None, topics=TOPICS) -> tuple[dict, dict[str, str]]:
+    """(answers by topic, failures by topic): one call for all topics on the same model."""
+    calls: dict[str, list[str]] = {}
+    for t in topics:
+        calls.setdefault(model or agents.load(t)["config"]["model"], []).append(t)
+    answers, failed = {}, {}
 
-    def one(topic):
+    def one(group):
+        m, names = group
         try:
-            return topic, agents.run_agent(topic, inp, call=call, model=model)
+            return agents.run_together(names, inp, call=call, model=m)
         except agents.UsageLimitError:
             raise
         except (agents.AgentError, SchemaError) as e:
-            failed[topic] = str(e)[:300]
-            return topic, None
-    with ThreadPoolExecutor(max_workers=min(WORKERS, len(topics))) as pool:
-        answers = {t: a for t, a in pool.map(one, topics) if a is not None}
+            return {}, {t: str(e)[:300] for t in names}
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        for got, bad in pool.map(one, calls.items()):
+            answers.update(got)
+            failed.update(bad)
+    return {t: answers[t] for t in topics if t in answers}, failed
+
+
+def process(inp: dict, *, source: str, call=None, model: str | None = None, topics=TOPICS) -> dict:
+    """Read one page and keep what the text supports. Every page is read by the same shared
+    call; `topics` says whose answers are kept. Returns records, drafts, names_only,
+    language, repairs, notes, descent_rejected and "topics": who named what and which
+    topic failed."""
+    call = call or CALL
+    answers, failed = read(inp, call=call, model=model)
+    answers = {t: a for t, a in answers.items() if t in topics}
+    failed = {t: e for t, e in failed.items() if t in topics}
     if not answers:
-        raise agents.AgentError("every topic agent failed: " + "; ".join(f"{t}: {e}" for t, e in failed.items()))
+        raise agents.AgentError("every topic failed: " + "; ".join(f"{t}: {e}" for t, e in failed.items()))
     desc = answers.get("description") or {}
     lang = desc.get("language") or inp.get("language_hint") or "und"
 
@@ -158,12 +176,12 @@ def process(inp: dict, *, source: str, call=None, model: str | None = None, topi
     if rejected and "descent" in answers:
         # One descent fact that is not word for word on the page makes the code throw the
         # route's whole descent away (the descent rule). A small model sometimes miscopies
-        # a word, so the descent agent reads the page once more; its second answer goes
+        # a word, so the page is read once more for the descent alone; the second answer goes
         # through exactly the same checks and is kept only when fewer descents are lost.
-        topic, again = one("descent")
+        again, _ = read(inp, call=call, model=model, topics=("descent",))
         retry = "first answer kept"
-        if again is not None:
-            second = checked({**answers, "descent": again})
+        if again:
+            second = checked({**answers, **again})
             if len(second[2]) < len(rejected):
                 records, kept, rejected, ck, report = second
                 retry = "second answer kept"
@@ -175,9 +193,24 @@ def process(inp: dict, *, source: str, call=None, model: str | None = None, topi
             "notes": ck.notes, "descent_rejected": rejected, "topics": {**report, "failed": failed, "asked": list(topics), "descent_read_again": retry}}
 
 
+def kept(call):
+    """`call`, with every reply kept on disk by prompt and model: the seven topics are
+    scored on the same pages, so a page is read once, and a test stopped by the usage limit
+    carries on where it stopped. Any change to the rules is a new prompt, so a new read."""
+    def cached(prompt, model, tools):
+        key = hashlib.sha256(json.dumps([model, tools, prompt]).encode()).hexdigest()[:32]
+        k = f"_cache/page-reader/{key}.json"
+        if store.exists(k):
+            return store.read_json(k)["text"]
+        text = call(prompt, model, tools)
+        store.write_json(k, {"text": text}, overwrite=True)
+        return text
+    return cached
+
+
 def evaluate(topic: str, split: str = "test", *, call=None, model: str | None = None) -> dict:
-    """The eval gate of ONE topic agent: it alone reads each gold page, its answer goes
-    through the same checks, and its own scorer compares only its own facts."""
+    """The eval gate of ONE topic: the shared call reads each gold page, this topic's answer
+    goes through the same checks, and its own scorer compares only its own facts."""
     from research.core import evalkit
     if topic not in TOPICS:
         raise LookupError(f"no topic agent {topic!r}")
@@ -185,7 +218,8 @@ def evaluate(topic: str, split: str = "test", *, call=None, model: str | None = 
     spec = importlib.util.spec_from_file_location(f"{topic}_scorer", a["dir"] / "scorer.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    call = kept(call or CALL or agents.claude_call)
 
     def fn(inp):
         return process(inp, source="gold", call=call, model=model, topics=(topic,))
-    return evalkit.run_eval(topic, mod.score, split=split, fn=fn, model=model, call=call or CALL or agents.claude_call)
+    return evalkit.run_eval(topic, mod.score, split=split, fn=fn, model=model, call=call)

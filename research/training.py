@@ -427,6 +427,10 @@ def save_facts(actor, entry: dict) -> dict:
     if entry.get("id") not in {c["id"] for c in _topic_cards()}:
         raise TrainingError(f"no such page in the descent, approach and protection queue: {entry.get('id')}")
     G.save(entry)
+    d = entry.get("descent") or {}
+    if d.get("touched") and d.get("confirmed"):
+        from research import evaldisputes
+        evaldisputes.replace(actor, "descent", entry["id"])
     who = _mark_decided("facts", entry["id"], actor)
     return {"id": entry["id"], "decided": who, "counts": counts()["facts"]}
 

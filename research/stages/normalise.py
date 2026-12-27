@@ -134,6 +134,10 @@ def _fields(rec: dict) -> dict:
     out.update({"descent.method": ("legacy", d.get("method")), "descent.text": ("prose", d.get("text")),
                 "descent.abseil_count": ("int", d.get("abseil_count")),
                 "descent.rope_length": ("length", d.get("rope_length"))})
+    if d.get("down_route"):   # the neighbouring route the abseils go down: stated per source, never merged
+        out["descent.down_route.1"] = ("stated", d["down_route"])
+    for i, q in enumerate(d.get("abseil_lengths") or [], 1):   # tied to no abseil by the source: never numbered
+        out[f"descent.abseil_lengths.{i}"] = ("stated", q)
     for i, f in enumerate(rec.get("retreat") or [], 1):   # where the route can be abandoned: stated per source, never the way down
         out[f"retreat.{i}"] = ("stated", f)
     for i, f in enumerate(rec.get("abseils_on_route") or [], 1):   # an abseil that is part of the climb, never the way down
@@ -218,7 +222,8 @@ def protects_original(field_id: str, original_text) -> bool:
 # ---------------------------------------------------------------- one candidate
 
 LEGACY_NOTE = "category assigned by an earlier extraction, not the source's words"
-STATED = ("descent.methods.", "descent.stations.")
+STATED = ("descent.methods.", "descent.stations.", "descent.down_route.", "descent.abseil_lengths.")
+WHERE = {"approach": "on the approach, to reach the start", "climb": "during the climb"}
 
 
 def way_numbers(native: dict) -> list[dict]:
@@ -234,6 +239,10 @@ def way_numbers(native: dict) -> list[dict]:
         rows.append(row("starts from", native["from"], native["from"]["value"]))
     if native.get("pitch") is not None:
         rows.append({"what": "pitch", "value": native["pitch"], "unit": None, "quote": q(native)})
+    if native.get("where"):
+        rows.append({"what": "where", "value": WHERE[native["where"]], "unit": None, "quote": q(native)})
+    if native.get("down_route"):
+        rows.append(row("down another route", native["down_route"], native["down_route"]["value"]))
     if native.get("length"):
         v = native["length"]["value"]
         rows.append(row("length", native["length"], v.get("value"), v.get("unit")))
@@ -301,7 +310,7 @@ def _candidate(key, fid, kind, native, lang, english_of) -> dict:
             c["numbers"] = numbers
         if native.get("flag"):   # the yes or no the source states travels with its words
             c["flag"] = flag_view(native)
-        kind = "prose"
+        kind = "length" if isinstance(native["value"], dict) else "prose"
     v = native["value"]
     if kind == "grade":
         c["ladder"] = grades.position_of(v)
@@ -368,7 +377,7 @@ def _translations(recs: dict, model=None, budget: dict | None = None, say=None) 
         if lang == "en":
             continue
         texts = {fid: f["value"] for fid, (kind, f) in _fields(rec).items()
-                 if kind in ("prose", "stated") and f["value"]}
+                 if kind in ("prose", "stated") and isinstance(f["value"], str) and f["value"]}
         for n, pf in _pitch_fields(rec).items():
             for fid, (kind, f) in pf.items():
                 if kind == "prose" and f["value"]:
@@ -592,7 +601,7 @@ def draft_keys(research_id: str) -> list[str]:
 def _needs_translation(rec: dict) -> bool:
     if rec.get("language", "en") == "en":
         return False
-    if any(kind in ("prose", "stated") and f["value"] for kind, f in _fields(rec).values()):
+    if any(kind in ("prose", "stated") and isinstance(f["value"], str) and f["value"] for kind, f in _fields(rec).values()):
         return True
     return any(kind == "prose" and f["value"] for pf in _pitch_fields(rec).values() for kind, f in pf.values())
 

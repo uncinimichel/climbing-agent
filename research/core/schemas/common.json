@@ -839,6 +839,17 @@
               "items": {
                 "$ref": "#/$defs/map_feature"
               }
+            },
+            "down_route": {
+              "description": "The OTHER route these abseils go down (abseiling a neighbouring route), in the source's words. Absent when the source names none.",
+              "$ref": "#/$defs/field"
+            },
+            "abseil_lengths": {
+              "description": "Abseil lengths the source states without saying which abseil they are for (Michel, 2026-12-27: a length in the gear list is kept in the gear and here). Never numbered, never a count.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/length_field"
+              }
             }
           }
         }
@@ -988,6 +999,10 @@
           }
         },
         "time": {
+          "$ref": "#/$defs/field"
+        },
+        "down_route": {
+          "description": "The OTHER route these abseils go down (abseiling a neighbouring route), in the source's words. Absent when the source names none.",
           "$ref": "#/$defs/field"
         }
       }
@@ -1298,7 +1313,7 @@
       ]
     },
     "route_abseil": {
-      "description": "An abseil that is part of the climb or of reaching it, not the way down: the source's words with the quote; `pitch` and `length` only when the quote states them.",
+      "description": "An abseil (or one passage about several) that is part of the climb or of reaching it, not the way down: the source's words with the quote, and the numbers only when the quote states them.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1327,6 +1342,25 @@
         },
         "length": {
           "$ref": "#/$defs/length_field"
+        },
+        "where": {
+          "description": "approach: made to reach the start; climb: made during the climb. Absent when the source does not make it plain.",
+          "enum": [
+            "approach",
+            "climb"
+          ]
+        },
+        "abseil_count": {
+          "$ref": "#/$defs/int_field"
+        },
+        "rope_length": {
+          "$ref": "#/$defs/length_field"
+        },
+        "abseils": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/abseil"
+          }
         }
       }
     },

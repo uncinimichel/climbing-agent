@@ -86,6 +86,9 @@ def variant(agent: str, prompt: str, items: list[dict], agents_dir: Path | None 
         d = root / agent
         shutil.copytree(src, d, ignore=shutil.ignore_patterns("__pycache__", "gold"))
         (d / "prompt.md").write_text(prompt)
+        for other in agents.companions(agent, agents_dir):      # asked in the same call: they must stand beside it
+            if other != agent:
+                shutil.copytree(src.parent / other, root / other, ignore=shutil.ignore_patterns("__pycache__", "gold"))
         gold_dir = Path(tmp) / "gold"
         gold_dir.mkdir()
         (gold_dir / "items.jsonl").write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))

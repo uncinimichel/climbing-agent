@@ -100,8 +100,7 @@ SETTINGS = [
     # -- review, audit, publish
     ("review", "research.stages.audit", "DEFAULT_N", "per run: audit.run", "Quotes sampled by the citation audit."),
     ("review", "research.stages.audit", "WINDOW", "code", "Characters of page text shown to the audit agent each side of a quote."),
-    ("readers", "research.stages.topics", "TOPICS", "per run: extract.run topics", "The independent topic agents, each with its own prompt, gold, scorer and pass marks."),
-    ("readers", "research.stages.topics", "WORKERS", "code", "Topic agents run side by side on one page, at most this many at once."),
+    ("readers", "research.stages.topics", "TOPICS", "per run: extract.run topics", "The topics one reader answers for each page, each with its own rules, gold, scorer and pass marks."),
     ("evals", "research.stages.study", "SAMPLE_PAGES", "per run: study.run pages", "Source study: pages of a site shown to the frontier model."),
     ("evals", "research.stages.study", "PAGE_CHARS", "code", "Source study: each sampled page is cut to this many characters."),
     ("evals", "research.stages.study", "MIN_PAGES", "code", "Source study: held-back pages a topic agent needs on a site before the site can be called proven for that topic."),

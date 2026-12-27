@@ -113,6 +113,24 @@
                 "$ref": "#/$defs/named"
               },
               "description": "statements about abseil stations, anchors or fixed gear on the descent, value = the page's words"
+            },
+            "down_route": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/named"
+                }
+              ],
+              "description": "the OTHER route these abseils go down, named in the page's words, with its quote; null when they go down this route or the page does not say"
+            },
+            "abseil_lengths": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/quantity"
+              },
+              "description": "abseil lengths the page states anywhere (a gear list too) without saying which abseil they are for"
             }
           }
         }
@@ -319,11 +337,22 @@
             }
           ],
           "description": "the time this way takes, in the page's words, with its quote"
+        },
+        "down_route": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/named"
+            }
+          ],
+          "description": "the OTHER route these abseils go down, named in the page's words, with its quote; null when they go down this route or the page does not say"
         }
       }
     },
     "route_abseil": {
-      "description": "an abseil that is part of the climb (inside a pitch, between two parts of the route, to reach the start): the page's words, its quote, the pitch and length only when the quote states them",
+      "description": "one passage about abseiling that is part of the climb (inside a pitch, between two parts of the route, to reach the start): the page's words, its quote, the place, and every number the quote states",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -348,6 +377,26 @@
         },
         "length": {
           "$ref": "#/$defs/quantity"
+        },
+        "where": {
+          "enum": [
+            "approach",
+            "climb",
+            null
+          ],
+          "description": "approach: abseils made to reach the start; climb: abseils made during the climb; null when the page does not make it plain"
+        },
+        "abseil_count": {
+          "$ref": "#/$defs/count"
+        },
+        "rope_length": {
+          "$ref": "#/$defs/quantity"
+        },
+        "abseils": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/abseil"
+          }
         }
       }
     }

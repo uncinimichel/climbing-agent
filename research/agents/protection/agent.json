@@ -1,6 +1,7 @@
 {
   "name": "protection",
   "model": "sonnet",
+  "reads_with": "page",
   "tools": [],
   "pass_marks": {
     "gear_found": 0.9,

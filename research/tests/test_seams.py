@@ -124,20 +124,20 @@ def test_gate_reads_latest_test_report_for_the_configured_model():
     def report(stem, status):
         store.write_bytes(f"_evals/description/{stem}.md", f"# Eval\n\n- status: **{status}**\n".encode())
     assert gate.status("description")["open"] is False
-    report("2026-11-01-haiku-dev", "pass")                 # dev split never opens the gate
+    report("2026-11-01-sonnet-dev", "pass")                 # dev split never opens the gate
     assert gate.status("description")["open"] is False
-    report("2026-11-02-haiku-test", "pass")
+    report("2026-11-02-sonnet-test", "pass")
     assert gate.status("description")["open"] is True
-    report("2026-11-03-haiku-test", "fail")                # the latest test result decides
+    report("2026-11-03-sonnet-test", "fail")                # the latest test result decides
     assert gate.status("description")["open"] is False
-    report("2026-11-03-haiku-test-2", "pass")
+    report("2026-11-03-sonnet-test-2", "pass")
     assert gate.status("description")["open"] is True
     report("2026-11-04-opus-test", "pass")                  # another model than agent.json's
     assert gate.status("description")["open"] is False
     with pytest.raises(gate.GateClosed):
         gate.check("description")
     assert gate.check("description", ungated=True) == "ungated"
-    report("2026-11-05-haiku-test", "pass")
+    report("2026-11-05-sonnet-test", "pass")
     assert gate.check("description") is None
 
 

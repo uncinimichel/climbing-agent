@@ -1,6 +1,7 @@
 {
   "name": "descent",
   "model": "sonnet",
+  "reads_with": "page",
   "tools": [],
   "pass_marks": {
     "found": 0.9,

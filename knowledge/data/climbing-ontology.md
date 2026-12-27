@@ -612,6 +612,7 @@ which of them the app does not read yet, is in [climb-properties](climb-properti
 | `source_check.state` | `measured`, `kind measured`, `source not measured`, `by scraper` |
 | `source_check.kind_from` | `lead`, `table` |
 | `condition_fact.tags.family` | `aspect`, `sun`, `hazard`, `warning` |
+| `route_abseil.where` | `approach`, `climb` |
 | `flag_fact.flag` | `tidal`, `seepage`, `polished`, `loose`, `grassLedges`, `traverse`, `boat` |
 | `flag_fact.stated` | `yes`, `no` |
 | `flag_fact.tag.value` | `tidal`, `seepage`, `polished`, `loose`, `grassLedges`, `traverse`, `boat` |

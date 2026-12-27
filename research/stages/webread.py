@@ -519,8 +519,8 @@ def _stage_plan(research_id: str, stage: str) -> dict:
     if stage == "extract.run":
         entries = extract.manifest(research_id)
         waiting = extract.waiting(research_id, entries)
-        return {"does": "The seven topic agents each read every captured page that has not been extracted yet, for one kind of fact; code joins their answers into native records, every value with its quote.",
-                "cost": [f"{len(waiting)} pages waiting", f"about {(len(topics.TOPICS) + 1) * len(waiting)} agent calls ({len(topics.TOPICS)} topic agents and the leftovers check on each page)"],
+        return {"does": "One reader takes every captured page that has not been extracted yet and answers seven separate jobs, one per kind of fact; code joins the answers into native records, every value with its quote.",
+                "cost": [f"{len(waiting)} pages waiting", f"about {2 * len(waiting)} agent calls (the reader and the leftovers check on each page)"],
                 "todo": len(waiting)}
     if stage == "match.run":
         recs = extract.current_records(research_id)

@@ -53,19 +53,25 @@ def clear_safety(**route_args):
             actions.dispatch("verify.decide", HUMAN, **route_args, row=r["id"], reason="checked by the tester against the page")
 
 
+def jobs_of(prompt) -> list[str]:
+    """The topics one page-reader prompt asks for ([] when it is another agent's prompt)."""
+    import re
+    return re.findall(r"^=+ JOB \d+ of \d+: (\w+) =+$", prompt, flags=re.M)
+
+
 def as_topics(call):
     """Wrap a fake model call that answers with ONE joined draft per page ({"language",
     "routes": [...], "names_only": [...]}, each route holding every field) so that each of
-    the seven topic agents gets its own share of it: the inverse of topics.join. Calls
-    that are not a topic agent's (leftovers, picture, ...) pass through unchanged."""
+    the reader's seven jobs gets its own share of it: the inverse of topics.join. Calls
+    that are not the page reader's (leftovers, picture, ...) pass through unchanged."""
     import json
 
     from research.core import agents
 
     def wrapped(prompt, model, tools):
-        topic = next((t for t in TOPICS if prompt.startswith(agents.load(t)["prompt"][:60])), None)
+        jobs = jobs_of(prompt)
         reply = call(prompt, model, tools)
-        if topic is None:
+        if not jobs:
             return reply
         try:
             doc = json.loads(reply)
@@ -73,6 +79,9 @@ def as_topics(call):
             return reply
         if not isinstance(doc, dict) or "routes" not in doc:
             return reply
+        return json.dumps({t: share(t, doc) for t in jobs})
+
+    def share(topic, doc):
         schema = agents.load(topic)["output_schema"]
         rp = schema["properties"]["routes"]["items"]["properties"]
         pp = (rp.get("pitches") or {}).get("items", {}).get("properties")
@@ -93,7 +102,7 @@ def as_topics(call):
         for k in schema["properties"]:
             if k != "routes":
                 ans[k] = doc.get(k, [] if k == "names_only" else None)
-        return json.dumps(ans, ensure_ascii=False)
+        return ans
     for k, v in vars(call).items():
         setattr(wrapped, k, v)
     return wrapped

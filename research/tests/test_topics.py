@@ -8,6 +8,7 @@ import pytest
 from research.core import agents
 from research.core.schemas import errors, validate
 from research.stages import extract, topics
+from research.tests.conftest import jobs_of
 
 PAGE = ("Torre Finta - Parete Sud\nVia Uno 6b+ (6a obl.) 180 m, 5 tiri\nL1 40 m V+ placca grigia\nL2 35 m 6a\n"
         "Via equipada con parabolts. Reuniones con dos parabolts y cadena. Material: 12 cintas.\n"
@@ -53,11 +54,9 @@ ANSWERS = {
 
 def fake(answers=ANSWERS, fail=()):
     def call(prompt, model, tools):
-        topic = next(t for t in topics.TOPICS if prompt.startswith(agents.load(t)["prompt"][:60]))
-        call.asked.append((topic, model))
-        if topic in fail:
-            return "not json"
-        return json.dumps(answers[topic])
+        jobs = jobs_of(prompt)
+        call.asked.append(jobs)
+        return json.dumps({t: "not this job's answer" if t in fail else answers[t] for t in jobs})
     call.asked = []
     return call
 
@@ -79,7 +78,7 @@ def test_every_topic_agent_folder_is_complete_and_stands_alone(topic):
 def test_answers_join_by_name_into_one_checked_record():
     call = fake()
     got = topics.process(INP, source="ex", call=call)
-    assert sorted(t for t, _ in call.asked) == sorted(topics.TOPICS)             # six independent calls
+    assert call.asked == [list(topics.TOPICS)]             # one call holds the seven jobs
     uno = next(r for r in got["records"] if r["name"]["value"] == "Via Uno")
     validate("native-record", uno)
     assert uno["grade"]["value"]["parts"]["obligatory"] == "6a" and uno["length"]["value"]["value"] == 180
@@ -106,9 +105,9 @@ def test_one_agent_failing_does_not_lose_the_others_and_one_can_run_alone():
     assert uno["grade"]["value"]["value"] == "6b+"
     call = fake()
     only = topics.process(INP, source="ex", call=call, topics=("grades",))
-    assert [t for t, _ in call.asked] == ["grades"] and len(only["records"]) == 2
+    assert call.asked == [list(topics.TOPICS)] and len(only["records"]) == 2      # the same call; only its grades are kept
     assert only["records"][0]["length"] is None and only["records"][0]["descent"] is None
-    with pytest.raises(agents.AgentError, match="every topic agent failed"):
+    with pytest.raises(agents.AgentError, match="every topic failed"):
         topics.process(INP, source="ex", call=fake(fail=topics.TOPICS))
 
 
@@ -182,7 +181,7 @@ def test_extract_run_can_use_the_topic_agents_and_stamps_what_is_ungated(monkeyp
         actions.dispatch("extract.run", HUMAN, research_id=RID, leftovers=False)
     out = actions.dispatch("extract.run", HUMAN, research_id=RID, leftovers=False, ungated=True)
     assert out["pages"] == 1 and len(out["records"]) == 2 and out["gate"] == "ungated"
-    assert sorted(t for t, _ in call.asked) == sorted(topics.TOPICS)
+    assert call.asked == [list(topics.TOPICS)]
     recs = [store.read_json(k) for k in out["records"]]
     uno = next(r for r in recs if r["name"]["value"] == "Via Uno")
     assert uno["lineage"]["gate"] == "ungated" and uno["grade"]["value"]["value"] == "6b+" and uno["protection"]["belays"]
@@ -190,7 +189,6 @@ def test_extract_run_can_use_the_topic_agents_and_stamps_what_is_ungated(monkeyp
     call.asked.clear()
     out = actions.dispatch("extract.run", HUMAN, research_id=RID, topics=["description", "grades"],
                            captures=[cid], leftovers=False, ungated=True)
-    assert sorted(t for t, _ in call.asked) == ["description", "grades"]
     assert next(r for r in map(store.read_json, out["records"]) if r["name"]["value"] == "Via Uno")["descent"] is None
 
 
@@ -266,18 +264,16 @@ def test_a_rejected_descent_is_read_once_more_and_held_to_the_same_checks():
     n = {"descent": 0}
 
     def call(prompt, model, tools):
-        topic = next(t for t in topics.TOPICS if prompt.startswith(agents.load(t)["prompt"][:60]))
-        if topic == "descent":
-            n["descent"] += 1
-            return json.dumps((bad if n["descent"] == 1 else ANSWERS)["descent"])
-        return json.dumps(ANSWERS[topic])
+        n["descent"] += 1
+        n["jobs"] = jobs_of(prompt)
+        return json.dumps({t: (bad if t == "descent" and n["descent"] == 1 else ANSWERS)[t] for t in n["jobs"]})
     out = topics.process(INP, source="gold", call=call)
     rec = next(r for r in out["records"] if r["name"]["value"] == "Via Uno")
-    assert n["descent"] == 2 and out["topics"]["descent_read_again"] == "second answer kept"
+    assert n["descent"] == 2 and n["jobs"] == ["descent"] and out["topics"]["descent_read_again"] == "second answer kept"
     assert rec["descent"]["abseil_count"]["value"] == 3 and not out["descent_rejected"]
 
-    n["descent"] = -10                                   # both answers wrong: nothing is let through
-    out = topics.process(INP, source="gold", call=lambda p, m, t: json.dumps(bad["descent"]) if "descent" in p[:80].lower() and n.__setitem__("descent", n["descent"] + 1) is None else call(p, m, t))
+    # both answers wrong: nothing is let through
+    out = topics.process(INP, source="gold", call=fake(bad))
     assert out["topics"]["descent_read_again"] == "first answer kept" and out["descent_rejected"]
     assert next(r for r in out["records"] if r["name"]["value"] == "Via Uno").get("descent") is None
     assert topics.process(INP, source="gold", call=fake())["topics"]["descent_read_again"] is None      # nothing rejected: no second read

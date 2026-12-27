@@ -640,6 +640,15 @@ class Checker:
             if f:
                 out["stations"].append(f)
         out["abseils"] = self.abseil_list(d, what)
+        if d.get("down_route"):       # the abseils go down a neighbouring route: which one, in the page's words
+            if len(ways) > 1:
+                self.fail(what, "the page gives more than one way down and the other route is not tied to one of them")
+            out["down_route"] = self.as_words(d["down_route"], f"{what} other route")
+        # a length the page ties to no abseil (a gear list): kept as just that, so it may
+        # stand beside several ways down; it is never given a number and never counted
+        loose_lengths = [self.quantity(q, f"{what} abseil length {i}") for i, q in enumerate(d.get("abseil_lengths") or [], 1) if q]
+        if loose_lengths:
+            out["abseil_lengths"] = [x for x in loose_lengths if x]
         problems = self.notes[before:]
         return (None, problems) if problems else (out, [])
 
@@ -666,7 +675,7 @@ class Checker:
         checks as the descent's own numbers; a failure rejects the whole descent section."""
         out = {}
         mine = ws(m.get("quote"))
-        for k, q in ([(k, (m.get(k) or {}).get("quote")) for k in ("abseil_count", "rope_length", "time")]
+        for k, q in ([(k, (m.get(k) or {}).get("quote")) for k in ("abseil_count", "rope_length", "time", "down_route")]
                      + [(f"abseil {a.get('number')}", a.get("quote")) for a in m.get("abseils") or []]
                      + [(f"abseil {a.get('number')} length", (a.get("length") or {}).get("quote")) for a in m.get("abseils") or []]):
             # a number belongs to a way only when it is read from that way's own passage: a count
@@ -681,6 +690,8 @@ class Checker:
             out["abseils"] = self.abseil_list(m, what)
         if m.get("time") is not None:
             out["time"] = self.as_words(m["time"], f"{what} time")
+        if m.get("down_route") is not None:
+            out["down_route"] = self.as_words(m["down_route"], f"{what} other route")
         return {k: v for k, v in out.items() if v}
 
     def flags(self, items, what) -> list[dict]:
@@ -719,8 +730,8 @@ class Checker:
         return [f for f in (self.as_words(x, f"{what} {i}") for i, x in enumerate(items or [], 1)) if f]
 
     def route_abseils(self, items, what) -> list[dict]:
-        """Abseils that are part of the climb or of reaching it. The pitch number and the
-        length stand only when the quote holds them."""
+        """Abseils that are part of the climb or of reaching it. The pitch number and every
+        number stand only when the quote holds them."""
         out = []
         for i, x in enumerate(items or [], 1):
             f = self.as_words(x, f"{what} {i}")
@@ -735,6 +746,12 @@ class Checker:
             length = self.quantity(x.get("length"), f"{what} {i} length") if x.get("length") else None
             if length:
                 f["length"] = length
+            if x.get("where") in ("approach", "climb"):
+                f["where"] = x["where"]
+            before = len(self.notes)
+            numbers = self.way_numbers({k: x.get(k) for k in ("quote", "abseil_count", "rope_length", "abseils")}, f"{what} {i}")
+            if len(self.notes) == before:      # one number that is not in the quote: the words are kept without any
+                f.update(numbers)
             out.append(f)
         return out
 
@@ -1163,7 +1180,7 @@ def page_input(rid: str, e: dict, entries: dict[str, dict]) -> dict:
                                "limit": {"type": "integer", "minimum": 1},
                                "leftovers": {"type": "boolean"},
                                "topics": {"type": "array", "items": {"enum": ["description", "grades", "sizes", "descent", "approach", "protection", "conditions"]},
-                                          "description": "run just these topic agents (default: all seven, joined by route name)"},
+                                          "description": "keep just these topics (default: all seven, joined by route name)"},
                                "label_pictures": {"type": "boolean"},
                                "ungated": {"type": "boolean", "description": "run although a topic agent (or the picture agent) has not passed its test-split eval; every record is stamped gate=ungated"}}})
 def run(actor, research_id, captures=None, limit=None, leftovers=True, label_pictures=False, ungated=False, topics=None):
