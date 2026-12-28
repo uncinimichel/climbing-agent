@@ -206,7 +206,7 @@ def test_the_real_sdk_builds_the_request_and_a_refused_key_stops_the_batch(monke
     assert r.url.host == "bedrock-runtime.eu-west-2.amazonaws.com" and "global.anthropic.claude-sonnet-4-6" in str(r.url)
     assert r.headers["authorization"] == "Bearer test-key"
     body = json.loads(r.content)
-    assert body["output_config"] == {"effort": "medium"} and body["tools"][0]["name"] == "WebSearch" and "temperature" not in body
+    assert body["output_config"] == {"effort": models.BEDROCK_EFFORT} and body["tools"][0]["name"] == "WebSearch" and "temperature" not in body
 
 
 def test_the_model_in_use_has_its_own_price_and_name():

@@ -46,7 +46,9 @@ FILE = "_settings/model-backend.json"
 BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"
 BEDROCK_LABEL = "bedrock-" + BEDROCK_MODEL.split("anthropic.", 1)[-1]
 BEDROCK_REGION = "eu-west-2"
-BEDROCK_EFFORT = "medium"
+# Sonnet 4.6 at medium wrote 30,000 tokens for one long page ($0.47); at low, 11,000 ($0.17), with
+# the same scores on the two tuning pages compared (2026-12-28). Try medium again with 5.6.
+BEDROCK_EFFORT = "low"
 BEDROCK_MAX_TOKENS = 64000
 # Dollars a day (UTC) this app may spend on Bedrock, by its own estimate; then calls stop
 # until the next day, like the subscription's limit. RESEARCH_BEDROCK_DAILY_USD changes it.
