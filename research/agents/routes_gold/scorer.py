@@ -228,6 +228,8 @@ def score(expected: dict, output, fields=None, collect: list | None = None) -> d
         return 1
     records = output.get("records", []) if isinstance(output, dict) else list(output or [])
     by_name, left_over = match_records([g["name"] for g in expected["routes"]], records)
+    # other routes a person says the page describes: a record of one is allowed, never demanded
+    left_over = match_records(expected.get("also_routes") or [], left_over)[1]
     c = {f: [0, 0] for f in ("name", "grade", "grade_parts", "length", "heights", "pitches", "pitch_grade")}
     invented, gold_names, hard = 0, set(), []
     extra_heights = 0

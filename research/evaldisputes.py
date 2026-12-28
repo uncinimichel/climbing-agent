@@ -32,6 +32,11 @@ that differs from validated gold, and a descent on a page the gold says has none
 picture agent (2026-12-14): the kind of a picture where the agent and the gold differ,
 because several kinds overlap and only a person can say which one a picture is. Such a
 case shows the picture itself (`picture_bytes`).
+
+Proposed corrections (2026-12-28): a review of the gold can also find an answer that is wrong or
+missing where no agent's answer points at it. Those stand in `_gold/proposals.json` (private), each
+with the page's words, the reason, and the one change it would make (`CHANGES`). They are listed
+with the cases, on the same screen, and change nothing until a person takes them.
 """
 from __future__ import annotations
 
@@ -44,6 +49,9 @@ from research.core import agents, store
 STORE = "_gold/disputes.json"
 # agent -> the gold it is scored on (grades and sizes share the routes gold)
 FAMILY = {"grades": "routes", "sizes": "routes", "descent": "descent", "picture": "picture"}
+PROPOSALS = "_gold/proposals.json"
+# every agent scored on a family of gold: a correction of the gold reaches all of them
+SCORED_ON = {**FAMILY, "description": "routes", "approach": "approach", "protection": "protection"}
 VERDICTS = {
     "agent_right": "The page says this for this route: the gold takes the agent's answer",
     "gold_right": "The agent is wrong: the gold stands",
@@ -78,8 +86,75 @@ def load() -> dict:
     return store.read_json(STORE) if store.exists(STORE) else {}
 
 
+# what a proposed correction may do to one gold answer: (that part of the gold, value) -> None
+def _statement(e, v):
+    st = {**(e.get("statements") or {})}
+    e["statements"] = {**st, v[0]: [*(st.get(v[0]) or []), v[1]]}
+
+
+ROUTE_CHANGES = {
+    "height": lambda g, v: g.update(heights_m={**(g.get("heights_m") or {}), v[0]: v[1]}),
+    "grade_part": lambda g, v: g.update(grade_parts={k: x for k, x in {**(g.get("grade_parts") or {}), v[0]: v[1]}.items() if x is not None}),
+    "drop_pitch": lambda g, v: g.update(pitch_grades={k: x for k, x in (g.get("pitch_grades") or {}).items() if k != str(v)}),
+    "leave_out": lambda g, v: g.update(unscored=sorted(set(g.get("unscored") or []) | {v})),
+    "rename": lambda g, v: g.update(name=v),
+}
+PAGE_CHANGES = {
+    "also_route": lambda e, v: e.update(also_routes=[*(e.get("also_routes") or []), v]),     # a record of it is no longer spurious
+    "statement": _statement,
+    "gear_not_judged": lambda e, v: e.update(gear_stated=None),
+    "add_passage": lambda e, v: e.update(section=f"{e.get('section') or ''}\n\n{v}".strip()),
+    "stated": lambda e, v: e.update(stated=v),
+    "kind": lambda e, v: e.update(kind=v),
+}
+CHANGES = {**ROUTE_CHANGES, **PAGE_CHANGES}
+
+
+def _norm(name) -> str:
+    return scorer("grades").norm(name)
+
+
+def _corrected(expected: dict, change: dict, route) -> dict:
+    """The gold answer with one accepted correction. The stored gold is never written."""
+    e = {**expected}
+    for what, value in change.items():
+        if what in PAGE_CHANGES:
+            PAGE_CHANGES[what](e, value)
+            continue
+        e["routes"] = [dict(g) for g in e["routes"]]
+        for g in e["routes"]:
+            if _norm(g["name"]) == _norm(route):
+                ROUTE_CHANGES[what](g, value)
+    return e
+
+
+def proposals() -> list[dict]:
+    return store.read_json(PROPOSALS)["proposals"] if store.exists(PROPOSALS) else []
+
+
+def _with_proposals(agent: str, items: list[dict]) -> list[dict]:
+    family, decided = SCORED_ON.get(agent), load()
+    take: dict[str, list] = {}
+    for p in proposals():
+        v = decided.get(p["key"])
+        if p["family"] == family and v and v["verdict"] in ("agent_right", "corrected") and not v.get("replaced"):
+            change = {"kind": v["value"]} if v["verdict"] == "corrected" else p["change"]
+            take.setdefault(p["item"], []).append((change, p.get("route")))
+    # a rename goes last: the other corrections of the page name the route as the gold does today
+    out = []
+    for it in items:
+        for change, route in sorted(take.get(it["id"], []), key=lambda x: "rename" in x[0]):
+            it = {**it, "expected": _corrected(it["expected"], change, route)}
+        out.append(it)
+    return out
+
+
 def amended(agent: str, items: list[dict]) -> list[dict]:
-    """Gold items with the verdicts applied (what the eval harness scores against)."""
+    """Gold items with the verdicts and the accepted corrections applied (what the eval harness scores against)."""
+    return _with_proposals(agent, _judged(agent, items))
+
+
+def _judged(agent: str, items: list[dict]) -> list[dict]:
     if agent not in FAMILY:
         return items
     decided = [(k.split("|"), v) for k, v in load().items() if k.startswith(FAMILY[agent] + "|") and not v.get("replaced")]
@@ -173,13 +248,38 @@ def find(agent: str, splits=("dev", "test")) -> list[dict]:
     return out
 
 
+def proposed() -> list[dict]:
+    """The proposed corrections as cases, in the shape `find` gives."""
+    from research.core import evalkit
+    decided, out, gold = load(), [], {}
+    for p in proposals():
+        a = p["agent"]
+        if a not in gold:
+            gold[a] = {it["id"]: (s, it) for s in ("dev", "test") for it in evalkit._load(a, s, None, amend=False) or []}
+        split, it = gold[a].get(p["item"], (None, None))
+        if it is None:
+            continue
+        text = (it.get("input") or {}).get("text")
+        kind = p["family"] == "picture"
+        out.append({"key": p["key"], "agent": a, "split": split, "item": p["item"], "source": it.get("source"), "url": (it.get("input") or {}).get("url"),
+                    "route": p.get("route"), "fact": "kind" if kind else p["fact"], "what": p["what"], "gold": p["now"], "got": p["proposed"],
+                    "written": None, "returned": None, "quote": p.get("words"), "passage": passage(text, p.get("words")), "section": None,
+                    "choices": p.get("choices"), "picture": kind, "proposal": True, "why": p["why"], "run": None, "decision": decided.get(p["key"])})
+    return out
+
+
+def _case(key_: str) -> dict | None:
+    return next((c for c in proposed() if c["key"] == key_), None) if key_.startswith("proposal|") else \
+        next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
+
+
 _CACHE: dict = {}
 
 
 def _signature() -> tuple:
     """Changes when a run is added or a verdict is given (the listing is read on every
     inbox and Rules request, the result files are large)."""
-    return (str(store.root()), store.read_bytes(STORE) if store.exists(STORE) else b"",
+    return (str(store.root()), *(store.read_bytes(k) if store.exists(k) else b"" for k in (STORE, PROPOSALS)),
             tuple(latest(a, s) for a in FAMILY for s in ("dev", "test")))
 
 
@@ -191,11 +291,12 @@ def listing() -> dict:
 
 
 def _listing() -> dict:
-    cases = [c for a in FAMILY for c in find(a)]
+    cases = [c for a in FAMILY for c in find(a)] + proposed()
     waiting = [c for c in cases if not c["decision"]]
     return {"cases": cases, "waiting": len(waiting), "verdicts": VERDICTS,
             "by_agent": {a: {"waiting": sum(1 for c in waiting if c["agent"] == a),
-                             "decided": sum(1 for c in cases if c["agent"] == a and c["decision"])} for a in FAMILY},
+                             "decided": sum(1 for c in cases if c["agent"] == a and c["decision"])}
+                         for a in dict.fromkeys([*FAMILY, *(c["agent"] for c in cases)])},
             "where": STORE}
 
 
@@ -227,9 +328,11 @@ def decide(actor: dict, key_: str, verdict: str, note: str | None = None, value=
     note = (note or "").strip()
     if verdict == "leave_out" and len(note) < MIN_NOTE:
         raise DisputeError("say in a few words why the page is arguable")
-    case = next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
+    case = _case(key_)
     if case is None:
         raise DisputeError(f"no such case in the latest runs: {key_}")
+    if case.get("proposal") and verdict not in ("agent_right", "gold_right", *(["corrected"] if case["picture"] else [])):
+        raise DisputeError("take the correction or keep the answer as it is")
     right = None
     if verdict == "corrected":
         mod = scorer(case["agent"])
@@ -259,7 +362,7 @@ def picture_bytes(key_: str, human: bool) -> dict:
     from pathlib import Path
 
     from research.core import evalkit
-    case = next((c for a in FAMILY for c in find(a) if c["key"] == key_), None)
+    case = _case(key_)
     if case is None or not case.get("picture"):
         raise DisputeError(f"no picture for this case: {key_}")
     if case["split"] == "test" and not human:
@@ -285,8 +388,8 @@ def rescore(splits=("dev", "test")) -> dict:
     """Score each agent's newest stored run again under the verdicts (no agent call). A new
     report is written; the gate reads the newest held-back report as always."""
     from research.core import evalkit
-    out = {}
-    for a in FAMILY:
+    out, corrected = {}, {p["family"] for p in proposals() if p["key"] in load()}
+    for a in [a for a in SCORED_ON if a in FAMILY or SCORED_ON[a] in corrected]:
         for split in splits:
             items_key = latest(a, split)
             if not items_key:

@@ -907,6 +907,12 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
 - Nobody tuning an agent reads the held-back cases: the person does, on the screen.
 - A pitch count that code works out from a complete pitch list is no longer called
   invented where the gold has no count: only a count the agent stated can be.
+- Proposed corrections of the gold (`_gold/proposals.json`, private) stand in the same queue: an
+  answer a review found wrong or missing where no agent's answer points at it, with the page's
+  words, the reason and the one change it would make (`evaldisputes.CHANGES`). A person takes it or
+  keeps the answer; a taken one is laid over the gold for every agent scored on it, and the stored
+  gold file is never written. `also_route` names a second route of the page: a record of it is
+  allowed, never demanded.
 - Tests: `research/tests/test_evaldisputes.py`.
 
 ## The Agents screen as the control panel (2026-12-06)

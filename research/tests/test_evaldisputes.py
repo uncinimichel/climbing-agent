@@ -195,3 +195,63 @@ def test_a_verdict_on_a_picture_changes_the_gold_it_is_scored_on(pictures):
     actions.dispatch("disputes.decide", HUMAN, key=pictures["dev"], verdict="corrected", value="people")
     assert gold()["img-1"]["kind"] == "people"
     assert score(gold()["img-1"], {"kind": "approach_photo"})["accuracy"] == 0.0
+
+
+# -- proposed corrections of the gold (2026-12-28) ---------------------------------------------
+
+def _propose(**p):
+    base = {"key": "proposal|routes|p-1|x", "agent": "grades", "family": "routes", "item": "p-1", "route": "Voie Test", "fact": "x",
+            "what": "Grade of pitch 2", "now": "6a", "proposed": "not numbered on the page", "words": "La longueur suivante en III+", "why": "by order only"}
+    store.write_json("_gold/proposals.json", {"proposals": [{**base, **p}]})
+    return {**base, **p}["key"]
+
+
+def _gold(agent):
+    return evalkit._load(agent, "test", None)[0]["expected"]
+
+
+def test_a_proposed_correction_waits_changes_nothing_and_then_reaches_every_agent_of_that_gold(runs):
+    k = _propose(change={"drop_pitch": 2})
+    case = next(c for c in actions.dispatch("disputes.list", HUMAN)["cases"] if c["key"] == k)
+    assert case["proposal"] and case["passage"]["quote"] == "La longueur suivante en III+" and not case["decision"]
+    assert k in D.waiting() and _gold("sizes")["routes"][0]["pitch_grades"] == {"1": "5c", "2": "6a"}
+    assert "III+" not in json.dumps(actions.dispatch("disputes.list", AGENT))          # held-back page
+    with pytest.raises(PermissionDenied):
+        actions.dispatch("disputes.decide", AGENT, key=k, verdict="agent_right")
+    with pytest.raises(ActionError):
+        actions.dispatch("disputes.decide", HUMAN, key=k, verdict="leave_out", note="long enough")
+    before = evalkit.judge_version("sizes")
+    actions.dispatch("disputes.decide", HUMAN, key=k, verdict="gold_right")
+    assert _gold("sizes")["routes"][0]["pitch_grades"] == {"1": "5c", "2": "6a"} and k not in D.waiting()
+    actions.dispatch("disputes.decide", HUMAN, key=k, verdict="agent_right")
+    assert all(_gold(a)["routes"][0]["pitch_grades"] == {"1": "5c"} for a in ("sizes", "grades"))
+    assert evalkit.judge_version("sizes") != before                                    # the old test no longer counts
+    assert "stated" in _gold("descent") and _gold("descent")["stated"] is True         # other gold untouched
+
+
+@pytest.mark.parametrize("change,want", [
+    ({"height": ["climbing_start_elevation", 3100]}, {"heights_m": {"climbing_start_elevation": 3100}}),
+    ({"grade_part": ["obligatory", "6a"]}, {"grade_parts": {"obligatory": "6a"}}),
+    ({"rename": "Voie Test / Test"}, {"name": "Voie Test / Test"}),
+    ({"leave_out": "pitch_grade:2"}, {"unscored": ["pitch_grade:2"]})])
+def test_each_route_change(runs, change, want):
+    actions.dispatch("disputes.decide", HUMAN, key=_propose(change=change), verdict="agent_right")
+    g = _gold("grades")["routes"][0]
+    assert {k: g[k] for k in want} == want
+
+
+def test_each_page_change():
+    e = {"stated": None, "section": "A", "gear_stated": True, "statements": {"belays": []}, "kind": "topo_line"}
+    c = lambda **ch: D._corrected(e, ch, None)                                          # noqa: E731
+    assert c(stated=True)["stated"] is True and c(add_passage="B")["section"] == "A\n\nB" and c(gear_not_judged=True)["gear_stated"] is None
+    assert c(statement=["fixed_gear", "x"])["statements"] == {"belays": [], "fixed_gear": ["x"]} and c(kind="people")["kind"] == "people"
+    assert e["stated"] is None and e["statements"] == {"belays": []}                    # the stored gold is never written
+
+
+def test_a_record_of_another_route_on_the_page_is_allowed_once_a_person_says_so(runs):
+    other = {"name": {"value": "Voisine"}}
+    out = {"records": [RECORD, other]}
+    assert D.scorer("grades").score(_gold("grades"), out)["spurious_routes"] == 1
+    actions.dispatch("disputes.decide", HUMAN, key=_propose(change={"also_route": "Voisine"}), verdict="agent_right")
+    m = D.scorer("grades").score(_gold("grades"), out)
+    assert m["spurious_routes"] == 0 and D.scorer("grades").score(_gold("grades"), {"records": [RECORD]})["name"] == 1

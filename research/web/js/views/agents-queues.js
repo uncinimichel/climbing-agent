@@ -19,7 +19,7 @@ const TITLE = {
   changes: 'Decide on proposed changes to the route record', corrections: 'Say which of your corrections should teach the agents',
 };
 const ASK = {
-  answers: 'The agent and the known answer disagree. Look at the picture, or read the page\'s words around the agent\'s quote, and say who is right.',
+  answers: 'The agent and the known answer disagree, or a check found a mistake in the answer key. Look at the picture, or read the page\'s words around the agent\'s quote, and say who is right.',
   facts: 'Check the descent, the approach and the protection of one route page against the page itself. The fields hold first guesses: correct them, then confirm each topic. Write only what the page states for this route; leave a field blank when it does not.',
   pages: 'List every route the page describes, with its grade as printed, its length in metres and its pitch count, then confirm the page. The table starts with a first guess.',
   grades: 'Say what each symbol of a grade is (free, obligatory, aid...). Where the page prints more than the known answer holds, add what is missing.',
@@ -32,7 +32,7 @@ const WHY = {
   answers: 'An agent returned a grade, a size or a descent number that the known answer does not hold, or holds differently. Code cannot tell whether the gold forgot it or the agent put a printed value on the wrong route or pitch. Read the page\'s words around the agent\'s quote and say who is right.',
 };
 const DOES = {
-  answers: '"The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable, leave out" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent.',
+  answers: '"The page says this" puts the value into the gold, so every later answer must hold it. "The agent is wrong" leaves the failure standing. "Arguable, leave out" takes the fact out of the scoring and needs a note. Until you judge a case it counts against the agent. "Correct the answer key" changes the known answer for every agent tested on that page; "Keep it as it is" changes nothing.',
   facts: 'A confirmed topic becomes a known answer: once the gold is built, the descent, approach or protection agent is scored against it on that page. Only confirmed values are scored.',
   pages: 'A confirmed page joins the gold on the tuning half: the agents are then tuned to find every route it describes.',
   grades: 'A confirmed card says what each symbol of the grade is. When the gold is built, the agents must give those parts; an unconfirmed card is not scored.',
@@ -303,7 +303,7 @@ function dispute(group, reload) {
   let lastQuote = null;
   const rows = group.map(c => {
     const d = c.decision;
-    const note = h('input', { class: 'inp', type: 'text', placeholder: 'Note (needed to leave it out)', 'aria-label': `Note for ${c.what}` });
+    const note = h('input', { class: 'inp', type: 'text', placeholder: c.proposal ? 'Note (optional)' : 'Note (needed to leave it out)', 'aria-label': `Note for ${c.what}` });
     const act = ([verdict, label]) => h('button', { class: `btn small${d?.verdict === verdict ? ' primary' : ''}`, onclick: async e => { e.target.disabled = true;
       try { await call('disputes.decide', { key: c.key, verdict, note: note.value }); toast(c.fact === 'kind' ? `Saved: ${label.toLowerCase()}` : `Saved: ${c.route}, ${c.what}: ${label.toLowerCase()}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, label);
     const same = c.quote && c.quote === lastQuote; lastQuote = c.quote;
@@ -316,19 +316,27 @@ function dispute(group, reload) {
         h('br'), x.caption ? h('span', {}, 'Caption: ', h('q', {}, x.caption)) : 'No caption or description was kept with this picture.'); })
       .catch(e => pic.append(h('p', { class: 'muted', style: { padding: '12px' } }, `The picture cannot be shown: ${e.message}`)));
     const kind = k => String(k || 'nothing').replace(/_/g, ' ');
+    const aKind = k => (/^[aeiou]/.test(kind(k)) ? 'an ' : 'a ') + kind(k);
     if (c.fact === 'kind') return h('div', { class: 'disp-row' },
-      h('p', {}, h('b', {}, 'What kind of picture is this?'), ' The agent says ', h('b', {}, kind(c.got)), ', the answer sheet says ', h('b', {}, kind(c.gold)), '.'),
+      h('p', {}, h('b', {}, 'What kind of picture is this?'), c.proposal ? ' Proposed: ' : ' The agent says ', h('b', {}, kind(c.got)), ', the answer sheet says ', h('b', {}, kind(c.gold)), '.'),
+      c.proposal ? h('p', {}, c.why) : null,
       pic, from,
-      d ? h('p', { class: 'ag-decided' }, `${{ agent_right: `It is a ${kind(c.got)}`, gold_right: `It is a ${kind(c.gold)}`, leave_out: 'Left out', corrected: `It is a ${kind(d.value)}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+      d ? h('p', { class: 'ag-decided' }, `${{ agent_right: `It is ${aKind(c.got)}`, gold_right: `It is ${aKind(c.gold)}`, leave_out: 'Left out', corrected: `It is ${aKind(d.value)}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
       h('div', { class: 'vocab-act' }, note,
-        [['agent_right', `It is a ${kind(c.got)}`], ['gold_right', `It is a ${kind(c.gold)}`], ['leave_out', 'Both fit, leave out']].map(act)),
+        [['agent_right', `It is ${aKind(c.got)}`], ['gold_right', `It is ${aKind(c.gold)}`], ...(c.proposal ? [] : [['leave_out', 'Both fit, leave out']])].map(act)),
       (() => {
         const right = h('select', { class: 'inp', style: { maxWidth: '220px' }, 'aria-label': 'Another kind' },
           h('option', { value: '' }, 'Another kind…'), (c.choices || []).filter(k => k !== c.got && k !== c.gold).map(k => h('option', { value: k, selected: d?.verdict === 'corrected' && d.value === k }, kind(k))));
         return h('div', { class: 'vocab-act' }, h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Neither?'), right,
           h('button', { class: `btn small${d?.verdict === 'corrected' ? ' primary' : ''}`, onclick: async e => { if (!right.value) return toast('Pick the kind first', true); e.target.disabled = true;
-            try { await call('disputes.decide', { key: c.key, verdict: 'corrected', note: note.value, value: right.value }); toast(`Saved: it is a ${kind(right.value)}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, 'Save this kind'));
+            try { await call('disputes.decide', { key: c.key, verdict: 'corrected', note: note.value, value: right.value }); toast(`Saved: it is ${aKind(right.value)}`); reload(); } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, 'Save this kind'));
       })());
+    if (c.proposal) return h('div', { class: 'disp-row' },
+      h('p', {}, h('b', {}, c.what)),
+      h('p', {}, 'The answer key now: ', h('b', {}, c.gold), '. Proposed: ', h('b', {}, c.got), '.'),
+      h('p', { class: 'muted' }, c.why), words,
+      d ? h('p', { class: 'ag-decided' }, `${d.verdict === 'agent_right' ? 'Corrected' : 'Kept as it is'}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
+      h('div', { class: 'vocab-act' }, note, [['agent_right', 'Correct the answer key'], ['gold_right', 'Keep it as it is']].map(act)));
     return h('div', { class: 'disp-row' },
       c.fact === 'stated'
         ? h('div', {}, h('p', {}, h('b', {}, 'Does the page describe a way down?'), ' The agent says yes and returned the descent below. The gold says the page never mentions one.'),
