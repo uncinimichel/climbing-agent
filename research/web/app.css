@@ -922,6 +922,11 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 .rp-usage{font-size:13px;margin:2px 0 10px}.rp-usage .warn{color:var(--warn,#a86a00)}
 
 /* the server's sign-in and wake panel (js/cloud.js) */
+/* before the login nothing else on the page works: only the panel, at any width */
+body.at-door{min-width:0}
+body.at-door>.top{display:flex}
+.cloud-panel .btn{justify-content:center;text-align:center}
+body.at-door>.top .stages,body.at-door>.top .top-r,body.at-door>.top .research-id,body.at-door>.foot,body.at-door>main{display:none}
 .cloud-panel{max-width:360px;margin:12vh auto;padding:0 20px}
 .cloud-panel h1{font-size:22px;margin:0 0 16px}
 .cloud-panel form{display:flex;flex-direction:column;gap:12px}

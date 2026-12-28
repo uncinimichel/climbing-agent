@@ -9,7 +9,7 @@ export function signedOut() { try { sessionStorage.removeItem(TOKEN); } catch { 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function panel(...kids) {
   let p = document.getElementById('cloud-panel');
-  if (!p) { p = el('section', { id: 'cloud-panel', className: 'cloud-panel' }); document.getElementById('main').before(p); }
+  if (!p) { p = el('section', { id: 'cloud-panel', className: 'cloud-panel' }); document.getElementById('main').before(p); document.body.classList.add('at-door'); }
   p.replaceChildren(...kids);
   return p;
 }
@@ -111,4 +111,5 @@ if (cloud) {
     await wake();
   }
   document.getElementById('cloud-panel')?.remove();
+  document.body.classList.remove('at-door');
 }
