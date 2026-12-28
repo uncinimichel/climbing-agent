@@ -1,8 +1,9 @@
 // Shell: router, top bar (research + nine-stage strip + theme), the needs-a-human rail,
 // keyboard shortcuts shown in the footer. Each screen lives in views/<name>.js.
 import { call, actor, userName, setUserName, NAME_RE, onWrite } from './api.js';
-import { cloud } from './cloud.js';
+import { cloud, signOut } from './cloud.js';
 import { resumeRuns } from './runs.js';
+import { toggleBar, screenChanged } from './bar.js';
 import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
 import { shortTitle } from './inbox.js';
 import { openHelp } from './help.js';
@@ -217,7 +218,7 @@ export function renderTop(view) {
     append(box, [h('span', { class: 'name', title: state.brief.place.display_name }, state.brief.place.name),
       h('span', { class: 'id mono', title: state.rid }, state.rid)]);
   } else {
-    append(box, [h('span', { class: 'name' }, view === 'new' ? 'New research' : 'No research open'),
+    append(box, [h('span', { class: 'name' }, { new: 'New research', agents: 'Agents', rules: 'Rules' }[view] || 'No research open'),
       h('span', { class: 'id mono' }, 'pick one or start a new one')]);
   }
   const nav = clear($('#stages'));
@@ -310,7 +311,7 @@ export function setKeys(list) {
     if (fn) ks.forEach(k => { keymap[k] = fn; });
     box.append(h('span', {}, ks.map(k => kbd(KEY_SIGN[k] || k)), label));
   }
-  for (const [k, l] of [['t', 'theme'], ['?', 'help']]) box.append(h('span', {}, kbd(k), l));
+  for (const [k, l] of [['[', 'side bar'], ['t', 'theme'], ['?', 'help']]) box.append(h('span', {}, kbd(k), l));
 }
 
 const MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'j', 'k']);
@@ -330,6 +331,7 @@ document.addEventListener('keydown', e => {
   if (e.repeat && !MOVE_KEYS.has(e.key)) { if (keymap[e.key]) e.preventDefault(); return; }
   if (keymap[e.key]) { e.preventDefault(); keymap[e.key](e); return; }
   if (e.key === 't') cycleTheme();
+  else if (e.key === '[') toggleBar();
   else if (e.key === 'n') go('#/new');
   else if (e.key === '?') openHelp();
   else if (e.key === 'i' && state.rid) go(href(state.rid));
@@ -361,7 +363,7 @@ export async function route() {
   const main = $('#main');
   main.className = '';
   main.removeAttribute('style');
-  document.body.classList.toggle('fluid', r.view === 'agents');   // the Agents screen also works on a narrow window
+  screenChanged(r.view, r.rest);
   // a screen that reads a lot first shows nothing for seconds: say so until it draws
   const loading = () => {
     const box = main.querySelector('.pane.center') || main;
@@ -402,13 +404,17 @@ export async function route() {
 function tickLive() {
   const el = $('#live');
   clear(el);
-  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), cloud ? ' · online' : ' · local API',
+  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: cloud ? 'Your login' : 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), cloud ? ' · online' : ' · local API',
     state.me.human_key ? h('span', { title: 'A human key is set: person-only actions ask for your passphrase once per tab.' }, ' · human key on')
       : cloud ? h('span', { title: 'Everyone who signs in counts as a person: they can decide and publish.' }, ' · signed-in people decide') : h('span', { title: 'No human key is set, so anything on this computer that calls the app counts as a person. Set one in your own terminal: agent/.venv/bin/python -m research.humankey set' }, ' · person-only not enforced')) : 'API not reached']);
 }
 
 // the reviewer's name: asked once, kept in this browser, sent with every call
 export async function askName(first = false) {
+  if (cloud) {      // the login gives the name; this is where it ends
+    if (!first && await confirmDlg('Your login', h('p', { style: { margin: 0 } }, `You are signed in as ${state.me?.name || userName()}. This browser remembers you for 90 days.`), 'Sign out')) await signOut();
+    return;
+  }
   const inp = h('input', { class: 'inp', style: { width: '100%' }, value: userName(), maxlength: '40', placeholder: 'e.g. Michel Uncini', autocomplete: 'name' });
   const ok = await confirmDlg(first ? 'Who is reviewing?' : 'Change your name', h('div', { class: 'form' },
     h('p', { style: { margin: 0 } }, 'Every decision, entry and drawing you save is signed with this name. It is kept in this browser only.'),
@@ -420,7 +426,7 @@ async function loadMe() {
   try {
     state.me = await actor();
     $('#me').textContent = (state.me.name || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
-    $('#me').title = `You sign as ${state.me.kind} "${state.me.name}". Click to change.`;
+    $('#me').title = `You sign as ${state.me.kind} "${state.me.name}". ${cloud ? 'Click to sign out.' : 'Click to change.'}`;
   } catch (e) { toast(e.message, true); }
   tickLive();
 }

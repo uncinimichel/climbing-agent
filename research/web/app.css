@@ -52,7 +52,7 @@
 /* ---------- base ---------- */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--text);font:14px/1.45 var(--f-ui);overflow:hidden;min-width:1280px;
+body{background:var(--bg);color:var(--text);font:14px/1.45 var(--f-ui);overflow:hidden;
   display:grid;grid-template-rows:56px 1fr 34px}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.45}
@@ -106,9 +106,8 @@ h3{font-size:14px;margin:0;font-weight:650}
 .stg:hover .lbl{color:var(--text)}
 
 /* ---------- layout ---------- */
-main{min-height:0;display:grid;grid-template-columns:248px minmax(0,1fr) minmax(380px,440px)}
-main.l-review{grid-template-columns:248px minmax(400px,1fr) minmax(540px,1.12fr)}
-main.l-wide{grid-template-columns:248px minmax(0,1fr) minmax(400px,480px)}
+main{min-height:0;display:grid;--cols:minmax(0,1fr) minmax(380px,440px);grid-template-columns:var(--cols)}
+main.l-wide{--cols:minmax(0,1fr) minmax(400px,480px)}
 .pane{overflow:auto;min-width:0;min-height:0}
 .rail{background:var(--panel-2);border-right:1px solid var(--line);display:flex;flex-direction:column}
 .center{background:var(--panel);border-right:1px solid var(--line)}
@@ -660,8 +659,7 @@ button.av{border:0;cursor:pointer}
 .disp-pass{font-size:13px;line-height:1.55;border-left:2px solid var(--line-2);padding:2px 0 2px 12px;overflow-wrap:anywhere}
 
 /* ---------- Agents screen (views/agents.js, views/agents-queues.js) ---------- */
-body.fluid{min-width:0}
-main.ag-l{grid-template-columns:248px minmax(0,1fr)}
+main.ag-l{--cols:minmax(0,1fr)}
 .ag-nav .pane-b{padding-top:8px}
 .ag-nav-h{margin:14px 8px 4px}
 .ag-nav .qi .m{justify-content:flex-start}
@@ -837,8 +835,6 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
   .ag-cols{grid-template-columns:1fr}
 }
 @media (max-width:900px){
-  main.ag-l{grid-template-columns:minmax(0,1fr)}
-  main.ag-l .ag-nav{display:none}
   .ag-loop{grid-template-columns:1fr;gap:18px}
   .ag-loop li+li::before{left:50%;top:-15px;width:2px;height:12px}
   .ag-loop li+li::after{left:calc(50% - 4px);top:-7px;border:4px solid transparent;border-top:6px solid var(--line-2);border-bottom:0}
@@ -851,9 +847,6 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
   .ag-mark.big .ag-mk-v{grid-column:2;white-space:normal}
   main.ag-l .pane-h,main.ag-l .pane-b{padding-left:16px;padding-right:16px}
   .ag-filters{padding:8px 16px}
-  body.fluid .top{gap:10px;padding:0 10px}
-  body.fluid .top .research-id{display:none}
-  body.fluid .foot .ks{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ag-pp{transition:none}}
 
@@ -923,7 +916,6 @@ main.ag-l{grid-template-columns:248px minmax(0,1fr)}
 
 /* the server's sign-in and wake panel (js/cloud.js) */
 /* before the login nothing else on the page works: only the panel, at any width */
-body.at-door{min-width:0}
 body.at-door>.top{display:flex}
 .cloud-panel .btn{justify-content:center;text-align:center}
 body.at-door>.top .stages,body.at-door>.top .top-r,body.at-door>.top .research-id,body.at-door>.foot,body.at-door>main{display:none}

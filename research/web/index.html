@@ -23,9 +23,11 @@
 <link rel="stylesheet" href="css/published.css">
 <link rel="stylesheet" href="css/frame.css">
 <link rel="stylesheet" href="css/dock.css">
+<link rel="stylesheet" href="css/bar.css">
 </head>
 <body>
 <header class="top">
+  <button class="bar-btn" id="bar-btn" type="button" aria-expanded="false" aria-label="Open the side bar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
   <a class="brand" href="#/" aria-label="Research desk, home">
     <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1.5" y="3" width="8" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 7h4M3.5 10h4M3.5 13h2.5" stroke="currentColor" stroke-width="1.4"/><path d="M13 19 L16.5 6 L20.5 19 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
     <b>Research desk</b>
@@ -44,6 +46,7 @@
     <button class="av" id="me" title="Your name">··</button>
   </div>
 </header>
+<nav id="panes" class="panes" aria-label="What to show" hidden></nav>
 <main id="main"></main>
 <aside id="dock" class="dock" aria-label="Supervisor and debug" hidden></aside>
 <footer class="foot">
@@ -51,6 +54,10 @@
   <div class="live" id="live"></div>
 </footer>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="menu" class="menu" aria-label="Menu">
+  <div class="menu-h"><a class="btn" href="#/">All researches</a><button class="dock-x" id="menu-x" type="button" aria-label="Close the menu">×</button></div>
+  <div id="menu-stages"></div><div id="menu-bar"></div><div id="menu-tools"></div>
+</dialog>
 <dialog id="dlg"><form method="dialog"><div class="dh"><h2 id="dlg-t"></h2></div><div class="db" id="dlg-b"></div><div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="dlg-ok">OK</button></div></form></dialog>
 <script src="config.js"></script>
 <script type="module" src="js/app.js"></script>

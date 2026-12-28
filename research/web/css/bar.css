@@ -1,0 +1,136 @@
+/* The side bar, closed until asked for, and the phone layout (js/bar.js). Loaded last. */
+.bar-btn{width:36px;height:36px;display:grid;place-items:center;border-radius:4px;color:var(--text-2)}
+.bar-btn svg{width:20px;height:20px}
+.bar-btn:hover,.bar-btn[aria-expanded=true]{background:var(--sunk);color:var(--text)}
+.top{grid-template-columns:auto auto minmax(0,260px) minmax(0,1fr) auto}
+body.at-door>.top .bar-btn,body.at-door>.panes,.panes[hidden]{display:none}
+/* an empty button row takes no space */
+.fr-act[hidden]{display:none}
+body:not(.bar-open) main>.rail,body:not(.bar-open) main>.rules-nav{display:none}
+@media (min-width:1200px){body.bar-open main:has(>.rail,>.rules-nav){grid-template-columns:248px var(--cols)}}
+/* the strip keeps its names while they fit; then only the current one is written (the others on hover) */
+@media (max-width:1600px){.brand b{display:none}.top{gap:14px;grid-template-columns:auto auto minmax(0,200px) minmax(0,1fr) auto}.top-r{gap:10px}}
+@media (min-width:901px) and (max-width:1420px){.stg:not(.cur) .lbl{visibility:hidden}.stg .lbl{overflow:visible}}
+/* less room: the bar lies over the screen instead of squeezing it */
+@media (max-width:1199px){
+  .top{grid-template-columns:auto auto minmax(0,1fr) auto}
+  .top .research-id{display:none}
+  main{position:relative}
+  body.bar-open main>.rail,body.bar-open main>.rules-nav{position:absolute;inset:0 auto 0 0;width:300px;z-index:60;background:var(--panel-2);border-right:1px solid var(--line-2);box-shadow:8px 0 28px rgba(0,0,0,.22)}
+}
+
+.menu{border:0;padding:0;margin:0;color:var(--text);background:var(--panel)}
+.menu::backdrop{background:rgba(0,0,0,.45)}
+
+@media (max-width:900px){
+  /* ---------- the page: header, switch, one panel. It never scrolls sideways ---------- */
+  body{display:flex;flex-direction:column;height:100dvh}
+  .top{display:flex;flex:none;height:54px;gap:8px;padding:0 10px 0 6px}
+  .top .brand{display:none}
+  .top .research-id{display:flex;flex:1;padding:0;border:0}
+  .top .research-id .name{font-size:15px}
+  .top .research-id .id{display:none}
+  body.at-door>.top .brand{display:flex;padding-left:10px}
+  .bar-btn{width:44px;height:44px;flex:none}
+  #dock-ask{height:40px;padding:0 16px}
+  .foot{display:none}
+  main{flex:1;min-height:0;--cols:minmax(0,1fr)!important}
+  .panes{flex:none;display:flex;gap:4px;padding:6px 12px 0;background:var(--panel);border-bottom:1px solid var(--line)}
+  .panes button{flex:1;height:40px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+  .panes button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--text)}
+  main>.center{border-right:0}
+  main:not([data-show="1"])>.center~.side{display:none!important}
+  main[data-show="1"]>.center{display:none}
+  /* what is beside the work, with the work's buttons still under the thumb */
+  main.l-frame[data-show="1"]{grid-template-rows:minmax(0,1fr) auto}
+  main.l-frame[data-show="1"]>.side{grid-row:1}
+  main.l-frame[data-show="1"]>.center{display:block;grid-row:2;overflow:visible}
+  main.l-frame[data-show="1"]>.center>:not(.fr-act){display:none}
+
+  /* ---------- the menu: the stages drawn as the pitches of one line, then the bar, then the tools ---------- */
+  .menu[open]{display:block;position:fixed;inset:0 auto 0 0;width:min(340px,88vw);max-width:none;height:100dvh;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+  .menu-h{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;height:54px;padding:0 6px 0 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .menu-h .dock-x{width:44px;height:44px}
+  .menu .stages{display:flex;flex-direction:column;gap:0;max-width:none;padding:10px 12px;align-items:stretch}
+  .menu .stages:empty{display:none}
+  .menu .stages::before{left:25px;right:auto;top:32px;bottom:32px;width:2px;height:auto}
+  .menu .stg{flex-direction:row;align-items:center;gap:14px;min-height:44px;padding:0 8px;border-radius:4px;text-align:left}
+  .menu .stg.cur{background:var(--sunk)}
+  .menu .stg .bar{margin:0;flex:none}
+  .menu .stg .lbl{font-size:15px;flex:1;justify-content:flex-start}
+  .menu .stg .st{position:static;width:auto;height:auto;clip-path:none;font-size:11px}
+  .menu .rail,.menu .rules-nav{border:0;border-top:1px solid var(--line);background:none;overflow:visible}
+  .menu .rail-act{position:static;margin:14px 20px 6px;justify-content:center}
+  .menu .qi{min-height:44px;display:flex;align-items:center;gap:10px}
+  .menu .qi .t{white-space:normal;font-size:14px}
+  .menu #menu-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 20px 28px;border-top:1px solid var(--line)}
+  .menu #menu-tools .btn{flex:1 1 40%;height:44px;justify-content:center}
+  .menu .seg{flex:1 1 100%}.menu .seg button{flex:1;height:40px}
+  .menu .help-btn,.menu .av{width:44px;height:44px}
+
+  /* ---------- the work: a short head, one list, the buttons ---------- */
+  .fr-work{grid-template-columns:minmax(0,1fr)}
+  .fr-head{display:flex;flex-direction:column;padding:12px 16px 10px;max-height:46dvh;overflow-y:auto}
+  .fr-head>*{flex:none}
+  .fr-title{order:-1}
+  .fr-eyebrow{display:none}
+  .fr-title,.pane-h h1,.ib-h h1{font-size:23px}
+  .fr-title{margin:0}
+  .fr-top{min-height:0;margin-top:6px}
+  .fr-right{flex:1;flex-wrap:nowrap;justify-content:flex-start;gap:8px}
+  .fr-count{flex:1;min-width:0;white-space:normal;line-height:1.3}
+  .fr-mv-step .w{display:none}
+  .fr-mv,.fr-menu>summary{min-width:44px;height:40px}
+  .fr-ask{margin-top:6px;font-size:13.5px}
+  .fr-tags{flex-wrap:nowrap;overflow-x:auto;margin:10px -16px 0;padding:0 16px 2px;scrollbar-width:none}
+  .fr-tag{flex:none;height:36px;border-radius:18px;padding:0 14px}
+  .fr-act{padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:8px}
+  .fr-act .btn{flex:1 1 auto;height:46px;justify-content:center}
+  .fr-act .k{display:none}
+  .fr-row,.fr-group-h,.fr-find,.fr-list-foot{padding-left:16px;padding-right:16px}
+  .fr-b{padding:18px 16px 32px}
+  .pane-h{padding:12px 16px}.pane-b{padding:14px 16px 28px}
+  body:not(.bar-open) .fr-back{padding:10px 16px 0}
+  .btn,.btn-s{min-height:40px}
+  .btn-s{display:inline-flex;align-items:center}
+  input.inp,select.inp,textarea.inp,.field input,.field select,.field textarea,.vf-in{font-size:16px;min-height:40px}   /* under 16px an iPhone zooms the page */
+  .fr-act select.inp,.fr-act input.inp:not([type=number]){flex:1 1 100%;width:100%;min-width:0;max-width:100%;height:44px}
+  .side a,.side dd,.fr-row .t{overflow-wrap:anywhere}
+  /* home: what waits, one line each */
+  .ib-h{display:block;padding:16px}
+  .home-next{flex-wrap:wrap;gap:8px 12px}.home-next .btn{flex:1 1 100%;height:46px;justify-content:center}.home-next .k{display:none}
+  .ib-sort{white-space:normal;margin:0}
+  .ib-stage{padding-left:16px}
+  .ibr-d>summary{grid-template-columns:8px minmax(0,1fr) 84px;gap:12px;padding:14px 16px 14px 14px}
+  .ibr-d>summary .stage{display:none}
+  .ibr-d .t{white-space:normal}
+  /* published: the list or the map */
+  .pub-wrap,.pub-wrap.list-hidden{display:flex;flex-direction:column}
+  .pub-head{flex-wrap:wrap;gap:6px 14px;padding:10px 16px}.pub-head h1{font-size:20px}.pub-head>div:first-child{flex:1 1 100%}
+  .pub-hide{display:none}
+  .pub-legend{flex-wrap:wrap;gap:4px 14px;font-size:12px}
+  .pub-list,.pub-wrap.list-hidden .pub-list{display:flex;flex:1;border-left:0}
+  .pub-mappane{flex:1}
+  main:not([data-show="1"]) .pub-mappane,main[data-show="1"] .pub-list{display:none!important}
+  .pub-card{left:8px;right:8px;top:8px;max-height:calc(100% - 16px)}
+  .pub-x{width:44px;height:44px;line-height:44px}
+  /* the evidence of a draft: one scroll, the map first */
+  .fr-beside>.ev{overflow-y:auto;border:0}
+  .ev-map{flex:none;min-height:0}.ev-map .lmap{flex:none;height:240px}
+  .ev-text{flex:none;min-height:0}.ev-body{overflow:visible}
+  .sec-h,.pane-h .row{flex-wrap:wrap}.sec-h .spacer{display:none}
+  .lead{grid-template-columns:20px minmax(0,1fr);padding:10px 16px 10px 13px;row-gap:5px}.lead>:nth-child(n+3){grid-column:2;flex-wrap:wrap;justify-content:flex-start;justify-self:start}
+  .grp{grid-template-columns:minmax(0,1fr);margin:0 12px 12px;padding:12px}
+  .rules-tbl,.rules-tbl tbody,.rules-tbl tr,.rules-tbl td{display:block;width:auto;max-width:none!important}.rules-tbl thead{display:none}
+  .rules-tbl tr{padding:10px 0;border-bottom:1px solid var(--line)}.rules-tbl td{border:0;padding:2px 0;white-space:normal;overflow-wrap:anywhere}
+  /* one column where two do not fit */
+  .form .two,.same-pair,.rsample,.help-terms,.rp-limit,.os-list,dialog.lightbox[open]{grid-template-columns:minmax(0,1fr)}
+  table{display:block;max-width:100%;overflow-x:auto}
+  dialog:not(.menu){max-width:calc(100vw - 24px)}
+  .toasts{left:12px;right:12px;bottom:84px;max-width:none}
+  .runcards{left:12px;right:12px;bottom:84px;width:auto}
+  .front-in{padding:22px 16px 48px}
+  .front-head{gap:14px;margin-bottom:22px}.front-logo{width:44px;height:44px}.front-head h1{font-size:30px}
+  .front-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:900px){.menu[open]{animation:menu-in .18s ease-out}@keyframes menu-in{from{transform:translateX(-24px);opacity:0}}}

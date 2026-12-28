@@ -41,7 +41,7 @@ PY
     # an address that already signed in has a login of its own: delete it, or it could come back
     for u in $(aws cognito-idp list-users --user-pool-id $POOL --filter "email = \"$e\"" --query "Users[?UserStatus=='EXTERNAL_PROVIDER'].Username" --output text); do
       aws cognito-idp admin-user-global-sign-out --user-pool-id $POOL --username "$u" || true
-      aws cognito-idp admin-delete-user --user-pool-id $POOL --username "$u"; echo "its Google login is deleted (a page already open works for up to 12 hours)"
+      aws cognito-idp admin-delete-user --user-pool-id $POOL --username "$u"; echo "its Google login is deleted (a page already open works for up to 1 hour)"
     done; now ;;
   list) now ;;
   *) sed -n 2,13p "$0" ;;

@@ -11,7 +11,7 @@ export async function render({ main }) {
   const [list, gates] = await Promise.all([call('research.list').then(r => r.research), call('web.gates').catch(() => null)]);
   // the survey's agents that have not passed their test: starting then needs the person's say
   const closed = ((gates?.stages || {})['survey.run'] || []).filter(a => !gates.agents[a]?.open);
-  main.style.gridTemplateColumns = '248px minmax(420px,520px) minmax(0,1fr)';
+  main.style.setProperty('--cols', 'minmax(420px,520px) minmax(0,1fr)');
   const place = h('input', { class: 'inp', placeholder: 'e.g. Tre Cime di Lavaredo, Fair Head, Puig Campana', style: { flex: 1 } });
   const radius = h('input', { type: 'range', min: '1', max: '40', step: '1', value: '6', style: { flex: 1 } });
   const radiusN = h('input', { class: 'inp', type: 'number', min: '1', max: '500', value: '6', style: { width: '80px' } });

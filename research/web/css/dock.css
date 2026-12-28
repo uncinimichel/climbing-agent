@@ -36,18 +36,9 @@
 @media (min-width:1200px){body.dock-open main{margin-right:420px}body.dock-open .toasts{right:436px}}
 @media (max-width:900px){
   /* the panel is the whole screen on a phone, on every screen of the app */
-  body.dock-open{min-width:0}
-  body.dock-open>.top,body.dock-open>main,body.dock-open>.foot{display:none}
+  body.dock-open>.top,body.dock-open>.panes,body.dock-open>main,body.dock-open>.foot{display:none}
   .dock{inset:0;width:auto;border-left:0;z-index:1100}
   .dock-form textarea{font-size:16px}
   .dock .linklike{min-height:40px}
   .dock-x{width:44px;height:44px}
-}
-/* the header of a narrow window: what does not fit scrolls sideways inside it, the page never does */
-body.fluid{grid-template-columns:minmax(0,1fr)}
-@media (max-width:600px){
-  body.fluid .top{grid-template-columns:auto minmax(0,1fr)}
-  body.fluid .top .stages,body.fluid #theme{display:none}
-  body.fluid .top-r{gap:8px;overflow-x:auto;justify-content:flex-end}
-  body.fluid .top-r .btn{padding-left:9px;padding-right:9px}
 }

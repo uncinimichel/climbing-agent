@@ -198,7 +198,7 @@ async function renderDraft({ rid, main, rest, query, isCurrent }) {
   // captured text) beside them. Every decision control stays inside its own card; the action
   // bar only opens other screens. Nothing here answers the descent block.
   const fr = frame(main, { kind: 'drafts_to_review', eyebrow: 'Review', title: route, wide: true });
-  main.style.gridTemplateColumns = '248px minmax(540px,1.12fr) minmax(400px,1fr)';
+  main.style.setProperty('--cols', 'minmax(0,1.12fr) minmax(0,1fr)');
   const mapBox = h('div', { class: 'lmap' });
   const mapTools = h('div', { class: 'map-tools' });
   const mapNote = h('div', { class: 'map-note' });

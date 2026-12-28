@@ -90,7 +90,7 @@ and its buckets.
 
 ## Sign in with Google (28 Dec 2026)
 
-It is the only way in; password sign-in is off (`with_google` in `stacks/login_stack.py`). Only addresses on a list get in: `./google-login.sh allow EMAIL`, `remove EMAIL`, `list`. The
+It is the only way in; password sign-in is off (`with_google` in `stacks/login_stack.py`). A browser remembers the login for 90 days (`research/web/js/cloud.js`); signing out, or `remove EMAIL`, ends it. Only addresses on a list get in: `./google-login.sh allow EMAIL`, `remove EMAIL`, `list`. The
 Google app (project `research-desk-519107`) is in testing, so an address must also be a test
 user there. The pool, its sign-in address and the check live in `stacks/login_stack.py`.
 

@@ -1,7 +1,7 @@
 // The browser door: every call acts as the human the API is running for. The reviewer's
 // name (typed once, kept in this browser) goes in X-Research-User; it sets only the name,
 // never the kind of actor.
-import { cloud, authHeaders, signedOut } from './cloud.js';   // on the server: waits here until signed in and awake
+import { cloud, authHeaders, signedOut, renew } from './cloud.js';   // on the server: waits here until signed in and awake
 export const USER_KEY = 'rd-user';
 export function userName() { try { return localStorage.getItem(USER_KEY) || ''; } catch { return ''; } }
 export function setUserName(n) { try { localStorage.setItem(USER_KEY, n); } catch { /* private mode */ } }
@@ -17,6 +17,12 @@ function askKey() {
   if (!k) return false;
   try { sessionStorage.setItem(KEY, k); } catch { /* private mode */ }
   return true;
+}
+
+// the login's pass ran out: get the next one and send once more (a refused call did nothing)
+async function sent(send) {
+  const r = await send();
+  return cloud && r.status === 401 && await renew() ? send() : r;
 }
 
 async function body(r, name) {
@@ -56,7 +62,7 @@ export async function call(name, params = {}) {
   const writes = !isRead(name, params) && !OWN_FILES.has(name);
   if (writes) dataChanged('start');
   try {
-    let r = await send();
+    let r = await sent(send);
     if (r.status === 403) {      // refused as "not a person": the key is missing or wrong; ask once and try again
       const d = await r.clone().json().catch(() => null);
       if (d && /no-key:/.test(d.detail || '')) {
@@ -68,7 +74,7 @@ export async function call(name, params = {}) {
     for (let lost = 0; r.status === 202;) {
       const { job } = await r.json();
       for (;;) {
-        try { r = await fetch(`/api/jobs/${job}`, { headers: userHeaders() }); if (r.status < 502) break; } catch { /* the network dropped */ }
+        try { r = await sent(() => fetch(`/api/jobs/${job}`, { headers: userHeaders() })); if (r.status < 502) break; } catch { /* the network dropped */ }
         if (++lost > 30) throw new Error(`${name}: the server stopped answering`);
         await new Promise(res => setTimeout(res, 2000));
       }
@@ -83,7 +89,7 @@ export async function call(name, params = {}) {
 export function askHumanKey() { return askKey(); }
 
 export async function actor() {
-  const r = await fetch('/api/actions', { headers: userHeaders() });
+  const r = await sent(() => fetch('/api/actions', { headers: userHeaders() }));
   if (!r.ok) throw new Error('the API is not answering');
   const d = await r.json();
   return { ...d.actor, human_key: !!d.human_key };
@@ -96,7 +102,7 @@ export async function upload(fields, file) {
   fd.append('file', file, file.name);
   dataChanged('start');
   try {
-    const r = await fetch('/api/upload', { method: 'POST', headers: userHeaders(), body: fd });
+    const r = await sent(() => fetch('/api/upload', { method: 'POST', headers: userHeaders(), body: fd }));
     return await body(r, 'upload');
   } finally { dataChanged('end'); }
 }

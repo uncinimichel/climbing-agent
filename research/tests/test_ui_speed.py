@@ -188,6 +188,7 @@ def test_a_stage_screen_lists_its_own_decisions_and_the_rest_on_a_click(env):
     b = perf.Browser(env["url"])
     try:
         b.open(perf._href(rid, "match"))
+        b.page.locator("#bar-btn").click()       # the side bar is closed until asked for
         rail = b.page.locator("aside.rail[data-shell-rail]")
         shown = rail.locator(".q a.qi").evaluate_all("els => els.filter(e => e.offsetParent).map(e => e.title.split(':')[0])")
         assert shown and set(shown) == {"match"}

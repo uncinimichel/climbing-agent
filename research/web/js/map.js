@@ -12,6 +12,12 @@ export function makeMap(el, { center, zoom = 13 } = {}) {
   }).addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   if (center) map.setView(center, zoom);
+  // a map drawn while its panel is not shown (a phone shows one panel at a time) has no size to
+  // fit to: it fits when it is first seen
+  const fit = map.fitBounds.bind(map);
+  let waiting = null;
+  map.fitBounds = (...a) => { waiting = el.clientWidth ? null : a; return fit(...a); };
+  map.on('resize', () => { if (waiting && el.clientWidth) { const a = waiting; waiting = null; fit(a[0], { ...a[1], animate: false }); } });
   // the container is often sized after insertion
   requestAnimationFrame(() => map.invalidateSize());
   setTimeout(() => map.invalidateSize(), 250);

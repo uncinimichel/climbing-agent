@@ -40,7 +40,7 @@ export function renderPublished(root, data, opt = {}) {
   const fullBox = h('div', { class: 'pub-full', hidden: true });
   const listBody = h('div', { class: 'pub-rows' });
   const countLine = h('span', { class: 'pub-count' });
-  const hideBtn = h('button', { class: 'btn small', type: 'button', onclick: () => toggleList() });
+  const hideBtn = h('button', { class: 'btn small pub-hide', type: 'button', onclick: () => toggleList() });
   const sortSel = h('select', { class: 'inp', 'aria-label': 'Sort the list', onchange: e => { st.sort = e.target.value; drawList(); save(); } },
     Object.entries(SORTS).map(([k, s]) => h('option', { value: k, selected: k === st.sort }, s.label)));
   const revBtn = h('button', { class: 'btn small', type: 'button', title: 'Reverse the order', onclick: () => { st.rev = !st.rev; drawList(); save(); } });

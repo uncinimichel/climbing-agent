@@ -40,7 +40,7 @@ export async function render({ main, query }) {
   const redraw = () => { clear(main); render({ main, query }); };
   const r = await call('web.rules', {});
   main.className = 'l-wide';
-  main.style.gridTemplateColumns = '248px minmax(0,1fr)';
+  main.style.setProperty('--cols', 'minmax(0,1fr)');
   const side = h('aside', { class: 'pane side rules-nav' });
   const center = h('section', { class: 'pane center' });
   main.append(side, center);
