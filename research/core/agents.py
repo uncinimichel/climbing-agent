@@ -10,7 +10,7 @@
 Every model call goes through claude_call(prompt, model, tools) -> the model's text. It
 sends the call where a person chose (research/core/models.py): the `claude` command on the
 subscription (`claude -p <prompt> --model <model> --output-format json`, as ingest/llm.py
-does), or Claude Sonnet 5.6 on Amazon Bedrock. Pass `call=` to replace it (tests).
+does), or the model of core/models.py on Amazon Bedrock. Pass `call=` to replace it (tests).
 """
 from __future__ import annotations
 

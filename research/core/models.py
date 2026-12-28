@@ -5,7 +5,7 @@ Every agent and every helper calls `agents.claude_call(prompt, model, tools)`. T
 function asks `backend()` and sends the call to one of:
 
     subscription   the `claude` command, as before (agents.subscription_call)
-    bedrock        Claude Sonnet 5.6 on Amazon Bedrock (call() below), for every agent
+    bedrock        one Claude model on Amazon Bedrock (BEDROCK_MODEL; call() below), for every agent
 
 The choice is a person's (action models.choose), stored in _settings/model-backend.json with
 its history, and written on every run. RESEARCH_MODEL_BACKEND gives the starting value;
@@ -39,9 +39,11 @@ from research.core import store
 BACKENDS = {"subscription": "Claude subscription", "bedrock": "Amazon Bedrock (AWS)"}
 FILE = "_settings/model-backend.json"
 
-# One model for every agent on Bedrock (Michel, 2026-12-27: "Agent on bedrocks sonnet 5.6").
-# From London only the global profile offers it: AWS may process a call outside Europe.
-BEDROCK_MODEL = "global.anthropic.claude-sonnet-5-6"
+# One model for every agent on Bedrock. Michel asked for Sonnet 5.6 (2026-12-27); AWS refused it to
+# this account, so he chose Sonnet 4.6 until it opens (2026-12-28). To go back, change this one line:
+# gates and stored replies carry the model's name, so nothing passes from one to the other.
+# From London it is called through the global profile: AWS may process a call outside Europe.
+BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"
 BEDROCK_LABEL = "bedrock-" + BEDROCK_MODEL.split("anthropic.", 1)[-1]
 BEDROCK_REGION = "eu-west-2"
 BEDROCK_EFFORT = "medium"
@@ -50,8 +52,11 @@ BEDROCK_MAX_TOKENS = 64000
 # until the next day, like the subscription's limit. RESEARCH_BEDROCK_DAILY_USD changes it.
 BEDROCK_DAILY_USD = 5.0
 # $ per million tokens: input, output, cache write (5 min), cache read. Anthropic's list
-# prices for Sonnet 5.6; AWS bills by its own price page, so sums made here are estimates.
-PRICE = {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.10}
+# prices; AWS bills by its own price page, so sums made here are estimates.
+PRICES = {"global.anthropic.claude-sonnet-4-6": {"input": 3.0, "output": 15.0, "cache_write": 3.75, "cache_read": 0.30},
+          "global.anthropic.claude-sonnet-5-6": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.10}}
+PRICE = PRICES[BEDROCK_MODEL]      # a model without a price here stops the app at the start, not the limit later
+BEDROCK_NAME = "Claude " + BEDROCK_MODEL.split("claude-", 1)[1].replace("-", " ", 1).replace("-", ".").title()     # Claude Sonnet 4.6
 MAX_TOOL_ROUNDS = 20
 IMAGE_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 IMAGE_MAX = 3_500_000           # bytes; larger pictures are made smaller before they are sent
@@ -151,7 +156,7 @@ def status() -> dict:
     now = backend()
     return {"backend": now, "label": BACKENDS[now], "model": BEDROCK_MODEL if now == "bedrock" else None,
             "choices": [{"id": b, "label": BACKENDS[b], "ready": ready(b)[0], "why": ready(b)[1]} for b in allowed()],
-            "bedrock": {"model": BEDROCK_MODEL, "spent_today_usd": round(usage.spent_today(), 2), "daily_limit_usd": daily_limit(),
+            "bedrock": {"model": BEDROCK_MODEL, "name": BEDROCK_NAME, "spent_today_usd": round(usage.spent_today(), 2), "daily_limit_usd": daily_limit(),
                         "spent_this_month_usd": round(usage.spent_this_month(), 2), "monthly_limit_usd": monthly_limit()}}
 
 
@@ -237,7 +242,7 @@ def _read_picture(inp: dict, prompt: str) -> list[dict]:
 
 def _content(prompt: str) -> list[dict]:
     """The prompt, unchanged, in one or two blocks: the rules before a page are the same for
-    every page, so they are cached by Bedrock and cost a twentieth on the next page."""
+    every page, so they are cached by Bedrock and cost a tenth or less on the next page."""
     at = prompt.find(INPUT_MARK)
     if at <= 0:
         return [{"type": "text", "text": prompt}]

@@ -65,12 +65,12 @@ def test_the_subscription_is_the_default_and_nothing_goes_to_aws(monkeypatch):
     assert models.label("sonnet") == "sonnet"
 
 
-def test_every_agent_goes_to_sonnet_5_6_when_bedrock_is_chosen(monkeypatch):
+def test_every_agent_goes_to_the_one_model_when_bedrock_is_chosen(monkeypatch):
     f = on_aws(monkeypatch, *[reply([text("ok")]) for _ in range(3)])
     monkeypatch.setattr(agents, "subscription_call", lambda *a: pytest.fail("used the subscription"))
     for m in ("sonnet", "haiku", "opus"):
         assert agents.claude_call("p", m, []) == "ok"
-    assert {s["model"] for s in f.sent} == {"global.anthropic.claude-sonnet-5-6"}
+    assert {s["model"] for s in f.sent} == {"global.anthropic.claude-sonnet-4-6"}
     assert "tools" not in f.sent[0] and usage.summary()["bedrock_today"]["calls"] == 3
     assert usage.summary()["today"]["calls"] == 0            # not counted as subscription use
 
@@ -203,7 +203,12 @@ def test_the_real_sdk_builds_the_request_and_a_refused_key_stops_the_batch(monke
     with pytest.raises(agents.UsageLimitError, match="refused the call"):
         agents.claude_call("p", "sonnet", ["WebSearch"])
     r = seen[0]
-    assert r.url.host == "bedrock-runtime.eu-west-2.amazonaws.com" and "global.anthropic.claude-sonnet-5-6" in str(r.url)
+    assert r.url.host == "bedrock-runtime.eu-west-2.amazonaws.com" and "global.anthropic.claude-sonnet-4-6" in str(r.url)
     assert r.headers["authorization"] == "Bearer test-key"
     body = json.loads(r.content)
     assert body["output_config"] == {"effort": "medium"} and body["tools"][0]["name"] == "WebSearch" and "temperature" not in body
+
+
+def test_the_model_in_use_has_its_own_price_and_name():
+    assert models.PRICE == models.PRICES[models.BEDROCK_MODEL] and models.BEDROCK_NAME == "Claude Sonnet 4.6"
+    assert models.status()["bedrock"]["name"] == models.BEDROCK_NAME

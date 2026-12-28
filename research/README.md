@@ -462,7 +462,7 @@ placeholders), `input.schema.json`, `output.schema.json`, `agent.json`:
 
 One switch for every agent, on the Agents screen and in every start dialog (`models.choose`,
 a person only). **Claude subscription** runs the `claude` command. **Amazon Bedrock** calls
-Claude Sonnet 5.6 with `AWS_BEARER_TOKEN_BEDROCK` from the git-ignored `.env`.
+one model for every agent (`BEDROCK_MODEL`: Sonnet 4.6 until AWS opens 5.6 to the account) with `AWS_BEARER_TOKEN_BEDROCK` from the git-ignored `.env`.
 
 - Each service has its own tests, gates and stored replies: a pass on one never opens a gate
   on the other. There is no quiet fallback to another model.
@@ -470,7 +470,7 @@ Claude Sonnet 5.6 with `AWS_BEARER_TOKEN_BEDROCK` from the git-ignored `.env`.
   prices, so it is an estimate; the AWS bill is the truth.
 - `RESEARCH_BEDROCK_MONTHLY_USD` adds a limit for the calendar month. The online server sets 3;
   a local app has none unless it is set.
-- From London, Sonnet 5.6 is offered only through the global profile: AWS may process a call
+- From London, the model is called through the global profile: AWS may process a call
   outside Europe.
 - Bedrock has no web search of its own; the app answers searches with Serper, then Exa.
 

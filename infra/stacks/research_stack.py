@@ -37,7 +37,7 @@ from stacks.login_stack import LOGIN_HOST, with_google
 
 INFRA = Path(__file__).resolve().parents[1]
 LOGIN_POOL = "eu-west-2_tc4axWcjI"          # stacks/login_stack.py
-MODEL = "anthropic.claude-sonnet-5-6"
+MODELS = ["anthropic.claude-sonnet-4-6", "anthropic.claude-sonnet-5-6"]    # the one in use: research/core/models.py
 PARAMS = "/climbing-agent/research"
 PORT = 8895
 # The address people open (Michel, 2026-12-28). Its certificate and DNS records: research-address.yaml
@@ -120,11 +120,11 @@ class ResearchStack(cdk.Stack):
                         managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMManagedInstanceCore")])
         data.grant_read_write(role, "data/*")
         bundle.grant_read(role)
-        # one model, through its global profile, and nothing else on Bedrock
+        # these models, through their global profiles, and nothing else on Bedrock
         role.add_to_policy(iam.PolicyStatement(
             actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-            resources=[f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/global.{MODEL}",
-                       f"arn:aws:bedrock:*::foundation-model/{MODEL}", f"arn:aws:bedrock:::foundation-model/{MODEL}"]))
+            resources=[r for m in MODELS for r in (f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/global.{m}",
+                       f"arn:aws:bedrock:*::foundation-model/{m}", f"arn:aws:bedrock:::foundation-model/{m}")]))
         role.add_to_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParametersByPath"],
             resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter{PARAMS}/*"]))
