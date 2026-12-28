@@ -4,7 +4,8 @@
   HTTP API + Cognito JWT           the SAME FastAPI app the local Studio runs,
     + Lambda (Mangum)              in Lambda over the record bucket
   Cognito user pool                Michel + Dan, email+password (users created
-                                   post-deploy via CLI; no self-signup)
+                                   post-deploy via CLI; no self-signup), or Google
+                                   for listed addresses (infra/google-login.sh)
 
 The record bucket already exists (created outside CDK, deliberately never
 managed by a stack so no teardown can touch the data). Photos flow browser↔S3
@@ -21,12 +22,31 @@ from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_cloudfront as cf
 from aws_cdk import aws_cloudfront_origins as cfo
 from aws_cdk import aws_cognito as cognito
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lam
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_deployment as s3deploy
 from constructs import Construct
 
 RECORD_BUCKET = "climbing-agent-db-backups-166832185275"
+
+# The address of the pool's own sign-in pages; Google sends people back to it. The research
+# app uses the same pool and imports this name.
+LOGIN_PREFIX = "climbing-research-166832185275"
+LOGIN_HOST = f"{LOGIN_PREFIX}.auth.eu-west-2.amazoncognito.com"
+ALLOWED_PARAM = "/climbing-agent/google-allowed"
+
+# Asked the first time a Google address signs in. No list, or not on it: no login is made.
+ONLY_LISTED = """
+import os, boto3
+def handler(event, context):
+    if event['triggerSource'] == 'PreSignUp_ExternalProvider':
+        listed = boto3.client('ssm').get_parameter(Name=os.environ['LIST'])['Parameter']['Value'].lower().split(',')
+        email = (event['request']['userAttributes'].get('email') or '').strip().lower()
+        if '@' not in email or email not in listed:
+            raise Exception('this Google address is not on the list')
+    return event
+"""
 
 INFRA = Path(__file__).resolve().parents[1]
 
@@ -45,9 +65,30 @@ def _asset_dir(name: str) -> str:
     return str(d)
 
 
+def with_google(origin: str) -> dict:
+    """What an app's client needs so its page can offer Google next to email and password."""
+    return dict(
+        supported_identity_providers=[cognito.UserPoolClientIdentityProvider.COGNITO,
+                                      cognito.UserPoolClientIdentityProvider.GOOGLE],
+        o_auth=cognito.OAuthSettings(
+            flows=cognito.OAuthFlows(authorization_code_grant=True),
+            scopes=[cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
+            callback_urls=[f"{origin}/"]),
+    )
+
+
 class StudioStack(cdk.Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
+
+        listed = lam.Function(
+            self, "OnlyListed", runtime=lam.Runtime.PYTHON_3_12, handler="index.handler",
+            code=lam.Code.from_inline(ONLY_LISTED), memory_size=256, timeout=cdk.Duration.seconds(5),
+            environment={"LIST": ALLOWED_PARAM},
+        )
+        listed.add_to_role_policy(iam.PolicyStatement(
+            actions=["ssm:GetParameter"],
+            resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter{ALLOWED_PARAM}"]))
 
         pool = cognito.UserPool(
             self, "Curators",
@@ -57,16 +98,10 @@ class StudioStack(cdk.Stack):
             password_policy=cognito.PasswordPolicy(min_length=12),
             account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
             removal_policy=cdk.RemovalPolicy.DESTROY,
+            lambda_triggers=cognito.UserPoolTriggers(pre_sign_up=listed),
         )
-        client = pool.add_client(
-            "StudioWeb",
-            auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
-            prevent_user_existence_errors=True,   # same error for wrong-user and wrong-password
-            id_token_validity=cdk.Duration.hours(12),
-            # the UI never stores the refresh token (XSS blast radius), so
-            # keep it barely longer than the IdToken it could mint
-            refresh_token_validity=cdk.Duration.hours(24),
-        )
+        # Google itself (its key) is set by infra/google-login.sh, so no secret is in a template
+        pool.add_domain("Login", cognito_domain=cognito.CognitoDomainOptions(domain_prefix=LOGIN_PREFIX))
 
         # UI: private bucket behind CloudFront (OAC)
         ui_bucket = s3.Bucket(
@@ -84,6 +119,16 @@ class StudioStack(cdk.Stack):
             default_root_object="index.html",
         )
         studio_origin = f"https://{dist.domain_name}"
+        client = pool.add_client(
+            "StudioWeb",
+            auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
+            prevent_user_existence_errors=True,   # same error for wrong-user and wrong-password
+            id_token_validity=cdk.Duration.hours(12),
+            # the UI never stores the refresh token (XSS blast radius), so
+            # keep it barely longer than the IdToken it could mint
+            refresh_token_validity=cdk.Duration.hours(24),
+            **with_google(studio_origin),
+        )
 
         record = s3.Bucket.from_bucket_name(self, "Record", RECORD_BUCKET)
         fn = lam.Function(
@@ -134,7 +179,7 @@ class StudioStack(cdk.Stack):
                 s3deploy.Source.asset(_asset_dir("ui-build")),
                 s3deploy.Source.data("config.js",
                     f"window.API_BASE='{api.api_endpoint}';"
-                    f"window.COGNITO={{region:'eu-west-2',clientId:'{client.user_pool_client_id}'}};"),
+                    f"window.COGNITO={{region:'eu-west-2',clientId:'{client.user_pool_client_id}',login:'{LOGIN_HOST}'}};"),
             ],
         )
 

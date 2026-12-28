@@ -84,6 +84,18 @@ costs are at the top of `stacks/research_stack.py`. The deploy policy `ClimbingA
 was widened for it (v6): EC2 in London, roles named `ClimbingAgentResearch*`, its settings
 and its buckets.
 
+## Sign in with Google (28 Dec 2026)
+
+Both the research app and the Curation Studio offer it, next to email and password. Only
+addresses on a list get in: `./google-login.sh allow EMAIL`, `remove EMAIL`, `list`. The
+Google app (project `research-desk-519107`) is in testing, so an address must also be a test
+user there. The pool, its sign-in address and the check live in `stacks/studio_stack.py`.
+
+**The live Studio is NOT main.** It was deployed from `feat/ingest-module-and-postgres-removal`
+(full-screen workspace, 31 Jul) and now from `studio-google-login`, on top of it. Deploying
+`ClimbingAgentStudio` from main would take that work offline: deploy it from that branch until
+it is merged.
+
 ## AWS identities (18 Jul 2026)
 
 Day-to-day CLI runs as the least-privilege user **`climbing-agent`**

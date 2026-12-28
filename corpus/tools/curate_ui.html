@@ -417,6 +417,34 @@ const api=(p,opt)=>{
     if(!r.ok)return r.json().then(e=>{throw e.detail||r.status});
     return r.json()});
 };
+// ── Google sign-in: the pool sends the person to Google and back with a one-time code that only
+//    this tab can exchange (PKCE). Who may come in is decided in the pool (infra/google-login.sh). ──
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function toGoogle(){
+  const verifier=b64u(crypto.getRandomValues(new Uint8Array(48))),state=b64u(crypto.getRandomValues(new Uint8Array(24)));
+  sessionStorage.setItem('googleAsked',JSON.stringify({verifier,state}));
+  const challenge=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+  location.assign(`https://${AUTH.login}/oauth2/authorize?`+new URLSearchParams({identity_provider:'Google',response_type:'code',
+    client_id:AUTH.clientId,redirect_uri:location.origin+'/',scope:'openid email',state,code_challenge:challenge,code_challenge_method:'S256'}));
+}
+async function fromGoogle(){
+  const q=new URLSearchParams(location.search);
+  if(!AUTH||!q.has('state')||!(q.has('code')||q.has('error')))return false;
+  let asked=null;
+  try{asked=JSON.parse(sessionStorage.getItem('googleAsked'));sessionStorage.removeItem('googleAsked')}catch(e){}
+  history.replaceState(null,'','/');
+  let problem='Google sign-in did not finish. Try again.';
+  if(!asked||asked.state!==q.get('state'))problem='That Google sign-in was not started in this tab. Try again.';
+  else if(q.has('error')){if(/not on the list/.test(q.get('error_description')||''))problem='This Google address is not on the list of people who may come in.'}
+  else try{
+    const r=await fetch(`https://${AUTH.login}/oauth2/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({grant_type:'authorization_code',client_id:AUTH.clientId,code:q.get('code'),redirect_uri:location.origin+'/',code_verifier:asked.verifier})});
+    const d=await r.json();
+    if(r.ok&&d.id_token){sessionStorage.setItem('idToken',d.id_token);location.reload();return true}
+  }catch(e){}
+  showLogin();document.getElementById('lgMsg').textContent=problem;
+  return true;
+}
 // ── Cognito email+password sign-in (decision #40: Michel + Dan) ──
 function showLogin(){
   let o=document.getElementById('loginOvl');
@@ -425,6 +453,7 @@ function showLogin(){
     o.innerHTML=`<form id="loginForm" style="background:var(--panel);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);padding:26px 30px;display:flex;flex-direction:column;gap:10px;min-width:300px">
       <div style="font:600 18px var(--serif)">Curation Studio</div>
       <div class="minor">curators only — sign in</div>
+      ${AUTH.login?'<button class="btn" type="button" onclick="toGoogle()">Sign in with Google</button>':''}
       <input id="lgEmail" type="email" placeholder="email" autocomplete="username" required
         style="border:1px solid var(--line);border-radius:8px;background:var(--panel-2);color:var(--ink);padding:9px 11px">
       <input id="lgPass" type="password" placeholder="password" autocomplete="current-password" required
@@ -473,6 +502,7 @@ async function doLogin(e){
   }catch(err){msg.textContent=String(err)}
 }
 if(AUTH&&!idTok())showLogin();
+fromGoogle();
 const toast=(m,ms)=>{const t=$('toast');t.textContent=m;t.style.opacity=1;
   clearTimeout(saveTimers._toast);
   saveTimers._toast=setTimeout(()=>t.style.opacity=0,ms||(String(m).startsWith('⚠')?4200:1500))};

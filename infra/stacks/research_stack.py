@@ -32,6 +32,8 @@ from aws_cdk import aws_s3_deployment as s3deploy
 from aws_cdk import aws_ssm as ssm
 from constructs import Construct
 
+from stacks.studio_stack import LOGIN_HOST, with_google
+
 INFRA = Path(__file__).resolve().parents[1]
 STUDIO_POOL = "eu-west-2_tc4axWcjI"          # ClimbingAgentStudio's pool: same people, same passwords
 MODEL = "anthropic.claude-sonnet-5-6"
@@ -131,17 +133,12 @@ class ResearchStack(cdk.Stack):
             id="CloudFormation-Validate::W9010", reason="fixed on purpose: a newer image would replace the server"))
 
         pool = cognito.UserPool.from_user_pool_id(self, "People", STUDIO_POOL)
-        client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
-                                 prevent_user_existence_errors=True, id_token_validity=cdk.Duration.hours(12),
-                                 refresh_token_validity=cdk.Duration.hours(24))
+        http = apigwv2.HttpApi(self, "WakeApi")
 
         wake = lam.Function(self, "Wake", runtime=lam.Runtime.PYTHON_3_12, handler="index.handler", code=lam.Code.from_inline(WAKE),
                             timeout=cdk.Duration.seconds(15), environment={"INSTANCE": server.instance_id})
         wake.add_to_role_policy(iam.PolicyStatement(actions=["ec2:StartInstances"], resources=[
             f"arn:aws:ec2:{self.region}:{self.account}:instance/{server.instance_id}"]))
-        http = apigwv2.HttpApi(self, "WakeApi")
-        http.add_routes(path="/wake", methods=[apigwv2.HttpMethod.POST], integration=integ.HttpLambdaIntegration("WakeInt", wake),
-                        authorizer=authz.HttpUserPoolAuthorizer("WakeJwt", pool, user_pool_clients=[client]))
 
         ui = s3.Bucket(self, "Ui", block_public_access=s3.BlockPublicAccess.BLOCK_ALL, enforce_ssl=True,
                        removal_policy=cdk.RemovalPolicy.DESTROY, auto_delete_objects=True)
@@ -165,11 +162,16 @@ class ResearchStack(cdk.Stack):
                     allowed_methods=cf.AllowedMethods.ALLOW_ALL, cache_policy=cf.CachePolicy.CACHING_DISABLED,
                     origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
                     viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY)})
+        client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
+                                 prevent_user_existence_errors=True, id_token_validity=cdk.Duration.hours(12),
+                                 refresh_token_validity=cdk.Duration.hours(24), **with_google(f"https://{dist.domain_name}"))
+        http.add_routes(path="/wake", methods=[apigwv2.HttpMethod.POST], integration=integ.HttpLambdaIntegration("WakeInt", wake),
+                        authorizer=authz.HttpUserPoolAuthorizer("WakeJwt", pool, user_pool_clients=[client]))
         s3deploy.BucketDeployment(
             self, "UiDeploy", destination_bucket=ui, distribution=dist, memory_limit=256,
             cache_control=[s3deploy.CacheControl.no_cache()],
             sources=[s3deploy.Source.asset(_built("web")),
-                     s3deploy.Source.data("config.js", f"window.RESEARCH_CLOUD={{region:'{self.region}',clientId:'{client.user_pool_client_id}'}};\n")])
+                     s3deploy.Source.data("config.js", f"window.RESEARCH_CLOUD={{region:'{self.region}',clientId:'{client.user_pool_client_id}',login:'{LOGIN_HOST}'}};\n")])
         param("PUBLIC_HOST", dist.domain_name)
         param("USER_CLIENT", client.user_pool_client_id)
         param("USER_POOL", STUDIO_POOL)

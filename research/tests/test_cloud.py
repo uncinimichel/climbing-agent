@@ -92,3 +92,23 @@ def test_at_home_nothing_changes(monkeypatch, tmp_path):
     monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
     c = TestClient(api.app, base_url="http://localhost")
     assert c.get("/api/actions").json()["actor"]["kind"] == "human" and c.get("/api/jobs/x").status_code == 404
+
+
+def test_only_listed_google_addresses_get_a_login(monkeypatch):
+    """The pool's own check (infra/stacks/studio_stack.py), read from the file: CDK is not installed here."""
+    import re
+    import sys
+    import types
+    from pathlib import Path
+    src = (Path(__file__).parents[2] / "infra/stacks/studio_stack.py").read_text()
+    scope = {}
+    ssm = types.SimpleNamespace(get_parameter=lambda Name: {"Parameter": {"Value": "ann@example.org,nobody"}})
+    monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=lambda n: ssm))
+    monkeypatch.setenv("LIST", "/x")
+    exec(re.search(r'ONLY_LISTED = """(.*?)"""', src, re.S)[1], scope)
+    ask = lambda source, **a: scope["handler"]({"triggerSource": source, "request": {"userAttributes": a}}, None)
+    assert ask("PreSignUp_ExternalProvider", email="Ann@Example.org")
+    for a in ({"email": "eve@example.org"}, {"email": "nobody"}, {"email": ""}, {}):
+        with pytest.raises(Exception, match="not on the list"):
+            ask("PreSignUp_ExternalProvider", **a)
+    assert ask("PreSignUp_AdminCreateUser", email="eve@example.org")       # made by Michel, by hand

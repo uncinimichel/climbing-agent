@@ -1,6 +1,6 @@
 // On the server only (config.js sets window.RESEARCH_CLOUD): sign in, and wake the server when
 // it sleeps. Everything that calls the API imports this module, so nothing runs before both.
-export const cloud = window.RESEARCH_CLOUD || null;    // { region, clientId }
+export const cloud = window.RESEARCH_CLOUD || null;    // { region, clientId, login }
 const TOKEN = 'rd-login';                              // kept for this tab only
 const token = () => { try { return sessionStorage.getItem(TOKEN) || ''; } catch { return ''; } };
 export const authHeaders = () => (cloud && token() ? { authorization: `Bearer ${token()}` } : {});
@@ -22,14 +22,47 @@ async function cognito(op, body) {
   return d;
 }
 
-function signIn() {
+// Google: the pool sends the person to Google and back here with a one-time code, which only the
+// tab that started it can exchange (PKCE). Who may come in is decided in the pool.
+const ASKED = 'rd-google';
+const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const HOME = location.origin + '/';
+async function toGoogle() {
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(48))), state = b64(crypto.getRandomValues(new Uint8Array(24)));
+  sessionStorage.setItem(ASKED, JSON.stringify({ verifier, state, hash: location.hash }));
+  const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  location.assign(`https://${cloud.login}/oauth2/authorize?` + new URLSearchParams({ identity_provider: 'Google', response_type: 'code',
+    client_id: cloud.clientId, redirect_uri: HOME, scope: 'openid email', state, code_challenge: challenge, code_challenge_method: 'S256' }));
+}
+// Back from Google: keeps the login, or gives the sentence to show. '' when nobody came back.
+async function fromGoogle() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('state') || !(q.has('code') || q.has('error'))) return '';
+  let asked = null;
+  try { asked = JSON.parse(sessionStorage.getItem(ASKED)); sessionStorage.removeItem(ASKED); } catch { /* handled below */ }
+  history.replaceState(null, '', '/' + (asked?.hash || ''));
+  if (!asked || asked.state !== q.get('state')) return 'That Google sign-in was not started in this tab. Try again.';
+  if (q.has('error')) return /not on the list/.test(q.get('error_description') || '') ? 'This Google address is not on the list of people who may come in.' : 'Google sign-in did not finish. Try again.';
+  try {
+    const r = await fetch(`https://${cloud.login}/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: cloud.clientId, code: q.get('code'), redirect_uri: HOME, code_verifier: asked.verifier }) });
+    const d = await r.json();
+    if (!r.ok || !d.id_token) throw new Error();
+    sessionStorage.setItem(TOKEN, d.id_token);
+    return '';
+  } catch { return 'Google sign-in did not finish. Try again.'; }
+}
+
+function signIn(problem) {
   return new Promise(done => {
     const email = el('input', { className: 'inp', type: 'email', autocomplete: 'username', required: true, id: 'cl-email' });
     const pass = el('input', { className: 'inp', type: 'password', autocomplete: 'current-password', required: true, id: 'cl-pass' });
-    const said = el('p', { className: 'muted' }, 'Use the same email and password as the Curation Studio.');
+    const said = el('p', { className: 'muted' }, problem || 'Or use the same email and password as the Curation Studio.');
     said.setAttribute('role', 'status');
     const go = el('button', { className: 'btn primary', type: 'submit' }, 'Sign in');
-    const form = el('form', {}, el('h1', {}, 'Research desk'), el('label', {}, 'Email', email), el('label', {}, 'Password', pass), go, said);
+    const google = el('button', { className: 'btn', type: 'button' }, 'Sign in with Google');
+    google.addEventListener('click', () => { google.disabled = true; toGoogle(); });
+    const form = el('form', {}, el('h1', {}, 'Research desk'), ...(cloud.login ? [google] : []), el('label', {}, 'Email', email), el('label', {}, 'Password', pass), go, said);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       go.disabled = true;
@@ -41,7 +74,7 @@ function signIn() {
       } catch (err) { said.textContent = err.message; go.disabled = false; }
     });
     panel(form);
-    email.focus();
+    (cloud.login ? google : email).focus();
   });
 }
 
@@ -69,8 +102,9 @@ async function wake() {
 }
 
 if (cloud) {
+  let problem = await fromGoogle();
   for (;;) {
-    if (!token()) await signIn();
+    if (!token()) { await signIn(problem); problem = ''; }
     const s = await ping();
     if (s === 200) break;
     if (s === 401) { sessionStorage.removeItem(TOKEN); continue; }
