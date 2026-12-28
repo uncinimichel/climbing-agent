@@ -179,8 +179,7 @@ class ResearchStack(cdk.Stack):
                     allowed_methods=cf.AllowedMethods.ALLOW_ALL, cache_policy=cf.CachePolicy.CACHING_DISABLED,
                     origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
                     viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY)})
-        client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
-                                 prevent_user_existence_errors=True, id_token_validity=cdk.Duration.hours(12),
+        client = pool.add_client("ResearchWeb", prevent_user_existence_errors=True, id_token_validity=cdk.Duration.hours(12),
                                  refresh_token_validity=cdk.Duration.hours(24), **with_google(f"https://{HOST}"))
         http.add_routes(path="/wake", methods=[apigwv2.HttpMethod.POST], integration=integ.HttpLambdaIntegration("WakeInt", wake),
                         authorizer=authz.HttpUserPoolAuthorizer("WakeJwt", pool, user_pool_clients=[client]))

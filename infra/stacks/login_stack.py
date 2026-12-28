@@ -1,4 +1,4 @@
-"""Who may sign in to the research app: one Cognito pool, by email and password or with Google.
+"""Who may sign in to the research app: one Cognito pool, with Google only.
 
 It began inside the Curation Studio's stack (decision #40). The Studio was taken offline and
 deleted on 28 Dec 2026; the pool stayed, because the research app uses it. AWS cannot rename a
@@ -29,10 +29,11 @@ def handler(event, context):
 
 
 def with_google(origin: str) -> dict:
-    """What an app's client needs so its page can offer Google next to email and password."""
+    """What an app's client needs so that Google is the only way in (Michel, 2026-12-28)."""
     return dict(
-        supported_identity_providers=[cognito.UserPoolClientIdentityProvider.COGNITO,
-                                      cognito.UserPoolClientIdentityProvider.GOOGLE],
+        # said out loud: left out, AWS would allow password sign-in (SRP) by default
+        auth_flows=cognito.AuthFlow(user_password=False, user_srp=False),
+        supported_identity_providers=[cognito.UserPoolClientIdentityProvider.GOOGLE],
         o_auth=cognito.OAuthSettings(
             flows=cognito.OAuthFlows(authorization_code_grant=True),
             scopes=[cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],

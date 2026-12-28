@@ -14,14 +14,6 @@ function panel(...kids) {
   return p;
 }
 
-async function cognito(op, body) {
-  const r = await fetch(`https://cognito-idp.${cloud.region}.amazonaws.com/`, { method: 'POST',
-    headers: { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': `AWSCognitoIdentityProviderService.${op}` }, body: JSON.stringify(body) });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.message || 'Sign-in failed');
-  return d;
-}
-
 // Google: the pool sends the person to Google and back here with a one-time code, which only the
 // tab that started it can exchange (PKCE). Who may come in is decided in the pool.
 const ASKED = 'rd-google';
@@ -53,29 +45,15 @@ async function fromGoogle() {
   } catch { return 'Google sign-in did not finish. Try again.'; }
 }
 
+// Google is the only way in (Michel, 2026-12-28). It leaves the page, so there is nothing to wait for.
 function signIn(problem) {
-  return new Promise(done => {
-    const email = el('input', { className: 'inp', type: 'email', autocomplete: 'username', required: true, id: 'cl-email' });
-    const pass = el('input', { className: 'inp', type: 'password', autocomplete: 'current-password', required: true, id: 'cl-pass' });
-    const said = el('p', { className: 'muted' }, problem || 'Or use your email and password.');
-    said.setAttribute('role', 'status');
-    const go = el('button', { className: 'btn primary', type: 'submit' }, 'Sign in');
-    const google = el('button', { className: 'btn', type: 'button' }, 'Sign in with Google');
-    google.addEventListener('click', () => { google.disabled = true; toGoogle(); });
-    const form = el('form', {}, el('h1', {}, 'Research desk'), ...(cloud.login ? [google] : []), el('label', {}, 'Email', email), el('label', {}, 'Password', pass), go, said);
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      go.disabled = true;
-      try {
-        const d = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', ClientId: cloud.clientId, AuthParameters: { USERNAME: email.value.trim(), PASSWORD: pass.value } });
-        if (!d.AuthenticationResult) throw new Error('This password has expired. Sign in with Google, or ask Michel for a new password.');
-        sessionStorage.setItem(TOKEN, d.AuthenticationResult.IdToken);
-        done();
-      } catch (err) { said.textContent = err.message; go.disabled = false; }
-    });
-    panel(form);
-    (cloud.login ? google : email).focus();
-  });
+  const said = el('p', { className: 'muted' }, problem || 'Only Google addresses on the list can come in.');
+  said.setAttribute('role', 'status');
+  const google = el('button', { className: 'btn primary', type: 'button' }, 'Sign in with Google');
+  google.addEventListener('click', () => { google.disabled = true; toGoogle(); });
+  panel(el('h1', {}, 'Research desk'), google, said);
+  google.focus();
+  return new Promise(() => {});
 }
 
 const ping = async () => { try { return (await fetch('/api/actions', { headers: authHeaders() })).status; } catch { return 0; } };
@@ -102,9 +80,9 @@ async function wake() {
 }
 
 if (cloud) {
-  let problem = await fromGoogle();
+  const problem = await fromGoogle();
   for (;;) {
-    if (!token()) { await signIn(problem); problem = ''; }
+    if (!token()) await signIn(problem);
     const s = await ping();
     if (s === 200) break;
     if (s === 401) { sessionStorage.removeItem(TOKEN); continue; }

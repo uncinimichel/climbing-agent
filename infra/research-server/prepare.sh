@@ -15,6 +15,7 @@ if [ "$(readlink /opt/research/current || true)" != "/opt/research/releases/$nam
   ln -sfn "/opt/research/releases/$name" /opt/research/current
   ls -1dt /opt/research/releases/*/ | tail -n +4 | xargs -r rm -rf
   bash /opt/research/current/infra/research-server/install.sh update     # the service and timers of this version
+  exec /usr/local/sbin/research-prepare     # this version's settings, not those of the script that is running
 fi
 # outside the block above, so an install that failed is tried again
 req=/opt/research/current/infra/research-server/requirements.txt
