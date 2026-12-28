@@ -35,13 +35,30 @@ import importlib.util
 import re
 from pathlib import Path
 
+from research.stages import extract
+
 _spec = importlib.util.spec_from_file_location("routes_scorer", Path(__file__).resolve().parents[1] / "routes_gold" / "scorer.py")
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 
 
 def ws(s) -> str:
-    return re.sub(r"\s+", " ", str(s or "")).strip()
+    """One spelling of quote marks, dashes and spaces: the same form the app's own quote check
+    uses. A record's quote is stored in that form, so the gold must be read in it too."""
+    return extract.ws(str(s or ""))
+
+
+_LABEL = re.compile(r"^[^\W\d_]{3,20}\s?:\s+")     # "Descent: ", "Abstieg: ", "Discesa : "
+
+
+def inside(quote: str, section: str) -> bool:
+    """The quote lies inside the section, or is the section's own one-word label and then its
+    beginning (the approach scorer's rule: the gold section starts after the label)."""
+    if quote in section:
+        return True
+    m = _LABEL.match(quote)
+    rest = quote[m.end():] if m else ""
+    return bool(rest) and rest in section and section.startswith(rest[:40])
 
 
 def quotes(node) -> list[str]:
@@ -361,7 +378,7 @@ def score(expected: dict, output) -> dict:
             # a length tied to no abseil is read wherever the page prints it (a gear list): not held to the section
             mine = quotes({k: v for k, v in d.items() if k != "abseil_lengths"})
             if mine:
-                m["in_section"] = sum(1 for x in mine if x in sec) / len(mine)
+                m["in_section"] = sum(1 for x in mine if inside(x, sec)) / len(mine)
     elif expected.get("stated") is False and "stated" not in off:
         m["nothing_when_none"] = 0.0 if q else 1.0
     if expected.get("validated"):

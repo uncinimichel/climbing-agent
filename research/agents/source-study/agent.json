@@ -2,7 +2,16 @@
   "name": "source-study",
   "model": "opus",
   "tools": [],
-  "pass_marks": {"quotes_verbatim": 1.0, "no_route_facts": 1.0, "systems": 1.0},
-  "gold": {"items": "data:_gold/source-study/items.jsonl", "split": "data:_gold/source-study/split.json"},
-  "notes": "The one place a frontier model is used (decided 2026-12-04): once per new site it reads a sample of pages and writes a profile of HOW the site writes things, never what any route's facts are. Code checks every example quote against the sampled pages and rejects a profile whose descriptions carry a route's numbers (research/stages/study.py). NO GOLD YET: its gate is closed, so study.run needs ungated=true and the profile is stamped. The scorer measures what code can (quotes verbatim, no route facts, grading systems named); the real test of a study is the cheap agents' scores on that site's held-back pages."
+  "pass_marks": {
+    "quotes_verbatim": 1.0,
+    "no_route_facts": 1.0,
+    "systems": 1.0
+  },
+  "gold": {
+    "items": "data:_gold/source-study/items.jsonl",
+    "split": "data:_gold/source-study/split.json",
+    "build": "agent/.venv/bin/python research/agents/source-study/gold.py"
+  },
+  "notes": "The one place a frontier model is used (decided 2026-12-04): once per new site it reads a sample of pages and writes a profile of HOW the site writes things, never what any route's facts are. Code checks every example quote against the sampled pages and rejects a profile whose descriptions carry a route's numbers (research/stages/study.py). Its gold (gold.py, 2026-12-28) is one item per site whose layout the repo already knows, so a test is one frontier call a site (2 on the tuning half, 3 held back). With so few items the gate cannot open under the shared judging rules (15 items a source, two sources a kind), so study.run still needs ungated=true and the profile is stamped. The scorer measures what code can (quotes verbatim, no route facts, grading systems named, the site's own labels); the real test of a study is the cheap agents' scores on that site's held-back pages.",
+  "proposed_marks_note": "Reported, not gating, until a person agrees (proposed 2026-12-28): systems_only 1.0, labels_known 0.8, labels_on_page 0.95, present_right 1.0, types_right 1.0."
 }

@@ -32,6 +32,21 @@ def aspect_of(text: str) -> tuple[list[str], str] | None:
     return (codes, m.group(0).strip()) if codes and all(c in CODES for c in codes) else None
 
 
+# Two Spanish sites that print the aspect as a field of the route page (candidates only,
+# research/agents/gold_topics.py `candidates`): multilargo under its "Sol y sombra" heading,
+# enlavertical in its "Orientación" row. Whole words only: any other wording gives None.
+WORDS = {"norte": "N", "sur": "S", "este": "E", "oeste": "W", "noreste": "NE", "nordeste": "NE", "sureste": "SE", "sudeste": "SE",
+         "suroeste": "SW", "sudoeste": "SW", "noroeste": "NW"}
+SITE_ROWS = {"multilargo": re.compile(r"^## Sol y sombra\s*\n\s*([^\n]+)", re.M),
+             "enlavertical": re.compile(r"^Orientaci\S{1,3}n\s*\n\s*([^\n]+)", re.M)}
+
+
+def aspect_of_site(source: str, text: str) -> tuple[list[str], str] | None:
+    m = SITE_ROWS[source].search(text or "") if source in SITE_ROWS else None
+    word = re.sub(r"^\W+", "", m.group(1)).split(" · ")[0].strip().lower() if m else ""
+    return ([WORDS[word]], m.group(1).strip()) if word in WORDS else None
+
+
 def build() -> dict:
     items = [json.loads(x) for x in store.read_bytes(f"{GOLD}/routes/items.jsonl").decode().splitlines() if x.strip()]
     split = store.read_json(f"{GOLD}/routes/split.json")
@@ -45,9 +60,12 @@ def build() -> dict:
         rows.append({"id": it["id"], "source": it["source"], "kind": it.get("kind"), "domain": it.get("domain"),
                      "input": it["input"],
                      "expected": {"route": it["expected"]["routes"][0]["name"], "aspect": got[0], "aspect_row": got[1]}})
+    from research.agents import gold_topics
+    more, halves = gold_topics.second_site("conditions")
+    rows += more
     ids = {r["id"] for r in rows}
     store.write_bytes(f"{GOLD}/conditions/items.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode())
-    out = {s: [i for i in split.get(s, []) if i in ids] for s in ("dev", "test")}
+    out = {s: [i for i in split.get(s, []) + halves[s] if i in ids] for s in ("dev", "test")}
     store.write_json(f"{GOLD}/conditions/split.json", out)
     return {"items": len(rows), "dev": len(out["dev"]), "test": len(out["test"])}
 

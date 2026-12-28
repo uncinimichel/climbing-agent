@@ -92,7 +92,7 @@ STAGES = [
     {"id": "capture", "title": "Capture", "screen": "roster", "code": "Fetches approved pages and pictures and stores them exactly as they came.", "you": "Set the search budget.", "writes": "capture/, routesearch/"},
     {"id": "extract", "title": "Extract", "screen": "roster", "code": "Checks every quote against the page. A value without its quote is thrown away.", "you": "Start the run.", "writes": "extract/"},
     {"id": "match", "title": "Match", "screen": "match", "code": "Groups records that may be the same route.", "you": "Confirm, reject or map each match.", "writes": "match/"},
-    {"id": "normalise", "title": "Normalise", "screen": "review", "code": "Builds one draft per route, in metres and on one grade ladder. The original words stay beside it.", "you": "Nothing to decide.", "writes": "draft/"},
+    {"id": "normalise", "title": "Normalise", "screen": "review", "code": "Builds one draft per route, in metres and on one grade ladder. The original words stay beside it. English of a descent text that changes a number or a direction is thrown away.", "you": "Nothing to decide.", "writes": "draft/"},
     {"id": "review", "title": "Review", "screen": "review", "code": "Shows the sources side by side and lists what is out of date.", "you": "Decide every field. The descent is yours alone.", "writes": "draft/, audit/"},
     {"id": "publish", "title": "Publish", "screen": "published", "code": "Checks every descent fact and pitch length again, then runs the checklist.", "you": "Clear each red row with a reason, then publish.", "writes": "verify/, record/"},
 ]
@@ -179,6 +179,31 @@ def version() -> str:
         return ""
 
 
+TEST_STATES = [
+    ("passed", "Its last final test met every mark, and nothing changed since."),
+    ("test again", "Its model, instructions, marks or test pages changed after its last final test, so that test no longer counts."),
+    ("not tested", "No final test has been run on the service in use now. A test on your subscription says nothing about AWS."),
+    ("too few pages", "It met the marks that could be judged, but the test needs more pages, or pages from a second website."),
+    ("missed a mark", "Its last final test found too many mistakes, or one that is never allowed."),
+]
+
+
+def test_state(gate_open: bool, reason: str | None, report: str | None) -> str:
+    """Where an agent's test stands, in one of the words of TEST_STATES. Only the report's own list of unmet
+    marks is read, never a page or an answer."""
+    from research.core import store
+    if gate_open:
+        return "passed"
+    if not report:
+        return "not tested"
+    if "status is" not in (reason or ""):
+        return "test again"
+    text = store.read_bytes(report).decode("utf-8", "replace")
+    unmet = [x[2:] for x in text.partition("Not met:")[2].partition("\n## ")[0].splitlines() if x.startswith("- ")]
+    pages_only = [x for x in unmet if "no source has" in x or "of the split" in x or "no kind is covered" in x]
+    return "too few pages" if unmet and len(pages_only) == len(unmet) else "missed a mark"
+
+
 def build() -> dict:
     from research import cloud, rulebook, training
     from research.core import actions, agents, models
@@ -187,6 +212,7 @@ def build() -> dict:
     place = {a: SHARES.get(s["id"], s["id"]) for s in training.PIPELINE for a in s["agents"]}
     rows = [{"agent": a["agent"], "stage": place.get(a["agent"]), "does": training.DOES.get(a["agent"], ""),
              "model": st["bedrock"]["name"] if on_aws else str(a["model"] or "").capitalize(), "gate_open": a["gate_open"],
+             "test": test_state(a["gate_open"], a["gate_reason"], a["report"]),
              "together": agents.load(a["agent"])["config"].get("reads_with") == "page", "searches": "WebSearch" in a["tools"]}
             for a in rulebook.agents_table()]
     order = [s["id"] for s in STAGES] + ["helpers"]
@@ -199,4 +225,4 @@ def build() -> dict:
             "stages": [{**s, "agents": [r["agent"] for r in rows if r["stage"] == s["id"]]} for s in STAGES],
             "reading": pairs(READING), "earning": pairs(EARNING), "agents": rows,
             "place_data": files(PLACE_DATA), "shared_data": files(SHARED_DATA),
-            "endpoints": pairs(ENDPOINTS), "click": pairs(CLICK), "unchecked": list(UNCHECKED), "actions": acts}
+            "endpoints": pairs(ENDPOINTS), "click": pairs(CLICK), "unchecked": list(UNCHECKED), "test_states": [{"name": n, "means": m} for n, m in TEST_STATES], "actions": acts}

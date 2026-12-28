@@ -503,7 +503,7 @@ south and east.
 
 | Code | Words that name it (accents folded) |
 |---|---|
-| `NE` | northeast, north east, north eastern, nord est, nordest, nordost, noreste, nord oriental |
+| `NE` | northeast, north east, north eastern, nord est, nordest, nordost, noreste, nordeste, nord oriental |
 | `NW` | northwest, north west, north western, nord ouest, nord ovest, nordovest, nordwest, noroeste |
 | `SE` | southeast, south east, south eastern, sud est, sudest, sudost, sureste, sudeste |
 | `SW` | southwest, south west, south western, sud ouest, sud ovest, sudovest, sudwest, suroeste, sudoeste |

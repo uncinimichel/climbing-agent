@@ -293,7 +293,9 @@ def score(expected: dict, output, fields=None, collect: list | None = None) -> d
         for n, gg in gp.items():
             if gg is not None and f"pitch_grade:{n}" not in off:
                 c["pitch_grade"][1] += 1
-                c["pitch_grade"][0] += qp.get(n) == gg
+                # read as the route grade is: a cell "5c/A1" is kept as value "5c", original "5c/A1"
+                pg = next((_val(p.get("grade")) for p in (q or {}).get("pitches", []) if p["number"] == n), None)
+                c["pitch_grade"][0] += grade_as_gold(gg, pg) == gg
         for n, qq in qp.items():
             if qq is not None and gp.get(n) is None and f"pitch_grade:{n}" not in off:
                 invented += extra(g, f"pitch_grade:{n}", qq, next(p for p in q["pitches"] if p["number"] == n).get("grade"))

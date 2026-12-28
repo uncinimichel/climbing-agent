@@ -2,6 +2,16 @@
   "name": "leftovers",
   "model": "sonnet",
   "tools": [],
-  "pass_marks": {},
-  "notes": "The second call of the Extract stage: it reads the page and the records the topic agents made from it and lists every climbing fact no field holds. Code keeps a leftover only when its quote is word for word on the page. It has no gold and no scorer yet, so it has no test and its gate is closed; nothing it writes enters a route record (leftovers are a list for a person)."
+  "pass_marks": {
+    "found": 0.8,
+    "no_repeats": 0.9,
+    "quotes_verbatim": 0.95
+  },
+  "pass_marks_note": "Provisional (2026-12-28), proposed by the agent that built the test and not yet agreed with a person. They were written before the first run. found: of the facts taken out of a record, the share listed. no_repeats: listed facts whose words do not already stand in the record. quotes_verbatim: quotes that are word for word on the page (code throws the others away). The count of other facts listed ('others') has no mark: only a person's reading tells a false alarm from a fact the record really missed.",
+  "gold": {
+    "items": "data:_gold/leftovers/items.jsonl",
+    "split": "data:_gold/leftovers/split.json",
+    "build": "agent/.venv/bin/python research/agents/leftovers/gold.py"
+  },
+  "notes": "The second call of the Extract stage: it reads the page and the records the topic agents made from it and lists every climbing fact no field holds. Code keeps a leftover only when its quote is word for word on the page. Its test is built by code (gold.py, 2026-12-28): facts are taken out of the stored record of a tuning page of the routes gold, so they are known leftovers; the same page with its record untouched counts what it lists when nothing is known to be missing. The stages do not check its gate; nothing it writes enters a route record (leftovers are a list for a person)."
 }

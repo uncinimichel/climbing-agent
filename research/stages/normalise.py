@@ -39,7 +39,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from research import grades, numwords, sources
+from research import aidcheck, grades, numwords, sources
 from research.core import agents, gate, ids, lineage, progress, store
 from research.core.actions import action
 from research.core.schemas import validate
@@ -406,6 +406,11 @@ def _translations(recs: dict, model=None, budget: dict | None = None, say=None) 
             missing = check_translation(orig, eng, lang)
             out[(key, fid)] = ((None, f"translation discarded: numbers or grades changed (missing {', '.join(missing)})")
                                if missing else (eng, None))
+            # descent text: the English must state exactly the original's counts, lengths and
+            # directions, with nothing added; otherwise the original is shown alone
+            wrong = [] if missing or not protects_original(fid, orig) else aidcheck.descent_problems(orig, eng, lang)
+            if wrong:
+                out[(key, fid)] = (None, "translation discarded: descent " + "; ".join(wrong))
     return out
 
 

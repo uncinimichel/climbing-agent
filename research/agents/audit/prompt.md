@@ -33,7 +33,14 @@ be judged as one.
   needed" recorded as abseil), or the quote is about something else.
 
 When two verdicts seem to fit, prefer the more specific problem: `wrong_route` or
-`wrong_field` before `not_supported`.
+`wrong_field` before `not_supported`. In particular, when the quote does state the recorded
+number but as another fact of this route, the verdict is `wrong_field`, not `not_supported`.
+That holds inside the descent too: the length of another abseil, the rope length recorded as
+an abseil's length, or an abseil's length recorded as the rope length. `not_supported` is for
+a value the quote does not state as anything.
+
+A value may be short. Whether it is complete, detailed or useful is not your question: a few
+words of the page about this route are supported as a description of it.
 
 ## Descent and abseil facts (descent = true)
 
@@ -42,12 +49,21 @@ quote states that exact descent fact for this route. A count derived from a list
 length inferred from abseil lengths, or a descent described for a neighbouring route is
 never `supported`. When in doubt, do not say `supported`.
 
+The quote does not have to name the route itself. A sentence that stands in this route's own
+descent paragraph, with no other route named in between, is about this route.
+
+The other way round, a sentence in another route's descent paragraph belongs to that other
+route, even when the page says this route comes down "the same way". Joining the two is a
+conclusion, and nobody draws conclusions about a descent here: the verdict is `wrong_route`.
+
 ## The descent fields, by claim
 
 - **A way down (`descent.methods[n]`)** claims only: the source states this way down for
   this route, in these words. Supported when the value is the source's own wording (quoted,
   not a summary) about getting down from this route. A paraphrase, a category the source
-  does not say, or a way down of another route is not supported (or wrong_route).
+  does not say, or a way down of another route is not supported (or wrong_route). A
+  translation is a paraphrase: a value in another language than the quote is not the source's
+  wording, however exact it is, so it is not_supported.
 - **A method tag** (mentioned in the meaning, e.g. tagged 'abseil' by the keyword
   'abseil'): also check that the keyword really names how to get down in that sentence. A
   negated keyword ("no abseil needed"), or a keyword about stations or anchors rather than
@@ -62,8 +78,10 @@ never `supported`. When in doubt, do not say `supported`.
 
 ## Reason
 
-One sentence, in English, naming what the quote actually says (for example "the 40 m is
-the length of pitch 4, not of the route").
+Written first, before the verdict, because the verdict follows from it. One or two sentences
+in English: what the quote actually says, about which route, and whether that is the recorded
+fact (for example "the 40 m is the length of pitch 4, not of the route"). Then give the verdict
+that the sentence leads to. The two must agree.
 
 ## Input
 

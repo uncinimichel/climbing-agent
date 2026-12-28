@@ -201,3 +201,27 @@ def test_compass_lone_letter_after_apostrophe_and_german_compounds():
     assert S.compass("Descendre versant l'E", "fr") == {"E"}
     assert S.compass("tirer vers l’E sur 5 m", "fr") == {"E"}
     assert S.compass("rechts (südöstlich) von", "de") == {"S", "E"}
+
+
+def test_compass_bracketed_letter_after_left_or_right():
+    assert S.compass("2 m links (E) abseilen", "de") == {"E"} == S.compass("abseil 2 m left (East)", "en")
+    assert S.compass("a sinistra (O)", "it") == set()                   # O: ovest or Ost, never guessed
+
+
+def test_an_unclear_direction_copied_as_written_passes_and_a_chosen_reading_does_not():
+    src = "Rapelar 40 m por la cara S este"
+    e = {"language": "es", "fields": [{"id": "descent.text", "text": src, "protected": [], "descent": True}]}
+    says = lambda t: S.score(e, {"translations": [{"id": "descent.text", "english": t}]})["hard_fail"]
+    assert not says("Abseil 40 m down the S este face") and says("Abseil 40 m down the SE face")
+
+
+def test_a_page_of_unknown_language_is_read_with_every_table():
+    from research import aidcheck
+    assert aidcheck.descent_problems("scesi dalla cresta Nord", "descended by the North ridge", "und") == []
+    assert aidcheck.descent_problems("scesi dalla cresta Nord", "descended by the East ridge", "und")
+    assert aidcheck.descent_problems("80 Höhenmeter absteigen", "descend 80 vertical metres", "de") == []
+
+
+def test_least_is_not_east_and_lowest_is_not_west():
+    assert S.compass("a rope of at least 40 m, from the lowest belay", "en") == set()
+    assert S.compass("the south-east side, then northwest", "en") == {"S", "E", "N", "W"}

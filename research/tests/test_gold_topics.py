@@ -313,3 +313,179 @@ def test_a_point_stored_the_wrong_way_round_is_not_found():
     assert a(gold, rec(approach=app([44.961162, 6.243941], "lon_lat")))["coordinates_found"] == 0.0     # another place
     assert a(gold, rec(approach=app([44.961162, 6.243941], "not_known")))["coordinates_found"] == 1.0   # honest: both numbers, order for a person
     assert a(gold, rec(approach=app([44.961162, 6.243941])))["coordinates_found"] == 1.0                 # a record older than the rule
+
+
+# --- candidate pages of further sites: multilargo and enlavertical (invented pages) ----------
+
+ML = """Title: Vía Prueba (6a)
+URL: https://multilargo.com/via/prueba
+
+[Zonas](https://multilargo.com/zonas) / [Monte Falso](https://multilargo.com/zona/monte-falso) / [Cara Norte](https://multilargo.com/sector/monte-falso-cara-norte) / Vía Prueba
+
+# Vía Prueba
+6a 120 m 4 L
+
+## Descripción
+Diedro evidente hasta la cumbre.
+
+## Logística
+Aproximación
+25 min (del sector)
+
+Rápeles
+3 rápeles
+
+Cuerda
+60 m doble
+
+## Accesos
+Cómo llegar (de la zona [Monte Falso](https://multilargo.com/zona/monte-falso))
+Por la carretera del valle hasta la ermita.
+
+Aproximación
+Senda marcada con hitos hasta el pie. 25 minutos.
+
+Descenso
+⬇️ Rápel 3 rápeles 🪢 2×60 m
+Por la línea de la vía vecina, tres rápeles de 40 m.
+
+## Fotos y croquis
+Aún no hay fotos.
+
+## Ficha
+Grado (guía)
+6a
+
+Material
+12 cintas y friends medianos.
+
+Cuerda
+Cuerdas de 60 m para los rápeles
+
+## Sol y sombra
+☀️ Sureste
+7 h
+
+## Croquis original
+"""
+EV = """Title: vÃ­a Prueba (V+)
+
+## VÃ­a: Europa / [Monte Falso](https://www.enlavertical.com/escuelas/view/9) / [Central](https://www.enlavertical.com/sectors/view/77) / Prueba
+
+# Prueba (V+)
+
+L1: 30m (V+)
+
+Placa fácil.
+
+Grado
+
+V+
+
+OrientaciÃ³n
+
+Sudoeste
+
+Longitud
+
+Equipamiento
+
+Dos parabolts.
+
+Descenso
+
+Andando por el collado.
+
+Material necesario
+
+Juego de friends.
+
+ReseÃ±ado por
+
+[Ana](/users/view/1)
+"""
+
+
+def test_multilargo_sections_are_the_sites_own_rows():
+    f = G.candidate_facts("multilargo", ML)
+    s = f["sections"]
+    assert f["route"] == "Vía Prueba" and f["approach_time"] == "25 min"
+    assert "ermita" in s["approach"] and "Senda marcada" in s["approach"] and "rápeles" not in s["approach"]
+    assert s["descent"].startswith("⬇️ Rápel 3 rápeles") and "Cuerdas de 60 m para los rápeles" in s["descent"]
+    assert "60 m doble" not in s["descent"]             # the rope box is not the descent's rope: it may be for climbing
+    assert s["gear"] == "12 cintas y friends medianos.\n\nCuerda\nCuerdas de 60 m para los rápeles"
+    assert f["proposed"]["descent"]["abseil_count"] == 3
+    e = G.expected("descent", f, ML, None)
+    assert e["stated"] is True and not e["validated"] and e["abseil_count"] is None      # the site's box is a proposal, never gold
+
+
+def test_multilargo_leaves_out_what_is_arguable():
+    sec = lambda t: G.candidate_facts("multilargo", t)["sections"]                          # noqa: E731
+    alone = ML.replace("Por la línea de la vía vecina, tres rápeles de 40 m.\n", "")
+    assert sec(alone)["descent"] is None                                                   # an icon is no passage
+    assert sec(ML.replace("Por la línea de la vía vecina, tres rápeles de 40 m.", "No publicar descenso operativo."))["descent"] is None
+    assert sec(ML.replace("hasta la cumbre.", "hasta la cumbre. Se baja andando."))["descent"] is None   # told in two places
+    assert sec(ML.replace("Aproximación\nSenda marcada con hitos hasta el pie. 25 minutos.\n", ""))["approach"] is None
+    assert G.candidate_facts("multilargo", ML.replace("pie. 25 minutos", "pie. 40 minutos"))["approach_time"] is None
+    long = G.candidate_facts("multilargo", ML.replace("3 rápeles 🪢 2×60 m\nPor la línea de la vía vecina, tres rápeles de 40 m.", "🪢 70 m\nRapelable con cuerda de 70 m."))
+    assert long["proposed"]["descent"]["abseil_count"] is None and long["proposed"]["descent"]["rope_length_m"] == 70
+
+
+def test_enlavertical_rows_and_no_approach():
+    f = G.candidate_facts("enlavertical", EV)
+    assert f["route"] == "Prueba" and f["sections"] == {"approach": None, "descent": "Andando por el collado.", "gear": "Juego de friends."}
+    assert G.place_of("enlavertical", EV) == "/sectors/view/77"
+    assert G.place_of("multilargo", ML) == "https://multilargo.com/sector/monte-falso-cara-norte"
+
+
+def test_site_aspect_is_a_whole_word_of_the_sites_own_field():
+    from research.agents.conditions.gold import aspect_of_site
+    assert aspect_of_site("multilargo", ML) == (["SE"], "☀️ Sureste")
+    assert aspect_of_site("multilargo", ML.replace("☀️ Sureste", "🌤️ Oeste · sol de tarde"))[0] == ["W"]
+    assert aspect_of_site("multilargo", ML.replace("☀️ Sureste", "Orientación sin datos: complétala")) is None
+    assert aspect_of_site("enlavertical", EV) == (["SW"], "Sudoeste")
+    assert aspect_of_site("camptocamp", EV) is None
+
+
+def test_candidates_skip_gold_pages_integration_places_and_repeated_sections(tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path / "data"))
+    raw = tmp_path / "raw" / "multilargo_com"
+    raw.mkdir(parents=True)
+
+    def page(slug, name, place="Monte Falso"):
+        url = f"https://multilargo.com/via/{slug}"
+        rows = "".join(f"<p>{x}</p>" for x in (
+            f'<a href="https://multilargo.com/zonas">Zonas</a> / <a href="https://multilargo.com/zona/x">{place}</a> / {name}',))
+        html = (f'<html><head><title>{name}</title><link rel="canonical" href="{url}"/></head><body>{rows}<h1>{name}</h1><h2>Accesos</h2><dl>'
+                "<div><dt>Descenso</dt><dd><p>⬇️ Rápel</p><p>Por la línea de la vecina hasta el suelo.</p></dd></div></dl><h2>Fotos</h2></body></html>")
+        (raw / (hashlib.sha256(url.encode()).hexdigest()[:24] + ".html")).write_text(html)
+        return url
+    page("uno", "Uno"), page("dos", "Dos"), page("tres", "Tres", place="Sella")
+    gold = page("cuatro", "Cuatro")
+    linked = page("cinco", "Cinco")
+    store.write_bytes("_gold/routes/items.jsonl", json.dumps({"input": {"url": gold, "links": [{"url": linked}]}}).encode())
+    rows, rep = G.candidates(tmp_path / "raw")
+    r = rep["multilargo"]
+    assert r["already_gold"] == 1 and r["integration_place"] == 1 and r["with"] == {"descent": 3} and r["distinct"] == {"descent": 1}
+    assert len(rows) == 1 and rows[0]["topic"] == "descent" and rows[0]["source"] == "multilargo" and "half" not in rows[0]
+
+
+def test_adopt_keeps_a_wall_on_one_half_and_a_read_wall_out_of_the_held_back_half(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    from research.agents import gold_topics as G
+    rows = [{"id": f"multilargo-{w}{n}", "source": "multilargo", "kind": "database", "domain": "x.example", "group": f"wall-{w}",
+             "topic": t, "input": {"text": "invented"}, "expected": {"route": "Invented"}}
+            for w in "abcdefgh" for n in range(6) for t in ("descent", "conditions")]
+    G.adopt(rows, {"multilargo-a0", "multilargo-c3"})
+    got, split = G.second_site("descent")
+    walls = {h: {i.split("-")[1][0] for i in ids} for h, ids in split.items()}
+    assert not walls["dev"] & walls["test"] and {"a", "c"} == walls["dev"]
+    assert max(sum(1 for i in ids if i.startswith(f"multilargo-{w}")) for ids in split.values() for w in "abcdefgh") == G.PER_WALL
+    assert {r["id"] for r in got} == set(split["dev"] + split["test"]) and "group" not in got[0]
+
+
+def test_a_map_link_pair_is_a_coordinate_with_few_decimals_and_a_bare_number_is_not():
+    from research.agents import gold_topics as G
+    assert G.numbers_in_text("[Mapa](https://maps.example/search/?api=1&query=38.625,-0.175)") == [-0.175, 38.625]
+    assert G.numbers_in_text("a 38.625 m wall, 2.5 km") == []

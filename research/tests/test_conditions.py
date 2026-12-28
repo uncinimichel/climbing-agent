@@ -139,3 +139,10 @@ def test_code_finds_a_warning_sentence_in_any_text_of_the_record():
     assert extract.warning_sentences(_rec(description="A recommended classic on good rock.")) == []
     same = _rec(description="Strongly recommend not to climb this route.", warnings=["Strongly recommend not to climb this route."])
     assert extract.warning_sentences(same) == []                                   # the agent already returned it
+
+
+def test_a_bare_spanish_orientation_field_is_read_and_a_sentence_is_not():
+    from research import conditions as c
+    assert c.aspects_of("Orientación: Sur") == ["S"] and c.aspects_of("Este · sol hasta mediodía") == ["E"]
+    assert c.aspects_of("Nordeste") == ["NE"]
+    assert c.aspects_of("este largo es duro") == [] and c.aspects_of("un relais sur un arbre") == []

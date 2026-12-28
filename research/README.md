@@ -213,7 +213,9 @@ the descent rule). They are the only reader of the Extract stage; `extract.run t
 keeps some of the seven. `topics.evaluate(<topic>, split)` is one topic's eval gate. While a
 gate is closed, `extract.run` needs `ungated=true` and everything it writes is stamped as
 not tested. After the reader, the `leftovers` agent lists the facts no field holds (a second
-call per page); it has no gold and no test yet.
+call per page). Its test (`research/agents/leftovers/gold.py`, 2026-12-28) takes facts out of the
+stored record of a tuning page, so they are known leftovers, and counts what the agent lists
+when the record is untouched; its pass marks are provisional.
 
 **Where an abseil is recorded** (Michel, 2026-12-27). An abseil is recorded in every place
 the page uses it, and never copied to a place the page does not say:
@@ -298,7 +300,7 @@ record fits (`scorer.match_records`).
 Decided by Michel on 2026-12-04. Not one of the line of stages: it runs once per site.
 
 - **`study.run research_id domain`** samples the site's captured pages (up to 18, each cut
-  to 6,000 characters) and asks the `source-study` agent, the only one on a frontier
+  to 6,000 characters after the menu that every page of the site starts with is left out) and asks the `source-study` agent, the only one on a frontier
   model, for a **profile**: page types and how to tell them apart, grading systems, and
   for each topic (grades, sizes, descent, approach, protection, description) whether the
   site states it, where it sits, the site's own labels and example quotes; plus its
@@ -315,7 +317,9 @@ Not built yet: the per-site labelling sheet that turns a study into gold (the tw
 of 2026-12-04 are the pattern), tuning the topic agents per site from the profile, and
 carrying the "unproven" mark per topic into Review and Verify (today Review shows the
 older per-site mark of `research/sources.py`, which follows the description agent's test report).
-The source-study agent has no gold of its own, so `study.run` needs `ungated=true`.
+The source-study agent's gold (`research/agents/source-study/gold.py`, 2026-12-28) is one item
+per site whose layout the repo already knows: five sites, one frontier call each. That is too
+few for the shared judging rules to open its gate, so `study.run` still needs `ungated=true`.
 
 ### Gold for descent, approach and protection (`research/agents/gold_topics.py`)
 
@@ -327,10 +331,15 @@ everything").
   ("Approche", "Descente", "Zustieg", "Abstieg", "Avvicinamento", "Discesa" ...) and a
   gear section; multi-pitch.com's owner's records mark the "Approach" and "Descent" parts
   of their text and give the approach time shown on the page. `build` writes, per topic,
-  `_gold/<topic>/items.jsonl` (246 pages: 200 Camptocamp, 46 multi-pitch.com, the latter
-  always held back) with `stated` (True with a section; False when the page never
+  `_gold/<topic>/items.jsonl` (about 295 pages: 200 Camptocamp, 47 multi-pitch.com, the latter
+  always held back, and about 50 of a second site, multilargo, whose route pages have labelled
+  rows) with `stated` (True with a section; False when the page never
   mentions the topic; None, not judged, when it is only mentioned outside a section) and
   the section's exact text.
+- **The second site** (2026-12-28). `candidates` reads multilargo's and enlavertical's rows from
+  stored pages (nothing is fetched), `adopt` chooses pages and gives them a half: a wall goes to
+  one half whole, and a wall read while the parser was built goes to the tuning half. `build`
+  and `conditions/gold.py` then add them. A person still confirms the facts inside.
 - **What the scorers check with that alone:** the agent found the section (`found`),
   quoted from inside it (`in_section`), and returned nothing where the page never
   mentions it (`nothing_when_none`); for approach also the time shown, for protection the
@@ -667,6 +676,12 @@ every language version of a route is on the same side. Any other site builder th
   (`normalise.check_translation(original, english, language)`) keeps grades as written and
   compares numbers by value, so "tre doppie" -> "two abseils" is discarded; any text whose
   original mentions descent keeps its original as the value (English = reading aid).
+- Since 2026-12-28 the app itself throws away the English of a descent text when its counts,
+  lengths or compass directions differ from the original in any way, additions included
+  (`research/aidcheck.py`, shared with the scorer). The original is then shown alone. The
+  scorer still judges the agent before that, so a slip stays a hard fail of the agent.
+- A second site: `gold.py --second-site` adds Spanish passages of the pages
+  `gold_topics.adopt` chose, on the same half as there.
 - Only `descent_rule` has a pass mark; the others wait for a human.
 
 ## Audit gold extension (faults by construction)

@@ -28,13 +28,17 @@ import importlib.util
 import re
 from pathlib import Path
 
+from research.stages import extract
+
 _spec = importlib.util.spec_from_file_location("routes_scorer", Path(__file__).resolve().parents[1] / "routes_gold" / "scorer.py")
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 
 
 def ws(s) -> str:
-    return re.sub(r"\s+", " ", str(s or "")).strip()
+    """One spelling of quote marks, dashes and spaces: the same form the app's own quote check
+    uses. A record's quote is stored in that form, so the gold must be read in it too."""
+    return extract.ws(str(s or ""))
 
 
 def quotes(node) -> list[str]:

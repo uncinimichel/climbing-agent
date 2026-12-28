@@ -101,3 +101,28 @@ def test_descent_field_still_protected():
 def test_english_source_with_abseil_unchanged():
     c = _cand("description", "Abseil 25 m", None, lang="en")
     assert c["value"] == "Abseil 25 m" and c["english"] == "Abseil 25 m" and c["english_note"] is None
+
+
+# -- descent text: the app itself throws away an English that states anything else (2026-12-28) ----
+
+def _aid(monkeypatch, orig, eng, fid="descent.text", lang="it"):
+    field = {"value": orig, "as_written": orig, "evidence": []}
+    monkeypatch.setattr(normalise, "_fields", lambda rec: {fid: ("prose", field)})
+    monkeypatch.setattr(normalise, "_pitch_fields", lambda rec: {})
+    monkeypatch.setattr(normalise, "TRANSLATE", lambda language, fields: {f["id"]: eng for f in fields})
+    return normalise._translations({"r": {"language": lang}})[("r", fid)]
+
+
+def test_a_descent_aid_with_an_added_count_or_direction_is_discarded(monkeypatch):
+    src = "Discesa in doppia con due doppie da 60 m verso nord"
+    assert _aid(monkeypatch, src, "Abseil descent with two 60 m abseils to the north")[1] is None
+    for bad in ("Descent by two abseils with two 60 m abseils to the north",      # a count added
+                "Abseil descent with two 60 m abseils to the north-east",          # a direction added
+                "Abseil descent with two 60 m abseils of 60 m to the north"):      # a length added
+        eng, note = _aid(monkeypatch, src, bad)
+        assert eng is None and note.startswith("translation discarded: descent"), bad
+
+
+def test_the_rule_covers_any_text_that_mentions_abseiling_and_no_other(monkeypatch):
+    assert _aid(monkeypatch, "Bella placca verso nord", "Nice slab to the north-east", fid="description")[0]
+    assert _aid(monkeypatch, "Calata verso nord", "Abseil to the north-east", fid="description")[0] is None

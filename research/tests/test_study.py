@@ -131,3 +131,71 @@ def test_a_site_can_be_studied_from_stored_copies_without_fetching(tmp_path, mon
     assert doc["gate"] == "ungated" and doc["from"] == "stored copies"
     with pytest.raises(ActionError, match="no stored page"):
         study.study_stored("nowhere.example", AGENT, call=lambda *a: "{}")
+
+
+def _study_mod(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"study_{name}_t", agents.load("source-study")["dir"] / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_the_scorer_checks_the_agents_own_answer_itself():
+    """The harness hands the scorer the raw answer: with nothing checked, an invented quote or
+    a leaked length must not score as perfect."""
+    score = _study_mod("scorer").score
+    exp = {"grade_systems": ["french"], "pages": PAGES}
+    m = score(exp, profile())
+    assert m["quotes_verbatim"] == 0.6 and m["no_route_facts"] == 1.0 and not m["hard_fail"]
+    m = score(exp, profile(notes="Most routes here are 200 m long."))
+    assert m["no_route_facts"] == 0.0 and m["hard_fail"]
+    none = profile(clutter=[], facts={t: fact(False) for t in ("grades", "sizes", "descent", "approach", "protection", "description")})
+    assert score(exp, none)["quotes_verbatim"] == 0.0               # no example shows nothing
+
+
+def test_the_scorer_knows_the_sites_layout():
+    score = _study_mod("scorer").score
+    exp = {"grade_systems": ["french"], "may": ["aid"], "pages": PAGES, "present": {"grades": True, "descent": True},
+           "labels": {"descent": [["Rápeles"], ["Cuerda"]], "grades": [["Grado (guía)", "Grado"]]}, "types": {"/via/": "one", "/sector/": "several"}}
+    m = score(exp, profile())
+    assert (m["systems_only"], m["labels_known"], m["labels_on_page"], m["present_right"], m["types_right"]) == (1.0,) * 5
+    bad = profile(grade_systems=["french", "yds"])
+    bad["facts"]["descent"] = fact(False, labels=["Rappels"])
+    bad["page_types"][0]["routes_per_page"] = "several"
+    m = score(exp, bad)
+    assert m["systems"] == 1.0 and m["systems_only"] == 0.0         # naming every system is not a way through
+    assert (m["labels_known"], m["labels_on_page"], m["present_right"], m["types_right"]) == (1 / 3, 0.5, 0.5, 0.5)
+
+
+def test_study_gold_counts_only_labels_that_stand_in_the_sample(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    g = _study_mod("gold")
+    pages = [{"url": "https://multilargo.com/via/x", "text": "Rápeles\n4 rápeles\nCuerda\ndoble\nAproximación\n1 h"}]
+    it = g.item("multilargo.com", g.SITES["multilargo.com"], pages)
+    assert it["expected"]["labels"] == {"descent": [["Rápeles"], ["Cuerda"]], "approach": [["Aproximación", "APROXIMACIÓN"]]}
+    assert errors(agents.load("source-study")["input_schema"], it["input"]) == []
+    out = g.build(pages=lambda d: pages)
+    assert out["sites"] == len(g.SITES) == sum(out["calls_per_test"].values())
+
+
+def test_study_gold_keeps_camptocamps_labels_equal_to_the_full_table():
+    import ast
+    g = _study_mod("gold")
+    src = (agents.load("source-study")["dir"].parent / "routes_gold" / "gold_c2c.py").read_text()
+    table = next(ast.literal_eval(n.value) for n in ast.parse(src).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "LABELS")
+    assert g.C2C == {f: sorted({table[lang][f] for lang in table}) for f in g.C2C}
+
+
+def test_a_long_menu_does_not_use_up_the_sample():
+    """Pages that all start with the same long menu: the study must still see the routes."""
+    menu = "\n".join(f"[Menu entry {i}](https://site.example/{i})" for i in range(300))
+    found = [{"url": f"u{i}", "text": f"Title: Via {i}\nURL: u{i}\n\n{menu}\n\n# Via {i}\nLongitud\n{i}00 m\nCuerda\ndoble"} for i in range(5)]
+    assert len(menu) > study.PAGE_CHARS
+    got = study.cut(found)
+    assert "Menu entry 0" in got[0]["text"] and "# Via 0\nLongitud" in got[0]["text"]    # one page still shows how the menu starts
+    for i, p in enumerate(got[1:], 1):
+        assert p["text"].startswith(f"Title: Via {i}\nURL: u{i}") and f"# Via {i}\nLongitud\n{i}00 m\nCuerda" in p["text"]
+        assert "Menu entry" not in p["text"] and study.MENU_LEFT_OUT in p["text"] and len(p["text"]) <= study.PAGE_CHARS
+    alone = [{"url": "u", "text": "Title: x\n\nLongitud\n200 m"}]
+    assert study.cut(alone) == alone                                                    # nothing to compare with: left as it is

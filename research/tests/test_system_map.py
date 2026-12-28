@@ -82,3 +82,18 @@ def test_it_says_which_copy_and_service_and_holds_nothing_private(monkeypatch):
     assert len({a["model"] for a in online["agents"]}) == 1
     text = json.dumps(online)
     assert not re.search(r"\b\d{12}\b|arn:aws|eu-west-2_|\bi-0[0-9a-f]{8}|@[a-z]+\.com", text)
+
+
+def test_a_closed_gate_says_why(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_DATA_DIR", str(tmp_path))
+    from research.core import store
+    say = sm.test_state
+    assert say(True, "passed", "x") == "passed" and say(False, "no test-split eval report", None) == "not tested"
+    assert say(False, "latest test-split eval is for model a, agent now uses b", "x") == "test again"
+    pages = "Not met:\n\n- found: no source has 15 items reporting it\n- x.org is 95% of the split and 1 source\n\n## Overall\n"
+    store.write_bytes("_evals/a/r.md", pages.encode())
+    store.write_bytes("_evals/a/s.md", pages.replace("## Overall", "- 1 hard fail(s)\n\n## Overall").encode())
+    fail = "latest test-split eval status is fail"
+    assert say(False, fail, "_evals/a/r.md") == "too few pages" and say(False, fail, "_evals/a/s.md") == "missed a mark"
+    words = {n for n, _ in sm.TEST_STATES}
+    assert {a["test"] for a in sm.build()["agents"]} <= words

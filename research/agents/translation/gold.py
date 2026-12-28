@@ -207,6 +207,45 @@ def passages(route: dict, lang: str) -> list[dict]:
     return out
 
 
+SECOND_PER_HALF = 20
+
+
+def second_site() -> tuple[list[dict], dict]:
+    """Passages of a second site (Spanish descent and approach rows of the pages
+    gold_topics.adopt chose), on the half those pages have there. Without them one site is
+    the whole test, and the judging rules let no single site decide."""
+    from research.agents import gold_topics
+    rows, split = [], {"dev": [], "test": []}
+    for topic in ("descent", "approach"):
+        items, halves = gold_topics.second_site(topic)
+        for half, ids in halves.items():
+            pool = [r for r in items if r["id"] in ids and r["expected"].get("section")]
+            pool.sort(key=lambda r: (-richness(r["expected"]["section"]), r["id"]))
+            for r in pool[:SECOND_PER_HALF // 2]:
+                text = r["expected"]["section"]
+                iid = f"tr-es-{r['id']}-{topic}"
+                field = {"id": f"{topic}.text", "text": text}
+                rows.append({"id": iid, "source": r["source"], "kind": r["kind"], "domain": r["domain"],
+                             "input": {"language": "es", "fields": [field]},
+                             "expected": {"language": "es", "source": {"site": r["domain"], "license": "private", "url": r["input"]["url"]},
+                                          "fields": [{**field, "protected": protected(text, [r["expected"]["route"]]), "descent": topic == "descent"}]}})
+                split[half].append(iid)
+    return rows, split
+
+
+def extend() -> dict:
+    """Put the second site's passages into the stored gold; every other item stays as it is."""
+    more, halves = second_site()
+    old = [x for x in store.read_bytes(f"{OUT}/items.jsonl").decode().splitlines() if x.strip()]
+    old = [x for x in old if json.loads(x)["source"] == "camptocamp"]
+    keep = {json.loads(x)["id"] for x in old}
+    split = store.read_json(f"{OUT}/split.json")
+    store.write_bytes(f"{OUT}/items.jsonl", ("\n".join(old + [json.dumps(r, ensure_ascii=False) for r in more]) + "\n").encode())
+    split = {h: [i for i in split[h] if i in keep] + halves[h] for h in ("dev", "test")}
+    store.write_json(f"{OUT}/split.json", split)
+    return {h: len(v) for h, v in split.items()}
+
+
 def build(per_lang: int = 30, max_routes: int = 100, pages: int = 3, offline: bool = False) -> dict:
     global OFFLINE
     OFFLINE = offline
@@ -251,6 +290,7 @@ def build(per_lang: int = 30, max_routes: int = 100, pages: int = 3, offline: bo
     store.write_bytes(f"{OUT}/items.jsonl",
                       "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode())
     store.write_json(f"{OUT}/split.json", split)
+    extend()
     by = {lang: sum(r["input"]["language"] == lang for r in rows) for lang in LANGS}
     return {"items": len(rows), "by_lang": by, "descent": sum(r["expected"]["fields"][0]["descent"] for r in rows),
             "dev": len(split["dev"]), "test": len(split["test"])}
@@ -261,5 +301,6 @@ if __name__ == "__main__":
     ap.add_argument("--per-lang", type=int, default=30)
     ap.add_argument("--max-routes", type=int, default=100)
     ap.add_argument("--offline", action="store_true", help="cache only, no requests")
+    ap.add_argument("--second-site", action="store_true", help="only add the second site's passages to the stored gold")
     a = ap.parse_args()
-    print(build(a.per_lang, a.max_routes, offline=a.offline))
+    print(extend() if a.second_site else build(a.per_lang, a.max_routes, offline=a.offline))

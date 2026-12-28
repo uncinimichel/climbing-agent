@@ -38,7 +38,7 @@ PARTS = {
 # compass code -> words that name it (English, French, Italian, German, Spanish), accents folded.
 # Two-word points come first so "sud-est" is never read as south and east.
 ASPECTS: dict[str, tuple[str, ...]] = {
-    "NE": ("northeast", "north east", "north eastern", "nord est", "nordest", "nordost", "noreste", "nord oriental"),
+    "NE": ("northeast", "north east", "north eastern", "nord est", "nordest", "nordost", "noreste", "nordeste", "nord oriental"),
     "NW": ("northwest", "north west", "north western", "nord ouest", "nord ovest", "nordovest", "nordwest", "noroeste"),
     "SE": ("southeast", "south east", "south eastern", "sud est", "sudest", "sudost", "sureste", "sudeste"),
     "SW": ("southwest", "south west", "south western", "sud ouest", "sud ovest", "sudovest", "sudwest", "suroeste",
@@ -230,6 +230,12 @@ def _aspect_hits(words, language: str | None = None) -> list[tuple[str, str]]:
                 break
     for m in re.finditer(r" (?:" + "|".join(CUES) + r")(?: |')(" + "|".join(AMBIGUOUS) + r")(?= )", text):
         add(AMBIGUOUS[m.group(1)], m.group(1))
+    # a site's own orientation field holding the bare word ("Sur", "Sur · sun until noon"): alone
+    # between separators it can only be the direction
+    for piece in re.split(r"\s*[·|/;:]\s*", raw):
+        w = fold(piece).strip()
+        if w in AMBIGUOUS:
+            add(AMBIGUOUS[w], w)
     return out
 
 

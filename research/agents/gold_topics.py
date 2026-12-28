@@ -8,6 +8,11 @@ What is mechanical truth (taken from the site's structure, no reading by hand):
                    section of its own: the text under each heading IS that section.
     multi-pitch    the owner's record marks "Approach" and "Descent" parts of its text,
                    and gives the approach time shown in the page's box. HOLD-OUT source.
+    multilargo     each route page has labelled rows: "Accesos" (Cómo llegar, Aproximación,
+                   Descenso), "Logística" (approach time, abseils, rope), "Ficha" (Material).
+    enlavertical   each route page has a list of labelled rows (Descenso, Material necesario).
+                   No approach row: that one stands on the sector page, not the route's.
+The last two give CANDIDATES (`candidates`, below); `build` takes only the pages `adopt` chose.
 
 From that, each topic's gold says for one page: is the section stated, and its exact text.
 A scorer can then check that an agent found the section, quoted only from inside it, and
@@ -127,10 +132,15 @@ def stated(topic: str, section: str | None, text: str) -> bool | None:
 COORD = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{4,}(?!\d)")
 
 
+# a pair in a map link is a point however few decimals it has ("query=38.625,-0.175")
+LINK_POINT = re.compile(r"(?:query=|[?&]q=|[?&]ll=|/@|destination=|/\?)(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)")
+
+
 def numbers_in_text(text: str) -> list[float]:
     """Every coordinate-like number the page shows (decimal degrees). An agent that returns
     a coordinate not among them invented it."""
-    return sorted({float(x) for x in COORD.findall(text or "")})
+    pairs = [x for m in LINK_POINT.finditer(text or "") for x in m.groups()]
+    return sorted({float(x) for x in COORD.findall(text or "") + pairs})
 
 
 def point_of(value) -> list[float] | None:
@@ -323,15 +333,277 @@ def build() -> dict:
                             "input": it["input"], "expected": expected(t, f, it["input"]["text"], labels.get(it["id"]))})
     report = {}
     for t, rs in rows.items():
+        more, halves = second_site(t)
+        rs += more
         ids = {r["id"] for r in rs}
         store.write_bytes(f"{GOLD}/{t}/items.jsonl", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rs).encode())
-        store.write_json(f"{GOLD}/{t}/split.json", {s: [i for i in split.get(s, []) if i in ids] for s in ("dev", "test")})
+        store.write_json(f"{GOLD}/{t}/split.json", {s: [i for i in split.get(s, []) + halves[s] if i in ids] for s in ("dev", "test")})
         key = "gear_stated" if t == "protection" else "stated"
         report[t] = {"items": len(rs), "with_section": sum(1 for r in rs if r["expected"].get(key) is True),
                      "stated_nowhere": sum(1 for r in rs if r["expected"].get(key) is False),
                      "validated": sum(1 for r in rs if r["expected"]["validated"]),
                      "by_source": {s: sum(1 for r in rs if r["source"] == s) for s in sorted({r["source"] for r in rs})}}
     return report
+
+
+# --- candidate pages of further sites (2026-12-28) ------------------------------------------
+# A gate needs a second site with enough pages. These parsers read the sections from two
+# more sites' own labelled rows, on the cleaned text an agent reads. They write
+# CANDIDATES. `adopt` chooses some and gives them a half; `build` then adds those.
+
+ENLA = re.compile(r"^(?:Grado|Tipo de escalada|Orientaci\S{1,3}n|Longitud|Equipamiento|Descenso|Material necesario|Aperturista|"
+                  r"Enlaces externos|Rese\S{1,3}ado por)$")
+FICHA = {"grado (guía)", "libre", "libre (resto de la vía)", "artificial", "obligado", "longitud", "largos", "nº en croquis",
+         "1ª ascensión", "material", "cuerda", "protección", "compromiso", "consenso comunidad"}
+ACCESOS = re.compile(r"^(Cómo llegar|Aproximación|Dónde empieza|Parking|Descenso)(?: ?\(.*\))?$")
+BOX_LINE = re.compile(r"^\W*(?:Rápel|Andando|Mixto)\b[^\n]*")            # the icon line over a descent row
+# the way down told outside its own row: which words are "the section" is then arguable
+ELSEWHERE = re.compile(r"\bse baja|\bbajar\b|\bbajada|descens|rapelable|rapelando|r[áa]peles", re.I)
+# an editor's note in place of the facts ("do not publish a descent until ...")
+NOTE = re.compile(r"\bno publicar\b|no confirmado|sin confirmar|verificar por escrito|pendiente de confirmar", re.I)
+MINUTES = re.compile(r"^(\d{1,3} min)\b(?! ?[-–/])")
+
+
+def blocks(text: str) -> dict[str, str]:
+    """The text under each "## " heading of a cleaned page (the first of a name counts)."""
+    out: dict[str, str] = {}
+    for part in re.split(r"^## ", text, flags=re.M)[1:]:
+        title, _, body = part.partition("\n")
+        out.setdefault(title.strip(), re.split(r"^# ", body, flags=re.M)[0])
+    return out
+
+
+def label_rows(block: str, is_label) -> list[tuple[str, str]]:
+    """(label, value) of the rows of a block where a label stands alone on its line and its
+    value follows, up to the next label."""
+    rows: list[list] = []
+    for line in block.split("\n"):
+        if is_label(line.strip()):
+            rows.append([line.strip(), []])
+        elif rows:
+            rows[-1][1].append(line)
+    return [(k, "\n".join(v).strip()) for k, v in rows]
+
+
+def page_name(text: str) -> str | None:
+    m = re.search(r"^# (.+)$", text, re.M)
+    return m.group(1).strip() if m else None
+
+
+def multilargo_facts(text: str) -> dict | None:
+    b = blocks(text)
+    logi = label_rows(b.get("Logística", ""), lambda x: x in ("Aproximación", "Rápeles", "Cuerda", "Descenso"))
+    acc = label_rows(b.get("Accesos", ""), lambda x: bool(ACCESOS.match(x)))
+    ficha = label_rows(b.get("Ficha", ""), lambda x: x.lower() in FICHA)
+    of = lambda rows, word: [v for k, v in rows if k.startswith(word) and v]          # noqa: E731
+    way, down = of(acc, "Aproximación"), of(acc, "Descenso")
+    # the approach needs its own row; the drive, the start and the parking row belong to it
+    # but do not make one. The descent needs its own row. The site's abseil and rope boxes
+    # count only when the descent row repeats them in its first line ("Rápel 3 rápeles 60 m"):
+    # the rope box alone may be the rope for climbing, or for an abseil on the way in.
+    # with its row labels, as printed: a passage quoted across two rows holds the label between them
+    approach = [f"{k}\n{v}" for k, v in acc if v and not k.startswith("Descenso")] + \
+        [f"Aproximación\n{v}" for v in of(logi, "Aproximación")] if way else []
+    head = BOX_LINE.match(down[0]).group(0) if down and BOX_LINE.match(down[0]) else ""
+    told = down[0][len(head):].strip() if down else ""
+    way = [] if NOTE.search(" ".join(v for k, v in acc if not k.startswith("Descenso"))) else way
+    if not told or NOTE.search(told) or ELSEWHERE.search(b.get("Descripción", "") + b.get("Ficha", "").partition("\nCompromiso\n")[2].partition("\n\n")[0]):
+        down = []                       # an icon alone or a note is no passage; or the page tells it in two places
+    descent = down + [v for v in of(logi, "Rápeles") if v.split(" ·")[0] in head] + \
+        [v for v in of(ficha, "Cuerda") if re.search(r"r[áa]pel|descen|baja", v, re.I)] if down else []
+    gear = []
+    for i, (k, v) in enumerate(ficha):
+        if k == "Material" and v:
+            gear.append(v + (f"\n\nCuerda\n{ficha[i + 1][1]}" if ficha[i + 1:] and ficha[i + 1][0] == "Cuerda" else ""))
+    box = MINUTES.match((of(logi, "Aproximación") or [""])[0])
+    prose = re.findall(r"(\d{1,3})\s?(?:min\w*|['’′])", " ".join(way), re.I)
+    # the box's time is gold only when the prose gives no other one
+    time = box.group(1) if box and all(f"{int(x)} min" == box.group(1) for x in prose) else None
+    n, rope = re.search(r"(\d{1,2}) rápel", head), re.search(r"🪢\s*(\d{2,3}) m\b", head)
+    return {"sections": {"approach": approach, "descent": descent, "gear": gear}, "approach_time": time,
+            "told": {"descent": told, "approach": " ".join(way)},
+            "box": {"abseil_count": int(n.group(1)) if n else None, "rope_length_m": int(rope.group(1)) if rope else None}}
+
+
+def enlavertical_facts(text: str) -> dict | None:
+    name = page_name(text)
+    if not name:
+        return None
+    rows = dict(reversed(label_rows(text[text.index(f"# {name}"):], lambda x: bool(ENLA.match(x)))))
+    one = lambda k: [rows[k]] if rows.get(k) else []                    # noqa: E731
+    elsewhere = ELSEWHERE.search(text[text.index(f"# {name}"):].partition("\nGrado\n")[0])
+    return {"name": re.sub(r"\s*\([^()]*\)$", "", name), "approach_time": None, "box": {},
+            "sections": {"approach": [], "descent": [] if elsewhere else one("Descenso"), "gear": one("Material necesario")}}
+
+
+CANDIDATE_SITES = {"multilargo": ("multilargo.com", multilargo_facts), "enlavertical": ("enlavertical.com", enlavertical_facts)}
+
+
+def candidate_facts(source: str, text: str) -> dict | None:
+    """The same shape as `facts_of`, for a page of a candidate site. A section is kept only
+    when every part of it stands on the page as the agent reads it."""
+    f = CANDIDATE_SITES[source][1](text)
+    name = (f or {}).get("name") or page_name(text)
+    if not f or not name:
+        return None
+    page = ws(text)
+    sec = {k: "\n\n".join(v) if v and all(ws(x) in page for x in v) else None for k, v in f["sections"].items()}
+    # the pattern reads the row's prose, never the icon line above it; the site's own boxes win
+    prop = propose_descent((f.get("told") or {}).get("descent") or sec["descent"] if sec["descent"] else None)
+    prop.update({k: v for k, v in f["box"].items() if v is not None} if sec["descent"] else {})
+    if (prop["abseil_count"] or 0) > 20:          # "cuerda de 70 m. Rapelable": a length, not a count
+        prop["abseil_count"] = None
+    return {"route": name, "sections": sec, "approach_time": f["approach_time"], "site_point": None, "told": f.get("told") or {},
+            "numbers_in_text": numbers_in_text(text), "proposed": {"descent": prop, "protection": propose_protection(text)}}
+
+
+def candidate_url(source: str, raw: bytes, stem: str) -> str | None:
+    """The page's own address, proved by the file name (a hash of the address it was read from)."""
+    import hashlib
+    t = raw.decode("utf-8", "replace")
+    if source == "enlavertical":
+        urls = [f"https://www.enlavertical.com/vias/view/{i}" for i in re.findall(r"/vias/edit/(\d+)", t)[:1]]
+    else:
+        urls = re.findall(r'<link[^>]*rel="canonical"[^>]*href="([^"]+)"', t)[:1]
+    urls += [u.rstrip("/") for u in urls]
+    return next((u for u in urls if hashlib.sha256(u.encode()).hexdigest()[:24] == stem), None)
+
+
+def url_id(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", url).split("?")[0].split("#")[0].rstrip("/").lower()
+
+
+def gold_urls() -> set[str]:
+    """The address of every page in any gold set. Addresses only: nothing else is kept or shown."""
+    out: set[str] = set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if isinstance(v, str) and "url" in k.lower() and v.startswith("http"):
+                    out.add(url_id(v))
+                elif k != "links":        # a page another page only links to is not in the gold
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for p in (store.root() / GOLD).rglob("*.json*"):
+        if p.suffix not in (".json", ".jsonl"):
+            continue
+        for part in p.read_text(errors="replace").splitlines() if p.suffix == ".jsonl" else [p.read_text(errors="replace")]:
+            try:
+                walk(json.loads(part))
+            except ValueError:
+                continue
+    return out
+
+
+def place_of(source: str, text: str) -> str:
+    """The wall the page puts its route on: pages of one wall share their approach and
+    descent words, so they must land on the same half."""
+    pat = {"multilargo": r"\]\((https://multilargo\.com/(?:sector|zona)/[^)]+)\) / [^\[\n]+$",
+           "enlavertical": r"\]\(\S*?(/sectors/view/\d+)\) / [^\[\n]+$"}.get(source)
+    m = re.search(pat, text, re.M) if pat else None
+    return m.group(1) if m else ""
+
+
+def candidates(pages: Path) -> tuple[list[dict], dict]:
+    """Candidate items from stored raw pages (<pages>/<domain with _>/<hash>.html), one row a
+    topic. Left out: pages in any gold set, the integration places, and a section whose
+    words an earlier page already gave (a wall's shared descent counts once)."""
+    from research.agents.conditions.gold import aspect_of_site
+    from research.agents.routes_gold import gold_web as W
+    from research.core import evalkit
+    from research.stages.capture import clean_html
+    known, rows, report = gold_urls(), [], {}
+    for source, (domain, _) in CANDIDATE_SITES.items():
+        r = report[source] = {"files": 0, "route_pages": 0, "already_gold": 0, "integration_place": 0, "with": {}, "distinct": {}}
+        seen: set = set()
+        for p in sorted((pages / re.sub(r"\W", "_", domain)).glob("*.html")):
+            r["files"] += 1
+            raw = p.read_bytes()
+            url = candidate_url(source, raw, p.stem)
+            if not url or (source == "multilargo" and "/via/" not in url):
+                continue
+            if url_id(url) in known:
+                r["already_gold"] += 1
+                continue
+            text = clean_html(raw, url, mode="minimal")
+            f = candidate_facts(source, text)
+            if f is None:
+                continue
+            r["route_pages"] += 1
+            crumbs = next((x for x in text.split("\n") if " / " in x and "](" in x), "")
+            if W.excluded_text(f["route"], page_name(text), text.split("\n", 1)[0], crumbs):
+                r["integration_place"] += 1
+                continue
+            place = place_of(source, text)
+            base = {"source": source, "kind": evalkit.domain_kind(domain), "domain": domain,
+                    "group": f"{source}:{place or url_id(url)}",
+                    "input": {"capture": f"{GOLD}/topics/{source}-{p.stem}", "url": url, "language_hint": None, "text": text, "pictures": []}}
+            got = {}
+            for t in TOPICS:
+                sec = f["sections"]["gear" if t == "protection" else t]
+                if sec:
+                    got[t] = (ws(f["told"].get(t) or sec).lower(), expected(t, f, text, None))
+            asp = aspect_of_site(source, text)
+            if asp:
+                got["conditions"] = (f"{place} {asp[0]}" if place else url, {"route": f["route"], "aspect": asp[0], "aspect_row": asp[1]})
+            for t, (words, exp) in got.items():
+                r["with"][t] = r["with"].get(t, 0) + 1
+                if (t, words) in seen:
+                    continue
+                seen.add((t, words))
+                r["distinct"][t] = r["distinct"].get(t, 0) + 1
+                rows.append({"id": f"{source}-{p.stem}", "topic": t, **base, "expected": exp,
+                             **({"proposed": f["proposed"][t]} if t in f["proposed"] else {})})
+    return rows, report
+
+
+SECOND = f"{GOLD}/topics/second-site.jsonl"           # the adopted rows (one a topic), private
+SECOND_SPLIT = f"{GOLD}/topics/second-site-split.json"
+PER_HALF, PER_WALL = 22, 4      # 15 pages a site are judged; a few more so one odd page does not decide
+
+
+def adopt(rows: list[dict], seen: set[str], source: str = "multilargo") -> dict:
+    """Choose candidate pages of one site and give each a half. A wall goes to one half whole
+    (its pages share words), and a wall any of whose pages was read while the parser was
+    built goes to the tuning half: a held-back page has been seen by nobody."""
+    import hashlib
+    pages: dict[str, dict] = {}
+    for r in rows:
+        if r["source"] == source:
+            p = pages.setdefault(r["id"], {"group": r["group"], "topics": {}})
+            p["topics"][r["topic"]] = r
+    read = {p["group"] for i, p in pages.items() if i in seen}
+    want = (*TOPICS, "conditions")
+    order = sorted(pages, key=lambda i: (-len(pages[i]["topics"]), hashlib.sha256(i.encode()).hexdigest()))
+    half_of = {g: "dev" if g in read else "test" for g in {p["group"] for p in pages.values()}}
+    split: dict[str, list] = {"dev": [], "test": []}
+    for half in split:
+        have, walls = {t: 0 for t in want}, {}
+        for i in order:
+            p = pages[i]
+            if half_of[p["group"]] != half or walls.get(p["group"], 0) >= PER_WALL:
+                continue
+            if any(have[t] < PER_HALF for t in p["topics"]):
+                split[half].append(i)
+                walls[p["group"]] = walls.get(p["group"], 0) + 1
+                for t in p["topics"]:
+                    have[t] += 1
+    kept = [r for h in split for i in split[h] for r in pages[i]["topics"].values()]
+    store.write_bytes(SECOND, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept).encode())
+    store.write_json(SECOND_SPLIT, split)
+    return {h: {"pages": len(ids), **{t: sum(1 for i in ids if t in pages[i]["topics"]) for t in want}} for h, ids in split.items()}
+
+
+def second_site(topic: str) -> tuple[list[dict], dict]:
+    """The adopted pages of the second site for one topic, and their halves."""
+    if not store.exists(SECOND):
+        return [], {"dev": [], "test": []}
+    rows = [json.loads(x) for x in store.read_bytes(SECOND).decode().splitlines() if x.strip()]
+    keep = ("id", "source", "kind", "domain", "input", "expected")
+    return [{k: r[k] for k in keep} for r in rows if r["topic"] == topic], store.read_json(SECOND_SPLIT)
 
 
 # --- the sheet --------------------------------------------------------------------------------
@@ -924,12 +1196,27 @@ def serve(port: int = 8767) -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["build", "serve", "translate", "second-pass", "protection-calibration", "protection-agreement"])
+    ap.add_argument("what", choices=["build", "serve", "translate", "second-pass", "protection-calibration", "protection-agreement", "candidates", "adopt"])
+    ap.add_argument("--candidates", type=Path, help="adopt: the jsonl file `candidates` wrote")
+    ap.add_argument("--seen", type=Path, help="adopt: json {ids: [...]} of the pages read while building the parser")
+    ap.add_argument("--pages", type=Path, help="candidates: folder of stored raw pages, one folder a site")
+    ap.add_argument("--out", type=Path, help="candidates: the jsonl file to write (private text: never a tracked place)")
     ap.add_argument("--port", type=int, default=8767)
     ap.add_argument("--wait", action="store_true", help="when the usage limit stops the run, wait for the reset and resume by itself")
     a = ap.parse_args()
     if a.what == "build":
         print(json.dumps(build(), indent=1))
+    elif a.what == "candidates":
+        if not a.pages or not a.out:
+            ap.error("candidates needs --pages and --out")
+        rows_, report_ = candidates(a.pages)
+        a.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows_))
+        print(json.dumps(report_, indent=1))
+    elif a.what == "adopt":
+        if not a.candidates or not a.seen:
+            ap.error("adopt needs --candidates and --seen")
+        print(json.dumps(adopt([json.loads(x) for x in a.candidates.read_text().splitlines() if x.strip()],
+                               set(json.loads(a.seen.read_text())["ids"])), indent=1))
     elif a.what == "protection-agreement":
         print(json.dumps(protection_agreement(), indent=1))
     elif a.what == "protection-calibration":

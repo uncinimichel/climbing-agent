@@ -67,8 +67,8 @@ def sample(research_id: str, domain: str, pages: int = SAMPLE_PAGES) -> list[dic
             continue
         text = store.read_bytes(tk).decode("utf-8", "replace")
         if len(text.strip()) > 200:
-            out.append({"url": e["url"], "text": text[:PAGE_CHARS], "_len": len(text), "_key": tk})
-    return spread(out, pages)
+            out.append({"url": e["url"], "text": text, "_len": len(text), "_key": tk})
+    return cut(spread(out, pages))
 
 
 def descriptions(profile: dict):
@@ -168,8 +168,8 @@ def stored_sample(domain: str, pages: int = SAMPLE_PAGES, folder: str = "_gold/s
         except Exception:  # noqa: BLE001  one unreadable copy must not stop the study
             continue
         if len(text.strip()) > 400:
-            out.append({"url": url, "text": text[:PAGE_CHARS], "_len": len(text), "_key": f"{folder}/{body.name}"})
-    return spread(out, pages)
+            out.append({"url": url, "text": text, "_len": len(text), "_key": f"{folder}/{body.name}"})
+    return cut(spread(out, pages))
 
 
 def spread(found: list[dict], pages: int) -> list[dict]:
@@ -180,6 +180,34 @@ def spread(found: list[dict], pages: int) -> list[dict]:
         return found
     step = len(found) / pages
     return [found[int(i * step)] for i in range(pages)]
+
+
+MENU_LEFT_OUT = "(the menu every page of the site starts with is left out here)"
+MENU_LINES = 10             # lines of it the first page keeps
+
+
+def cut(found: list[dict]) -> list[dict]:
+    """Each page cut to PAGE_CHARS, without the menu the site's pages all start with. A long
+    menu used the whole cut (17 of 18 sampled pages of one database held nothing else, seen
+    2026-12-28), so the study never saw a route. The first page keeps the menu's first lines, so
+    the study can still name it as clutter. Only the run of lines at the top that more than half of the
+    pages hold is left out: a shared line further down may be a label of the fact box."""
+    lines = [p["text"].split("\n") for p in found]
+    held: dict[str, int] = {}
+    for ls in lines:
+        for x in {x.strip() for x in ls if x.strip()}:
+            held[x] = held.get(x, 0) + 1
+    out = []
+    for n, (p, ls) in enumerate(zip(found, lines)):
+        top = next((i for i, x in enumerate(ls) if x.strip() and not x.startswith(("Title:", "URL:"))), 0)
+        end = top
+        while end < len(ls) and (not ls[end].strip() or held[ls[end].strip()] > len(found) / 2):
+            end += 1
+        keep = min(end, top + MENU_LINES) if n == 0 else top
+        trim = len(found) > 2 and end > keep and end < len(ls)
+        text = "\n".join([*ls[:keep], MENU_LEFT_OUT, "", *ls[end:]]) if trim else p["text"]
+        out.append({**p, "text": text[:PAGE_CHARS]})
+    return out
 
 
 def study_stored(domain: str, actor: dict, *, pages: int = SAMPLE_PAGES, model: str | None = None, call=None) -> dict:

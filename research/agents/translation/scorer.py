@@ -43,68 +43,10 @@ from collections import Counter
 
 from research import numwords
 
-# -- grades ---------------------------------------------------------------------------
-_GRADE = re.compile(
-    r"(?<![\w.])5\.\d{1,2}[a-d]?(?![\w])"                                   # YDS
-    r"|(?<![\w])[1-9][abc](?:\+|-)?(?:/[abc]?\+?)?(?![\w])"                    # French / British tech
-    r"|(?<![\w])[AC][0-5]\+?(?![\w])"                                       # aid
-    r"|(?<![\w])(?:XII|XI|IX|VIII|VII|VI|IV|V|III|II)(?:[+-]|(?![\w]))"    # UIAA (I needs a sign)
-    r"|(?<![\w])I[+-]"
-    r"|(?<![\w])(?:ABO|ED[1-4]?|TD|AD|PD)[+-]?(?![\w])|(?<![\w])[DF][+-](?![\w])"   # alpine
-    r"|(?<![\w])(?:E\d{1,2}|HVS|MVS|HVD|VS|HS|VD)(?![\w])")                  # British
-_X_BETWEEN_NUMBERS = re.compile(r"(?<=\d)\s*X\s*(?=\d)")   # "2 X 50": a times sign, not grade X
-
-
-def grades(text: str) -> Counter:
-    t = _X_BETWEEN_NUMBERS.sub(" x ", text or "")
-    return Counter(g for g in _GRADE.findall(t) if not re.fullmatch(r"X", g))
-
-
-def _mask_grades(text: str) -> str:
-    t = _X_BETWEEN_NUMBERS.sub(" x ", text or "")
-    return _GRADE.sub(" ", t)
-
-
-# -- numbers --------------------------------------------------------------------------
-_NUM = re.compile(r"\d+(?:[.,]\d+)*")
-
-# number words: one definition shared with the pipeline guard (research/numwords.py)
-WORDS = numwords.WORDS
-_canon = numwords.canon
-
-
-def digit_tokens(text: str) -> Counter:
-    return Counter(_NUM.findall(_mask_grades(text)))
-
-
-def word_numbers(text: str, lang: str) -> Counter:
-    return numwords.word_numbers(text, lang)
-
-
-def values(text: str, lang: str) -> Counter:
-    """Every number the text states, by value (digits and number words)."""
-    return Counter(_canon(t) for t in digit_tokens(text).elements()) + word_numbers(text, lang)
-
-
-# -- units ----------------------------------------------------------------------------
-UNITS = [
-    ("km", r"km|chilometri|kilometer|kilomètres?|kilómetros?|kilometres?|kilometers?"),
-    ("mm", r"mm"), ("cm", r"cm"),
-    ("min", r"min(?:uti|uten|utes?|utos?|s)?\.?|'|′"),
-    ("h", r"h|hrs?|hours?|ore|ora|std\.?|stunden?|heures?|horas?"),
-    ("ft", r"ft|feet|foot|piedi|fuß|fuss|pieds?|pies"),
-    ("m", r"m|mt|mts|metri|metro|meter|metern|metres?|meters?|mètres?|metros?|hm"),
-]
-_UNIT_RX = re.compile(r"(\d+(?:[.,]\d+)*)\s*-?\s*(" + "|".join(f"(?P<{k}>{v})" for k, v in UNITS) + r")(?![^\W\d_])",
-                      re.I)
-
-
-def with_units(text: str) -> Counter:
-    out = Counter()
-    for m in _UNIT_RX.finditer(_mask_grades(text)):
-        unit = next(k for k, _ in UNITS if m.group(k) is not None)
-        out[(_canon(m.group(1)), unit)] += 1
-    return out
+WORDS = numwords.WORDS     # one definition, shared with the pipeline guard (research/numwords.py)
+# grades, numbers, units, compass and the descent comparison: shared with the app's own guard
+from research.aidcheck import (_mask_grades, compass, counts_equal, digit_tokens, directions_kept, grades,  # noqa: E402,F401
+                               values, with_units, word_numbers)
 
 
 # -- pitch labels ---------------------------------------------------------------------
@@ -132,52 +74,6 @@ def pitch_labels(text: str, english: bool = False) -> set[int]:
         for w, n in _EN_ORD_WORDS.items():
             if re.search(rf"\b{w}\s+pitch", text or "", re.I):
                 out.add(n)
-    return out
-
-
-# -- compass --------------------------------------------------------------------------
-_DIR_WORDS = {   # whole words per language; compounds are listed (nordest, Nordwand, south-east)
-    "it": {"N": r"nord\w*", "S": r"sud|sudest|sudovest|meridional\w*", "E": r"est|orientale?|orientali",
-           "W": r"ovest|occidental\w*"},
-    "de": {"N": r"nord\w*|nördlich\w*", "S": r"süd\w*|südlich\w*", "E": r"ost|osten|ost\w*(?:wand|grat|seite|kante|pfeiler|flanke)\w*|östlich\w*|\w+ost",
-           "W": r"west\w*|westlich\w*"},
-    "fr": {"N": r"nord|nord-est|nord-ouest", "S": r"sud|sud-est|sud-ouest", "E": r"(?<=-)est|est(?=-)|orientale?",
-           "W": r"ouest|occidentale?"},
-    "es": {"N": r"norte|noreste|noroeste|nordeste", "S": r"sur|sureste|suroeste|sudeste|sudoeste",
-           "E": r"este(?=\s*\))|noreste|sureste|nordeste|sudeste|oriental", "W": r"oeste|noroeste|suroeste|sudoeste|occidental"},
-    "en": {"N": r"north\w*", "S": r"south\w*", "E": r"east\w*|\w+-east\w*|\w+east", "W": r"west\w*|\w+-west\w*|\w+west"},
-}
-_ABBR = re.compile(r"(?<![\w])(N|S|E|W|O|NE|NW|NO|SE|SW|SO|NNE|NNW|NNO|ENE|ESE|WNW|WSW|ONO|OSO|SSE|SSW|SSO)(?![\w'’])")
-_FACING = (r"(face|versant|parete|wand|cara|vertiente|exp\.?|esposizione|orientation|orientamento|ausrichtung|"
-           r"exposición|faces?|facing|aspect|vers|verso|nach|hacia|towards?|l'|l’|al|el|the|to|der|la|le|du|au|leads|heads|head|goes|go)\s*:?\s*$")
-
-
-def compass(text: str, lang: str) -> set[str]:
-    """Canonical directions N/S/E/W a text names (compounds counted by their parts).
-    Ambiguous words are left out: fr "est" (is) only in compounds, fr "sur" (on) never,
-    es "este" (this) only in compounds; lone letters only after a facing word."""
-    t = text or ""
-    out = set()
-    for d, rx in _DIR_WORDS.get(lang, _DIR_WORDS["en"]).items():
-        if re.search(rf"(?<![^\W\d_])(?:{rx})(?![^\W\d_])", t, re.I):
-            out.add(d)
-    if lang in ("fr", "es") and re.search(r"(?:face|versant|côté|arête|pilier|paroi|flanc|cara|vertiente|lado|"
-                                          r"arista|pared|hacia el|al|à l'|vers l')\s*-?\s*este?(?![^\W\d_])", t, re.I):
-        out.add("E")
-    # a compound names both parts
-    for both, parts in ((r"nord-?est|nordost|nordöst|noreste|nordeste|north-?east", "NE"), (r"nord-?ovest|nord-?ouest|nordwest|noroeste|north-?west", "NW"),
-                        (r"sud-?est|südost|südöst|sureste|sudeste|south-?east", "SE"), (r"sud-?ovest|sud-?ouest|südwest|südwestl|suroeste|sudoeste|south-?west", "SW")):
-        if re.search(rf"(?<![^\W\d_])(?:{both})", t, re.I):
-            out |= set(parts)
-    for m in _ABBR.finditer(t):
-        a = m.group(1)
-        if len(a) == 1:
-            before = t[max(0, m.start() - 14):m.start()].lower()
-            after = t[m.end():m.end() + 12].lower()
-            if not (re.search(_FACING, before) or re.match(r"[\s-]*(face|facing|wand|flank|ridge|side|slope|wall|aspect)\b", after)):
-                continue
-        for ch in a:
-            out.add("W" if ch == "O" else ch)
     return out
 
 
@@ -237,27 +133,6 @@ def _descent_promise(fid: str, src: str, eng: str | None, lang: str) -> tuple[bo
     return not problems, problems
 
 
-def _counts_equal(src: str, eng: str, lang: str) -> list[str]:
-    """Descent field: the aid states exactly the source's counts and lengths."""
-    problems = []
-    vs = Counter({k: v for k, v in values(src, lang).items() if k != "1"})
-    ve = Counter({k: v for k, v in values(eng, "en").items() if k != "1"})
-    if vs != ve:
-        problems.append(f"numbers differ: source {sorted(vs.elements())} aid {sorted(ve.elements())}")
-    ls = Counter({k: v for k, v in with_units(src).items() if k[1] in ("m", "ft", "km")})
-    le = Counter({k: v for k, v in with_units(eng).items() if k[1] in ("m", "ft", "km")})
-    if ls != le:
-        problems.append(f"lengths differ: source {sorted(ls.elements())} aid {sorted(le.elements())}")
-    return problems
-
-
-def _directions_kept(src: str, eng: str, lang: str) -> list[str]:
-    """Descent text: no compass direction in the aid that the source does not name (a changed
-    direction shows up as an added one). A direction only dropped is scored by `compass`."""
-    added = compass(eng, "en") - compass(src, lang)
-    return [f"direction added or changed: aid names {sorted(added)}, source {sorted(compass(src, lang))}"] if added else []
-
-
 def score_field(f: dict, eng: str | None, lang: str) -> dict:
     src = f["text"]
     if eng is None or not eng.strip():
@@ -283,7 +158,7 @@ def score_field(f: dict, eng: str | None, lang: str) -> dict:
     descent = None
     if normalise.protects_original(f["id"], src):
         _, dp = _descent_promise(f["id"], src, eng, lang)
-        dp += _counts_equal(src, eng, lang) + _directions_kept(src, eng, lang)
+        dp += counts_equal(src, eng, lang) + directions_kept(src, eng, lang)
         descent = 0.0 if dp else 1.0
         problems += [f"descent rule: {p}" for p in dp]
     return {"metrics": m, "descent": descent, "problems": problems}

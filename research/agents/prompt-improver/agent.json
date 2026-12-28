@@ -2,7 +2,17 @@
   "name": "prompt-improver",
   "model": "sonnet",
   "tools": [],
-  "pass_marks": {},
-  "gold": {"items": null, "split": null},
-  "notes": "Used only by research/loops/run.py. Input: another agent's current prompt, its output schema and the failure groups from a dev-split eval. Output: a full revised prompt and a change note. It has no gold set and no gate: its proposal is judged by re-running the target agent's own dev eval, and only a human accepts it (research/loops/accept.py)."
+  "pass_marks": {
+    "usable": 1.0,
+    "no_test_words": 1.0,
+    "rules_kept": 1.0,
+    "tells_human": 1.0
+  },
+  "gold": {
+    "items": "gold/items.jsonl",
+    "split": "gold/split.json",
+    "build": "agent/.venv/bin/python research/agents/prompt-improver/gold.py"
+  },
+  "notes": "Used only by research/loops/run.py. Input: another agent's current prompt, its output schema and the failure groups from a dev-split eval. Output: a full revised prompt and a change note. Its test (2026-12-28) is six invented cases and measures only what a proposal must never do: lose a marker or a safety rule, copy a test page into the prompt, or teach a wrong known answer without telling the human. Whether a proposal is better is judged by re-running the target agent's own dev eval, and only a human accepts it (research/loops/accept.py).",
+  "pass_marks_note": "Provisional (2026-12-28), proposed by the agent that built the test and not yet agreed with a person. They were written before the first run, except tells_human, raised from 0.8 to 1.0 after it (one item a half, so anything lower means nothing)."
 }

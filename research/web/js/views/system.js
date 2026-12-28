@@ -56,7 +56,7 @@ export async function render({ main, query }) {
         h('dt', {}, 'Agents'), h('dd', {}, s.agents.length ? s.agents.map(n => agentChip(d.agents.find(a => a.agent === n))) : h('span', { class: 'muted' }, 'none')),
         h('dt', {}, 'You'), h('dd', {}, s.you),
         h('dt', {}, 'Saves'), h('dd', { class: 'mono' }, s.writes)))))),
-    h('p', { class: 'sy-key' }, chip('passed', 's-captured'), ' has passed its test. ', chip('not passed', 'gate'), ' has not, on the service in use now: its stage asks you first and marks the output "ungated". ', `Not checked yet: ${d.unchecked.join(' and ')} run without that question.`));
+    h('p', { class: 'sy-key' }, chip('green', 's-captured'), ' has passed its test. ', chip('other', 'gate'), ' has not, on the service in use now: its stage asks you first and marks the output "ungated". The table below says why. ', `Not checked yet: ${d.unchecked.join(' and ')} run without that question.`));
 
   // 3. the agents
   section('agents', 'The agents', 'An agent is one small job given to the AI model, with its own instructions and its own test.',
@@ -65,7 +65,8 @@ export async function render({ main, query }) {
     h('h3', {}, `All ${d.agents.length} agents now`),
     table(['Agent', 'Stage', 'What it does', 'Model', 'Test'], d.agents.map(a => [h('a', { href: `#/agents/a/${encodeURIComponent(a.agent)}` }, a.agent),
       d.stages.find(s => s.id === a.stage)?.title || 'Helper', [a.does, a.together ? h('span', { class: 'muted' }, ' Shares one call with the other page readers.') : null], a.model,
-      chip(a.gate_open ? 'passed' : 'not passed', a.gate_open ? 's-captured' : 'gate')])),
+      chip(a.test, a.gate_open ? 's-captured' : 'gate')])),
+    h('h3', {}, 'What the test column means'), table(['Test', 'What it means'], d.test_states.map(s => [chip(s.name, s.name === 'passed' ? 's-captured' : 'gate'), s.means])),
     h('p', { class: 'sy-about' }, 'The supervisor is separate: the Ask button opens a chat with it. It can look at everything and change nothing.'));
 
   // 4. the data
@@ -85,4 +86,4 @@ export async function render({ main, query }) {
           table(['Action', 'What it does', 'Who'], list.map(a => [h('span', { class: 'mono' }, a.name), a.summary, a.person_only ? 'Only you' : 'You or an agent'])), { cls: 'sy-d' }); })); }
 }
 
-const agentChip = a => h('a', { class: `chip ${a.gate_open ? 's-captured' : 'gate'}`, href: `#/agents/a/${encodeURIComponent(a.agent)}`, title: a.does }, a.agent);
+const agentChip = a => h('a', { class: `chip ${a.gate_open ? 's-captured' : 'gate'}`, href: `#/agents/a/${encodeURIComponent(a.agent)}`, title: `${a.does} Test: ${a.test}.` }, a.agent);

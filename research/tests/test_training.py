@@ -111,10 +111,10 @@ def d(action_name, actor=HUMAN, /, **p):
 def test_overview_numbers(fx):
     o = d("training.overview", AGENT)
     s = o["strip"]
-    # the invented pages, plus the audit agent's own gold kept in its folder (invented records)
-    audit = {sp: len(evalkit._load("audit", sp, None) or []) for sp in ("dev", "test")}
-    assert s["known_answers"]["pages"] == 5 + audit["dev"] + audit["test"]
-    assert (s["two_halves"]["tuning"], s["two_halves"]["held_back"]) == (3 + audit["dev"], 2 + audit["test"])
+    # the invented pages, plus the gold two agents keep in their own folder (invented text)
+    own = {sp: sum(len(evalkit._load(a, sp, None) or []) for a in ("audit", "prompt-improver")) for sp in ("dev", "test")}
+    assert s["known_answers"]["pages"] == 5 + own["dev"] + own["test"]
+    assert (s["two_halves"]["tuning"], s["two_halves"]["held_back"]) == (3 + own["dev"], 2 + own["test"])
     n = len(T.agent_names())
     assert s["the_test"] == {"tested": 3, "agents": n}            # grades, descent, translation
     assert s["the_gate"] == {"open": 1, "agents": n}               # translation only

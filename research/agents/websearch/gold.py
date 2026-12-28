@@ -47,6 +47,10 @@ def items() -> list[dict]:
             by_query.setdefault((via["query"], via.get("lang") or lead.get("language") or "en"), set()).add(domain_of(lead["url"]))
         for (query, lang), domains in sorted(by_query.items()):
             m = SITE.search(query)
+            if m:       # a "site:" search can only find pages of that site: any other was found some other way
+                domains = {d for d in domains if d == domain_of(m.group(1)) or d.endswith("." + domain_of(m.group(1)))}
+                if not domains:
+                    continue
             rows.append({"id": f"ws-{hashlib.sha256(f'{rid}|{lang}|{query}'.encode()).hexdigest()[:12]}", "source": rid, "kind": "live web",
                          "input": {"query": query, "lang": lang, "num": NUM},
                          "expected": {"domains": sorted(domains), "site": domain_of(m.group(1)) if m else None, "num": NUM}})
