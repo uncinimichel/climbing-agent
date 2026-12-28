@@ -245,6 +245,39 @@ def test_legacy_routes_inside_radius(monkeypatch, tmp_path):
     _every_artefact_valid(rid)
 
 
+def test_old_routes_join_only_when_the_name_and_a_figure_agree():
+    e = {"grade": {"value": "E2 (5b, 5a)", "original": "E2 (5b, 5a)"}, "length_m": 57}
+    def rec(g=None, m=None):
+        return {"grade": g and {"value": {"value": g}}, "length": m and {"value": {"value": m, "unit": "m"}}}
+    assert roster.agrees(e, rec("E2 5b", 66))            # both words printed; the other length stays in its record
+    assert roster.agrees(e, rec("HVS 5a", 57))           # the length agrees
+    assert not roster.agrees(e, rec("E2 5c", 66)) and not roster.agrees(e, rec("E1 5b"))
+    assert not roster.agrees(e, rec("E2")) and not roster.agrees(e, rec()) and not roster.agrees({"grade": None}, rec("E2 5b", 57))
+
+
+def test_an_old_draft_joins_across_crag_names_or_stands_alone_unsearched(monkeypatch, tmp_path):
+    root = tmp_path / "record" / "italy" / "dolomites" / "cima-grande"
+    root.mkdir(parents=True)
+    (tmp_path / "record" / "areas.json").write_text(json.dumps({"areas": [
+        {"id": 1, "name": "Cima Grande", "kind": "crag", "lat": 46.6190, "lon": 12.3030, "parent_id": None},
+        {"id": 2, "name": "North Wall Area", "kind": "sector", "lat": None, "lon": None, "parent_id": 1}]}))
+    old = [("a", "Comici", 330), ("b", "Comici", 12), ("c", "Nobody's Route", 200), ("d", "Spigolo Giallo", 330)]
+    for i, (f, name, m) in enumerate(old):
+        (root / f"{f}.json").write_text(json.dumps({"id": i, "name": name, "area_id": 2, "length_m": m, "pitches_count": 9, "status": "draft"}))
+    monkeypatch.setattr(roster, "LEGACY_DIR", tmp_path / "record")
+    monkeypatch.setattr(roster, "agrees", lambda e, rec: rec["length"]["value"]["value"] == 330)
+    rid = _open()
+    out = actions.dispatch("roster.build", AGENT, research_id=rid)
+    crags, routes = _routes(rid)
+    assert out["old_routes_joined"] == 1 and [x["old"] for x in out["same_name_to_check"]] == ["1", "3"]   # 3: two crags have one, a person chooses
+    alone = routes["north-wall-area/nobody-s-route"]
+    assert alone["old_draft"] and not alone["search"]
+    actions.dispatch("roster.tick", AGENT, research_id=rid, route_ids=[alone["id"]])
+    assert _routes(rid)[1][alone["id"]]["search"]
+    assert store.read_json(f"{ids.research_prefix(rid)}/roster.json")["crags"]
+    _every_artefact_valid(rid)
+
+
 def _c2c_waypoint(wid, name, routes):
     wp = dict(C2C["waypoint"], document_id=wid, locales=[{"lang": "it", "title": name}])
     return ({"kind": "crag", "id": str(wid), "name": name, "lat": 46.6190, "lon": 12.3020, "wtyp": "summit"},

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Research desk · workflow experiments</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wdth,wght@75..112.5,300..600&family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* Tokens copied from app.css so the experiment looks like the app. */
+:root{
+  --f-ui:'Schibsted Grotesk',system-ui,sans-serif;
+  --f-disp:'Archivo',system-ui,sans-serif;
+  --f-mono:'Martian Mono',ui-monospace,monospace;
+  --bg:#E6EAED; --panel:#F6F8F9; --panel-2:#EDF1F3; --sunk:#DFE4E8;
+  --line:#CDD4DA; --line-2:#B7C0C8;
+  --text:#18202A; --text-2:#3C4855; --muted:#66727E;
+  --src-bg:#FADB6A; --src-soft:#FBEDB3; --src-line:#C99A00;
+  --cur:#1B59A8; --cur-bg:#D7E6FA; --cur-line:#2C6FC4;
+  --conf:#B3263E; --conf-bg:#F7DCE1;
+  --ok:#1F7550; --ok-bg:#D5EDE1;
+  --ink-btn:#18202A; --ink-btn-text:#F6F8F9;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#10151A; --panel:#161D23; --panel-2:#1B232A; --sunk:#0D1216;
+  --line:#26313A; --line-2:#34414C;
+  --text:#DDE4EA; --text-2:#B4C0CA; --muted:#7F8E9B;
+  --src-bg:rgba(241,207,90,.22); --src-soft:rgba(241,207,90,.10); --src-line:#E2BC3A;
+  --cur:#7DB8F5; --cur-bg:rgba(125,184,245,.16); --cur-line:#6FAEF0;
+  --conf:#F2879A; --conf-bg:rgba(242,135,154,.13);
+  --ok:#74CCA0; --ok-bg:rgba(116,204,160,.13);
+  --ink-btn:#DDE4EA; --ink-btn-text:#10151A;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 var(--f-ui);overflow:hidden;min-width:1180px;
+  display:grid;grid-template-rows:64px 1fr 34px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--cur-line);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.mono{font-family:var(--f-mono);font-stretch:87.5%;font-size:11px}
+.muted{color:var(--muted)}
+.k{display:inline-block;min-width:18px;text-align:center;font-family:var(--f-mono);font-stretch:87.5%;font-size:10px;line-height:16px;padding:0 4px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:3px;color:var(--text-2);background:var(--panel)}
+.eyebrow{font-family:var(--f-disp);font-stretch:68%;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-disp);font-stretch:70%;font-weight:750;font-size:28px;line-height:1.08;margin:0}
+
+/* ---------- top bar: brand, place, the route ---------- */
+.top{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:22px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-family:var(--f-disp);font-stretch:70%;font-weight:800;font-size:19px;white-space:nowrap}
+.place{padding-left:20px;border-left:1px solid var(--line);font-weight:600;white-space:nowrap}
+.place span{color:var(--muted);font-weight:400;margin-left:4px}
+.menu{width:30px;height:30px;border:1px solid var(--line);border-radius:4px;color:var(--text-2);font-weight:700}
+
+/* The route: nine stages as stations on one line, like belays on a topo. */
+.route{display:grid;grid-template-columns:repeat(9,1fr);max-width:820px;width:100%;justify-self:center;position:relative}
+.route::before{content:"";position:absolute;left:5.5%;right:5.5%;top:9px;height:2px;background:var(--line-2)}
+.route .fill{position:absolute;left:5.5%;top:9px;height:2px;background:var(--ok);transition:width .25s}
+.stn{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;z-index:1}
+.stn i{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-2);background:var(--panel);margin-top:4px;display:block}
+.stn b{font-family:var(--f-disp);font-stretch:68%;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.stn.done i{background:var(--ok);border-color:var(--ok)}
+.stn.done b{color:var(--text-2)}
+.stn.cur i{width:20px;height:20px;margin-top:0;border:2px solid var(--text);background:var(--panel);box-shadow:inset 0 0 0 4px var(--panel),inset 0 0 0 10px var(--text)}
+.stn.cur b{color:var(--text);font-weight:750}
+.stn.cur{gap:5px}
+.stn:hover b{color:var(--text)}
+
+/* ---------- shared pieces: steps, question, answers, evidence ---------- */
+main{min-height:0;display:grid}
+.pane{overflow:auto;min-height:0;min-width:0}
+
+.steps{background:var(--panel-2);border-right:1px solid var(--line);padding:20px 12px}
+.steps .eyebrow{padding:0 10px 10px}
+.step{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;padding:9px 10px;border-radius:4px;color:var(--text-2)}
+.step:hover{background:var(--sunk)}
+.step .dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--line-2);justify-self:center}
+.step.done .dot{background:var(--ok);border-color:var(--ok)}
+.step.cur{background:var(--panel);color:var(--text);font-weight:650;box-shadow:inset 3px 0 0 var(--text)}
+.step.cur .dot{border-color:var(--text);background:var(--text)}
+.step .n{font-family:var(--f-mono);font-stretch:87.5%;font-size:11px;color:var(--muted)}
+.step.done .n{color:var(--ok)}
+
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.count{font-family:var(--f-mono);font-stretch:87.5%;font-size:12px;color:var(--text-2);white-space:nowrap}
+.prog{height:3px;background:var(--line);margin-top:12px}
+.prog i{display:block;height:100%;background:var(--ok);transition:width .25s}
+
+.ask{font-size:15px;color:var(--text-2);margin:0 0 6px}
+.item-t{font-family:var(--f-disp);font-stretch:74%;font-weight:700;font-size:22px;line-height:1.15;margin:0}
+.item-s{color:var(--muted);margin:4px 0 0}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:18px 0 0}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0}
+
+.answers{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 16px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-weight:600}
+.btn:hover{border-color:var(--text-2)}
+.btn.yes{background:var(--ink-btn);color:var(--ink-btn-text);border-color:var(--ink-btn)}
+.btn.yes .k{background:transparent;color:inherit;border-color:currentColor;opacity:.7}
+.btn.no{color:var(--conf)}
+.other{margin-left:6px;color:var(--cur);text-decoration:underline;text-underline-offset:3px}
+
+.evi{background:var(--bg);border-left:1px solid var(--line);padding:22px 26px 40px}
+.evi .src{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:6px 0 16px}
+.evi .src b{font-weight:650}
+.evi p{margin:0 0 12px;color:var(--text-2);max-width:62ch}
+.evi mark{background:var(--src-bg);color:var(--text);padding:1px 2px;box-shadow:inset 0 -2px 0 var(--src-line)}
+.cmp{display:grid;grid-template-columns:90px 1fr 1fr;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
+.cmp>div{padding:9px 12px;border-bottom:1px solid var(--line)}
+.cmp>div:nth-last-child(-n+3){border-bottom:0}
+.cmp .h{font-weight:650;background:var(--panel-2)}
+.cmp .l{color:var(--muted)}
+.cmp .diff{background:var(--src-soft)}
+
+.done-box{display:grid;place-items:center;text-align:center;gap:14px;padding:60px 20px}
+.done-box .tick{width:44px;height:44px;border-radius:50%;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;font-size:22px;font-weight:700}
+
+/* ---------- the frame: steps | work | beside it. Same on every stage. ---------- */
+main{grid-template-columns:232px minmax(0,1fr) minmax(400px,.95fr)}
+.work{background:var(--panel);display:grid;grid-template-rows:auto 1fr auto;min-height:0}
+.work .hd{padding:24px 34px 0}
+.work .bd{padding:26px 34px;overflow:auto;min-height:0}
+.work .act{padding:14px 34px;border-top:1px solid var(--line);background:var(--panel-2)}
+.kind{font-family:var(--f-mono);font-stretch:87.5%;font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 6px;margin-left:10px;vertical-align:middle}
+.next{margin-top:34px}
+.next ul{margin:8px 0 0;padding:0}
+.next li{padding:7px 0;border-top:1px solid var(--line);color:var(--muted);list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* fill in */
+.form{display:grid;gap:16px;max-width:520px;margin-top:20px}
+.form label{display:grid;gap:5px;font-weight:600}
+.form small{font-weight:400;color:var(--muted)}
+.form input,.form select{height:38px;padding:0 10px;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);font:inherit;color:inherit}
+.form input::placeholder{color:var(--muted)}
+/* tick a list */
+.tbl{width:100%;border-collapse:collapse;margin-top:16px}
+.tbl th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--line)}
+.tbl input{width:16px;height:16px;accent-color:var(--text)}
+.tbl .grp td{font-weight:650;background:var(--panel-2)}
+/* start a run */
+.status{display:flex;gap:12px;align-items:center;margin-top:18px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.status .tick{width:28px;height:28px;border-radius:50%;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;font-weight:700;flex:none}
+.map{width:100%;aspect-ratio:4/3;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.map text{font:11px var(--f-ui);fill:var(--muted)}
+.log{list-style:none;margin:10px 0 0;padding:0}
+.log li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);color:var(--text-2)}
+.nav{display:flex;align-items:center;gap:8px}
+.nav button{width:30px;height:30px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);font-size:17px;line-height:1;color:var(--text-2)}
+.nav button:hover{border-color:var(--text-2);color:var(--text)}
+.nav .pos{font-family:var(--f-mono);font-stretch:87.5%;font-size:12px;min-width:52px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.chip{display:inline-flex;gap:6px;align-items:center;height:26px;padding:0 10px;border:1px solid var(--line-2);border-radius:13px;font-size:12.5px;color:var(--text-2);background:var(--panel)}
+.chip:hover{border-color:var(--text-2)}
+.chip[aria-pressed=true]{background:var(--ink-btn);color:var(--ink-btn-text);border-color:var(--ink-btn)}
+.chip small{opacity:.65;font-size:11px}
+p.item-s{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.said{display:inline-block;margin:0 0 8px;padding:2px 8px;border-radius:3px;background:var(--ok-bg);color:var(--ok);font-size:12px;font-weight:600}
+.next li button{width:100%;text-align:left;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next li:hover{color:var(--text)}
+footer{display:flex;align-items:center;gap:16px;padding:0 20px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted)}
+footer span{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Research desk</div>
+  <div class="place">Tre Cime di Lavaredo <span>▾</span></div>
+  <nav class="route" id="route" aria-label="Stages"></nav>
+  <button class="menu" title="More: run a stage, see all items, archive">⋯</button>
+</header>
+<main id="main"></main>
+<footer>
+  <span><span class="k">a</span> main action</span>
+  <span><span class="k">s</span> later</span>
+  <span><span class="k">x</span> no</span>
+  <span><span class="k">←</span><span class="k">→</span> previous, next</span>
+  <span>click a tag to see only those</span>
+  <span><span class="k">?</span> help</span>
+</footer>
+
+<script>
+/* Sample data only. Names and counts are what the live app showed for Tre Cime. */
+const STAGES = ['Brief','Survey','Roster','Capture','Extract','Match','Normalise','Review','Publish'];
+const page = (site, title, paras) => ({kind:'page', site, title, paras});
+const MAP = {kind:'map'};
+const auto = (name, line, log) => [{id:name, name, total:1, done:0, kind:'run', auto:1, ask:line, yes:'Continue', ctx:{kind:'log', title:'What the agent did', rows:log}}];
+const DATA = {
+  Brief: [{id:'brief', name:'Name the place', total:1, done:0, kind:'form', ask:'Where do you want to research, and how far around it?',
+    fields:[['Place','Tre Cime di Lavaredo',''],['Radius (km)','6','']], yes:'Save and continue', ctx:MAP}],
+  Survey: [
+    {id:'leads', name:'Approve leads', total:107, done:0, kind:'decide',
+     ask:'Should the app read this page?',
+     yes:'Read it', no:'Leave it out',
+     items:[
+       {t:'Tre Cime di Lavaredo, Drei Zinnen group', s:'mountainproject.com · database · English',
+        facts:[['Why it was found','Area page listing Tre Cime routes with grades, including the Cassin on Cima Ovest.'],['Permission','Held. Raw pages stay private.']],
+        ev:page('mountainproject.com','Tre Cime di Lavaredo / Drei Zinnen Group',['The three peaks are the best known group in the Sexten Dolomites.','<mark>Routes listed here include the Comici on Cima Grande and the Cassin on Cima Ovest, each with grade and length.</mark>','Approach from Rifugio Auronzo along the track to the chapel.'])},
+       {t:'Tre Cime di Lavaredo (Drei Zinnen)', s:'summitpost.org · website · English',
+        facts:[['Why it was found','Overview page with route list and approach notes.'],['Permission','Held.']],
+        ev:page('summitpost.org','Tre Cime di Lavaredo (Drei Zinnen)',['<mark>The normal route on Cima Grande climbs the south face at grade III.</mark>','Several north face routes are described on linked pages.'])},
+       {t:'Klettertour Gelbe Kante, Kleine Zinne VI', s:'suedtirol.info · website · German',
+        facts:[['Why it was found','Route page for the Yellow Edge on Cima Piccola.'],['Permission','Copyrighted. Facts only, no text or pictures published.']],
+        ev:page('suedtirol.info','Klettertour Gelbe Kante',['<mark>Die Gelbe Kante an der Kleinen Zinne ist eine der bekanntesten Klettertouren der Dolomiten.</mark>','Zustieg von der Auronzohütte.'])},
+       {t:'Cima Grande di Lavaredo north face', s:'alpinist.com · website · English',
+        facts:[['Why it was found','Magazine article on the north face.'],['Permission','Copyrighted. Facts only.']],
+        ev:page('alpinist.com','Cima Grande North Face',['<mark>The Comici–Dimai takes the steepest part of the wall.</mark>','History of the first ascent in 1933.'])},
+     ]},
+    {id:'books', name:'Guidebooks to buy', total:22, done:0, kind:'decide', ask:'Is this guidebook worth buying?', yes:'Add to the list', no:'Skip it', items:[]},
+    {id:'perm', name:'Permissions to record', total:2, done:0, kind:'decide', ask:'Did the site give permission?', yes:'Permission given', no:'Refused', items:[]},
+  ],
+  Roster: [{id:'roster', name:'Choose routes to search', total:124, done:0, kind:'table', ask:'Tick the routes worth searching for by name. 43 are ticked for you: two pitches or more.',
+    groups:[['Cima Ovest',[['Alpenliebe','multi-pitch','7c',1],['Baur - Rudolph','multi-pitch','ED+',1],['Via normale','multi-pitch','II',1]]],['Cima Piccola',[['Via Comici-Mazzorana','multi-pitch','IV+',1],['Spigolo Giallo','multi-pitch','VI',1],['Boulder at the hut','single pitch','5a',0]]]],
+    yes:'Search the ticked routes', ctx:MAP}],
+  Capture: [{id:'cap', name:'Start the capture', total:1, done:0, kind:'run', ask:'The app will fetch the approved pages and run these searches. Check the cost, then start.',
+    facts:[['Pages to fetch','10 approved leads'],['Searches','57, one per ticked route'],['Paid searches','0'],['Runs','3, at most 20 searches each']], yes:'Start capture',
+    ctx:{kind:'log', title:'Last capture', rows:[['Pages fetched','10'],['Skipped','7'],['Failed','1'],['Stopped','1 Dec, queue empty']]}}],
+  Extract: auto('Read the pages','The agent read every captured page into one record per route. Nothing needs you here.',[['Pages read','244'],['Route records','151'],['Finished','2 Dec']]),
+  Match: [{id:'pairs', name:'Confirm matches', total:20, done:0, kind:'decide',
+     ask:'Are these the same route?',
+     yes:'Same route', no:'Different routes',
+     items:[
+       {t:'Via Comici-Mazzorana', s:'Cima Piccola · two sources',
+        facts:[['Agent says','Same name, same crag, grades agree.']],
+        ev:{kind:'cmp', a:'camptocamp', b:'dolomitiskirock.com', rows:[['Name','Via Comici-Mazzorana','Via Comici-Mazzorana'],['Crag','Cima Piccola','CIMA PICCOLA'],['Grade','IV+','IV+'],['Length','—','250 m',1]]}},
+       {t:'Via Normale', s:'Cima Ovest · two sources',
+        facts:[['Agent says','Names differ only by capital letters; grades differ.']],
+        ev:{kind:'cmp', a:'camptocamp', b:'thetopo.com', rows:[['Name','Via normale','Via Normale'],['Crag','Cima Ovest','CIMA OVEST'],['Grade','II','III',1],['Length','400 m','400 m']]}},
+     ]},
+    {id:'hand', name:'Map groups by hand', total:12, done:0, kind:'decide', ask:'Which route does this record belong to?', yes:'Use this route', no:'It is a new route', items:[]}],
+  Normalise: auto('Write the drafts','The agent wrote one draft per route, in metres and one grade scale. Nothing needs you here.',[['Drafts','151'],['Translated','87'],['Finished','2 Dec']]),
+  Review: [{id:'descent', name:'Decide the descent', total:151, done:0,
+     kind:'form', ask:'Record the way down exactly as the page states it. Nothing is filled in for you.',
+     fields:[['Way down','select',['abseil','walk off','down-climb','abseil and down-climb']],['Abseils (how many)','','not stated'],['Each abseil (m)','30',''],['Rope needed (m)','','not stated']],
+     yes:'Save descent', no:'The page does not say', other:'Write it yourself',
+     items:[
+       {t:'Pel Davant Canaletes', s:'Montserrat · camptocamp · French',
+        facts:[['Abseils','not stated'],['Each abseil','30 m'],['Rope needed','not stated']],
+        ev:page('camptocamp.org','Pel Davant Canaletes',['Belle grande voie en superbe rocher.','<mark>Le rappel de sortie se fait sur la face NW. Rappel de 30 m pour atterrir dans un petit canal qu’il faudra descendre en désescaladant sur les derniers mètres.</mark>','On se retrouve quasiment au point de départ, sur le chemin de l’aller.'])},
+       {t:'Via Normale alla Cima Grande di Lavaredo', s:'Cima Grande · dolomitiskirock.com · Italian',
+        facts:[['Way down','abseils and down-climbing'],['Abseils','not stated']],
+        ev:page('dolomitiskirock.com','Cima Grande di Lavaredo, Via Normale',['La via è ben attrezzata con chiodi in acciaio inox alle soste.','<mark>La discesa avviene lungo la via di salita, con corde doppie ed in arrampicata.</mark>'])},
+     ]},
+    {id:'place', name:'Place routes at a crag', total:29, done:0, kind:'decide', ask:'Does this route belong to this crag?', yes:'Yes, place it', no:'Another crag', items:[]}],
+  Publish: [{id:'pub', name:'Publish the routes', total:1, done:0, kind:'run', ask:'These routes are checked and ready. Publishing makes them visible in the trip planner.',
+    facts:[['Ready to publish','0 of 151'],['Waiting on descent','151'],['Waiting on a crag','29']], yes:'Publish 0 routes', ctx:MAP}],
+};
+const S = {stage:'Survey', step:0, i:0, f:null};
+const KIND = {decide:'decide', form:'fill in', table:'tick a list', run:'start a run'};
+const cur = () => DATA[S.stage][S.step];
+const left = (s) => s.total - s.done;
+const tagsOf = (it) => { const p = it.s.split(' · '); return p.length > 2 ? p.slice(1) : p; };
+const rowsOf = (s) => s.groups.flatMap(g => g[1].map(r => ({g:g[0], r, tags:[g[0], r[1]]})));
+const allTags = (s) => { const c = {}; (s.items ? s.items.map(tagsOf) : s.groups ? rowsOf(s).map(x=>x.tags) : []).forEach(t => t.forEach(x => c[x] = (c[x]||0)+1)); return Object.entries(c); };
+const list = () => { const s = cur(); return s.items ? s.items.filter(it => !S.f || tagsOf(it).includes(S.f)) : []; };
+const item = () => { const l = list(); return l.length ? l[Math.min(S.i, l.length-1)] : null; };
+const chip = (t, n) => `<button class="chip" data-f="${t}" aria-pressed="${S.f===t}">${t}${n?` <small>${n}</small>`:''}</button>`;
+function titleBlock(it){
+  const p = it.s.split(' · ');
+  return (it.ans?`<span class="said">You chose: ${it.ans}</span><br>`:'') + `<h2 class="item-t">${it.t}</h2><p class="item-s">${p.length>2?`<span>${p[0]}</span>`:''}${tagsOf(it).map(t=>chip(t)).join('')}</p>`;
+}
+const ready = (s) => left(s) > 0 && (s.kind !== 'decide' || s.items.length) && (!s.items || s.items.length);
+
+function route(){
+  const at = STAGES.indexOf(S.stage);
+  document.getElementById('route').innerHTML = `<span class="fill" style="width:${at/8*89}%"></span>` + STAGES.map((n,i)=>
+    `<button class="stn ${i<at?'done':i===at?'cur':''}" data-stage="${n}"><i></i><b>${n}</b></button>`).join('');
+}
+function steps(){
+  return `<div class="eyebrow">${S.stage}</div>` + DATA[S.stage].map((s,i)=>
+    `<button class="step ${left(s)===0?'done':''} ${i===S.step?'cur':''}" data-step="${i}"><span class="dot"></span><span>${s.name}</span><span class="n">${left(s)===0?'done':s.total>1?left(s):''}</span></button>`).join('');
+}
+function head(){
+  const s = cur(), l = list(), tags = ready(s) ? allTags(s) : [];
+  return `<div class="head"><h1>${s.name}<span class="kind">${s.auto?'automatic':KIND[s.kind]}</span></h1><span class="nav">${s.total>1?`<span class="count">${s.done} of ${s.total} done</span>`:''}
+      <button data-mv="-1" title="Previous (left arrow)" aria-label="Previous">‹</button>${l.length?`<span class="pos">${Math.min(S.i,l.length-1)+1} / ${l.length}</span>`:''}<button data-mv="1" title="Next (right arrow)" aria-label="Next">›</button></span></div>
+    <div class="prog"><i style="width:${s.done/s.total*100}%"></i></div>
+    ${tags.length>1?`<div class="chips"><button class="chip" data-f="" aria-pressed="${!S.f}">All</button>${tags.map(t=>chip(t[0],t[1])).join('')}</div>`:''}`;
+}
+const facts = (f) => f ? `<dl class="facts">${f.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')}</dl>` : '';
+function body(){
+  const s = cur(), it = item();
+  if (s.kind === 'decide'){
+    const l = list(), at = l.indexOf(it), up = l.map((u,k)=>[u,k]).slice(at+1, at+4);
+    return `<p class="ask">${s.ask}</p>${titleBlock(it)}${facts(it.facts)}
+      <div class="next"><div class="eyebrow">Up next</div><ul>${up.map(u=>`<li><button data-i="${u[1]}">${u[0].t} · ${u[0].s}</button></li>`).join('') || '<li>Nothing more with this tag.</li>'}</ul></div>`;
+  }
+  if (s.kind === 'form') return `<p class="ask">${s.ask}</p>${it?titleBlock(it):''}
+    <div class="form">${s.fields.map(f=> f[1]==='select'
+      ? `<label>${f[0]}<select>${f[2].map(o=>`<option>${o}</option>`).join('')}</select></label>`
+      : `<label>${f[0]}<input value="${f[1]}" placeholder="${f[2]}"></label>`).join('')}</div>`;
+  if (s.kind === 'table') return `<p class="ask">${s.ask}</p><table class="tbl"><tr><th></th><th>Route</th><th>Kind</th><th>Grade</th></tr>
+    ${s.groups.map(g=>{ const rs = rowsOf(s).filter(x=>x.g===g[0] && (!S.f || x.tags.includes(S.f))); return rs.length ? `<tr class="grp"><td colspan="4">${g[0]}</td></tr>`+rs.map(({r})=>`<tr><td><input type="checkbox" ${r[3]?'checked':''} aria-label="${r[0]}"></td><td>${r[0]}</td><td class="muted">${r[1]}</td><td>${r[2]}</td></tr>`).join('') : ''; }).join('')}</table>`;
+  return `<p class="ask">${s.ask}</p>${s.auto?`<div class="status"><span class="tick">✓</span><span>Done. You can check the result beside this, or carry on.</span></div>`:facts(s.facts)}`;
+}
+function actions(){
+  const s = cur();
+  return `<div class="answers"><button class="btn yes" data-a="yes">${s.yes} <span class="k">a</span></button>
+    ${s.auto?'':`<button class="btn" data-a="later">Later <span class="k">s</span></button>`}
+    ${s.no?`<button class="btn no" data-a="no">${s.no} <span class="k">x</span></button>`:''}
+    ${s.other?`<button class="other" data-a="yes">${s.other}</button>`:''}</div>`;
+}
+function beside(){
+  const s = cur(), e = (item() && item().ev) || s.ctx;
+  if (!e) return '';
+  if (e.kind === 'cmp') return `<div class="eyebrow">The two records</div><div class="src"><span class="muted">Differences are marked</span></div>
+    <div class="cmp"><div class="h"></div><div class="h">${e.a}</div><div class="h">${e.b}</div>
+    ${e.rows.map(r=>`<div class="l">${r[0]}</div><div class="${r[3]?'diff':''}">${r[1]}</div><div class="${r[3]?'diff':''}">${r[2]}</div>`).join('')}</div>`;
+  if (e.kind === 'map') return `<div class="eyebrow">The area</div><div class="src"><span class="muted">6 km around the point · 19 crags</span></div>
+    <svg class="map" viewBox="0 0 400 300"><circle cx="200" cy="150" r="118" fill="none" stroke="var(--text-2)" stroke-dasharray="5 5"/>
+    ${[[120,110],[135,112],[160,105],[230,60],[262,62],[255,125],[232,140],[240,138],[150,215],[210,225],[222,235]].map(p=>`<rect x="${p[0]-4}" y="${p[1]-4}" width="8" height="8" transform="rotate(45 ${p[0]} ${p[1]})" fill="var(--text)"/>`).join('')}
+    <circle cx="200" cy="150" r="3" fill="var(--conf)"/><text x="208" y="154">Tre Cime</text></svg>`;
+  if (e.kind === 'log') return `<div class="eyebrow">${e.title}</div><ul class="log">${e.rows.map(r=>`<li><span>${r[0]}</span><b>${r[1]}</b></li>`).join('')}</ul>`;
+  return `<div class="eyebrow">The page</div><div class="src"><b>${e.title}</b><a href="#" class="muted">${e.site} ↗</a></div>${e.paras.map(p=>`<p>${p}</p>`).join('')}`;
+}
+function nextTarget(){
+  const list = DATA[S.stage], more = list.findIndex(x=>ready(x));
+  const ns = STAGES[STAGES.indexOf(S.stage)+1];
+  return more>=0 ? ['step:'+more, 'Next: '+list[more].name] : ns ? ['stage:'+ns, 'Next stage: '+ns] : ['', 'Back to all researches'];
+}
+function finished(){
+  const s = cur(), [to,label] = nextTarget(), sample = left(s)>0;
+  return `<div class="done-box"><div class="tick">${sample?'…':'✓'}</div>
+    <h2 class="item-t">${sample?'Not in this sample':s.name+' is done'}</h2>
+    <p class="muted">${sample?'This step uses the same three panels with a decide panel in the middle.':'Nothing else needs you in this step.'}</p>
+    <button class="btn yes" data-next="${to}">${label} <span class="k">a</span></button></div>`;
+}
+function render(){
+  route();
+  const open = ready(cur());
+  document.getElementById('main').innerHTML = `<aside class="pane steps">${steps()}</aside>
+    <section class="work"><div class="hd">${head()}</div><div class="bd">${open?body():finished()}</div>${open?`<div class="act">${actions()}</div>`:'<div></div>'}</section>
+    <aside class="pane evi">${open?beside():''}</aside>`;
+}
+function step1(){ const n = list().length; S.i = n ? (Math.min(S.i, n-1) + 1) % n : 0; }
+/* Left and right always work: within the items first, then on to the neighbouring step or stage. */
+function move(d){
+  const n = list().length, i = Math.min(S.i, Math.max(n-1,0));
+  if (n && i+d >= 0 && i+d < n) { S.i = i+d; return render(); }
+  const flat = STAGES.flatMap(st => DATA[st].map((_,k)=>[st,k]));
+  const at = flat.findIndex(x => x[0]===S.stage && x[1]===S.step) + d;
+  if (at < 0 || at >= flat.length) return;
+  [S.stage, S.step] = flat[at]; S.f = null; S.i = d > 0 ? 0 : 1e9; render();
+}
+function answer(no){
+  const s = cur(); if (!ready(s)) return go();
+  if (s.items) { const it = item(); if (!it.ans) s.done++; it.ans = no ? s.no : s.yes; step1(); } else s.done = s.total;
+  render();
+}
+function go(){
+  const b = document.querySelector('[data-next]'); if (!b || !b.dataset.next) return;
+  const [k,v] = b.dataset.next.split(':');
+  if (k==='step') S.step = +v; else { S.stage = v; S.step = Math.max(0, DATA[v].findIndex(x=>ready(x))); }
+  S.i = 0; S.f = null; render();
+}
+document.addEventListener('click', e=>{
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.stage){ S.stage = t.dataset.stage; S.step = 0; S.i = 0; S.f = null; render(); }
+  else if (t.dataset.step){ S.step = +t.dataset.step; S.i = 0; S.f = null; render(); }
+  else if (t.dataset.mv) move(+t.dataset.mv);
+  else if ('f' in t.dataset){ S.f = S.f===t.dataset.f ? null : (t.dataset.f || null); S.i = 0; render(); }
+  else if (t.dataset.i){ S.i = +t.dataset.i; render(); }
+  else if (t.dataset.a){ if (t.dataset.a==='later'){ step1(); render(); } else answer(t.dataset.a==='no'); }
+  else if ('next' in t.dataset) go();
+});
+document.addEventListener('keydown', e=>{
+  if (e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k==='a') answer(); else if (k==='x') answer(!!cur().no); else if (k==='s'){ step1(); render(); }
+  else if (k==='arrowright') move(1); else if (k==='arrowleft') move(-1);
+});
+render();
+</script>
+</body>
+</html>

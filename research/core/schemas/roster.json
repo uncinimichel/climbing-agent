@@ -120,6 +120,7 @@
                     "$ref": "#/$defs/source_ref"
                   }
                 },
+                "old_draft": {"type": "boolean", "description": "only an unreviewed route of the old record: searched only when ticked"},
                 "also_listed_under": {
                   "type": "array",
                   "items": {

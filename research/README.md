@@ -479,6 +479,14 @@ Studio's logins. It sleeps after 40 idle minutes and is woken from the page. A r
 20 seconds is answered with a job the page asks for. Online and local data are two separate
 copies: nothing syncs between them. `infra/research.sh` with no argument lists the commands.
 
+### Routes of the old record in the list of routes
+
+A build also brings in the routes of `corpus/record/` inside the radius (a sector without a
+point counts where its crag is). An old route joins an entry of the same name within 2 km when
+the grade or the length agrees, and only if exactly one entry does; both records are kept. The
+others get their own entry, and `roster-joins.json` lists the same-named ones for a person. An
+old draft that stands alone is searched on the web only when ticked.
+
 ### Debug and Ask: the panel on every screen (`js/dock.js`)
 
 **Debug** (`research/core/trace.py`, `debug.*`) lists every model call while it runs: which

@@ -558,16 +558,64 @@ def legacy_routes(brief) -> list[dict]:
         lat, lon = ((area or {}).get("lat"), (area or {}).get("lon"))
         if lat is None or lon is None:
             lat, lon = doc.get("lat"), doc.get("lon")
+        own = lat is not None and lon is not None
+        up, seen = area, set()
+        while (lat is None or lon is None) and up and up.get("parent_id") not in seen:
+            # a sector without a point of its own is where its crag is; a region is too wide to say
+            seen.add(up.get("parent_id"))
+            up = by_id.get(up.get("parent_id"), (None, None))[1]
+            if up and up.get("kind") in ("crag", "sector"):
+                lat, lon = up.get("lat"), up.get("lon")
         if lat is None or lon is None or _haversine_km(lat0, lon0, lat, lon) > rad:
             continue
         out.append({"rel": p.relative_to(root).as_posix(), "raw": data, "doc": doc, "area": area,
-                    "area_index": ai, "lat": lat, "lon": lon})
+                    "area_index": ai,
+                    # the crag's point only says "inside the radius"; it is never given as the sector's own
+                    "lat": lat if own else None, "lon": lon if own else None, "near": (lat, lon)})
     return out
 
 
 # Legacy record keys: name, original_grade (+ grade_system_code) -> grade, length_m -> length,
 # pitches_count -> pitch_count, intro_html -> description, descent_notes -> descent text
 # (verbatim; nothing else about descent is filled); the area's name -> crag.
+# An old route is often on the list already, under the crag as another source names it ("Fairhead",
+# not "Rathlin Wall"). Michel, 2026-12-28: join them when the name and the grade or the length
+# agree, and show him the rest. Nothing is converted: the grades agree when the old record's own
+# words ("E2", "5c") are both printed in the other one. Both records stay, so no value is lost.
+JOIN_KM = 2.0
+JOIN_M = 1.0
+
+
+def _grade_words(grade) -> list[str]:
+    text = str((grade or {}).get("original") or (grade or {}).get("value") or "")
+    return re.findall(r"[A-Za-z0-9+-]+", text)
+
+
+def agrees(entry: dict, rec: dict) -> bool:
+    a, b = (rec.get("grade") or {}).get("value"), entry.get("grade")
+    ours, theirs = _grade_words(a), _grade_words(b)
+    if len(ours) >= 2 and theirs and ours[0] == theirs[0] and set(ours) <= set(theirs):
+        return True
+    m = ((rec.get("length") or {}).get("value") or {}).get("value")
+    return m is not None and entry.get("length_m") is not None and abs(m - entry["length_m"]) <= JOIN_M
+
+
+def _bare(name: str) -> str:
+    return " ".join(_fold(name).split())
+
+
+def same_named(roster, item, points: dict) -> list[dict]:
+    """The entries of the same name within JOIN_KM of the old route. A crag with no point says
+    nothing about where it is, so it never takes part unless an old record gave its place."""
+    lat, lon = item["near"]
+    out = []
+    for c in roster.crags.values():
+        at = (c["lat"], c["lon"]) if c.get("lat") is not None else points.get(c["id"])
+        if at and _haversine_km(lat, lon, *at) <= JOIN_KM:
+            out += [r for r in c["routes"] if _bare(r["name"]) == _bare(item["doc"]["name"])]
+    return out
+
+
 def native_from_legacy(item, capture, areas_capture) -> dict:
     d = item["doc"]
     base = f"${sel(id=d.get('id'))}"
@@ -825,6 +873,8 @@ def search_reason(route: dict, flt: dict) -> str | None:
     mp, ml = flt.get("min_pitches", DEFAULT_FILTER["min_pitches"]), flt.get("min_length_m", DEFAULT_FILTER["min_length_m"])
     if route.get("ticked"):
         return "ticked by hand"
+    if route.get("old_draft"):
+        return None             # nobody reviewed it: a person ticks it before searches are spent on it
     if route.get("pitches") is not None and route["pitches"] >= mp:
         return f"{route['pitches']} pitches >= {mp}"
     if route.get("length_m") is not None and route["length_m"] >= ml:
@@ -1145,9 +1195,10 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
 
     progress.say(research_id, "roster", "Adding the routes already curated, then saving", detail=f"{len(roster.crags)} crags so far")
     items = legacy_routes(brief) if legacy else []
+    joined, to_check, drafts = [], [], set()
     if items:
         n = counts.setdefault("legacy", {"status": "done", "captures": 0, "crags": 0, "routes": 0, "records": 0})
-        areas_capture = None
+        areas_capture, points = None, {}
         areas_path = Path(LEGACY_DIR) / "areas.json"
         if areas_path.is_file():
             areas_capture = _write_capture(research_id, run, actor, "legacy", "corpus/record/areas.json",
@@ -1163,18 +1214,35 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
                 natives.append(key)
                 n["records"] += 1
             n["routes"] += 1
+            ref = {"source": "legacy", "source_id": str(it["doc"].get("id")), "url": None,
+                   "capture": capture, "record": key}
+            same = same_named(roster, it, points)
+            hit = [r for r in same if agrees(r, rec)]
+            if len(hit) == 1:
+                hit[0]["sources"].append(ref)
+                _add_other(hit[0], it["doc"]["name"])
+                joined.append({"old": ref["source_id"], "name": it["doc"]["name"], "route": hit[0]["id"]})
+                continue
             crag_name = (it["area"] or {}).get("name") or it["rel"].split("/")[2]
             rc = roster.crag(crag_name, it["lat"], it["lon"],
                              {"source": "legacy", "source_id": str((it["area"] or {}).get("id")), "url": None,
                               "capture": areas_capture})
-            roster.route(rc, it["doc"]["name"],
-                         {"source": "legacy", "source_id": str(it["doc"].get("id")), "url": None,
-                          "capture": capture, "record": key},
+            points.setdefault(rc["id"], it["near"])
+            entry = roster.route(rc, it["doc"]["name"], ref,
                          rec["grade"] and rec["grade"]["value"],
                          rec["pitch_count"] and rec["pitch_count"]["value"],
                          rec["length"] and rec["length"]["value"]["value"])
+            if it["doc"].get("status") == "draft":
+                drafts.add(entry["id"])
+            if same:
+                to_check.append({"old": ref["source_id"], "name": it["doc"]["name"], "route": entry["id"],
+                                 "same_name": [r["id"] for r in same if r is not entry]})
 
     _carry_over(roster, old, set(irun.manifest["sources"]) | ({"legacy"} if legacy else set()))
+    for c in roster.crags.values():
+        for r in c["routes"]:
+            if r["id"] in drafts and all(x["source"] == "legacy" for x in r["sources"]):
+                r["old_draft"] = True
     doc = roster.doc(research_id)
     from research.stages import names   # other names a person accepted survive a rebuild
     names.add_to(doc["crags"], names.accepted_names(research_id))
@@ -1188,13 +1256,16 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
                                                     "crags_outside": len(every), "routes_outside": sum(c["routes"] for c in every),
                                                     "suggestion": widen_suggestion(every), "outside": every[:OUTSIDE_LIMIT]},
                        research_id=research_id, run=run, stage="roster", actor=actor)
+    if joined or to_check:
+        lineage.write_json(f"{p}/roster-joins.json", {"research_id": research_id, "joined": joined, "to_check": to_check},
+                           research_id=research_id, run=run, stage="roster", actor=actor)
     routes = [r for c in doc["crags"] for r in c["routes"]]
     searched = sum(1 for r in routes if r["search"])
     no_position = [c["name"] for c in doc["crags"] if c.get("lat") is None or c.get("lon") is None]
     return {"research_id": research_id, "run": run, "ingest_run": ingest_run, "sources": counts,
             "crags": len(doc["crags"]), "routes": len(routes),
             "search": searched, "ticked": sum(1 for r in routes if r["ticked"]),
-            "lines_not_routes": not_routes, "crags_without_position": no_position,
+            "lines_not_routes": not_routes, "old_routes_joined": len(joined), "same_name_to_check": to_check, "crags_without_position": no_position,
             "warnings": build_warnings(counts, brief, len(routes), no_position, searched, srcs, set(REGISTRY))
             + notes(research_id, len(routes))}
 
