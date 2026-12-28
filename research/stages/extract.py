@@ -26,7 +26,7 @@ import threading
 import unicodedata
 
 from research import conditions as cond
-from research import grades
+from research import grades, height_labels
 from research.core import agents, gate, ids, lineage, models, progress, store
 from research.core.actions import action
 from research.core.schemas import SchemaError, errors, validate, validate_parsed
@@ -390,6 +390,7 @@ class Checker:
 
     def __init__(self, text: str, capture: str, picture_keys=(), captions=None):
         self.text = ws(text)
+        self.height_lines = height_labels.lines(text)
         self.capture = capture
         self.picture_keys = set(picture_keys)
         self.captions = dict(captions or {})
@@ -502,8 +503,50 @@ class Checker:
         parts["unassigned"] = grades.unassigned(original, parts)
         if parts["unassigned"]:
             self.notes.append(f"{what}: grades printed but not listed in any part: {parts['unassigned']}")
-        return self.field({"value": f["value"], "system": f.get("system"), "original": ws(original),
-                           "parts": parts}, ws(original), f["quote"])
+        value, system, quote = f["value"], f.get("system"), f["quote"]
+        # The main grade is the free one when the passage prints one. An answer that gives the overall
+        # alpine grade there is put right from its own parts; with several free grades none is picked.
+        if parts["alpine"] and loose(value) == loose(parts["alpine"]) and parts["free"]:
+            if len(parts["free"]) == 1:
+                value, system = parts["free"][0]["value"], parts["free"][0]["system"]
+                quote = quote if grade_token_in(value, quote) else original
+                self.notes.append(f"{what}: main grade is the free grade {value!r}, not the overall grade {f['value']!r}")
+            else:
+                self.notes.append(f"{what}: main grade left as the overall grade {value!r}: several free grades printed")
+        return self.field({"value": value, "system": system, "original": ws(original),
+                           "parts": parts}, ws(original), quote)
+
+    def length_and_heights(self, length, heights, what):
+        """The route's length and its heights. A length whose number the page prints only on a
+        labelled height line ("Elevation gain: 400 m") is not a length: it goes to the height
+        that label names, unless the reader already gave that height."""
+        got = self.quantity(length, f"{what} length")
+        out = {k: self.quantity(v, f"{what} {k}") for k, v in (heights or {}).items()
+               if k in HEIGHT_KEYS and v is not None}
+        if got is None:
+            return got, out
+        amount, unit, quote = float(length["value"]), loose(length["unit"]), ws(length["quote"])
+        same = [h for h in self.height_lines if h["value"] == amount and h["unit"] == unit]
+        named = [h for h in same if ws(h["line"]) in quote or quote in ws(h["line"])]
+        if not named:
+            return got, out
+        rest = quote        # a quote that also prints the number elsewhere may still be a length
+        for h in same:
+            rest = rest.replace(ws(h["line"]), " ")
+        if ws(rest) == quote:       # a bare "400 m": a height only if the page prints it nowhere else
+            rest = self.text
+            for h in same:
+                rest = rest.replace(ws(h["line"]), " ")
+        if number_in(amount, rest):
+            return got, out
+        kinds = {h["height"] for h in named}
+        key = next(iter(kinds)) if len(kinds) == 1 else None
+        self.fail(f"{what} length", f"{named[0]['line']!r} is a height, not a length"
+                                    + ("" if key else "; which height is not clear"))
+        if key and out.get(key) is None:
+            line = named[0]["line"]
+            out[key] = self.about(self.field(dict(got["value"]), ws(line), line), length["value"], line)
+        return None, out
 
     def quantity(self, f, what):
         if f is None or not self.found(f["quote"], what):
@@ -775,14 +818,13 @@ def to_native(route: dict, ck: Checker, *, source: str, url: str, language: str)
                 "pictures": ck.pictures(p.get("pictures"), f"{rn} pitch {p['number']}")}
                for p in route.get("pitches") or []]
     descent, problems = ck.descent(route.get("descent"), f"{rn} descent")
+    length, heights = ck.length_and_heights(route.get("length"), route.get("heights"), rn)
     rec = {"source": source, "source_url": url, "source_route_id": None, "capture": ck.capture,
            "language": language, "name": name, "link_up": link_up,
            "crag": ck.named(route.get("crag"), f"{rn} crag"),
            "sector": ck.named(route.get("sector"), f"{rn} sector"),
            "grade": ck.grade(route.get("grade"), f"{rn} grade"),
-           "length": ck.quantity(route.get("length"), f"{rn} length"),
-           "heights": {k: ck.quantity(v, f"{rn} {k}") for k, v in (route.get("heights") or {}).items()
-                       if k in HEIGHT_KEYS and v is not None},
+           "length": length, "heights": heights,
            "pitch_count": ck.count(route.get("pitch_count"), f"{rn} pitch count"),
            "pitches": pitches,
            "gear": ck.verbatim(route.get("gear"), f"{rn} gear"),
