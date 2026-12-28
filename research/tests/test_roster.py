@@ -6,7 +6,7 @@ import pytest
 
 from ingest import runstore, schema as ingest_schema
 from ingest.sources import camptocamp
-from research.core import actions, lineage, store
+from research.core import actions, ids, lineage, store
 from research.core.schemas import validate
 from research.stages import brief, roster
 from research.tests.conftest import AGENT, HUMAN
