@@ -32,7 +32,7 @@ READ_TOOLS = (
     "research.list", "research.status", "brief.get", "inbox.list", "leads.list", "leads.unread", "roster.get", "roster.outside",
     "names.list", "sitelabels.list", "routesearch.list", "capture.status", "extract.get", "match.list", "draft.get", "review.get",
     "review.crag_questions", "verify.get", "lineage.trace", "web.overview", "web.drafts", "web.records", "web.published", "web.audit",
-    "web.stage_runs", "web.stage_plan", "web.gates", "web.rules", "web.usage", "models.status", "study.list", "study.get",
+    "web.stage_runs", "web.stage_plan", "web.gates", "web.rules", "web.system", "web.usage", "models.status", "study.list", "study.get",
     "rules.history", "vocabulary.list", "disputes.list", "changes.list", "corrections.list", "training.overview", "training.agent",
     "training.test_status", "sources.check_get", "debug.calls", "debug.call", "debug.log", "debug.facts")
 _busy: set[str] = set()

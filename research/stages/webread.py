@@ -9,6 +9,7 @@ Actions:
     web.picture    one picture's bytes (raster types only, inside the data root, base64)
     web.gates      eval gate status of every agent, and which stage runs behind which agent
     web.rules           every rule and setting with its current value (the Rules screen)
+    web.system          how the whole system works (the System screen, research/system_map.py)
     web.stage_plan what starting a stage would do and cost, with its gate (nothing runs)
     web.geocode    the brief's geocoder on a place name, without minting a research
     web.overview   drafts and published routes, for the stage strip
@@ -493,6 +494,15 @@ def gates(actor):
 def rules(actor):
     from research import rulebook
     return rulebook.build()
+
+
+@action("web.system", stage="web",
+        summary="How the whole system works: the setup on the Mac and the one on AWS, the stages, the agents with their "
+                "models and gates, the data folders and the API (read only)",
+        params={"type": "object", "additionalProperties": False, "properties": {}})
+def system(actor):
+    from research import system_map
+    return system_map.build()
 
 
 def _stage_plan(research_id: str, stage: str) -> dict:

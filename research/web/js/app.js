@@ -28,6 +28,7 @@ const VIEWS = {
   verify: () => import('./views/verify.js'),
   rules: () => import('./views/rules.js'),
   agents: () => import('./views/agents.js'),
+  system: () => import('./views/system.js'),
 };
 
 export { STAGES, STEPS, INBOX_LINK };
@@ -71,6 +72,7 @@ function parse() {
     return { view: 'agents', rest: [MOVED[query.at]], query: {} };
   }
   if (parts[0] === 'rules') return { view: 'rules', query };
+  if (parts[0] === 'system') return { view: 'system', query };
   if (parts[0] === 'agents') return { view: 'agents', rest: parts.slice(1).map(decodeURIComponent), query };
   if (parts[0] === 'r' && parts[1]) {
     const first = decodeURIComponent(parts[1]);
@@ -218,7 +220,7 @@ export function renderTop(view) {
     append(box, [h('span', { class: 'name', title: state.brief.place.display_name }, state.brief.place.name),
       h('span', { class: 'id mono', title: state.rid }, state.rid)]);
   } else {
-    append(box, [h('span', { class: 'name' }, { new: 'New research', agents: 'Agents', rules: 'Rules' }[view] || 'No research open'),
+    append(box, [h('span', { class: 'name' }, { new: 'New research', agents: 'Agents', rules: 'Rules', system: 'System' }[view] || 'No research open'),
       h('span', { class: 'id mono' }, 'pick one or start a new one')]);
   }
   const nav = clear($('#stages'));

@@ -504,6 +504,14 @@ each one against a store that refuses writes. It has no gate: nothing it says en
 research. `debug.facts` lets it search every record of a research, so it can say how many it
 searched. Chats are in `_chats/`, shared by everyone who can open the app.
 
+### The System screen: how it all works (`research/system_map.py`, `#/system`)
+
+One page for a reader who does not know the code: the setup on the Mac and the one on AWS, the
+stages, the agents, the data folders and the API. Agents, models, gates, actions and the version
+are read live. What each part is for is written in `system_map.py`, and `test_system_map.py`
+fails when an AWS service, a folder, an API address, a stage, an agent or one of the online
+numbers changes and the text does not. **Change it in the same commit as the thing it describes.**
+
 ## The eval gate (`research.core.gate`)
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the

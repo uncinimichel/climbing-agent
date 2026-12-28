@@ -16,6 +16,7 @@ export const STAGE_HELP = [
 
 export function helpBody() {
   return h('div', { class: 'help' },
+    h('p', {}, h('a', { href: '#/system', onclick: () => document.getElementById('helpdlg')?.close() }, 'See the whole system'), ': the stages, the agents, the data, and how it runs on your Mac and on AWS.'),
     h('ol', { class: 'help-stages' }, STAGE_HELP.map(([n, line, who]) => h('li', {}, h('b', {}, n), h('span', {}, line), h('small', {}, who)))),
     h('div', { class: 'help-terms' },
       h('div', {}, h('div', { class: 'eyebrow' }, 'Two inks'),

@@ -49,7 +49,7 @@ def test_no_screen_is_wider_than_a_phone(phone):
         if other.count():
             other.nth(1).click()
             assert not b.page.evaluate(WIDER), f"{screen}, second panel"
-    for h in ["#/", "#/new", "#/rules", "#/agents"]:
+    for h in ["#/", "#/new", "#/rules", "#/agents", "#/system", "#/system?on=aws"]:
         b.open(h)
         b.settle()
         assert not b.page.evaluate(WIDER), h

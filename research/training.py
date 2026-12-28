@@ -97,7 +97,7 @@ PIPELINE = [
     {"id": "capture", "title": "Capture", "agents": [],
      "about": "Fetches each page politely, at most one a second per site, and stores its text and pictures. Code only: no agent."},
     {"id": "extract", "title": "Extract", "agents": ["description", "grades", "sizes", "descent", "approach", "protection", "conditions", "leftovers", "picture"],
-     "about": "Seven agents each read every stored page for one kind of fact, word for word, with a quote for every fact. Code joins their answers by route name and checks every quote against the page."},
+     "about": "Seven agents read every stored page in one shared call, each for one kind of fact, word for word, with a quote for every fact. Code joins their answers by route name and checks every quote against the page."},
     {"id": "match", "title": "Match", "agents": ["matching"],
      "about": "Proposes which records from different sites are the same route. You confirm every match."},
     {"id": "normalise", "title": "Normalise", "agents": ["translation"],

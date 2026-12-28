@@ -286,6 +286,10 @@
     "human",
     "agent"
   ],
+  "web.system": [
+    "human",
+    "agent"
+  ],
   "web.stage_plan": [
     "human",
     "agent"
