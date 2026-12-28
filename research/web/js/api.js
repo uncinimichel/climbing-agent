@@ -40,7 +40,9 @@ const READS = new Set(['research.list', 'research.status', 'brief.get', 'brief.l
   'leads.list', 'leads.unread', 'names.list', 'routesearch.list', 'routesearch.get', 'routesearch.plan', 'sitelabels.list',
   'match.list', 'review.get', 'web.route_pictures', 'web.pictures_to_place', 'web.page_pictures', 'verify.get', 'capture.plan', 'capture.status', 'lineage.trace', 'training.overview', 'training.agent',
   'training.facts_list', 'training.pages_list', 'training.grades_list', 'training.prose_list', 'disputes.list', 'disputes.picture', 'vocabulary.list',
-  'changes.list', 'corrections.list']);
+  'changes.list', 'corrections.list', 'debug.calls', 'debug.call', 'debug.log', 'supervisor.get', 'supervisor.list']);
+// writes its own chat and nothing a screen counts
+const OWN_FILES = new Set(['supervisor.ask']);
 export const isRead = (name, params) => READS.has(name) || (name === 'publish.route' && params?.check === true);
 // told 'start' and 'end' of every call that may write, and 'changed' when a run seen elsewhere ended
 const writeHooks = [];
@@ -51,7 +53,7 @@ export async function call(name, params = {}) {
   const send = () => fetch(`/api/actions/${encodeURIComponent(name)}`, {
     method: 'POST', headers: { 'content-type': 'application/json', ...userHeaders() }, body: JSON.stringify(params),
   });
-  const writes = !isRead(name, params);
+  const writes = !isRead(name, params) && !OWN_FILES.has(name);
   if (writes) dataChanged('start');
   try {
     let r = await send();

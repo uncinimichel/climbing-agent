@@ -36,12 +36,12 @@ def test_the_last_time_the_limit_was_hit_is_kept_with_its_reset():
 def test_every_claude_call_is_recorded_also_when_it_fails(monkeypatch):
     def fake(out):
         return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=json.dumps(out), stderr="")
-    monkeypatch.setattr(subprocess, "run", fake({"result": "{}", "is_error": False}))
+    monkeypatch.setattr(agents, "_run", fake({"result": "{}", "is_error": False}))
     agents.claude_call("p", "haiku", [])
-    monkeypatch.setattr(subprocess, "run", fake({"result": "You've hit your 5-hour limit · resets 3am (Europe/London)", "is_error": True}))
+    monkeypatch.setattr(agents, "_run", fake({"result": "You've hit your 5-hour limit · resets 3am (Europe/London)", "is_error": True}))
     with pytest.raises(agents.UsageLimitError):
         agents.claude_call("p", "sonnet", [])
-    monkeypatch.setattr(subprocess, "run", fake({"result": "broken", "is_error": True}))
+    monkeypatch.setattr(agents, "_run", fake({"result": "broken", "is_error": True}))
     with pytest.raises(agents.AgentError):
         agents.claude_call("p", "sonnet", [])
     s = usage.summary()

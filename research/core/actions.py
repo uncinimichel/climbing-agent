@@ -31,7 +31,7 @@ from typing import Callable
 
 import jsonschema
 
-from research.core import ids, store
+from research.core import ids, store, trace
 from research.core.lineage import now
 
 PERMISSIONS_PATH = Path(__file__).resolve().parents[1] / "permissions.json"
@@ -156,7 +156,8 @@ def dispatch(name: str, actor: dict, /, **params) -> dict:
     token = next(_token)
     RUNNING[token] = (name, time.monotonic())
     try:
-        result = act.fn(actor, **params)
+        with trace.about(action=name, research_id=rid):
+            result = act.fn(actor, **params)
     except PermissionDenied as e:
         fail("denied", e)
     except Exception as e:

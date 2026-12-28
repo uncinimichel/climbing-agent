@@ -1,0 +1,53 @@
+/* the Supervisor and Debug panel (js/dock.js): beside the screen when there is room, over it when not */
+.dock{position:fixed;top:56px;right:0;bottom:34px;width:420px;z-index:900;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line-2)}
+.dock[hidden]{display:none}
+.dock-h{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dock-x{width:32px;height:32px;font-size:20px;line-height:1}
+.dock-b{flex:1;min-height:0;display:flex;flex-direction:column}
+.dock-log,.dock-list,.dock-steps{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+.dock-log{display:flex;flex-direction:column;gap:14px}
+.dock-empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.msg{max-width:100%}
+.msg-t,.step-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.person{align-self:flex-end;max-width:85%;padding:8px 12px;border-radius:8px;background:var(--cur-bg)}
+.msg.failed .msg-t{color:var(--conf)}
+.msg-f{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:12px}
+.msg .now{font-size:12.5px;margin-top:4px;overflow-wrap:anywhere}
+.dock-form{padding:12px 16px;border-top:1px solid var(--line)}
+.dock-form textarea{width:100%;resize:vertical;min-height:64px;font-size:14px}
+.dock-form .row{margin-top:8px;font-size:12px}
+.dock-tools{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.dock-tools select{width:auto}
+.dock-list{padding:0}
+.dock-list>p{padding:14px 16px;margin:0}
+.dock-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:10px 16px;text-align:left;border-bottom:1px solid var(--line);font-size:13px}
+.dock-row:hover{background:var(--panel-2)}
+.dock-row .wide{grid-column:1/-1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-row .st{font-size:12px;color:var(--text-2)}
+.dock-row.st-running .st{color:var(--cur)}
+.dock-row.st-error .st,.dock-row.st-limit .st,.dock-row .err,.dock-call .err{color:var(--conf)}
+.dock-call{padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;max-height:45%;overflow:auto;flex:none}
+.dock-call p{margin:4px 0;overflow-wrap:anywhere}
+.step{margin-bottom:14px;font-size:13px}
+.step-h,.step summary{font-weight:600;margin-bottom:4px}
+.step summary{cursor:pointer}
+.step.tool .step-t,.step.result .step-t,.step.answer .step-t,.dock-call .step-t{font-family:var(--f-mono);font-size:11px;padding:8px 10px;background:var(--sunk);border-radius:4px}
+#dock-ask[aria-expanded=true],#dock-debug[aria-expanded=true]{background:var(--ink-btn);color:var(--ink-btn-text)}
+@media (min-width:1200px){body.dock-open main{margin-right:420px}body.dock-open .toasts{right:436px}}
+@media (max-width:900px){
+  /* the panel is the whole screen on a phone, on every screen of the app */
+  body.dock-open{min-width:0}
+  body.dock-open>.top,body.dock-open>main,body.dock-open>.foot{display:none}
+  .dock{inset:0;width:auto;border-left:0;z-index:1100}
+  .dock-form textarea{font-size:16px}
+  .dock .linklike{min-height:40px}
+  .dock-x{width:44px;height:44px}
+}
+/* the header of a narrow window: what does not fit scrolls sideways inside it, the page never does */
+body.fluid{grid-template-columns:minmax(0,1fr)}
+@media (max-width:600px){
+  body.fluid .top{grid-template-columns:auto minmax(0,1fr)}
+  body.fluid .top .stages,body.fluid #theme{display:none}
+  body.fluid .top-r{gap:8px;overflow-x:auto;justify-content:flex-end}
+  body.fluid .top-r .btn{padding-left:9px;padding-right:9px}
+}

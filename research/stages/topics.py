@@ -37,7 +37,7 @@ import importlib.util
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-from research.core import agents, models, store
+from research.core import agents, models, store, trace
 from research.core.schemas import SchemaError
 from research.stages import extract
 
@@ -133,7 +133,7 @@ def read(inp: dict, *, call=None, model: str | None = None, topics=TOPICS) -> tu
         except (agents.AgentError, SchemaError) as e:
             return {}, {t: str(e)[:300] for t in names}
     with ThreadPoolExecutor(max_workers=len(calls)) as pool:
-        for got, bad in pool.map(one, calls.items()):
+        for got, bad in pool.map(trace.in_context(one), calls.items()):
             answers.update(got)
             failed.update(bad)
     return {t: answers[t] for t in topics if t in answers}, failed

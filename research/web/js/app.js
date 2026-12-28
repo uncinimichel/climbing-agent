@@ -6,6 +6,7 @@ import { resumeRuns } from './runs.js';
 import { h, $, clear, append, kbd, toast, ago, confirmDlg, disclosure } from './dom.js';
 import { shortTitle } from './inbox.js';
 import { openHelp } from './help.js';
+import { startDock } from './dock.js';
 import { STAGES, STEPS, INBOX_LINK } from './steps.js';
 
 const VIEWS = {
@@ -401,9 +402,9 @@ export async function route() {
 function tickLive() {
   const el = $('#live');
   clear(el);
-  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), ' · local API',
+  append(el, [state.me ? h('span', {}, 'signing as ', h('button', { class: 'linklike', title: 'Change your name', onclick: () => askName() }, h('b', {}, `${state.me.kind}:${state.me.name}`)), cloud ? ' · online' : ' · local API',
     state.me.human_key ? h('span', { title: 'A human key is set: person-only actions ask for your passphrase once per tab.' }, ' · human key on')
-      : h('span', { title: 'No human key is set, so anything on this computer that calls the app counts as a person. Set one in your own terminal: agent/.venv/bin/python -m research.humankey set' }, ' · person-only not enforced')) : 'API not reached']);
+      : cloud ? h('span', { title: 'Everyone who signs in counts as a person: they can decide and publish.' }, ' · signed-in people decide') : h('span', { title: 'No human key is set, so anything on this computer that calls the app counts as a person. Set one in your own terminal: agent/.venv/bin/python -m research.humankey set' }, ' · person-only not enforced')) : 'API not reached']);
 }
 
 // the reviewer's name: asked once, kept in this browser, sent with every call
@@ -432,6 +433,7 @@ async function loadMe() {
   route();
   if (!userName()) askName(true);
   resumeRuns();
+  startDock();
 })();
 
 export { ago };

@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+from research.core import trace
 from research.core.schemas import SchemaError, errors
 
 AGENTS_DIR = Path(__file__).resolve().parents[1] / "agents"
@@ -124,6 +125,54 @@ def _bare_dir() -> str:
     return str(d)
 
 
+def _run(argv: list[str], on_line, *, timeout: float, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run that also hands over each line of output as it is printed."""
+    import tempfile
+    import threading
+    with tempfile.TemporaryFile("w+") as err:
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=err, text=True, **kw)
+        late = threading.Event()
+        timer = threading.Timer(timeout, lambda: (late.set(), proc.kill()))
+        timer.start()
+        out = []
+        try:
+            for line in proc.stdout:
+                out.append(line)
+                on_line(line)
+            proc.wait()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+            proc.stdout.close()
+            proc.wait()
+        if late.is_set():
+            raise subprocess.TimeoutExpired(argv[:1], timeout)
+        err.seek(0)
+        return subprocess.CompletedProcess(argv, proc.returncode, "".join(out), err.read())
+
+
+def _show(tc, line: str) -> None:
+    """One line of `claude --output-format stream-json`, for the Debug panel. Never raises."""
+    try:
+        d = json.loads(line)
+        if d.get("type") not in ("assistant", "user"):
+            return
+        for b in d["message"]["content"]:
+            kind = b.get("type")
+            if kind == "thinking":
+                tc.step("reasoning", b.get("thinking") or "")
+            elif kind == "text":
+                tc.step("answer", b["text"])
+            elif kind == "tool_use":
+                tc.step("tool", b.get("input") or {}, b.get("name"))
+            elif kind == "tool_result":
+                c = b.get("content")
+                tc.step("result", c if isinstance(c, str) else "\n".join(x.get("text") or f"({x.get('type')})" for x in c or []))
+    except Exception:
+        pass
+
+
 def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     """One model call, on the backend a person chose (models.backend)."""
     from research.core import models
@@ -132,38 +181,54 @@ def claude_call(prompt: str, model: str, tools: list[str]) -> str:
     return subscription_call(prompt, model, tools)
 
 
-def subscription_call(prompt: str, model: str, tools: list[str]) -> str:
+def subscription_call(prompt: str, model: str, tools: list[str], *, system: str | None = None, mcp: dict | None = None) -> str:
+    """One call of the `claude` command. `mcp`: servers whose tools it may use (the supervisor only)."""
+    with trace.call(prompt, model, "subscription", [*tools, *(mcp or {})]) as tc:
+        return _subscription(tc, prompt, model, tools, system or SYSTEM_PROMPT, mcp)
+
+
+def _subscription(tc, prompt, model, tools, system, mcp) -> str:
     # --tools names every built-in tool the agent has: "" is none. Without it `claude -p`
     # keeps its default tools, so an agent given no tools could still open files (seen
     # 2026-12-06: two topic agents quoted the raw page file instead of the text they were given).
-    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "json", "--tools", ",".join(tools),
-            "--system-prompt", SYSTEM_PROMPT, "--strict-mcp-config"]
-    if tools:
-        argv += ["--allowedTools", ",".join(tools)]
+    argv = ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose", "--tools", ",".join(tools),
+            "--system-prompt", system, "--strict-mcp-config",
+            "--settings", '{"showThinkingSummaries": true}']      # shown in the Debug panel; the call itself is the same
+    if mcp:
+        argv += ["--mcp-config", json.dumps({"mcpServers": mcp})]
+    if tools or mcp:
+        argv += ["--allowedTools", ",".join([*tools, *(f"mcp__{n}" for n in mcp or {})])]
     # stdin is closed on purpose: `claude -p` reads anything on standard input as more prompt,
     # so a caller started from a piped script would leak that script into every agent call.
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL,
-                          cwd=_bare_dir())
-    payload = None
-    try:
-        payload = json.loads(proc.stdout)
-    except (json.JSONDecodeError, TypeError):
-        pass
+    proc = _run(argv, lambda line: _show(tc, line), timeout=900, stdin=subprocess.DEVNULL, cwd=_bare_dir())
+    payload, plain = None, []
+    for line in proc.stdout.splitlines():       # one JSON document a line; the last says how the call ended
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            plain.append(line)
+            continue
+        if isinstance(d, dict) and d.get("type", "result") == "result":
+            payload = d
+    plain = "\n".join(plain)
     result = payload.get("result") if isinstance(payload, dict) else None
     limit = _limit_message(result if isinstance(result, str) else None,
-                           proc.stderr, None if payload is not None else proc.stdout)
+                           proc.stderr, None if payload is not None else plain)
     from research.core import usage
     failed = proc.returncode != 0 or payload is None or payload.get("is_error")
     usage.record(model, "limit" if limit else "error" if failed else "ok", limit)
     if limit:
         raise UsageLimitError(f"usage limit: {limit}")
     if proc.returncode != 0:
-        said = (proc.stderr.strip() or (str(result) if result else proc.stdout.strip()))[:400]
+        said = (proc.stderr.strip() or (str(result) if result else plain.strip()))[:400]
         raise AgentError(f"claude exited {proc.returncode}: {said}")
     if payload is None:
-        raise AgentError(f"claude returned no JSON: {proc.stdout.strip()[:400]}")
+        raise AgentError(f"claude returned no JSON: {plain.strip()[:400]}")
     if payload.get("is_error"):
         raise AgentError(f"claude error: {str(result)[:400]}")
+    u = payload.get("usage") or {}
+    tc.end("ok", tokens={"input": u.get("input_tokens", 0), "output": u.get("output_tokens", 0),
+                         "cache_write": u.get("cache_creation_input_tokens", 0), "cache_read": u.get("cache_read_input_tokens", 0)} if u else None)
     return payload["result"]
 
 
@@ -185,6 +250,15 @@ def parse(text: str):
         return value
 
 
+def _page(doc) -> str | None:
+    """What the input is about, in a few words, for the Debug panel."""
+    if isinstance(doc, dict):
+        for k in ("url", "title", "name", "place", "query", "capture", "id"):
+            if isinstance(doc.get(k), str) and doc[k].strip():
+                return doc[k].strip()[:200]
+    return None
+
+
 def run_agent(name: str, input_doc, *, call: Callable[[str, str, list], str] | None = None,
               model: str | None = None, agents_dir: Path | None = None):
     """Run agent `name` on input_doc and return its schema-valid output."""
@@ -200,7 +274,8 @@ def run_agent(name: str, input_doc, *, call: Callable[[str, str, list], str] | N
     for attempt in (1, 2):
         p = prompt if attempt == 1 else (
             prompt + f"\n\n## Your previous reply was rejected\n\n{problem}\n\nReply again with valid JSON only.")
-        text = call(p, model, cfg.get("tools", []))
+        with trace.about(agents=[name], page=_page(input_doc)):
+            text = call(p, model, cfg.get("tools", []))
         try:
             out = parse(text)
         except (json.JSONDecodeError, IndexError) as e:
@@ -287,7 +362,8 @@ def run_together(names, input_doc, *, call: Callable[[str, str, list], str] | No
     answers, problems = {}, {}
     for attempt in (1, 2):
         todo = {n: a for n, a in loaded.items() if n not in answers}
-        text = call(render_together(todo, input_doc, problems or None), model, tools)
+        with trace.about(agents=list(todo), page=_page(input_doc)):
+            text = call(render_together(todo, input_doc, problems or None), model, tools)
         try:
             out = parse(text)
             whole = None if isinstance(out, dict) else "the reply is not one JSON object"

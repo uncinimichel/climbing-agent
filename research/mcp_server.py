@@ -25,6 +25,7 @@ import json
 import os
 import sys
 
+from research import supervisor
 from research.core import actions
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -35,12 +36,19 @@ def actor() -> dict:
     return {"kind": "agent", "name": os.environ.get("RESEARCH_AGENT_NAME") or "mcp"}
 
 
+def _read_only() -> bool:
+    return os.environ.get(supervisor.ENV_ONLY) == "1"
+
+
 def tool_name(action_name: str) -> str:
     return action_name.replace(".", "_")
 
 
 def agent_tools() -> dict[str, dict]:
-    """tool name -> action entry, agent-allowed actions only."""
+    """tool name -> action entry, agent-allowed actions only. The supervisor's own server
+    (research/supervisor.py) offers its reading tools and no other."""
+    if _read_only():
+        return supervisor.tools()
     return {tool_name(a["name"]): a for a in actions.list_actions("agent")}
 
 
@@ -62,6 +70,8 @@ def call_tool(name: str, arguments: dict) -> dict:
     if not isinstance(arguments, dict):
         raise RpcError(-32602, "arguments must be an object")
     try:
+        if _read_only():
+            return {"content": [{"type": "text", "text": supervisor.run_tool(name, arguments)}], "isError": False}
         result = actions.dispatch(tools[name]["name"], actor(), **arguments)
         return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "isError": False}
     except Exception as e:  # tool errors are results the model can read, not protocol errors

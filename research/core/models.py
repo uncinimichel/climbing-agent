@@ -239,10 +239,17 @@ def cost(u) -> dict:
     return {"tokens": n, "usd": round(sum(n[k] * PRICE[k] for k in n) / 1e6, 6)}
 
 
-def call(prompt: str, model: str, tools: list[str]) -> str:
+def call(prompt: str, model: str, tools: list[str], *, system: str | None = None, own_tools: list[dict] = (), run_tool=None) -> str:
+    """See _call. `own_tools` and `run_tool(name, input) -> text`: tools the caller answers itself (the supervisor)."""
+    from research.core import trace
+    with trace.call(prompt, BEDROCK_LABEL, "bedrock", [*tools, *(["research"] if own_tools else [])]) as tc:
+        return _call(tc, prompt, tools, system, list(own_tools), run_tool)
+
+
+def _call(tc, prompt: str, tools: list[str], system, own_tools, run_tool) -> str:
     """One agent call on Bedrock: the same three arguments and the same answer (the reply's
-    text) as the claude command. `model` is the agent's own setting; every agent runs on
-    BEDROCK_MODEL here."""
+    text) as the claude command. Every agent runs on BEDROCK_MODEL here, whatever its own
+    model setting says."""
     import anthropic
 
     from research.core import usage
@@ -252,7 +259,11 @@ def call(prompt: str, model: str, tools: list[str]) -> str:
         raise AgentError(f"no such tool on Bedrock: {', '.join(unknown)}")
     client, name = _get_client(), BEDROCK_LABEL
     messages = [{"role": "user", "content": _content(prompt)}]
-    extra = {"tools": [TOOLS[t] for t in tools]} if tools else {}
+    defs = [TOOLS[t] for t in tools] + own_tools
+    extra = {"tools": defs} if defs else {}
+    mine = {t["name"] for t in own_tools}
+    system = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if system else SYSTEM_PROMPT
+    total, usd, marked = {}, 0.0, None
 
     def stop(outcome, exc, message):
         usage.record(name, outcome, message)
@@ -261,7 +272,8 @@ def call(prompt: str, model: str, tools: list[str]) -> str:
         if usage.spent_today() >= daily_limit():
             stop("limit", UsageLimitError, f"today's limit of ${daily_limit():.2f} for Amazon Bedrock is reached (this app's own estimate); it opens again at midnight UTC")
         try:
-            with client.messages.stream(model=BEDROCK_MODEL, max_tokens=BEDROCK_MAX_TOKENS, system=SYSTEM_PROMPT,
+            with client.messages.stream(model=BEDROCK_MODEL, max_tokens=BEDROCK_MAX_TOKENS, system=system,
+                                        thinking={"type": "adaptive", "display": "summarized"},     # shown in the Debug panel
                                         output_config={"effort": BEDROCK_EFFORT}, messages=messages, **extra) as s:
                 r = s.get_final_message()
         # A refused login or a busy service is not the agent's wrong answer: the batch stops
@@ -276,7 +288,16 @@ def call(prompt: str, model: str, tools: list[str]) -> str:
             stop("error", AgentError, f"Amazon Bedrock error {e.status_code}: {str(e.message)[:350]}")
         except anthropic.APIConnectionError as e:
             stop("error", UsageLimitError, f"Amazon Bedrock could not be reached: {str(e)[:250]}")
-        usage.record(name, "ok", **cost(r.usage))
+        paid = cost(r.usage)
+        usage.record(name, "ok", **paid)
+        total, usd = {k: total.get(k, 0) + v for k, v in paid["tokens"].items()}, usd + paid["usd"]
+        for b in r.content:
+            if b.type == "thinking":
+                tc.step("reasoning", getattr(b, "thinking", "") or "")
+            elif b.type == "text":
+                tc.step("answer", b.text)
+            elif b.type == "tool_use":
+                tc.step("tool", b.input, b.name)
         if r.stop_reason == "tool_use":
             results = []
             for b in r.content:
@@ -284,12 +305,21 @@ def call(prompt: str, model: str, tools: list[str]) -> str:
                     continue
                 out = {"type": "tool_result", "tool_use_id": b.id}
                 try:
-                    if b.name not in tools:
+                    if b.name in mine:
+                        out["content"] = run_tool(b.name, b.input)
+                    elif b.name not in tools:
                         raise ValueError("this agent does not have that tool")
-                    out["content"] = _web_search(b.input) if b.name == "WebSearch" else _read_picture(b.input, prompt)
+                    else:
+                        out["content"] = _web_search(b.input) if b.name == "WebSearch" else _read_picture(b.input, prompt)
                 except Exception as e:
                     out.update(content=f"{type(e).__name__}: {str(e)[:300]}", is_error=True)
+                tc.step("result", out["content"] if isinstance(out["content"], str) else "(the picture)")
                 results.append(out)
+            if own_tools and results:      # a long talk with tools is sent again each round: only its newest part at full price
+                if marked is not None:
+                    marked.pop("cache_control", None)
+                marked = results[-1]
+                marked["cache_control"] = {"type": "ephemeral"}
             messages += [{"role": "assistant", "content": r.content}, {"role": "user", "content": results}]
             continue
         if r.stop_reason != "end_turn":     # a refusal, or an answer cut at the length limit: never half an answer
@@ -297,5 +327,6 @@ def call(prompt: str, model: str, tools: list[str]) -> str:
         text = "".join(b.text for b in r.content if b.type == "text")
         if not text.strip():
             raise AgentError("the model gave an empty answer")
+        tc.end("ok", tokens=total, usd=round(usd, 6))
         return text
     raise AgentError(f"no answer after {MAX_TOOL_ROUNDS} rounds of tool use")

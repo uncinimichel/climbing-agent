@@ -52,7 +52,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from research.core import agents, models, store
+from research.core import agents, models, store, trace
 
 NO_GOLD = "no gold yet"
 WORKERS = 1   # gold items scored at the same time in one eval run (each is an independent agent call)
@@ -194,14 +194,15 @@ def run_eval(agent: str, scorer: Callable[[object, object], dict], *, split: str
 
     rows = []
     try:
-        if WORKERS > 1:
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=WORKERS) as pool:   # results come back in the items' order
-                for row in pool.map(one, items):
-                    rows.append(row)
-        else:
-            for it in items:
-                rows.append(one(it))
+        with trace.sealed(split == "test"), trace.about(action=f"test of {agent}, {'held-back' if split == 'test' else 'tuning'} half"):
+            if WORKERS > 1:
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=WORKERS) as pool:   # results come back in the items' order
+                    for row in pool.map(trace.in_context(one), items):
+                        rows.append(row)
+            else:
+                for it in items:
+                    rows.append(one(it))
     except agents.UsageLimitError as e:
         # the usage limit is not a wrong answer: stop, write no report, leave the gate as it was
         raise agents.UsageLimitError(

@@ -97,9 +97,10 @@ def test_actions_the_browser_treats_as_reads_never_write(research):
              "web.pictures": {**r, "key": cap}, "lineage.trace": {"key": pub_key, "field": "name"},
              "routesearch.plan": r, "training.agent": {"name": "descent"}, "training.facts_list": {},
              "training.pages_list": {}, "training.grades_list": {}, "training.prose_list": {}, "disputes.list": {},
-             "vocabulary.list": {}, "changes.list": {}, "corrections.list": {}, "models.status": {}}
+             "vocabulary.list": {}, "changes.list": {}, "corrections.list": {}, "models.status": {}, "debug.calls": {}, "debug.log": r,
+             "supervisor.list": {}, "supervisor.get": {"chat_id": "0123456789ab"}}
     # these reach outside (a geocoder, the network) or need a file the made-up research lacks
-    skip = {"brief.lookup", "web.geocode", "web.picture", "routesearch.get", "disputes.picture"}
+    skip = {"brief.lookup", "web.geocode", "web.picture", "routesearch.get", "disputes.picture", "debug.call"}
     unchecked = reads - skip - set(known) - set(extra)
     assert not unchecked, f"add params for {sorted(unchecked)}"
     for name in sorted(reads - skip):

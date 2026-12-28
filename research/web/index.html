@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/multipitch.css">
 <link rel="stylesheet" href="css/published.css">
 <link rel="stylesheet" href="css/frame.css">
+<link rel="stylesheet" href="css/dock.css">
 </head>
 <body>
 <header class="top">
@@ -35,6 +36,8 @@
     <div class="seg" id="theme" role="group" aria-label="Theme">
       <button data-t="auto">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button>
     </div>
+    <button class="btn rules-link" id="dock-ask" type="button" aria-expanded="false" title="Ask the supervisor about any research, agent or run">Ask</button>
+    <button class="btn rules-link" id="dock-debug" type="button" aria-expanded="false" title="What each agent was sent, its reasoning and its answer">Debug</button>
     <a class="btn rules-link" href="#/agents" title="The agents, how they are tested, and what they need from you">Agents</a>
     <a class="btn rules-link" href="#/rules" title="Every rule and setting, with its current value">Rules</a>
     <button class="help-btn" id="help" title="How it works (?)" aria-label="How it works">?</button>
@@ -42,6 +45,7 @@
   </div>
 </header>
 <main id="main"></main>
+<aside id="dock" class="dock" aria-label="Supervisor and debug" hidden></aside>
 <footer class="foot">
   <div class="ks" id="keys"></div>
   <div class="live" id="live"></div>

@@ -479,6 +479,20 @@ Studio's logins. It sleeps after 40 idle minutes and is woken from the page. A r
 20 seconds is answered with a job the page asks for. Online and local data are two separate
 copies: nothing syncs between them. `infra/research.sh` with no argument lists the commands.
 
+### Debug and Ask: the panel on every screen (`js/dock.js`)
+
+**Debug** (`research/core/trace.py`, `debug.*`) lists every model call while it runs: which
+agent, for what, its reasoning, the tools it used, its answer and exactly what it was sent.
+The reasoning is the model's own summary; neither service gives out the full thinking. The
+newest 1,000 calls are kept, in `_trace/`. A held-back test keeps no content, so nobody tunes
+an agent on it here.
+
+**Ask** (`research/supervisor.py`, `supervisor.md`) is a chat with the supervisor. It reads
+through the actions in `READ_TOOLS` and can change nothing; `test_supervisor_debug.py` runs
+each one against a store that refuses writes. It has no gate: nothing it says enters a
+research. `debug.facts` lets it search every record of a research, so it can say how many it
+searched. Chats are in `_chats/`, shared by everyone who can open the app.
+
 ## The eval gate (`research.core.gate`)
 
 An agent that fails its eval cannot feed drafts. `gate.check(agent, ungated)` reads the

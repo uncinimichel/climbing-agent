@@ -40,7 +40,7 @@ case "${1:-}" in
     if aws s3api head-object --bucket $BUCKET --key data/_complete >/dev/null 2>&1; then echo "the server already has its data: not overwritten"; exit 1; fi
     # never the passphrase file, nor what can be made again
     aws s3 sync --only-show-errors ../research-data s3://$BUCKET/data --exclude "_settings/*" --exclude "_cache/*" \
-      --exclude "_experiments/*" --exclude "_loops/*" --exclude "_reviews/*" --exclude "_from_chat/*" --exclude "_jobs/*" --exclude "_usage/*" --exclude "*.DS_Store"
+      --exclude "_experiments/*" --exclude "_loops/*" --exclude "_reviews/*" --exclude "_from_chat/*" --exclude "_jobs/*" --exclude "_usage/*" --exclude "_trace/*" --exclude "_chats/*" --exclude "*.DS_Store"
     date -u | aws s3 cp - s3://$BUCKET/data/_complete ;;
   pull-data) [ -n "${2:-}" ] && [ ! -e "$2" ] || { echo "give a new folder"; exit 1; }; aws s3 sync --only-show-errors s3://$BUCKET/data "$2" ;;
   key)

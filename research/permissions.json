@@ -465,5 +465,33 @@
   ],
   "models.choose": [
     "human"
+  ],
+  "debug.calls": [
+    "human",
+    "agent"
+  ],
+  "debug.call": [
+    "human",
+    "agent"
+  ],
+  "debug.log": [
+    "human",
+    "agent"
+  ],
+  "supervisor.ask": [
+    "human",
+    "agent"
+  ],
+  "supervisor.get": [
+    "human",
+    "agent"
+  ],
+  "supervisor.list": [
+    "human",
+    "agent"
+  ],
+  "debug.facts": [
+    "human",
+    "agent"
   ]
 }

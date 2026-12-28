@@ -162,7 +162,7 @@ def test_usage_limit_is_not_scored_and_writes_no_report(tmp_path, monkeypatch):
     class P:
         returncode, stderr = 0, ""
         stdout = json.dumps({"is_error": False, "result": "You have hit your 5-hour limit, resets 10:40pm (Europe/London)"})
-    monkeypatch.setattr(_agents.subprocess, "run", lambda *a, **k: P())
+    monkeypatch.setattr(_agents, "_run", lambda *a, **k: P())
     with pytest.raises(_agents.UsageLimitError):
         _agents.claude_call("x", "sonnet", [])
 
@@ -177,10 +177,10 @@ def test_agent_calls_never_inherit_standard_input(monkeypatch):
     class Done:
         returncode, stdout, stderr = 0, '{"result": "ok"}', ""
 
-    def fake_run(argv, **kw):
+    def fake_run(argv, on_line, **kw):
         seen.update(kw)
         return Done()
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(agents, "_run", fake_run)
     assert agents.claude_call("p", "sonnet", []) == "ok" and seen["stdin"] is subprocess.DEVNULL
 
 
@@ -204,7 +204,7 @@ def test_an_agent_without_tools_gets_none(monkeypatch):
 
     class Done:
         returncode, stdout, stderr = 0, '{"result": "ok"}', ""
-    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: seen.append(argv) or Done())
+    monkeypatch.setattr(agents, "_run", lambda argv, on_line, **kw: seen.append(argv) or Done())
     agents.claude_call("p", "haiku", [])
     agents.claude_call("p", "haiku", ["Read"])
     assert seen[0][seen[0].index("--tools") + 1] == "" and "--allowedTools" not in seen[0]
@@ -261,10 +261,10 @@ def test_agent_calls_start_bare_outside_the_repo(monkeypatch):
     class Done:
         returncode, stdout, stderr = 0, '{"result": "ok"}', ""
 
-    def fake_run(argv, **kw):
+    def fake_run(argv, on_line, **kw):
         seen["argv"], seen["kw"] = argv, kw
         return Done()
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(agents, "_run", fake_run)
     agents.claude_call("p", "sonnet", [])
     argv, cwd = seen["argv"], Path(seen["kw"]["cwd"]).resolve()
     assert argv[argv.index("--system-prompt") + 1] == agents.SYSTEM_PROMPT
