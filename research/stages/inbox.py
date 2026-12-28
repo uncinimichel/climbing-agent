@@ -153,6 +153,14 @@ def _inbox(actor, research_id, shared: dict | None = None):
                            {"details": [{"id": x["id"], "kind": x["kind"], "name": x["name"], "route": x.get("route"),
                                          "crag": x.get("crag"), "sites": x.get("sites")} for x in wn[:SHOW]]}))
 
+    from research.stages import roster
+    rkey = f"{ids.research_prefix(rid)}/roster.json"
+    same = roster.same_name_waiting(rid, store.read_json(rkey)) if store.exists(rkey) else []
+    if same:
+        items.append(_item("roster", "same_name_routes", "Routes of the same name: one route or two?", [x["old"] for x in same],
+                           "Joining puts both records on one route, so it is searched and curated once.",
+                           "roster.join", {"details": same[:SHOW]}))
+
     ms = capture.manifests(rid)   # read once: three helpers below need them
     browser = capture.browser_pages(rid, ms)
     if browser:   # informational: blocks nothing; a later deployment fetches them with a headless browser

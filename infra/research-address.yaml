@@ -1,0 +1,23 @@
+# The research app's own address: its certificate (CloudFront reads it only from us-east-1) and
+# its two DNS records. Deployed by `infra/research.sh address`; nothing else in the zone is touched.
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Host: {Type: String}
+  ZoneId: {Type: String}
+  CdnDomain: {Type: String}
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref Host
+      ValidationMethod: DNS
+      DomainValidationOptions: [{DomainName: !Ref Host, HostedZoneId: !Ref ZoneId}]
+  Records:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref ZoneId
+      RecordSets:
+        - {Name: !Ref Host, Type: A, AliasTarget: {DNSName: !Ref CdnDomain, HostedZoneId: Z2FDTNDATAQYW2}}
+        - {Name: !Ref Host, Type: AAAA, AliasTarget: {DNSName: !Ref CdnDomain, HostedZoneId: Z2FDTNDATAQYW2}}
+Outputs:
+  CertificateArn: {Value: !Ref Certificate}

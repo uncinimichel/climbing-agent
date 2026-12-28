@@ -278,6 +278,37 @@ def test_an_old_draft_joins_across_crag_names_or_stands_alone_unsearched(monkeyp
     _every_artefact_valid(rid)
 
 
+def test_a_person_joins_two_routes_of_one_name_and_a_rebuild_follows(monkeypatch, tmp_path):
+    root = tmp_path / "record" / "italy" / "dolomites" / "old"
+    root.mkdir(parents=True)
+    (tmp_path / "record" / "areas.json").write_text(json.dumps({"areas": [
+        {"id": 1, "name": "Old Sector", "kind": "crag", "lat": 46.6190, "lon": 12.3030, "parent_id": None}]}))
+    for i, name in ((7, "Comici"), (8, "Via Dibona"), (9, "Comici")):
+        (root / f"{i}.json").write_text(json.dumps({"id": i, "name": name, "area_id": 1, "length_m": 9000 + i % 2, "status": "draft"}))
+    monkeypatch.setattr(roster, "LEGACY_DIR", tmp_path / "record")
+    rid = _open()
+    built = actions.dispatch("roster.build", AGENT, research_id=rid)
+    wait = {x["old"]: x for x in actions.dispatch("roster.get", AGENT, research_id=rid)["same_name"]}
+    assert set(wait) == {"7", "8"}
+    target = wait["7"]["same_name"][0]["id"]
+    say = {"research_id": rid, "old": "7", "decision": "join", "route": target}
+    with pytest.raises(actions.PermissionDenied):
+        actions.dispatch("roster.join", AGENT, **say)
+    with pytest.raises(LookupError):
+        actions.dispatch("roster.join", HUMAN, **{**say, "route": "somewhere/else"})
+    actions.dispatch("roster.tick", AGENT, research_id=rid, route_ids=[wait["7"]["route"]["id"]])
+    actions.dispatch("roster.join", HUMAN, **say)
+    actions.dispatch("roster.join", HUMAN, research_id=rid, old="8", decision="separate")
+    for again in (False, True):
+        if again:
+            actions.dispatch("roster.build", AGENT, research_id=rid, ingest_run=built["ingest_run"])
+        _, routes = _routes(rid)
+        assert "old-sector/comici" not in routes and "old-sector/via-dibona" in routes
+        assert {s["source_id"] for s in routes[target]["sources"] if s["source"] == "legacy"} == {"7", "9"} and routes[target]["ticked"]
+        assert actions.dispatch("roster.get", AGENT, research_id=rid)["same_name"] == []
+    _every_artefact_valid(rid)
+
+
 def _c2c_waypoint(wid, name, routes):
     wp = dict(C2C["waypoint"], document_id=wid, locales=[{"lang": "it", "title": name}])
     return ({"kind": "crag", "id": str(wid), "name": name, "lat": 46.6190, "lon": 12.3020, "wtyp": "summit"},

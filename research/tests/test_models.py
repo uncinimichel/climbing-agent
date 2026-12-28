@@ -164,6 +164,23 @@ def test_the_daily_limit_stops_the_batch(monkeypatch):
     assert len(f.sent) == 1
 
 
+def test_the_monthly_limit_stops_until_the_next_month(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from research.core import usage
+    monkeypatch.setenv("RESEARCH_BEDROCK_MONTHLY_USD", "3")
+    now = datetime.now(timezone.utc)
+    f = on_aws(monkeypatch, reply([text("ok")]), reply([text("no")]))
+    usage.record(models.BEDROCK_LABEL, "ok", at=now.replace(day=1) - timedelta(days=1), usd=50.0, tokens={})
+    agents.claude_call("p", "sonnet", [])                 # last month's spending does not count
+    usage.record(models.BEDROCK_LABEL, "ok", at=now.replace(day=1), usd=3.0, tokens={})
+    monkeypatch.setenv("RESEARCH_BEDROCK_DAILY_USD", "1000")
+    with pytest.raises(agents.UsageLimitError, match="this month's limit"):
+        agents.claude_call("p", "sonnet", [])
+    assert len(f.sent) == 1 and models.status()["bedrock"]["monthly_limit_usd"] == 3
+    monkeypatch.setenv("RESEARCH_BEDROCK_MONTHLY_USD", "three")
+    assert models.monthly_limit() == 0                    # a typing mistake never means unlimited
+
+
 @pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
 def test_half_an_answer_is_never_used(monkeypatch, stop):
     on_aws(monkeypatch, reply([text('{"a": 1}')], stop))

@@ -39,11 +39,12 @@ export async function render({ rid, main, query }) {
 
   // -- Roster: the route list, ticked by hand ------------------------------------------------
   async function roster() {
+    let same = [];    // old routes that share a name with a listed one: a person says whether they are one
     let notes = [];   // what the list lacks: an approved database not read, no route at all
     let rsNote = null;   // the routes flagged for a route search run from another screen
     let [, doc, outside] = await Promise.all([
       routeSearchNote(rid).then(n => { rsNote = n; }),
-      call('roster.get', { research_id: rid }).then(r => { notes = r.notes || []; return r.roster; }).catch(() => null),
+      call('roster.get', { research_id: rid }).then(r => { notes = r.notes || []; same = r.same_name || []; return r.roster; }).catch(() => null),
       // crags the last build left out for lying beyond the radius; nothing is shown if this cannot be read
       call('roster.outside', { research_id: rid }).catch(() => null),
     ]);
@@ -83,6 +84,7 @@ export async function render({ rid, main, query }) {
         notes.map(n => h('p', { style: { margin: '2px 0' } }, n)),
         h('button', { class: 'btn small', onclick: build }, 'Build the route list again…')));
       if (rsNote) f.work.append(rsNote.cloneNode(true));
+      if (same.length) f.work.append(sameNames());
       f.work.append(h('div', { class: 'fr-find' }, h('label', { class: 'row' }, 'Kind of climbing ',
         h('select', { class: 'inp', 'aria-label': 'kind of climbing', onchange: e => { kind = e.target.value; drawList(); } },
           [['', 'any kind'], ...codes.map(k => [k, k]), ['-', 'kind not stated']].map(([v, t]) => h('option', { value: v, selected: kind === v }, `${t} (${routes.filter(r => hasKind(r, v)).length})`))))));
@@ -111,6 +113,30 @@ export async function render({ rid, main, query }) {
       f.work.append(h('div', { class: 'fr-list-foot' }, about('roster', 'The route list comes from the climbing databases. Routes that pass the filter are searched by name at Capture; a tick adds a route to that search by hand. Nothing is searched until you start Capture and confirm its plan.')));
       f.work.scrollTop = y;
       nav();
+    }
+    // the same name on an old route and a listed one, where the rule could not join them
+    function sameNames() {
+      const says = r => [fmtVal(r.grade), r.length_m != null ? `${r.length_m} m` : null, r.pitches != null ? plural(r.pitches, 'pitch').replace('pitchs', 'pitches') : null].filter(Boolean).join(' · ');
+      const line = (what, r) => h('div', { style: { margin: '2px 0' } }, h('span', { class: 'muted' }, `${what}: `), says(r), h('span', { class: 'muted' }, ` (${r.crag}; ${r.sources.join(', ')})`));
+      return h('section', { class: 'note', dataset: { sameNames: String(same.length) }, style: { margin: '0 0 12px' } },
+        h('b', {}, `Same name: one route or two? · ${same.length}`),
+        h('p', { class: 'muted', style: { margin: '2px 0 6px' } }, 'Joining keeps both records on one route. Neither the grade nor the length agreed closely enough to do it for you.'),
+        same.map(x => h('div', { dataset: { old: x.old }, style: { borderTop: '1px solid var(--line)', padding: '8px 0' } }, h('b', {}, x.name),
+          line('Old record', x.route), x.same_name.map(r => line('Already listed', r)),
+          h('div', { class: 'row', style: { gap: '6px', marginTop: '6px', flexWrap: 'wrap' } },
+            x.same_name.map(r => h('button', { class: 'btn small', onclick: e => decideSame(x, 'join', r.id, e.target) }, x.same_name.length > 1 ? `Same route as ${r.name} at ${r.crag}: join` : 'Same route: join')),
+            h('button', { class: 'btn small', onclick: e => decideSame(x, 'separate', null, e.target) }, 'Two routes: keep both')))));
+    }
+    async function decideSame(x, decision, route, btn) {
+      btn.disabled = true;
+      try {
+        await call('roster.join', { research_id: rid, old: x.old, decision, ...(route ? { route } : {}) });
+        toast(`${decision === 'join' ? 'Joined' : 'Kept as two routes'}: ${x.name}`);
+        const r = await call('roster.get', { research_id: rid });
+        doc = r.roster; same = r.same_name || [];
+        await refresh();
+        drawList();
+      } catch (e) { btn.disabled = false; toast(e.message, true); }
     }
     const byName = r => (r.search ? chip('filter', 's-approved') : r.ticked ? chip('ticked', 's-approved') : h('span', { class: 'muted' }, 'crag search only'));
 

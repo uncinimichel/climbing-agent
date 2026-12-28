@@ -5,6 +5,7 @@
 #   ./research.sh push-data       first time only: copy research-data/ to the private bucket
 #   ./research.sh pull-data DIR   copy the server's data into a NEW folder on this computer
 #   ./research.sh key NAME        store a key for the server (typed, never shown), e.g. SERPER_API_KEY, EXA_API_KEY
+#   ./research.sh address         its certificate and DNS records (once; research-address.yaml)
 #   ./research.sh status | wake | sleep | restart | log
 #   ./research.sh destroy         remove everything except the data bucket
 #
@@ -49,6 +50,12 @@ case "${1:-}" in
     f=$(mktemp); trap 'rm -f "$f"' EXIT
     N="$P/env/$2" V="$v" python3 -c 'import json,os; print(json.dumps({"Name": os.environ["N"], "Value": os.environ["V"], "Type": "SecureString", "Overwrite": True}))' > "$f"
     aws ssm put-parameter --cli-input-json "file://$f" >/dev/null; echo "stored. Run ./research.sh restart if the server is awake." ;;
+  address)
+    H=climbing-studio.micheluncini.com
+    Z=$(aws route53 list-hosted-zones-by-name --dns-name micheluncini.com --query "HostedZones[?Name=='micheluncini.com.']|[0].Id" --output text)
+    aws cloudformation deploy --region us-east-1 --stack-name climbing-research-address --template-file research-address.yaml \
+      --parameter-overrides Host=$H ZoneId="${Z##*/}" CdnDomain="$(out CdnDomain)" --no-fail-on-empty-changeset
+    aws cloudformation describe-stacks --region us-east-1 --stack-name climbing-research-address --query 'Stacks[0].Outputs[0].OutputValue' --output text ;;
   status)
     echo "address: $(out Url)"; aws ec2 describe-instances --instance-ids "$(out InstanceId)" --query 'Reservations[0].Instances[0].State.Name' --output text ;;
   wake) aws ec2 start-instances --instance-ids "$(out InstanceId)" --query 'StartingInstances[0].CurrentState.Name' --output text ;;
@@ -57,5 +64,5 @@ case "${1:-}" in
   log) run "journalctl -u research -n 60 --no-pager; tail -5 /var/log/cloud-init-output.log" ;;
   destroy) read -rp "Type destroy to remove the online app (its data bucket stays): " a; [ "$a" = destroy ]
     build; PATH="$PWD/.venv/bin:$PATH" npx --yes aws-cdk@2 destroy $STACK --exclusively --force ;;
-  *) sed -n 2,14p "$0" ;;
+  *) sed -n 2,15p "$0" ;;
 esac

@@ -34,6 +34,7 @@ umask 027
   echo "RESEARCH_USER_CLIENT=$(get USER_CLIENT)"
   echo RESEARCH_MODEL_BACKENDS=bedrock
   echo RESEARCH_BEDROCK_ROLE=1
+  echo RESEARCH_BEDROCK_MONTHLY_USD=3   # Michel, 2026-12-28: his AWS budget is $5 a month
   echo RESEARCH_DATA_DIR=$D/data
   echo PLAYWRIGHT_BROWSERS_PATH=/opt/research/browsers
   echo AWS_REGION=$R

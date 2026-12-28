@@ -468,6 +468,8 @@ Claude Sonnet 5.6 with `AWS_BEARER_TOKEN_BEDROCK` from the git-ignored `.env`.
   on the other. There is no quiet fallback to another model.
 - Bedrock stops for the day at `RESEARCH_BEDROCK_DAILY_USD` (5). The sum uses the public list
   prices, so it is an estimate; the AWS bill is the truth.
+- `RESEARCH_BEDROCK_MONTHLY_USD` adds a limit for the calendar month. The online server sets 3;
+  a local app has none unless it is set.
 - From London, Sonnet 5.6 is offered only through the global profile: AWS may process a call
   outside Europe.
 - Bedrock has no web search of its own; the app answers searches with Serper, then Exa.
@@ -484,7 +486,8 @@ copies: nothing syncs between them. `infra/research.sh` with no argument lists t
 A build also brings in the routes of `corpus/record/` inside the radius (a sector without a
 point counts where its crag is). An old route joins an entry of the same name within 2 km when
 the grade or the length agrees, and only if exactly one entry does; both records are kept. The
-others get their own entry, and `roster-joins.json` lists the same-named ones for a person. An
+others get their own entry, and the same-named ones wait on the Route list screen for a person
+(`roster.join`, person only; kept in `roster-join-decisions.json`, so a rebuild follows it). An
 old draft that stands alone is searched on the web only when ticked.
 
 ### Debug and Ask: the panel on every screen (`js/dock.js`)

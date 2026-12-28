@@ -29,7 +29,7 @@ export function decisionTitle(i) {
 export function shortTitle(i) {
   return {
     leads_to_approve: 'Leads to approve', permission_to_record: 'Permissions to record', books_to_buy: 'Guidebooks to buy',
-    sites_by_hand: 'Sites to read yourself', names_to_decide: 'Other names to decide', search_budget: 'Search budget',
+    sites_by_hand: 'Sites to read yourself', names_to_decide: 'Other names to decide', same_name_routes: 'Same name: one route or two?', search_budget: 'Search budget',
     matches_to_confirm: 'Matches to confirm', records_to_map: 'Groups to map by hand', matches_to_recheck: 'Matches to recheck',
     audit_findings: 'Audit findings', drafts_to_review: 'Drafts to review', routes_to_publish: 'Routes to publish',
     crags_to_place: 'Routes to place at a crag', crag_twins: 'Crags with twin names', same_names: 'Same names to answer',

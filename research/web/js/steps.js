@@ -28,6 +28,7 @@ export const STEPS = [
   { stage: 'survey', kind: 'permission_to_record', link: 'leads?perm=ask_first', work: 'decide', label: 'Permissions to record' },
   { stage: 'survey', kind: null, id: 'site_labels', link: 'sitelabels', work: 'decide', label: 'Site labels' },
   { stage: 'roster', kind: null, id: 'route_list', link: 'roster', work: 'tick', label: 'Route list' },
+  { stage: 'roster', kind: 'same_name_routes', link: 'roster?show=same', work: 'decide', label: 'Same name: one route or two?' },
   { stage: 'roster', kind: 'names_to_decide', link: 'names', work: 'decide', label: 'Other names to decide' },
   { stage: 'capture', kind: 'search_budget', link: 'roster?stage=capture', work: 'run', label: 'Search budget' },
   { stage: 'capture', kind: null, id: 'route_search', link: 'sources', work: 'run', label: 'Route search' },

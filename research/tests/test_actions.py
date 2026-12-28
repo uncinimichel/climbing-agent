@@ -87,7 +87,7 @@ def test_real_permission_table_covers_spec():
     perms = json.loads(actions.PERMISSIONS_PATH.read_text())
     human_only = {"match.confirm", "match.reject", "match.map",
                   "review.decide", "publish.route", "publish.same_name", "review.place_crag", "review.same_crag", "verify.decide", "verify.report", "rules.set", "rules.reset", "models.choose",
-                  "vocabulary.decide", "disputes.decide", "changes.decide", "sources.check_judge", "corrections.decide", "names.decide", "sitelabels.save", "sitelabels.save_many",
+                  "vocabulary.decide", "disputes.decide", "changes.decide", "sources.check_judge", "corrections.decide", "names.decide", "roster.join", "sitelabels.save", "sitelabels.save_many",
                   "training.facts_save", "training.pages_save", "training.grades_save", "training.prose_save",
                   "training.prose_approve", "training.test_start", "training.test_stop",
                   "review.attach_picture"}

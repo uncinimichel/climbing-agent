@@ -18,6 +18,7 @@ from pathlib import Path
 
 import aws_cdk as cdk
 from aws_cdk import aws_apigatewayv2 as apigwv2
+from aws_cdk import aws_certificatemanager as acm
 from aws_cdk import aws_apigatewayv2_authorizers as authz
 from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_cloudfront as cf
@@ -39,6 +40,17 @@ LOGIN_POOL = "eu-west-2_tc4axWcjI"          # stacks/login_stack.py
 MODEL = "anthropic.claude-sonnet-5-6"
 PARAMS = "/climbing-agent/research"
 PORT = 8895
+# The address people open (Michel, 2026-12-28). Its certificate and DNS records: research-address.yaml
+HOST = "climbing-studio.micheluncini.com"
+CERTIFICATE = "arn:aws:acm:us-east-1:166832185275:certificate/88acd297-e0f6-47e1-bab3-20cae9ada349"
+# Google sends people back to one address, so CloudFront's own name forwards to it.
+ONE_ADDRESS = """
+function handler(event) {
+  var r = event.request;
+  if (r.headers.host && r.headers.host.value === '@HOST@') return r;
+  return {statusCode: 302, statusDescription: 'Found', headers: {location: {value: 'https://@HOST@/'}}};
+}
+""".replace("@HOST@", HOST)
 # Ubuntu 24.04 arm64 in London, 2026-12-27. Fixed: a newer image would replace the server.
 # AWS makes this group (CloudFront-VPCOrigins-Service-SG) with the VPC's first private origin:
 # only this account's CloudFront is in it. A brand-new VPC needs one deploy without the rule.
@@ -145,9 +157,14 @@ class ResearchStack(cdk.Stack):
         safe = cf.ResponseHeadersPolicy.SECURITY_HEADERS
         dist = cf.Distribution(
             self, "Cdn", comment="Climbing research app", default_root_object="index.html",
+            domain_names=[HOST], certificate=acm.Certificate.from_certificate_arn(self, "Cert", CERTIFICATE),
             default_behavior=cf.BehaviorOptions(
                 origin=cfo.S3BucketOrigin.with_origin_access_control(ui), response_headers_policy=safe,
-                viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS),
+                viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                function_associations=[cf.FunctionAssociation(
+                    event_type=cf.FunctionEventType.VIEWER_REQUEST,
+                    function=cf.Function(self, "OneAddress", code=cf.FunctionCode.from_inline(ONE_ADDRESS),
+                                         runtime=cf.FunctionRuntime.JS_2_0))]),
             additional_behaviors={
                 "/api/*": cf.BehaviorOptions(
                     origin=cfo.VpcOrigin.with_ec2_instance(server, http_port=PORT, protocol_policy=cf.OriginProtocolPolicy.HTTP_ONLY,
@@ -164,7 +181,7 @@ class ResearchStack(cdk.Stack):
                     viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY)})
         client = pool.add_client("ResearchWeb", auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
                                  prevent_user_existence_errors=True, id_token_validity=cdk.Duration.hours(12),
-                                 refresh_token_validity=cdk.Duration.hours(24), **with_google(f"https://{dist.domain_name}"))
+                                 refresh_token_validity=cdk.Duration.hours(24), **with_google(f"https://{HOST}"))
         http.add_routes(path="/wake", methods=[apigwv2.HttpMethod.POST], integration=integ.HttpLambdaIntegration("WakeInt", wake),
                         authorizer=authz.HttpUserPoolAuthorizer("WakeJwt", pool, user_pool_clients=[client]))
         s3deploy.BucketDeployment(
@@ -172,10 +189,11 @@ class ResearchStack(cdk.Stack):
             cache_control=[s3deploy.CacheControl.no_cache()],
             sources=[s3deploy.Source.asset(_built("web")),
                      s3deploy.Source.data("config.js", f"window.RESEARCH_CLOUD={{region:'{self.region}',clientId:'{client.user_pool_client_id}',login:'{LOGIN_HOST}'}};\n")])
-        param("PUBLIC_HOST", dist.domain_name)
+        param("PUBLIC_HOST", HOST)
         param("USER_CLIENT", client.user_pool_client_id)
         param("USER_POOL", LOGIN_POOL)
 
-        cdk.CfnOutput(self, "Url", value=f"https://{dist.domain_name}")
+        cdk.CfnOutput(self, "Url", value=f"https://{HOST}")
+        cdk.CfnOutput(self, "CdnDomain", value=dist.domain_name)
         cdk.CfnOutput(self, "InstanceId", value=server.instance_id)
         cdk.CfnOutput(self, "DataBucket", value=data.bucket_name)

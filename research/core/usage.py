@@ -53,6 +53,13 @@ def spent_today(now: datetime | None = None) -> float:
                if str(r.get("at", "")).startswith(day))
 
 
+def spent_this_month(now: datetime | None = None) -> float:
+    """The same for the calendar month (UTC), which is how AWS bills."""
+    month = (now or datetime.now(timezone.utc)).strftime("%Y-%m-")
+    return sum(r.get("usd") or 0 for r in (store.read_jsonl(KEY) if store.exists(KEY) else [])
+               if str(r.get("at", "")).startswith(month))
+
+
 def summary(now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     rows, aws = [], []

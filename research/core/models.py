@@ -134,12 +134,25 @@ def daily_limit() -> float:
         return BEDROCK_DAILY_USD
 
 
+def monthly_limit() -> float | None:
+    """Dollars a calendar month (UTC), or None for no monthly limit. Set on the online server
+    (infra/research-server/prepare.sh). A value that is not a number stops spending: 0."""
+    v = os.environ.get("RESEARCH_BEDROCK_MONTHLY_USD")
+    if not v:
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return 0.0
+
+
 def status() -> dict:
     from research.core import usage
     now = backend()
     return {"backend": now, "label": BACKENDS[now], "model": BEDROCK_MODEL if now == "bedrock" else None,
             "choices": [{"id": b, "label": BACKENDS[b], "ready": ready(b)[0], "why": ready(b)[1]} for b in allowed()],
-            "bedrock": {"model": BEDROCK_MODEL, "spent_today_usd": round(usage.spent_today(), 2), "daily_limit_usd": daily_limit()}}
+            "bedrock": {"model": BEDROCK_MODEL, "spent_today_usd": round(usage.spent_today(), 2), "daily_limit_usd": daily_limit(),
+                        "spent_this_month_usd": round(usage.spent_this_month(), 2), "monthly_limit_usd": monthly_limit()}}
 
 
 # ---------------------------------------------------------------- Bedrock --
@@ -269,6 +282,9 @@ def _call(tc, prompt: str, tools: list[str], system, own_tools, run_tool) -> str
         usage.record(name, outcome, message)
         raise exc(message) from None
     for _ in range(MAX_TOOL_ROUNDS):
+        month = monthly_limit()
+        if month is not None and usage.spent_this_month() >= month:
+            stop("limit", UsageLimitError, f"this month's limit of ${month:.2f} for Amazon Bedrock is reached (this app's own estimate); it opens again on the 1st, UTC")
         if usage.spent_today() >= daily_limit():
             stop("limit", UsageLimitError, f"today's limit of ${daily_limit():.2f} for Amazon Bedrock is reached (this app's own estimate); it opens again at midnight UTC")
         try:

@@ -38,7 +38,7 @@ from pathlib import Path
 
 from research import grades
 from research.core import ids, lineage, progress, store
-from research.core.actions import action
+from research.core.actions import action, require_human
 from research.core.schemas import validate
 
 DEFAULT_SOURCES = ["camptocamp", "osm", "openbeta"]
@@ -1117,6 +1117,7 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
         finally:
             _LISTEN.cb = None
     irun = Run.load(ingest_run)
+    srcs = list(irun.manifest["sources"])     # a build from an earlier read says what that read asked
     status = irun.manifest.get("status", {})
     run = lineage.start_run(research_id, "roster", actor,
                             {"sources": srcs, "caps": caps, "ingest_run": ingest_run})
@@ -1195,7 +1196,7 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
 
     progress.say(research_id, "roster", "Adding the routes already curated, then saving", detail=f"{len(roster.crags)} crags so far")
     items = legacy_routes(brief) if legacy else []
-    joined, to_check, drafts = [], [], set()
+    joined, to_check, drafts, decided = [], [], set(), join_decisions(research_id)
     if items:
         n = counts.setdefault("legacy", {"status": "done", "captures": 0, "crags": 0, "routes": 0, "records": 0})
         areas_capture, points = None, {}
@@ -1217,7 +1218,9 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
             ref = {"source": "legacy", "source_id": str(it["doc"].get("id")), "url": None,
                    "capture": capture, "record": key}
             same = same_named(roster, it, points)
-            hit = [r for r in same if agrees(r, rec)]
+            said = decided.get(ref["source_id"]) or {}      # a person's decision comes before the rule
+            hit = [r for r in same if r["id"] == said.get("route")] if said.get("decision") == "join" else \
+                [] if said else [r for r in same if agrees(r, rec)]
             if len(hit) == 1:
                 hit[0]["sources"].append(ref)
                 _add_other(hit[0], it["doc"]["name"])
@@ -1234,7 +1237,7 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
                          rec["length"] and rec["length"]["value"]["value"])
             if it["doc"].get("status") == "draft":
                 drafts.add(entry["id"])
-            if same:
+            if same and said.get("decision") != "separate":
                 to_check.append({"old": ref["source_id"], "name": it["doc"]["name"], "route": entry["id"],
                                  "same_name": [r["id"] for r in same if r is not entry]})
 
@@ -1256,7 +1259,7 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
                                                     "crags_outside": len(every), "routes_outside": sum(c["routes"] for c in every),
                                                     "suggestion": widen_suggestion(every), "outside": every[:OUTSIDE_LIMIT]},
                        research_id=research_id, run=run, stage="roster", actor=actor)
-    if joined or to_check:
+    if joined or to_check or store.exists(f"{p}/roster-joins.json"):
         lineage.write_json(f"{p}/roster-joins.json", {"research_id": research_id, "joined": joined, "to_check": to_check},
                            research_id=research_id, run=run, stage="roster", actor=actor)
     routes = [r for c in doc["crags"] for r in c["routes"]]
@@ -1268,6 +1271,75 @@ def _build(actor, research_id, srcs, caps, bbox, ingest_run, legacy, brief, p):
             "lines_not_routes": not_routes, "old_routes_joined": len(joined), "same_name_to_check": to_check, "crags_without_position": no_position,
             "warnings": build_warnings(counts, brief, len(routes), no_position, searched, srcs, set(REGISTRY))
             + notes(research_id, len(routes))}
+
+
+def join_decisions(rid: str) -> dict:
+    key = f"{_p(rid)}/roster-join-decisions.json"
+    return store.read_json(key)["decisions"] if store.exists(key) else {}
+
+
+def same_name_waiting(rid: str, doc: dict) -> list[dict]:
+    """Old routes that share a name with a listed one but did not join by the rule, and that
+    no person has decided: each with what both sides state."""
+    key = f"{_p(rid)}/roster-joins.json"
+    if not store.exists(key):
+        return []
+    done, by_id = join_decisions(rid), {r["id"]: (c, r) for c in doc["crags"] for r in c["routes"]}
+
+    def said(i):
+        c, r = by_id[i]
+        return {"id": i, "name": r["name"], "crag": c["name"], **{k: r.get(k) for k in ("grade", "length_m", "pitches")},
+                "sources": [s["source"] for s in r["sources"]]}
+    return [{"old": x["old"], "name": x["name"], "route": said(x["route"]), "same_name": [said(i) for i in x["same_name"] if i in by_id]}
+            for x in store.read_json(key)["to_check"]
+            if x["old"] not in done and x["route"] in by_id and any(i in by_id for i in x["same_name"])]
+
+
+@action("roster.join", stage="roster",
+        summary="Decide whether an old route and a listed route of the same name are one route (person only)",
+        params={"type": "object", "additionalProperties": False, "required": ["research_id", "old", "decision"],
+                "properties": {"research_id": {"type": "string"},
+                               "old": {"type": "string", "description": "the old route's number, as roster.get's same_name gives it"},
+                               "decision": {"enum": ["join", "separate"]},
+                               "route": {"type": "string", "description": "the listed route to join; needed to join"},
+                               "note": {"type": "string"}}})
+def join(actor, research_id, old, decision, route=None, note=None):
+    require_human(actor, "deciding whether two routes are one")
+    p = _p(research_id)
+    doc = store.read_json(f"{p}/roster.json")
+    x = next((x for x in same_name_waiting(research_id, doc) if x["old"] == old), None)
+    if x is None:
+        raise LookupError(f"no old route {old!r} waits for a decision")
+    if decision == "join" and route not in [s["id"] for s in x["same_name"]]:
+        raise LookupError(f"{route!r} is not one of the routes of the same name as old route {old}")
+    dec = join_decisions(research_id)
+    by_id = {r["id"]: (c, r) for c in doc["crags"] for r in c["routes"]}
+    crag, mine = by_id[x["route"]["id"]]
+    # other old records already joined to this one go with it, now and at every rebuild
+    moved = [s for s in mine["sources"] if s["source"] == "legacy"] if decision == "join" else []
+    for sid in {old, *(s.get("source_id") for s in moved)}:
+        dec[sid] = {"decision": decision, "route": route if decision == "join" else None, "name": x["name"],
+                    "note": (note or "").strip() or None, "by": actor.get("name"), "at": lineage.now()}
+    run = lineage.start_run(research_id, "roster", actor, {"join": old, "decision": decision, "route": route})
+    lineage.write_json(f"{p}/roster-join-decisions.json", {"research_id": research_id, "decisions": dec},
+                       research_id=research_id, run=run, stage="roster", actor=actor)
+    if decision == "join":      # the list now, and every later build the same way (_build)
+        flt = store.read_json(f"{p}/brief.json").get("route_filter") or {}
+        target = by_id[route][1]
+        mine["sources"] = [s for s in mine["sources"] if s not in moved]
+        target["sources"] += moved
+        _add_other(target, x["name"])
+        if not mine["sources"]:
+            target["ticked"] = target["ticked"] or mine["ticked"]
+            crag["routes"].remove(mine)
+            if not crag["routes"] and all(s["source"] == "legacy" for s in crag["sources"]):
+                doc["crags"].remove(crag)
+        _flag(target, flt)
+        doc["lineage"] = lineage.envelope(research_id=research_id, run=run, stage="roster", actor=actor,
+                                          derived_from=(doc.get("lineage") or {}).get("derived_from", []))
+        validate("roster", doc)
+        store.write_json(f"{p}/roster.json", doc)
+    return {"research_id": research_id, "run": run, "old": old, "decision": decision, "route": dec[old]["route"]}
 
 
 @action("roster.get", stage="roster", summary="Read a research's roster (roster null and no notes before the first build)",
@@ -1284,7 +1356,7 @@ def get(actor, research_id):
         for r in c.get("routes", []):
             if "kinds" not in r:
                 r["kinds"], r["forms"] = record_kinds(r)
-    return {"research_id": research_id, "roster": doc, "notes": said}
+    return {"research_id": research_id, "roster": doc, "notes": said, "same_name": same_name_waiting(research_id, doc)}
 
 
 @action("roster.databases", stage="roster",
