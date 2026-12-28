@@ -2,7 +2,7 @@
 """Export corpus/corpus.json from the JSON record — the derived corpus the site reads.
 
 Record-first (decision #39, supersedes #34's Postgres-first): corpus/record/ is the
-source of truth — the Curation Studio (curate.py) edits it through store.py.
+source of truth, read through store.py.
 This script is the read side: a faithful, git-diffable EXPORT of every area and
 route (draft, publish and quarantined alike), so
 
@@ -214,7 +214,7 @@ def build():
         "schemaVersion": "2.0",
         "generated": date.today().isoformat(),
         "note": "EXPORT of the JSON record (decision #39: corpus/record/ is the source of "
-                "truth — edit via the Curation Studio, not this file). "
+                "truth — edit it there, not in this file). "
                 "Governance (#32): suggestions/ranking may only use status:publish + "
                 "taggedBy:human rows.",
         "taxonomyRef": TAXONOMY_REF,

@@ -5,7 +5,7 @@
 #   1. lint the whole record (blocking)
 #   2. build corpus.json (+ the knowledge/data copy) from published routes
 #   3. build manifest.json — the published index (id, path, name, grade,
-#      crag chain) that a browser Studio/website fetches in ONE GET
+#      crag chain) that a website fetches in ONE GET
 #   4. push record+manifest to S3, and remind to commit the artifacts to git
 #      (decision Q4: the artifact lives in BOTH git and S3; the working
 #      record lives only in S3)

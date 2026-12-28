@@ -14,7 +14,7 @@ this script keeps the repo dynamically linked to it by regenerating:
 taxonomy.md stays the SEMANTIC source of truth (what a family means, tagging rules);
 the value LISTS there are documentation that may lag — this export is the live set.
 
-Dependency-free (stdlib; psql / docker exec). Run directly or let curate.py call it
+Dependency-free (stdlib; psql / docker exec). Run directly
 after every taxonomy write:
     python3 corpus/tools/export_taxonomy.py
 """

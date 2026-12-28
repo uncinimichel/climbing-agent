@@ -6,7 +6,7 @@
                         internet: only CloudFront reaches it, over the private network. It
                         stops itself after 40 idle minutes (infra/research-server/idle.sh)
   Bedrock               the agents, through the server's own role: no key is stored
-  Cognito               the Studio's own user pool (Michel, Dan), with a client of its own
+  Cognito               the login pool (stacks/login_stack.py), with a client of its own
   Private S3 bucket     a copy of the app's data every 10 minutes; versioned, kept when the
                         stack is deleted
 
@@ -32,10 +32,10 @@ from aws_cdk import aws_s3_deployment as s3deploy
 from aws_cdk import aws_ssm as ssm
 from constructs import Construct
 
-from stacks.studio_stack import LOGIN_HOST, with_google
+from stacks.login_stack import LOGIN_HOST, with_google
 
 INFRA = Path(__file__).resolve().parents[1]
-STUDIO_POOL = "eu-west-2_tc4axWcjI"          # ClimbingAgentStudio's pool: same people, same passwords
+LOGIN_POOL = "eu-west-2_tc4axWcjI"          # stacks/login_stack.py
 MODEL = "anthropic.claude-sonnet-5-6"
 PARAMS = "/climbing-agent/research"
 PORT = 8895
@@ -132,7 +132,7 @@ class ResearchStack(cdk.Stack):
         cdk.Validations.of(server).acknowledge(cdk.Acknowledgment(
             id="CloudFormation-Validate::W9010", reason="fixed on purpose: a newer image would replace the server"))
 
-        pool = cognito.UserPool.from_user_pool_id(self, "People", STUDIO_POOL)
+        pool = cognito.UserPool.from_user_pool_id(self, "People", LOGIN_POOL)
         http = apigwv2.HttpApi(self, "WakeApi")
 
         wake = lam.Function(self, "Wake", runtime=lam.Runtime.PYTHON_3_12, handler="index.handler", code=lam.Code.from_inline(WAKE),
@@ -174,7 +174,7 @@ class ResearchStack(cdk.Stack):
                      s3deploy.Source.data("config.js", f"window.RESEARCH_CLOUD={{region:'{self.region}',clientId:'{client.user_pool_client_id}',login:'{LOGIN_HOST}'}};\n")])
         param("PUBLIC_HOST", dist.domain_name)
         param("USER_CLIENT", client.user_pool_client_id)
-        param("USER_POOL", STUDIO_POOL)
+        param("USER_POOL", LOGIN_POOL)
 
         cdk.CfnOutput(self, "Url", value=f"https://{dist.domain_name}")
         cdk.CfnOutput(self, "InstanceId", value=server.instance_id)

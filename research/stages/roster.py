@@ -468,7 +468,7 @@ def _openbeta(raw, capture, crag, route):
 # discipline_label -> climbing_type, stars -> other_stated. The grade system is set only by the
 # rule the legacy importer already used for UKC (corpus/tools/route_mapping.py writes UKC trad
 # routes as BAS): BAS when UKC labels the route Trad and the grade has the British shape
-# (corpus/tools/curate.py's BAS pattern). Anything else (a Font "f6A" on a boulder problem, a
+# (the old Curation Studio used the same BAS pattern). Anything else (a Font "f6A" on a boulder problem, a
 # sport grade) keeps its text and no system: nothing is converted.
 UKC_BAS = re.compile(r"^(M|D|VD|HVD|MS|S|HS|MVS|VS|HVS|E\d{1,2})(\s\d[abc])?$")
 UKC_LENGTH_NOTE = "UKC's own table names this number height; the reader stores it as length_m"

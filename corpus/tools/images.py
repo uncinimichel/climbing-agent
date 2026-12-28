@@ -1,4 +1,4 @@
-"""Image handling for Studio uploads (tech review, 17 Jul 2026): Pillow-based —
+"""Image handling for topo photos (tech review, 17 Jul 2026): Pillow-based —
 one pip wheel that works the same on this Mac, GitHub Actions and Lambda,
 replacing the earlier sips/ffmpeg shell-outs (whose two paths disagreed on
 EXIF orientation and max dimensions).

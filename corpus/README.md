@@ -19,13 +19,11 @@ enums generated from the taxonomy files (CI re-lints every change:
 git clone https://github.com/uncinimichel/climbing-agent && cd climbing-agent
 python3 -m venv agent/.venv && agent/.venv/bin/pip install -r db/tools/requirements.txt
 db/sync.sh pull          # photos + latest record from S3 (needs AWS creds; skip = no photos)
-db/studio.sh             # → http://localhost:8890
 ```
 
-Day-to-day: edit in the Studio (writes validate against the taxonomy schema
-and land as pretty-printed JSON), then `db/sync.sh push` + `git commit db/record`
+After an edit: `db/sync.sh push` + `git commit db/record`
 — that IS the save. `db/tools/lint_record.py` is the integrity gate (pre-push
-and in CI). Queries beyond the Studio: DuckDB reads the record directly
+and in CI). For queries, DuckDB reads the record directly
 (`SELECT ... FROM read_json_auto('db/record/routes/*.json')`).
 
 ### The Postgres escape hatch (legacy, dormant)
@@ -37,39 +35,12 @@ rebuilds from the record in minutes: run any postgres+postgis container,
 apply `sql/`, `pip install psycopg[binary]`, run `ingest_corpus.py`. The
 final pg_dumps from the retirement live in `db/backups/`.
 
-## The Curation Studio — turn drafts into curated routes ✏️
+## Editing the record
 
-```bash
-../agent/.venv/bin/python tools/curate.py      # → http://localhost:8890 (localhost-only)
-```
-
-**Postgres-first (decision #34):** this app is how the corpus gets edited. The queue
-serves `draft` routes one at a time with evidence alongside (source links, AI tag
-receipt, OSM pin, climatology); you verify facts, fix tags, fill the gaps (stars,
-season, sun window…), write the **intro / approach / pitch-by-pitch** prose, and
-**Publish** (`⌘⏎`) — which atomically flips `status → publish` + `tagged_by → human`.
-A CHECK constraint (`route_publish_needs_human_tags`, `sql/025_curation.sql`) makes a
-non-human-tagged publish row impossible — governance #32 lives in the database. Not
-verifiable from a desk? Flag it 🥾 *needs field check* with a curator note. The Grid
-view bulk-edits one column across selected rows (never bulk-publishes).
-
-**Taxonomy tab (#35):** vocabularies (discipline/feature/character/hazard/rock/
-sun-window/protection) are managed here too — add a value with its one-line meaning
-(the AI tagger reads it), edit inline, delete only when unused. Writes regenerate
-`sql/105_taxonomy_extensions.sql` + `knowledge/data/taxonomy-values.json` automatically.
-Grades are per-system validated (pick the scale first; publish blocks on mismatch);
-parking is a structured `lat, lon` field.
-
-**Export after every session:** the ⇩ button (or `python3 tools/build_corpus.py`) writes
-the whole DB to `db/corpus.json` + the served copy under `knowledge/data/` — commit that
-diff; it is the backup `ingest_corpus.py` restores from, and the audit trail of who
-curated what.
-
-**Full-fidelity backups (`./backup.sh [cloud]` → `db/backups/*.sql.gz`, committed):**
-corpus.json does NOT carry the topo layer (media/topo/topo_line — the drawn lines);
-a pg_dump has literally everything at ~200KB compressed. Run after real curation
-sessions and commit. `infra/down.sh` refuses to destroy the cloud DB without taking
-one first, so cloud-side edits can never die with the cluster.
+The Curation Studio that edited these files was deleted on 28 Dec 2026 (decision #42); its code
+is in git before that date. New curation happens in the [research app](../research/README.md),
+which reads this record and never writes to it. A file here can still be edited by hand:
+`tools/lint_record.py` checks it, and `./publish.sh` checks, exports and uploads.
 
 ## Layout
 
@@ -82,7 +53,6 @@ one first, so cloud-side edits can never die with the cluster.
 | `sql/030_views.sql` | `area_resolved` / `route_resolved` — downward inheritance (gradeContext, rock, aspect) |
 | `sql/1xx_seed_*.sql` | Enum values, the dataGrade ladder, the source registry |
 | `smoke/smoke_test.sql` | Insert the taxonomy.md example route; verify enum rejection, hazard-evidence trigger, inheritance, geo radius query, grade mapping; rollback |
-| `tools/curate.py` + `tools/curate_ui.html` | **The Curation Studio** (localhost:8890) — see above |
 | `tools/ingest_corpus.py` | corpus.json + multi-pitch seeds → Postgres (restore path; never overwrites human rows) |
 | `tools/build_corpus.py` | Postgres → `db/corpus.json` export (the committed backup) |
 | `tools/crawl_worker.py` + clients | UKC/theCrag crawler → draft routes (resumable frontier) |

@@ -154,7 +154,7 @@
 
         <div class="tier">
           <div class="node gen" id="ingest"><div class="ntag">restore / seed</div><div class="npath"><a class="nlink" href="https://github.com/uncinimichel/climbing-agent/blob/main/db/tools/ingest_corpus.py" target="_blank" rel="noopener">db/tools/ingest_corpus.py ↗</a></div><div class="ndesc">corpus.json + seeds → Postgres. Never overwrites <code style="font-family:var(--mono)">taggedBy:human</code> rows.</div></div>
-          <div class="node hand" id="curateStudio"><div class="ntag">write surface · curation studio (#34)</div><div class="npath"><a class="nlink" href="https://github.com/uncinimichel/climbing-agent/blob/main/db/tools/curate.py" target="_blank" rel="noopener">db/tools/curate.py · :8890 ↗</a></div><div class="ndesc">The localhost admin that edits the DB: facts, tags, intro/approach/pitch prose. Publish flips <code style="font-family:var(--mono)">taggedBy→human</code>.</div></div>
+          <div class="node hand" id="curateStudio"><div class="ntag">deleted 28 Dec 2026 · curation studio (#34)</div><div class="npath">replaced by the research app</div><div class="ndesc">The localhost admin that edits the DB: facts, tags, intro/approach/pitch prose. Publish flips <code style="font-family:var(--mono)">taggedBy→human</code>.</div></div>
         </div>
 
         <div class="tier"><div class="node hand" id="corpusJson"><div class="ntag">committed export · the corpus (#27/#34)</div><div class="npath"><a class="nlink" href="data/corpus.json" target="_blank" rel="noopener">db/corpus.json ↗</a></div><div class="ndesc"><b>23/182 areas · 8/226 routes curated.</b> Git-diffable backup of the DB (build_corpus.py exports; ingest restores). Curated = <code style="font-family:var(--mono)">status:publish + taggedBy:human</code>.</div></div></div>
@@ -209,7 +209,7 @@
 
   <div class="recipes">
     <div class="recipe">
-      <div class="world">Postgres-first — the Curation Studio (#34)</div>
+      <div class="world">Old way, no longer possible: the Curation Studio, deleted 28 Dec 2026 (#42). Use the research app</div>
       <h3>Add / curate a climb or crag</h3>
       <ol class="steps">
         <li>Get it into the DB as a <b>draft</b>: the crawler (UKC/theCrag), <code>ingest_corpus.py</code> (multi-pitch seed), or soon the Studio's "new route" form.</li>

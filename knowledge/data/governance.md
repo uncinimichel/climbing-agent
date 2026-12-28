@@ -38,6 +38,8 @@ refuses a publish row that isn't human-tagged.
 
 ## Promotion: how draft becomes curated
 
+**The Curation Studio was deleted on 28 Dec 2026** (decision #42). New curation happens in the research app (`research/`), whose Review and Publish stages are the promotion from draft to curated. What follows describes the old Studio.
+
 Use the **Curation Studio** (`agent/.venv/bin/python db/tools/curate.py` →
 localhost:8890 — see the [plan/manual](../roadmap/curation-studio-plan.md)):
 

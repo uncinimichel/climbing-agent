@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# "Sign in with Google" for the research app and the Curation Studio: who may use it, and the key.
+# "Sign in with Google" for the research app: who may use it, and the key.
 #
 #   ./google-login.sh key FILE.json   store the OAuth client file downloaded from Google in Cognito
 #   ./google-login.sh allow EMAIL     let this Google address in
@@ -7,7 +7,7 @@
 #   ./google-login.sh list
 #
 # The list is an AWS setting, not a file here: this repository is public. The pool asks it the
-# first time an address signs in (stacks/studio_stack.py, ONLY_LISTED) and refuses everyone else.
+# first time an address signs in (stacks/login_stack.py, ONLY_LISTED) and refuses everyone else.
 # While the Google app is in "testing", an address must also be a test user there:
 # https://console.cloud.google.com/auth/audience?project=research-desk-519107
 set -euo pipefail

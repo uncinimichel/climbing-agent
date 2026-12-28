@@ -18,8 +18,8 @@ from stacks.api_stack import ApiStack
 from stacks.auth_stack import AuthStack
 from stacks.corpus_db_stack import CorpusDbStack
 from stacks.data_stack import DataStack
+from stacks.login_stack import LoginStack
 from stacks.research_stack import ResearchStack
-from stacks.studio_stack import StudioStack
 from stacks.test_stack import TestStack
 
 # Region fixed by the plan (§2). The corpus-DB stack looks up the default VPC,
@@ -34,7 +34,7 @@ auth = AuthStack(app, "ClimbingAgentAuth", env=ENV)
 data = DataStack(app, "ClimbingAgentData", env=ENV)
 ApiStack(app, "ClimbingAgentApi", env=ENV, auth=auth, data=data)
 TestStack(app, "ClimbingAgentTest", env=ENV)
-StudioStack(app, "ClimbingAgentStudio", env=ENV)
+LoginStack(app, "ClimbingAgentStudio", env=ENV)         # the research app's login; its old name cannot change
 ResearchStack(app, "ClimbingAgentResearch", env=ENV)     # the research app online: infra/research.sh
 CorpusDbStack(app, "ClimbingAgentCorpusDb", env=ENV)
 app.synth()

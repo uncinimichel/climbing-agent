@@ -3,7 +3,7 @@
 Off by default. RESEARCH_AUTH=cognito turns it on, with:
 
     RESEARCH_PUBLIC_HOST   the address people open (host only); any other Host is refused
-    RESEARCH_USER_POOL     the Cognito user pool (the Curation Studio's: Michel and Dan)
+    RESEARCH_USER_POOL     the Cognito user pool (infra/stacks/login_stack.py)
     RESEARCH_USER_CLIENT   this app's client id in that pool
 
 Who is calling: every /api request must carry a login token signed by the pool. The token,

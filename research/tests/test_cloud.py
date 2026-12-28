@@ -95,12 +95,12 @@ def test_at_home_nothing_changes(monkeypatch, tmp_path):
 
 
 def test_only_listed_google_addresses_get_a_login(monkeypatch):
-    """The pool's own check (infra/stacks/studio_stack.py), read from the file: CDK is not installed here."""
+    """The pool's own check (infra/stacks/login_stack.py), read from the file: CDK is not installed here."""
     import re
     import sys
     import types
     from pathlib import Path
-    src = (Path(__file__).parents[2] / "infra/stacks/studio_stack.py").read_text()
+    src = (Path(__file__).parents[2] / "infra/stacks/login_stack.py").read_text()
     scope = {}
     ssm = types.SimpleNamespace(get_parameter=lambda Name: {"Parameter": {"Value": "ann@example.org,nobody"}})
     monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=lambda n: ssm))

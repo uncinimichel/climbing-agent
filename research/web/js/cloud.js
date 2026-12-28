@@ -57,7 +57,7 @@ function signIn(problem) {
   return new Promise(done => {
     const email = el('input', { className: 'inp', type: 'email', autocomplete: 'username', required: true, id: 'cl-email' });
     const pass = el('input', { className: 'inp', type: 'password', autocomplete: 'current-password', required: true, id: 'cl-pass' });
-    const said = el('p', { className: 'muted' }, problem || 'Or use the same email and password as the Curation Studio.');
+    const said = el('p', { className: 'muted' }, problem || 'Or use your email and password.');
     said.setAttribute('role', 'status');
     const go = el('button', { className: 'btn primary', type: 'submit' }, 'Sign in');
     const google = el('button', { className: 'btn', type: 'button' }, 'Sign in with Google');
@@ -68,7 +68,7 @@ function signIn(problem) {
       go.disabled = true;
       try {
         const d = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', ClientId: cloud.clientId, AuthParameters: { USERNAME: email.value.trim(), PASSWORD: pass.value } });
-        if (!d.AuthenticationResult) throw new Error('This login needs a new password first: open the Curation Studio once and set it there.');
+        if (!d.AuthenticationResult) throw new Error('This password has expired. Sign in with Google, or ask Michel for a new password.');
         sessionStorage.setItem(TOKEN, d.AuthenticationResult.IdToken);
         done();
       } catch (err) { said.textContent = err.message; go.disabled = false; }

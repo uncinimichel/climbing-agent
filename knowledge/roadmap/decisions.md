@@ -638,6 +638,11 @@ taxonomy.md; ai_tag.py confirmed seeing the new values live.
 **Why:** the same pipeline had been built twice (here and in the private Costa Blanca repo) with a third interface on top; Michel wanted one app that can be told "research this location", keeps lineage from the first request, and can be tested stage by stage.
 **Status:** 🔜 Planned — first build is a thin end-to-end slice on Tre Cime di Lavaredo, local only, scored against the five Dolomites climbs on multi-pitch.com.
 
+### #42 — The Curation Studio is retired; the research app is the one place to curate (2026-12-28)
+**Decision:** Michel: "remove the old studio… take it offline and delete the source code", then "move to the new one". The website, its server and its address are gone, and so are its screens, API and build files. Kept: the login pool (the research app uses it; stack `ClimbingAgentStudio`, now only `infra/stacks/login_stack.py`, protected from deletion), the record on S3 with its photos and backups, and the shared tools in `corpus/tools/` (record reader, UKC/theCrag/OpenBeta clients, export).
+**Why:** nobody had used it for months (online it had been broken since 31 July without anyone noticing), and two places to curate means two truths.
+**Status:** ✅ Live. Open: the record's drafts have no editing screen of their own. The research app brings a place's existing routes in when that place is researched, and never writes to the record.
+
 *Template for new entries:*
 ```
 ### #N — Title (date)

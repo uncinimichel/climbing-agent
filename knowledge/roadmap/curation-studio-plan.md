@@ -1,5 +1,7 @@
 # Curation Studio — the fast UI for reviewing the corpus
 
+> **Deleted on 28 Dec 2026 (decision #42).** The Studio is offline and its code is gone from main; the research app replaces it. Kept as history.
+
 > **Purpose:** the [governance rule (#32)](../data/governance.md) says only curated rows
 > (`status:publish + taggedBy:human`) may feed suggestions/ranking — which makes **curation
 > throughput** the bottleneck: 50 draft routes today, 176 crawled Fair Head routes already
