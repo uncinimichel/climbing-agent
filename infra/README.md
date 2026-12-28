@@ -78,6 +78,10 @@ aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol tcp --port 
 
 ## The research app online (`ClimbingAgentResearch`, 27 Dec 2026)
 
+The research app's address is https://climbing-studio.micheluncini.com (since 2026-12-28).
+`research.sh address` makes its certificate and DNS records from `research-address.yaml`
+(stack `climbing-research-address`, us-east-1). CloudFront's own name forwards to it.
+
 `./research.sh` is the one command: `deploy`, `push-data` (first time only), `key NAME`,
 `status`, `wake`, `sleep`, `restart`, `log`, `pull-data DIR`, `destroy`. The design and the
 costs are at the top of `stacks/research_stack.py`. The deploy policy `ClimbingAgentCdkExec`
