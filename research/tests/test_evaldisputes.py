@@ -255,3 +255,12 @@ def test_a_record_of_another_route_on_the_page_is_allowed_once_a_person_says_so(
     actions.dispatch("disputes.decide", HUMAN, key=_propose(change={"also_route": "Voisine"}), verdict="agent_right")
     m = D.scorer("grades").score(_gold("grades"), out)
     assert m["spurious_routes"] == 0 and D.scorer("grades").score(_gold("grades"), {"records": [RECORD]})["name"] == 1
+
+
+def test_a_picture_whose_own_file_is_elsewhere_is_shown_from_its_copy(pictures, monkeypatch):
+    case = next(c for c in D.listing()["cases"] if c["picture"])
+    path = D.picture_path(case)
+    store.write_bytes(D.shown_key(case["item"], path.suffix), path.read_bytes())
+    want = D.picture_bytes(case["key"], human=True)["base64"]
+    path.rename(path.with_name("moved"))
+    assert D.picture_bytes(case["key"], human=True)["base64"] == want

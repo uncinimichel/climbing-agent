@@ -488,7 +488,14 @@ one model for every agent (`BEDROCK_MODEL`: Sonnet 4.6 until AWS opens 5.6 to th
 The same app on a private server in Michel's AWS account, Bedrock only, behind the Curation
 Studio's logins. It sleeps after 40 idle minutes and is woken from the page. A run longer than
 20 seconds is answered with a job the page asks for. Online and local data are two separate
-copies: nothing syncs between them. `infra/research.sh` with no argument lists the commands.
+copies. `infra/research.sh` with no argument lists the commands.
+
+Only the Agents screen is carried between them, by `infra/research.sh answers`
+(`research/answersync.py`): the decisions made online join the ones made on the Mac entry by
+entry (one made on both sides is named, and the later one stands), then the answer keys, the
+stored test runs and copies of the disputed pictures go to the server. The site stops for about
+a minute. Nothing runs it by itself; a copy of the Mac's decision files is kept first, in
+`_answersync/`.
 
 ### Routes of the old record in the list of routes
 

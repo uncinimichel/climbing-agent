@@ -66,7 +66,7 @@ def setups() -> list[dict]:
              {"arrow": "through /api, with your sign-in checked", "frame": f"The server, the same program as on your Mac · sleeps after {n['idle_min']} idle minutes",
               "made": f"EC2 {n['server']}", "boxes": APP},
              {"arrow": "reads, writes and asks", "boxes": [
-                 _b("Data on the server's disk", f"The same files as on the Mac, but a separate copy. {n['disk_gb']} GB, encrypted.", "data", "EBS"),
+                 _b("Data on the server's disk", f"The same files as on the Mac, but a separate copy. Only the Agents screen's decisions and answer keys are carried between the two, when asked (infra/research.sh answers). {n['disk_gb']} GB, encrypted.", "data", "EBS"),
                  _b("Safety copy", f"The data again, every {n['copy_min']} minutes and before sleeping. Old versions are kept {n['versions_days']} days.", "data", "S3"),
                  _b("Claude on AWS", f"{models.BEDROCK_NAME} for every agent, stopped at ${n['month_usd']} a month by the app's own estimate.", "model", "Bedrock"),
                  _b("Settings and keys", "Read when the app starts. Keys are stored encrypted.", "data", "Parameter Store"),
@@ -140,6 +140,7 @@ SHARED_DATA = [
     ("_settings/", "Settings you changed, and which service answers", "you"),
     ("_sources/", "What was learned about each website", "Survey"),
     ("_vocabulary/", "Proposed climbing words and your answers", "agents, you"),
+    ("_answersync/", "What the Mac and the online app last exchanged of the Agents screen's decisions", "code"),
     ("_proposals/", "Proposed changes to what a route can hold", "Claude, you"),
     ("_search/", "How many paid searches were made", "Capture, Survey"),
     ("_usage/", "Every agent call and its estimated cost", "the agent runner"),

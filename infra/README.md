@@ -83,7 +83,8 @@ The research app's address is https://climbing-studio.micheluncini.com (since 20
 (stack `climbing-research-address`, us-east-1). CloudFront's own name forwards to it.
 
 `./research.sh` is the one command: `deploy`, `push-data` (first time only), `key NAME`,
-`status`, `wake`, `sleep`, `restart`, `log`, `pull-data DIR`, `destroy`. The design and the
+`status`, `wake`, `sleep`, `restart`, `log`, `pull-data DIR`, `answers` (the Agents
+screen's decisions and answer keys, both ways), `destroy`. The design and the
 costs are at the top of `stacks/research_stack.py`. The deploy policy `ClimbingAgentCdkExec`
 was widened for it (v6): EC2 in London, roles named `ClimbingAgentResearch*`, its settings
 and its buckets.

@@ -354,12 +354,38 @@ PICTURE_CAP = 12 * 1024 * 1024
 _MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png", b"GIF8": "image/gif"}
 
 
+SHOWN = "_gold/picture/shown"      # copies for the online app, whose disk has no private picture folder (research/answersync.py)
+
+
+def shown_key(item: str, suffix: str) -> str:
+    return f"{SHOWN}/{item}{suffix}"
+
+
+def picture_path(case: dict, it: dict | None = None):
+    """The picture's file: where the gold says, else its copy in the store; None when neither is there."""
+    from pathlib import Path
+
+    from research.core import evalkit
+    it = it or next((i for i in (evalkit._load(case["agent"], case["split"], None, amend=False) or []) if i["id"] == case["item"]), None)
+    if it is None:
+        return None
+    path = Path(it["input"]["image_path"])
+    copy = store.root() / shown_key(case["item"], path.suffix)
+    return next((p for p in (path, copy) if p.is_file()), None)
+
+
+def picture_context(item: str) -> dict:
+    spec = importlib.util.spec_from_file_location("picture_gold_disputes", agents.load("picture")["dir"] / "gold.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.context(item)
+
+
 def picture_bytes(key_: str, human: bool) -> dict:
     """The picture of one case, for showing beside the question. The path comes from the
     gold item the case was found on, never from the caller. A held-back picture is for a
     person's eyes only."""
     import base64
-    from pathlib import Path
 
     from research.core import evalkit
     case = _case(key_)
@@ -368,8 +394,8 @@ def picture_bytes(key_: str, human: bool) -> dict:
     if case["split"] == "test" and not human:
         raise DisputeError("held-back picture: shown to a person only")
     it = next(i for i in (evalkit._load(case["agent"], case["split"], None, amend=False) or []) if i["id"] == case["item"])
-    path = Path(it["input"]["image_path"])
-    if not path.is_file() or path.stat().st_size > PICTURE_CAP:
+    path = picture_path(case, it)
+    if path is None or path.stat().st_size > PICTURE_CAP:
         raise DisputeError("the picture's file is missing or too large to show")
     data = path.read_bytes()
     ctype = next((t for m, t in _MAGIC.items() if data.startswith(m)), None)
@@ -377,10 +403,9 @@ def picture_bytes(key_: str, human: bool) -> dict:
         raise DisputeError("not a picture the app shows (JPEG, PNG or GIF only)")
     ctx = {}
     if case["agent"] == "picture":
-        spec = importlib.util.spec_from_file_location("picture_gold_disputes", agents.load("picture")["dir"] / "gold.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        ctx = mod.context(case["item"])
+        ctx = picture_context(case["item"])
+        if not ctx and store.exists(f"{SHOWN}/context.json"):
+            ctx = store.read_json(f"{SHOWN}/context.json").get(case["item"]) or {}
     return {"key": key_, "content_type": ctype, "base64": base64.b64encode(data).decode(), "from": ctx}
 
 

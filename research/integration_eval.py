@@ -51,9 +51,14 @@ EVAL_PREFIX = "_evals/integration"
 APPROVE_KINDS = ("website", "search_result")
 
 
+COPY = "_gold/multi-pitch-site/website/data/climbs"     # the online app has no checkout of the site: a copy in the store
+
+
 def records_dir() -> Path:
-    return Path(os.environ.get("MULTIPITCH_CLIMBS_DIR")
+    own = Path(os.environ.get("MULTIPITCH_CLIMBS_DIR")
                 or Path.home() / "dev" / "multi-pitch" / "website" / "data" / "climbs")
+    copy = store.root() / COPY
+    return copy if not own.is_dir() and copy.is_dir() else own
 
 
 def _match():

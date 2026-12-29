@@ -4,12 +4,15 @@
 #   ./research.sh deploy          build and deploy (also after a code change; then `restart`)
 #   ./research.sh push-data       first time only: copy research-data/ to the private bucket
 #   ./research.sh pull-data DIR   copy the server's data into a NEW folder on this computer
+#   ./research.sh answers         the Agents screen on both copies: your online decisions come here, the
+#                                 answer keys and test runs of this computer go there (the site stops for a minute)
 #   ./research.sh key NAME        store a key for the server (typed, never shown), e.g. SERPER_API_KEY, EXA_API_KEY
 #   ./research.sh address         its certificate and DNS records (once; research-address.yaml)
 #   ./research.sh status | wake | sleep | restart | log
 #   ./research.sh destroy         remove everything except the data bucket
 #
-# Two separate copies: what you do online and what you do on this computer do not mix.
+# Two separate copies: what you do online and what you do on this computer do not mix, except the
+# decisions of the Agents screen (`answers`).
 set -euo pipefail
 cd "$(dirname "$0")"
 export AWS_PROFILE=${AWS_PROFILE:-admin} AWS_REGION=eu-west-2 AWS_PAGER=""
@@ -43,6 +46,22 @@ case "${1:-}" in
     aws s3 sync --only-show-errors ../research-data s3://$BUCKET/data --exclude "_settings/*" --exclude "_cache/*" \
       --exclude "_experiments/*" --exclude "_loops/*" --exclude "_reviews/*" --exclude "_from_chat/*" --exclude "_jobs/*" --exclude "_usage/*" --exclude "_trace/*" --exclude "_chats/*" --exclude "*.DS_Store"
     date -u | aws s3 cp - s3://$BUCKET/data/_complete ;;
+  answers)
+    M=$(git worktree list --porcelain | head -1 | cut -c10-); PY="$M/agent/.venv/bin/python"; D="$M/research-data"; T=$(mktemp -d)
+    sync_() { (cd .. && RESEARCH_DATA_DIR="$D" PYTHONPATH=. "$PY" -m research.answersync "$@"); }
+    ID=$(out InstanceId); aws ec2 start-instances --instance-ids "$ID" >/dev/null; aws ec2 wait instance-running --instance-ids "$ID"
+    for _ in $(seq 60); do [ "$(aws ssm describe-instance-information --filters Key=InstanceIds,Values="$ID" --query 'InstanceInformationList[0].PingStatus' --output text)" = Online ] && break; sleep 5; done
+    trap 'rm -rf "$T"; run "systemctl start --no-block research" >/dev/null || true' EXIT     # whatever happens, the site comes back
+    run "systemctl stop research && /usr/local/sbin/research-backup && echo stopped" | grep stopped >/dev/null || { echo "the server could not save its data: nothing was changed"; exit 1; }
+    aws s3 sync --only-show-errors s3://$BUCKET/data "$T/online" --exclude "*" --include "_gold/*.json" --include "_gold/routes/*.json" --include "_vocabulary/*.json" --include "_proposals/*.json"
+    aws s3 ls --recursive s3://$BUCKET/data/_evals/ | awk '{print $4}' | sed 's|^data/||' | while read -r f; do     # a test run online comes home too
+      [ -e "$D/$f" ] || aws s3 cp --only-show-errors "s3://$BUCKET/data/$f" "$D/$f"; done
+    mkdir -p "$D/_answersync"; tar -czf "$D/_answersync/before-$(date +%Y%m%d-%H%M%S).tgz" -C "$D" $(cd "$D" && ls _gold/*.json _gold/routes/*.json _vocabulary/*.json _proposals/*.json)
+    echo "Decisions brought from online:"; sync_ merge "$T/online"
+    echo "Sent to the server:"; sync_ bundle "$T/answers.tgz"
+    aws s3 cp --only-show-errors "$T/answers.tgz" s3://$BUCKET/data/_answersync/answers.tgz
+    run "set -e; /snap/bin/aws s3 cp --only-show-errors --region $AWS_REGION s3://$BUCKET/data/_answersync/answers.tgz /var/lib/research/answers.tgz; tar -xzf /var/lib/research/answers.tgz -C /var/lib/research/data; chown -R research:research /var/lib/research/data/_gold /var/lib/research/data/_evals /var/lib/research/data/_vocabulary /var/lib/research/data/_proposals; rm /var/lib/research/answers.tgz; echo unpacked" | grep unpacked >/dev/null || { echo "the server did not take the answers; run this again"; exit 1; }
+    aws s3 rm --only-show-errors s3://$BUCKET/data/_answersync/answers.tgz; sync_ settle >/dev/null; echo done ;;
   pull-data) [ -n "${2:-}" ] && [ ! -e "$2" ] || { echo "give a new folder"; exit 1; }; aws s3 sync --only-show-errors s3://$BUCKET/data "$2" ;;
   key)
     [[ "${2:-}" =~ ^[A-Z][A-Z0-9_]+$ ]] || { echo "usage: ./research.sh key SERPER_API_KEY"; exit 1; }
