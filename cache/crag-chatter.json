@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T14:00:44+00:00",
+ "generated": "2027-01-01T14:25:19+00:00",
  "window": "past 2 weeks (tbs=qdr:w2)",
  "venues": {
   "Lundy": {
@@ -1075,7 +1075,7 @@
    ]
   },
   "Hoy": {
-   "fetched_at": "2026-12-25T12:53:27+00:00",
+   "fetched_at": "2027-01-01T14:25:19+00:00",
    "search_name": "Hoy",
    "country": "Scotland",
    "query_inputs": [
@@ -1098,62 +1098,52 @@
    ],
    "items": [
     {
-     "title": "Resistencia potente y agotadora en presas pequeñas sobre ...",
-     "link": "https://www.reddit.com/r/climbing/comments/1yq701z/pumpy_power_endurance_on_crimpy_sandstone_nothing/?tl=es-419",
-     "domain": "reddit.com",
-     "src": "forum",
-     "date": "3 days ago",
-     "days_ago": 3,
-     "snippet": "r/climbing - Pasamos el fin de semana de Pascua escalando en la zona de ... hoy a la mañana] · r/argentina - Recordatorio para el nuevo presidente Milei ...",
-     "via": "forums"
-    },
-    {
-     "title": "Clash Royale Just uploaded: FREE Lucky Chest!",
-     "link": "https://www.reddit.com/r/Clash_Royale/comments/1yqdd5s/clash_royale_just_uploaded_free_lucky_chest/",
+     "title": "I'd like to maintain/build my hand strength/dexterity even ...",
+     "link": "https://www.reddit.com/r/guitarlessons/comments/1ywnjar/id_like_to_maintainbuild_my_hand/",
      "domain": "reddit.com",
      "src": "forum",
      "date": null,
      "days_ago": null,
-     "snippet": "Best beginner decks for climbing arenas. Clear search. Search Reddit ... Recompensas gratis HOY Clash Royale · r/Clash_Royale - Recompensas gratis ...",
+     "snippet": "I do a lot of rock climbing and strength training and have ... No se si da resultado hasta el dia de hoy sigo lidiando con las cejillas, busco alternativas.",
      "via": "forums"
     },
     {
-     "title": "Clash Royale Just uploaded: Naughty arc unlocked",
-     "link": "https://www.reddit.com/r/Clash_Royale/comments/1yrckzq/clash_royale_just_uploaded_naughty_arc_unlocked/",
-     "domain": "reddit.com",
-     "src": "forum",
-     "date": null,
-     "days_ago": null,
-     "snippet": "Best beginner decks for climbing arenas. Clear search. Search Reddit ... Recompensas gratis HOY Clash Royale · r/Clash_Royale - Recompensas gratis ...",
-     "via": "forums"
+     "title": "Tours d'Ecosse #2: Stoer, the climber and the sea",
+     "link": "https://alpinemag.fr/en/tours-ecosse-2-stoer-grimpeur-mer/",
+     "domain": "alpinemag.fr",
+     "src": "web",
+     "date": "4 days ago",
+     "days_ago": 4,
+     "snippet": "Certes, le Hoy est le plus haut et le plus connu. Mais d'autres méritent le détour et possèdent leur propre caractère. Et si celui du Stoer, c'était la mer ?",
+     "via": "broad"
     },
     {
-     "title": "Hilo semanal de charla y tonterías : r/climbing",
-     "link": "https://www.reddit.com/r/climbing/comments/1yq6bu4/weekly_chat_and_bs_thread/?tl=es-419",
-     "domain": "reddit.com",
-     "src": "forum",
-     "date": null,
-     "days_ago": null,
-     "snippet": "Hoy fui a cursar y me encontré esto en la puerta del aula · r/RepublicaArgentina - Hoy fui a cursar y me encontré esto en la puerta del. 703 arrivotos · 531 ...",
-     "via": "forums"
+     "title": "The Old Man of Hoy, Trad climbing",
+     "link": "https://www.thecrag.com/en/climbing/united-kingdom/orkney-isles/area/832138422",
+     "domain": "thecrag.com",
+     "src": "web",
+     "date": "7 days ago",
+     "days_ago": 7,
+     "snippet": "The Old Man of Hoy is a 449-foot (137m) sea stack on the island of Hoy, part of the Orkney archipelago off the north coast of Scotland.",
+     "via": "broad"
     },
     {
-     "title": "Clash Royale Free Chest, Claim Now : r/Clash_Royale",
-     "link": "https://www.reddit.com/r/Clash_Royale/comments/1yqejca/clash_royale_free_chest_claim_now/",
-     "domain": "reddit.com",
-     "src": "forum",
-     "date": null,
-     "days_ago": null,
-     "snippet": "Best beginner decks for climbing arenas. Clear search. Search Reddit ... Recompensas gratis HOY Clash Royale · r/Clash_Royale - Recompensas gratis ...",
-     "via": "forums"
+     "title": "Top climbing moment of the year, number 9! Ok, it may have ...",
+     "link": "https://www.instagram.com/reel/DhTJCwSBW4S/",
+     "domain": "instagram.com",
+     "src": "social",
+     "date": "1 week ago",
+     "days_ago": 7,
+     "snippet": "7th - Old man of Hoy, eastern face, off route adventure. @freddy.cowie 3 ... #tradclimbing #climbinglife #climbing_is_my_passion #climbing_lovers #climbing.",
+     "via": "broad"
     },
     {
-     "title": "Rock Climbing in Scotland | Traqx Adventures",
+     "title": "Rock Climbing in Scotland - TRAQX Adventures",
      "link": "https://traqxadventures.com/rock/scotland",
      "domain": "traqxadventures.com",
      "src": "web",
-     "date": "2 days ago",
-     "days_ago": 2,
+     "date": "23 Dec 2026",
+     "days_ago": 9,
      "snippet": "Old Man of Hoy Sea Stack Climb. Rock Climbing. Old Man of Hoy Sea Stack Climb. Go Further Scotland · Old Man of Hoy, Orkney. Advanced1 day. from£500ppView ...",
      "via": "broad"
     },
@@ -1162,19 +1152,29 @@
      "link": "https://moiralakes.com/activities/climbingwall/",
      "domain": "moiralakes.com",
      "src": "web",
-     "date": "5 days ago",
-     "days_ago": 5,
+     "date": "20 Dec 2026",
+     "days_ago": 12,
      "snippet": "Moira Lakes Climbing Wall offers a safe, fun, and exciting introduction to outdoor climbing! ... Moira Lakes is a trading name of Hoy & Dorman Ltd. Copyright © ...",
      "via": "broad"
     },
     {
-     "title": "Joe Brown climbs the Old Man of Hoy live on TV",
-     "link": "https://www.facebook.com/GreatBritishSuccess/posts/the-human-fly-on-a-july-weekend-in-1967-fifteen-million-people-in-britain-sat-in/122166982011352187/",
+     "title": "And a year in far too few pictures, ice climbing in varied bits ...",
+     "link": "https://www.instagram.com/p/Dhnxce0jvhG/",
+     "domain": "instagram.com",
+     "src": "social",
+     "date": null,
+     "days_ago": null,
+     "snippet": "... climbing Hoy. And so, so, so much more. Every year is better, more interesting and full of adventure, just wish we had more of them play with ...",
+     "via": "broad"
+    },
+    {
+     "title": "📰 The night-time rescue of four female climbers on the ...",
+     "link": "https://www.facebook.com/calperesidentes/posts/the-night-time-rescue-of-four-female-climbers-on-the-penyal-difac-is-one-of-the/1714592500715569/",
      "domain": "facebook.com",
      "src": "social",
      "date": null,
      "days_ago": null,
-     "snippet": "His autobiography, The Hard Years, appeared in 1967, the same year as the Old Man of Hoy broadcast, in which he climbed a new route on the south face with Ian ...",
+     "snippet": "... hoy miércoles 30 de diciembre. En Calpe Noticias (en la web municipal) ... Climbing the Penon de ifach in Calpe Last weekend, we made our bi-annual ...",
      "via": "broad"
     }
    ]
