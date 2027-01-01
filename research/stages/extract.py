@@ -125,6 +125,18 @@ def number_in(value, quote: str) -> bool:
     return any(abs(n - float(value)) < 1e-6 for n in numbers(quote))
 
 
+_UNIT_FORMS = {"m": r"m(?:ts?|[eéè]t\w*)?(?![^\W\d_])", "f": r"f(?:t|eet|oot)(?![^\W\d_])"}
+
+
+def unit_beside(value, unit: str, quote: str) -> bool:
+    """The page prints the unit with this number: "40 m", "40-metre", "2x60m", "30, 20 and 50 m".
+    The letter "m" somewhere else in the quote ("due mezze corde da 50") is not a unit."""
+    n = f"{float(value):g}".replace(".", "[.,]")
+    more = r"(?:\s*(?:[x*/,&+y-]|and|or|und|oder|et|ou|e|o|to|a|bis|o de|e da)?\s*\d+(?:[.,]\d+)?[\s-]{0,2})*"
+    return bool(unit) and re.search(rf"(?<![\d.,]){n}(?:[.,]0+)?(?![\d])[\s-]{{0,2}}{more}{_UNIT_FORMS.get(loose(unit)[:1], re.escape(loose(unit)))}",
+                                    ws(quote), re.I) is not None
+
+
 def derived_pitch_count(pitches) -> int | None:
     """A route's pitch count worked out from its listed pitches, or None.
 
@@ -385,11 +397,62 @@ def feature_kind(kind: str, words: str) -> str:
     return kind
 
 
+# --- a way down keeps its condition ---------------------------------------------------
+# "If you are in a hurry extend L5 10m and belay on the chains of Jean Aubert, descend in 4
+# raps from there": a reader may copy only the last words, and "from there" then points at
+# nothing, or a shortcut reads like the normal way. Code puts the page's own words back
+# (2026-12-31). Nothing is judged: a way whose sentence holds no such word is left alone.
+# Matched on lower-case words with their accents: "de là" (from there) is not "de la" (of the).
+# "si" and "se" are a condition only where a clause begins ("si scende a piedi" has none).
+CONDITION_WORDS = re.compile(r"\b(?:if|unless|in case|otherwise|wenn|falls|sofern|s'ils?|au cas où|en cas|qualora|in caso|en caso|če)\b"
+                             r"|(?:^|[,;:(]\s*)(?:si|se)\b")
+BACK_WORDS = re.compile(r"\b(?:from (?:there|here)|von (?:dort|da|hier)|de là|d'ici|da (?:lì|li|qui)|di lì"
+                        r"|desde (?:allí|alli|ahí|ahi|aquí|aqui)|des d'allí|od tam)\b")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^\W\d_a-z]|\d)|\n")
+
+
+def sentence_of(words: str, text: str) -> tuple[str, str, str] | None:
+    """(before, words, after): the one sentence of the page that holds `words`; None when they
+    run over more than one sentence, or stand in two different ones."""
+    w = ws(words)
+    hits = {x for x in (ws(re.sub(r"^\s*[-*•]\s+", "", x)) for x in _SENTENCE_END.split(text or "")) if w and w in x}
+    if len(hits) != 1:
+        return None
+    sentence = hits.pop()
+    i = sentence.index(w)
+    return sentence[:i], w, sentence[i + len(w):]
+
+
+def whole_way(words: str, text: str, others=()) -> str:
+    """The words of one way down with the condition or the starting point the page gives in the
+    same sentence. `others`: the words of the other ways down, never drawn into this one."""
+    low = lambda part: ws(part).lower().replace("\u2019", "'")   # noqa: E731
+    parts = sentence_of(words, text)
+    if parts is None:
+        return words
+    before, w, after = parts
+    others = [ws(o) for o in others if o and ws(o) != w]
+    free = lambda part: not any(o in part or part.strip() in o for o in others)   # noqa: E731
+    if ws(before) and free(before) and (CONDITION_WORDS.search(low(before)) or BACK_WORDS.search(low(w))):
+        w = before + w
+    if ws(after) and free(after) and CONDITION_WORDS.search(low(after)):
+        w = w + after
+    return ws(w)
+
+
+# The obligatory grade under Camptocamp's own label, in its five languages. The label says what
+# the grade is, so a reader that left the part empty ("5b+", the same as the free grade) is put right.
+OBLIGATORY_LABEL = re.compile(r"(?:Rock climbing required rating|Cotation obligatoire|Schwierigkeitsgrad \(obligatorisch\)"
+                              r"|Cotación libre obligatoria|Difficoltà obbligatoria)\s*:\s*(\S+)")
+
+
 class Checker:
     """Builds native fields from the agent's draft, keeping only what the text supports."""
 
     def __init__(self, text: str, capture: str, picture_keys=(), captions=None):
         self.text = ws(text)
+        self.page = text or ""        # with its line breaks: where a sentence ends
+        self.kept_apart: list[str] = []     # notes that are not a failed descent fact
         self.height_lines = height_labels.lines(text)
         self.capture = capture
         self.picture_keys = set(picture_keys)
@@ -498,6 +561,9 @@ class Checker:
         for k in grades.SINGLE_PARTS:
             if given.get(k) and ok(given[k], k):
                 parts[k] = given[k]
+        label = OBLIGATORY_LABEL.search(ws(original))
+        if label and not parts["obligatory"] and ok(label.group(1), "obligatory"):
+            parts["obligatory"] = label.group(1)
         parts["other"] = [v for v in given.get("other") or [] if ok(v, "other")]
         # every grade the passage prints must be listed: what no part holds is recorded
         parts["unassigned"] = grades.unassigned(original, parts)
@@ -555,6 +621,19 @@ class Checker:
             self.fail(what, f"{f['value']} {f['unit']} not in its quote")
             return None
         return self.about(self.field({"value": f["value"], "unit": f["unit"]}, ws(f["quote"]), f["quote"]), f["value"], f["quote"])
+
+    def descent_length(self, f, what):
+        """A rope or abseil length of a descent. A number the page prints without any unit
+        ("rápel de 2*60 obligado") is not given one: it stays in the page's words and is left
+        out of the numbers, and the rest of the descent stands (2026-12-31). A number that is
+        not in its quote still rejects the descent."""
+        if f is not None and ws(f["quote"]) in self.text and ws(f["quote"]) and number_in(f["value"], f["quote"]) \
+                and not unit_beside(f["value"], f["unit"], f["quote"]):
+            note = f"{what}: the page prints {f['value']} without a unit: left in the words, not kept as a length"
+            self.notes.append(note)
+            self.kept_apart.append(note)
+            return None
+        return self.quantity(f, what)
 
     def about(self, field: dict, number, quote: str) -> dict:
         """The field, marked approximate when the page says so right beside the number."""
@@ -663,12 +742,15 @@ class Checker:
                "text": self.verbatim(d.get("text"), f"{what} text"),
                "steps": self.steps(d.get("steps"), what),
                "abseil_count": self.count(d.get("abseil_count"), f"{what} abseil count"),
-               "abseils": [], "rope_length": self.quantity(d.get("rope_length"), f"{what} rope length"),
+               "abseils": [], "rope_length": self.descent_length(d.get("rope_length"), f"{what} rope length"),
                "pictures": self.pictures(d.get("pictures"), what),
                "map_features": self.features(d.get("map_features"), what, descent=True)}
         for i, m in enumerate(d.get("methods") or [], 1):  # the source's words; a tag only from an explicit keyword
             f = self.as_words(m, f"{what} method")
             if f:
+                whole = whole_way(m["value"], self.page, [x.get("value") for x in d["methods"] if x is not m])
+                if whole != ws(m["value"]) and whole in self.text:
+                    f = self.field(whole, whole, whole)
                 out["methods"].append({**f, "tag": method_tag(m["value"]), **self.way_numbers(m, f"{what} way {i}")})
         ways = d.get("methods") or []
         if len(ways) == 1 and any(ways[0].get(k) for k in ("abseil_count", "rope_length", "abseils")) \
@@ -689,10 +771,10 @@ class Checker:
             out["down_route"] = self.as_words(d["down_route"], f"{what} other route")
         # a length the page ties to no abseil (a gear list): kept as just that, so it may
         # stand beside several ways down; it is never given a number and never counted
-        loose_lengths = [self.quantity(q, f"{what} abseil length {i}") for i, q in enumerate(d.get("abseil_lengths") or [], 1) if q]
+        loose_lengths = [self.descent_length(q, f"{what} abseil length {i}") for i, q in enumerate(d.get("abseil_lengths") or [], 1) if q]
         if loose_lengths:
             out["abseil_lengths"] = [x for x in loose_lengths if x]
-        problems = self.notes[before:]
+        problems = [n for n in self.notes[before:] if n not in self.kept_apart]
         return (None, problems) if problems else (out, [])
 
     def abseil_list(self, d, what) -> list[dict]:
@@ -706,7 +788,7 @@ class Checker:
             seen.add(a["number"])
             if not self.found(a["quote"], w):
                 continue
-            out.append({"number": a["number"], "length": self.quantity(a.get("length"), f"{w} length"),
+            out.append({"number": a["number"], "length": self.descent_length(a.get("length"), f"{w} length"),
                         "anchor": self.verbatim(a.get("anchor"), f"{w} anchor")})
         n = d.get("abseil_count")
         if n is not None and len(d.get("abseils") or []) > n["value"]:
@@ -728,7 +810,7 @@ class Checker:
         if m.get("abseil_count") is not None:
             out["abseil_count"] = self.count(m["abseil_count"], f"{what} abseil count")
         if m.get("rope_length") is not None:
-            out["rope_length"] = self.quantity(m["rope_length"], f"{what} rope length")
+            out["rope_length"] = self.descent_length(m["rope_length"], f"{what} rope length")
         if m.get("abseils"):
             out["abseils"] = self.abseil_list(m, what)
         if m.get("time") is not None:

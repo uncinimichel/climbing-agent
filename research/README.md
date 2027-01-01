@@ -1163,7 +1163,11 @@ Accepted by Michel on 2026-12-07; each is code only, no agent prompt changed.
   length and abseils stay empty and each way carries its own `abseil_count`,
   `rope_length`, `abseils` and `time`, each with its quote. Code rejects the whole descent
   when a way's number is not in its quote, and when a page with two ways has a number
-  tied to neither. A route also has `retreat` (where it can be abandoned) and
+  tied to neither. Since 2027-01-01 a way keeps the condition or starting point its own
+  sentence gives ("If you are in a hurry extend L5 ... descend in 4 raps from there"): code
+  puts the page's words back (`whole_way`). A length the page prints without a unit
+  ("2*60") is never given one: it stays in the words, out of the numbers, and the rest of
+  the descent stands (`descent_length`). A route also has `retreat` (where it can be abandoned) and
   `abseils_on_route` (inside a pitch, between two parts, on the way to the start); both
   are safety facts in Verify and never part of the descent. The descent gold can hold a
   list of ways (the facts form has an "Every way down" box); the scorer then marks
