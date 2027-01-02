@@ -1,8 +1,8 @@
 # Winter Trip A — best winter destination (Michel & Dan)
 
-**Updated:** 2027-01-01 21:13 UTC · ranked best-first.
+**Updated:** 2027-01-02 07:57 UTC · ranked best-first.
 
-> 📅 Trip starts <b>27 Nov</b> (-35 days out) — still past the live forecast, which currently reaches 16 Jan. Ranked on <b>typical late November weather</b> (2016–2025). Live forecast reaches your dates on 12 Nov.
+> 📅 Trip starts <b>27 Nov</b> (-36 days out) — still past the live forecast, which currently reaches 17 Jan. Ranked on <b>typical late November weather</b> (2016–2025). Live forecast reaches your dates on 12 Nov.
 
 **Links:** [multi-pitch.com](https://multi-pitch.com/) · [venue spreadsheet](https://docs.google.com/spreadsheets/d/1N4Xs-aSGFc8-ibysqpdCvQIfMH4Rjx4n5WQnqITGPC8/edit) · [live dashboard](https://uncinimichel.github.io/climbing-agent/)
 
