@@ -296,6 +296,18 @@ function proseCard(c, ctx) {
 }
 
 // ===================================================================== test answers (from the Rules screen)
+const LANG = { fr: 'French', de: 'German', es: 'Spanish', ca: 'Catalan' };
+// the English under a passage: a reading aid, never in place of the page's words
+function englishOf(e) {
+  if (!e) return null;
+  const from = LANG[e.language] || e.language;
+  if (!e.ready && !e.quote && !e.around && !e.returned.some(Boolean)) return h('p', { class: 'ag-en muted' }, `This is ${from}. No English yet.`);
+  return h('div', { class: 'ag-en' }, h('span', { class: 'mt-lab' }, `English, machine translation from ${from}: a reading aid only, decide from the original`),
+    e.returned.filter(Boolean).map(x => h('p', {}, x)),
+    e.quote ? h('p', {}, h('b', {}, 'The marked words: '), `“${e.quote}”`) : null,
+    e.around ? h('p', {}, e.around) : null,
+    e.check.length ? h('p', { class: 'ag-miss' }, `Check the original, the translation is not exact: ${e.check.join(', ')}`) : null);
+}
 const VERDICT_BTN = [['agent_right', 'The page says this'], ['gold_right', 'The agent is wrong'], ['leave_out', 'Arguable, leave out']];
 const shown = v => v === null || v === undefined ? 'nothing' : v === true ? 'a descent' : v === false ? 'no descent' : String(v);
 function dispute(group, reload) {
@@ -309,6 +321,7 @@ function dispute(group, reload) {
     const same = c.quote && c.quote === lastQuote; lastQuote = c.quote;
     const words = c.passage && !same ? h('p', { class: 'disp-pass' }, '…', c.passage.before, h('mark', { class: 'q' }, c.passage.quote), c.passage.after, '…')
       : !c.passage && c.section && !same ? h('p', { class: 'disp-pass' }, h('span', { class: 'muted' }, 'The agent quoted nothing. The descent section the gold knows: '), c.section) : null;
+    const en = words || c.returned?.length ? englishOf(c.english) : null;
     const pic = c.picture ? h('div', { class: 'disp-pic', dataset: { dispPic: c.key }, style: { minHeight: '120px', background: 'var(--sunk)', borderRadius: '6px', margin: '8px 0', display: 'flex', justifyContent: 'center' } }) : null;
     const from = c.picture ? h('p', { class: 'muted', dataset: { dispFrom: c.key }, style: { margin: '4px 0 8px' } }) : null;
     if (pic) call('disputes.picture', { key: c.key }).then(r => { pic.append(h('img', { src: `data:${r.content_type};base64,${r.base64}`, alt: 'the picture in question', style: { maxWidth: '100%', maxHeight: '520px', objectFit: 'contain' } }));
@@ -334,7 +347,7 @@ function dispute(group, reload) {
     if (c.proposal) return h('div', { class: 'disp-row' },
       h('p', {}, h('b', {}, c.what)),
       h('p', {}, 'The answer key now: ', h('b', {}, c.gold), '. Proposed: ', h('b', {}, c.got), '.'),
-      h('p', { class: 'muted' }, c.why), words,
+      h('p', { class: 'muted' }, c.why), words, en,
       d ? h('p', { class: 'ag-decided' }, `${d.verdict === 'agent_right' ? 'Corrected' : 'Kept as it is'}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
       h('div', { class: 'vocab-act' }, note, [['agent_right', 'Correct the answer key'], ['gold_right', 'Keep it as it is']].map(act)));
     return h('div', { class: 'disp-row' },
@@ -343,7 +356,7 @@ function dispute(group, reload) {
             c.returned?.length ? h('ul', { class: 'disp-ret' }, c.returned.map(x => h('li', {}, x))) : null,
             h('p', { class: 'muted', style: { fontSize: '12.5px' } }, '"The page says this" means the page does describe a way down. "The agent is wrong" means these words are not a descent.'))
         : h('p', {}, h('b', {}, c.what), ': the agent returned ', h('b', { class: 'mono' }, c.written ? c.written : (c.got === null || c.got === undefined ? 'nothing' : /length|rope|abseil \d/.test(c.what) ? `${c.got} m` : String(c.got))), ', the gold has ', h('b', { class: 'mono' }, shown(c.gold)), '.'),
-      words,
+      words, en,
       d ? h('p', { class: 'ag-decided' }, `${{ agent_right: 'The page says this', gold_right: 'The agent is wrong', leave_out: 'Left out', corrected: `The right value is ${d.value}` }[d.verdict]}: decided by ${d.by || '?'} on ${fmtDate(d.at)}${d.note ? ': ' + d.note : ''}. You can still change it.`) : null,
       h('div', { class: 'vocab-act' }, note, VERDICT_BTN.map(act)),
       c.fact === 'stated' ? null : (() => {

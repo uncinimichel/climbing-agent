@@ -778,7 +778,7 @@ main.ag-l{--cols:minmax(0,1fr)}
 .ag-card-top .mono{overflow-wrap:anywhere}
 .ag-card-name{font-size:15px}
 .ag-grade{font-size:18px}
-.ag-decided{margin:2px 0 8px;font-size:12px;color:var(--text-2)}
+.ag-decided{overflow-wrap:anywhere;margin:2px 0 8px;font-size:12px;color:var(--text-2)}
 .ag-decided.ok{color:var(--ok)}
 .ag-cols{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px;margin-top:6px}
 .ag-left{min-width:0;display:flex;flex-direction:column;gap:6px}

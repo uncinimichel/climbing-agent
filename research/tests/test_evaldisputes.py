@@ -264,3 +264,37 @@ def test_a_picture_whose_own_file_is_elsewhere_is_shown_from_its_copy(pictures, 
     want = D.picture_bytes(case["key"], human=True)["base64"]
     path.rename(path.with_name("moved"))
     assert D.picture_bytes(case["key"], human=True)["base64"] == want
+
+
+# -- English under the words of a card (2027-01-01) ------------------------------------------
+
+def _say(language, fields):
+    return {f["id"]: "EN: " + f["text"] for f in fields}
+
+
+def test_a_card_in_another_language_gets_english_under_the_original(runs):
+    by = {c["key"]: c for c in D.listing()["cases"]}
+    assert by[runs["pitch"]]["english"] == {"language": "fr", "quote": None, "around": None, "returned": [], "check": [], "ready": False}
+    assert sum(D.translate(_say).values()) >= 2
+    c = {c["key"]: c for c in D.listing()["cases"]}[runs["pitch"]]              # the listing sees the new translations
+    assert c["english"]["ready"] and c["english"]["quote"] == "EN: La longueur suivante en III+"
+    assert c["passage"] == by[runs["pitch"]]["passage"] and c["quote"] == by[runs["pitch"]]["quote"]      # the original is untouched
+    assert D.translate(lambda *a: pytest.fail("already made")) == {"fr": 0}
+    hidden = json.dumps(actions.dispatch("disputes.list", AGENT))
+    assert "EN: " not in hidden and "english" not in hidden                       # a held-back page stays hidden from agents
+
+
+def test_a_translation_that_changes_a_descent_number_says_so(runs):
+    D.translate(lambda lang, fs: {f["id"]: f["text"].replace("Descente en 3 rappels", "Descent in 2 abseils") for f in fs})
+    c = next(c for c in D.listing()["cases"] if c["key"] == runs["abseils"])
+    assert any("3" in x for x in c["english"]["check"])
+
+
+def test_the_words_to_translate_have_no_addresses_and_no_half_words():
+    p = {"before": ("x" * 3 + " [Dülfer](https://a.b/c) ").ljust(D.AROUND, "y")[:D.AROUND - 1] + " ", "quote": "die nur einmal", "after": " und"}
+    assert D._readable(p).startswith("Dülfer ") and "https" not in D._readable(p) and D._readable(p).endswith("die nur einmal und")
+
+
+def test_english_and_italian_cards_are_left_as_they_are():
+    case = {"passage": None, "section": "Dalla sosta si scende con una doppia per la via e poi il sentiero.", "returned": None}
+    assert D._foreign(case, None) == {}

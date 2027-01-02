@@ -37,6 +37,10 @@ Proposed corrections (2026-12-28): a review of the gold can also find an answer 
 missing where no agent's answer points at it. Those stand in `_gold/proposals.json` (private), each
 with the page's words, the reason, and the one change it would make (`CHANGES`). They are listed
 with the cases, on the same screen, and change nothing until a person takes them.
+
+English (Michel, 2027-01-01: he had to judge a German quote he could not read): a card in a
+language he does not speak carries `english`, a machine translation of its words shown under the
+original (research/agents/reading_aid.py). `translate()` makes what is missing.
 """
 from __future__ import annotations
 
@@ -222,9 +226,79 @@ def passage(text: str, quote: str | None) -> dict | None:
     return {"before": t[max(0, at - AROUND):at], "quote": q, "after": t[at + len(q):at + len(q) + AROUND]}
 
 
+_LINK = re.compile(r"!?\[([^\[\]]*)\]\([^()\s]*\)")
+
+
+def _readable(p: dict) -> str:
+    """A passage as a person reads it: no link addresses, and no word cut in half at its ends."""
+    before = p["before"].split(" ", 1)[-1] if len(p["before"]) == AROUND else p["before"]
+    after = p["after"].rsplit(" ", 1)[0] if len(p["after"]) == AROUND else p["after"]
+    return _ws(_LINK.sub(r"\1", before + p["quote"] + after))
+
+
+def _foreign(c: dict, text) -> dict:
+    """What a person reads on this card that is not in a language they speak: {"language", "parts"}
+    (the quote, the words around it, the agent's returned lines), or {} when there is nothing."""
+    from research.agents import reading_aid as aid
+    p = c["passage"]
+    around = _readable(p) if p else c["section"] or ""
+    lines = [x for x in c["returned"] or [] if isinstance(x, str)]
+    lang = next((lg for lg in map(aid.language_of, (p and p["quote"], around, " ".join(lines), _ws(text))) if lg), None)
+    if lang is None or lang in aid.SKIP or not (around or lines):
+        return {}
+    return {"language": lang, "parts": {"quote": p["quote"] if p else None, "around": around or None, "returned": lines}}
+
+
+def _english(c: dict, text, cache: dict) -> dict | None:
+    """The English reading aid of one card, shown under the original and never in its place.
+    `check` names what the translation lost or changed; `ready` is False until it is made."""
+    from research import aidcheck, numwords
+    from research.agents import reading_aid as aid
+    f = _foreign(c, text)
+    if not f:
+        return None
+    lang, check = f["language"], []
+
+    def one(t):
+        got = aid.get(t, cache)
+        if not got:
+            return None
+        check.extend(f"lost {m}" for m in got["missing"])
+        if numwords.mentions_descent(t):
+            check.extend(aidcheck.descent_problems(t, got["english"], lang))
+        return got["english"]
+    p = f["parts"]
+    out = {"quote": one(p["quote"]), "around": one(p["around"]), "returned": [one(x) for x in p["returned"]]}
+    wanted = [t for t in (p["quote"], p["around"], *p["returned"]) if t]
+    return {"language": lang, **out, "check": list(dict.fromkeys(check)), "ready": all(aid.get(t, cache) for t in wanted)}
+
+
+def translate(run=None) -> dict:
+    """Make the English of every card that lacks it (the translation agent; cached by text).
+    infra/research.sh answers runs it before the cards go online."""
+    from research.agents import reading_aid as aid
+    todo: dict[str, list] = {}
+    for c, text in [pair for a in FAMILY for pair in _found(a)] + _proposed():
+        f = _foreign(c, text)
+        if f:
+            p = f["parts"]
+            todo.setdefault(f["language"], []).extend(t for t in (p["quote"], p["around"], *p["returned"]) if t)
+    return {lang: aid.fill(texts, lang, translate=run) for lang, texts in todo.items()}
+
+
+def _with_english(pairs: list[tuple]) -> list[dict]:
+    from research.agents import reading_aid as aid
+    cache = aid._load()
+    return [{**c, "english": _english(c, text, cache)} for c, text in pairs]
+
+
 def find(agent: str, splits=("dev", "test")) -> list[dict]:
+    return _with_english(_found(agent, splits))
+
+
+def _found(agent: str, splits=("dev", "test")) -> list[tuple]:
     """The cases of this agent's newest run of each split, against the gold as built (a
-    case a person already settled keeps its decision beside it)."""
+    case a person already settled keeps its decision beside it), each with its page's text."""
     from research.core import evalkit
     mod, decided, out = scorer(agent), load(), []
     for split in splits:
@@ -238,17 +312,21 @@ def find(agent: str, splits=("dev", "test")) -> list[dict]:
                 continue
             for d in mod.disputes(it["expected"], row["output"]):
                 k = key(agent, row["id"], d["route"], d["fact"])
-                out.append({"key": k, "agent": agent, "split": split, "item": row["id"], "source": it.get("source"),
+                out.append(({"key": k, "agent": agent, "split": split, "item": row["id"], "source": it.get("source"),
                             "url": (it.get("input") or {}).get("url"), "route": d["route"], "fact": d["fact"],
                             "what": fact_words(d["fact"]), "gold": d["gold"], "got": d["got"], "written": d.get("written"), "returned": d.get("returned"), "quote": d["quote"],
                             "passage": passage((it.get("input") or {}).get("text"), d["quote"]),
                             "section": _ws(it["expected"].get("section"))[:SECTION] or None,
                             "choices": d.get("choices"), "picture": bool((it.get("input") or {}).get("image_path")),
-                            "run": items_key.rsplit("/", 1)[1], "decision": decided.get(k)})
+                            "run": items_key.rsplit("/", 1)[1], "decision": decided.get(k)}, (it.get("input") or {}).get("text")))
     return out
 
 
 def proposed() -> list[dict]:
+    return _with_english(_proposed())
+
+
+def _proposed() -> list[tuple]:
     """The proposed corrections as cases, in the shape `find` gives."""
     from research.core import evalkit
     decided, out, gold = load(), [], {}
@@ -261,10 +339,10 @@ def proposed() -> list[dict]:
             continue
         text = (it.get("input") or {}).get("text")
         kind = p["family"] == "picture"
-        out.append({"key": p["key"], "agent": a, "split": split, "item": p["item"], "source": it.get("source"), "url": (it.get("input") or {}).get("url"),
+        out.append(({"key": p["key"], "agent": a, "split": split, "item": p["item"], "source": it.get("source"), "url": (it.get("input") or {}).get("url"),
                     "route": p.get("route"), "fact": "kind" if kind else p["fact"], "what": p["what"], "gold": p["now"], "got": p["proposed"],
                     "written": None, "returned": None, "quote": p.get("words"), "passage": passage(text, p.get("words")), "section": None,
-                    "choices": p.get("choices"), "picture": kind, "proposal": True, "why": p["why"], "run": None, "decision": decided.get(p["key"])})
+                    "choices": p.get("choices"), "picture": kind, "proposal": True, "why": p["why"], "run": None, "decision": decided.get(p["key"])}, text))
     return out
 
 
@@ -279,7 +357,8 @@ _CACHE: dict = {}
 def _signature() -> tuple:
     """Changes when a run is added or a verdict is given (the listing is read on every
     inbox and Rules request, the result files are large)."""
-    return (str(store.root()), *(store.read_bytes(k) if store.exists(k) else b"" for k in (STORE, PROPOSALS)),
+    from research.agents import reading_aid as aid
+    return (str(store.root()), store.written_at(aid.CACHE) if store.exists(aid.CACHE) else None, *(store.read_bytes(k) if store.exists(k) else b"" for k in (STORE, PROPOSALS)),
             tuple(latest(a, s) for a in FAMILY for s in ("dev", "test")))
 
 
@@ -426,5 +505,9 @@ def rescore(splits=("dev", "test")) -> dict:
 
 if __name__ == "__main__":
     import json
+    import sys
+    if sys.argv[1:] == ["translate"]:
+        print(json.dumps({"passages translated": translate()}))
+        sys.exit()
     L = listing()
     print(json.dumps({"waiting": L["waiting"], "by_agent": L["by_agent"]}, indent=1))

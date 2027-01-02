@@ -58,6 +58,7 @@ case "${1:-}" in
       [ -e "$D/$f" ] || aws s3 cp --only-show-errors "s3://$BUCKET/data/$f" "$D/$f"; done
     mkdir -p "$D/_answersync"; tar -czf "$D/_answersync/before-$(date +%Y%m%d-%H%M%S).tgz" -C "$D" $(cd "$D" && ls _gold/*.json _gold/routes/*.json _vocabulary/*.json _proposals/*.json)
     echo "Decisions brought from online:"; sync_ merge "$T/online"
+    (cd .. && RESEARCH_DATA_DIR="$D" PYTHONPATH=. "$PY" -m research.evaldisputes translate) || echo "the English of some cards could not be made: they go without it"
     echo "Sent to the server:"; sync_ bundle "$T/answers.tgz"
     aws s3 cp --only-show-errors "$T/answers.tgz" s3://$BUCKET/data/_answersync/answers.tgz
     run "set -e; /snap/bin/aws s3 cp --only-show-errors --region $AWS_REGION s3://$BUCKET/data/_answersync/answers.tgz /var/lib/research/answers.tgz; tar -xzf /var/lib/research/answers.tgz -C /var/lib/research/data; chown -R research:research /var/lib/research/data/_gold /var/lib/research/data/_evals /var/lib/research/data/_vocabulary /var/lib/research/data/_proposals; rm /var/lib/research/answers.tgz; echo unpacked" | grep unpacked >/dev/null || { echo "the server did not take the answers; run this again"; exit 1; }

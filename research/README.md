@@ -920,6 +920,10 @@ table, "Trad 700m, 18", "Descente en 3 rappels (30 m, 20 m, puis 50 m)").
   keeps the answer; a taken one is laid over the gold for every agent scored on it, and the stored
   gold file is never written. `also_route` names a second route of the page: a record of it is
   allowed, never demanded.
+- A card in French, German or Spanish shows an English machine translation under the page's words,
+  marked as a reading aid, with a warning when it lost a number or changed a descent count (Italian
+  is left as it is: Michel reads it). `python -m research.evaldisputes translate` makes what is missing
+  into `_gold/reading-aid.json`; `infra/research.sh answers` runs it before sending the cards.
 - Tests: `research/tests/test_evaldisputes.py`.
 
 ## The Agents screen as the control panel (2026-12-06)
